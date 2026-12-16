@@ -9,7 +9,7 @@
     # Its source tree supplies the Zig units compiled into the wheel and the
     # Lean project used by scripts/check-lean.sh.
     zigolean = {
-      url = "github:scidonia/zigolean/c1bb24c4db135b34b13e3cbe62e979f24d2ef3ff";
+      url = "github:scidonia/zigolean/d6b45cb807a09419631fb01d061c1da32aee9e48";
       flake = false;
     };
   };

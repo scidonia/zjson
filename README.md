@@ -90,7 +90,7 @@ It builds the codec and encoder law modules in the zigolean Lean project and
 runs [`lean/ZjsonSpec.lean`](lean/ZjsonSpec.lean), which verifies the core JSON
 codec laws, the shipped encoder round-trip/validity laws, and the float-value
 round-trip law. The proof modules live in zigolean at the pinned revision
-`c1bb24c4db135b34b13e3cbe62e979f24d2ef3ff`; the flake input pins that
+`d6b45cb807a09419631fb01d061c1da32aee9e48`; the flake input pins that
 revision.
 
 The Lean check does not claim to prove the CPython interpreter or the Zig
