@@ -41,6 +41,35 @@ returns compact UTF-8 JSON bytes, with options for indentation, sorted keys,
 a trailing newline, non-string keys, and strict 53-bit integers. The full
 supported policy and refusal rules are in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Performance
+
+Remote paired-median baseline against **orjson 3.13.0** and CPython 3.12.16 on a
+pinned CPU (AMD EPYC 9B45, `taskset -c 4`, 7 paired rounds). Ratio is
+**zjson time / orjson time**: below 1.0 is faster, above 1.0 is slower. Raw
+numbers and the full tables are in [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md)
+and [`benchmarks/results/zjson-perf-2026-12-16.json`](benchmarks/results/zjson-perf-2026-12-16.json).
+
+| `loads` workload | zjson MB/s | orjson MB/s | Ratio |
+|---|---:|---:|---:|
+| flat-ints | 320.9 | 318.1 | 0.991 |
+| wide-object | 250.6 | 194.5 | **0.776** |
+| string-heavy | 679.4 | 696.2 | 1.025 |
+| escaped-strings | 1054.7 | 1015.4 | 0.963 |
+| repeated-keys | 369.2 | 303.0 | **0.821** |
+| nested-objects | 191.4 | 200.5 | 1.047 |
+| NYC 311 (70 MB real) | 397.6 | 304.0 | **0.765** |
+| GHArchive (181 MB real) | 417.6 | 332.1 | **0.795** |
+| USGS GeoJSON (7.6 MB real) | 353.1 | 247.6 | **0.701** |
+
+`dumps` highlights (same run): plain wide **0.775**, unicode **0.722**, records
+**0.955**, nested **1.201**; adapters datetime **0.368**, UUID **0.397**,
+dataclass **0.909**, int-enum **2.185**, str-enum **1.787**; options wide-sort
+**0.580**, nested-indent **1.188**, strict-large-array **1.019**.
+
+These are remote measurements on one worker and one CPU; they are not a claim
+of uniform parity on every row. The harness is in
+[`benchmarks/`](benchmarks/) and is intended to be run on a remote worker only.
+
 ## Build the PyPI wheel
 
 From a checkout of this repository and a checkout of zigolean at the pinned
