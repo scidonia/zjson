@@ -18,19 +18,24 @@ ZIGOLEAN_ROOT=$(CDPATH= cd -- "$ZIGOLEAN_ROOT" && pwd)
 WORK=$ZIGOLEAN_ROOT
 if [ ! -w "$ZIGOLEAN_ROOT" ]; then
   WORK=$(mktemp -d "${TMPDIR:-/tmp}/zjson-zigolean.XXXXXX")
-  trap 'rm -rf "$WORK"' EXIT
+  trap 'chmod -R u+w "$WORK" 2>/dev/null || true; rm -rf "$WORK"' EXIT
   cp -a "$ZIGOLEAN_ROOT/." "$WORK/"
+  chmod -R u+w "$WORK"
 fi
 
 cd "$WORK"
 
 if [ -n "${ZIGOLEAN_LAKE_PACKAGES:-}" ] && command -v lake >/dev/null 2>&1; then
-  lake build Zigolean.JsonCodec.Laws Zigolean.Python.DumpsLaws
+  lake build Zigolean.JsonCodec.Laws Zigolean.Python.DumpsLaws \
+    Zigolean.Integration.ModelEndToEnd Zigolean.Integration.EndToEnd \
+    Zigolean.Integration.Walls Zigolean.MemoryBridge.ShippedFaultFreedom
   lake env lean "$SPEC"
 else
   nix develop -c bash -c '
     set -euo pipefail
-    lake build Zigolean.JsonCodec.Laws Zigolean.Python.DumpsLaws
+    lake build Zigolean.JsonCodec.Laws Zigolean.Python.DumpsLaws \
+    Zigolean.Integration.ModelEndToEnd Zigolean.Integration.EndToEnd \
+    Zigolean.Integration.Walls Zigolean.MemoryBridge.ShippedFaultFreedom
     lake env lean "$1"
   ' _ "$SPEC"
 fi

@@ -25,17 +25,17 @@
     "zigolean": {
       "flake": false,
       "locked": {
-        "lastModified": 1797409748,
-        "narHash": "sha256-dtlJk8Pp7LteWPTY+0MxKS5+0fpRkU/9O7lre72AIg8=",
+        "lastModified": 1797439334,
+        "narHash": "sha256-59asXgkWA7malr52N15AH25oIREUZbghdCEAg4YkhHE=",
         "owner": "scidonia",
         "repo": "zigolean",
-        "rev": "d6b45cb807a09419631fb01d061c1da32aee9e48",
+        "rev": "6d160a4b7d88f7dee2c90ca2b234519d1e7bf158",
         "type": "github"
       },
       "original": {
         "owner": "scidonia",
         "repo": "zigolean",
-        "rev": "d6b45cb807a09419631fb01d061c1da32aee9e48",
+        "rev": "6d160a4b7d88f7dee2c90ca2b234519d1e7bf158",
         "type": "github"
       }
     }

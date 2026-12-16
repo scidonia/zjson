@@ -1,0 +1,77 @@
+# zjson proof closure DAG
+
+`zjson` is the distribution front end. The parser, encoder, CPython
+implementation and all Lean proof modules live in the pinned `zigolean`
+library. The proof check in `lean/ZjsonSpec.lean` imports the proved model,
+encoder, memory-bridge and integration layers from that pin.
+
+Current proof pin: `zigolean@6d160a4b7d88f7dee2c90ca2b234519d1e7bf158`.
+
+## Remaining closure
+
+```mermaid
+flowchart TD
+  Z0["Z0: zjson proof pin + Lean check up to date"]:::done
+  Z1["Z1 / M1d: parser source walls (28 parser, 50 feature)"]:::active
+  Z2["Z2 / M2d: memory source walls (30 builder/input, 5 raw-payload)"]:::active
+  Z3["Z3 / C2c: encoder float-renderer realization wall (1)"]:::open
+  Z4["Z4 / C4-C5: shipped parser/encoder refinement + end-to-end theorems"]:::blocked
+  Z5["Z5: unconditional shipped memory-safety theorem"]:::blocked
+  Z6["Z6 / C6: final performance-preservation gate"]:::blocked
+  Z7["Z7: release verification (wheel, smoke, Lean, PyPI)"]:::blocked
+  X3["X3: Zig compiler / LLVM"]:::external
+  X4["X4: CPython interpreter"]:::external
+  X5["X5: libc / allocator / machine"]:::external
+
+  Z0 --> Z1
+  Z0 --> Z2
+  Z0 --> Z3
+  Z1 --> Z4
+  Z2 --> Z4
+  Z3 --> Z4
+  Z4 --> Z5
+  Z5 --> Z6
+  Z6 --> Z7
+  X3 -.-> Z5
+  X4 -.-> Z5
+  X5 -.-> Z5
+
+  classDef done fill:#173d2b,stroke:#4ade80,color:#e6edf5
+  classDef active fill:#3b2f12,stroke:#fbbf24,color:#e6edf5
+  classDef open fill:#2a2f38,stroke:#94a3b8,color:#e6edf5
+  classDef blocked fill:#26262e,stroke:#64748b,color:#e6edf5
+  classDef external fill:#2b1d3d,stroke:#c084fc,color:#e6edf5
+```
+
+## Item status
+
+| Item | Work | Current state |
+|---|---|---|
+| **Z0** | Pin zigolean proof revision and check the proved codec/encoder/memory/integration laws in `zjson` | Done in the current change |
+| **Z1 / M1d** | Close parser source walls: **28 parser**, **50 Z0 feature**; next target `Parser.findClose` denotation | Active |
+| **Z2 / M2d** | Close memory source walls: **30 builder/input**, **5 raw-payload/C3** | Active |
+| **Z3 / C2c** | Encoder float-renderer realization: Ryu table/interval/rounding and X3 float lowering boundary | Open |
+| **Z4 / C4-C5** | Instantiate shipped parser/builder refinement and assemble `loads_dumps` / `dumps_loads` | Blocked by Z1-Z3 |
+| **Z5** | Unconditional memory-safety theorem for shipped `loads`/`dumps`, including no UAF/double-free/OOB/invalid-free | Blocked by Z4; conditional on X3-X5 |
+| **Z6 / C6** | Final performance-preservation gate; current `loads` is 53/60 rows at/below orjson, dumps residual rows remain | Blocked by Z5 |
+| **Z7** | Build final wheel, smoke test, Lean checks, audit, publish | Blocked by Z6 |
+| **X3** | Zig compiler / LLVM correctness or verified translation validation | External |
+| **X4** | CPython interpreter semantics / private ABI assumptions | External |
+| **X5** | libc / allocator / machine semantics | External |
+
+## Proved now (imported by the zjson Lean check)
+
+- `Zigolean.JsonCodec` — `encode_valid`, `decode_encode`, `canonical_encode`,
+  `canonical_idem`.
+- `Zigolean.Python.DumpsLaws` — `dumps_valid`, `dumps_roundtrip`,
+  `S8.float_value_roundtrip`.
+- `Zigolean.Integration.ModelEndToEnd` / `EndToEnd` — model-level
+  `loads_dumps` / `dumps_loads` and conditional implementation theorems.
+- `Zigolean.MemoryBridge.ShippedFaultFreedom` — conditional shipped-path span
+  readability, one-release/discharge and fault-freedom laws over the explicit
+  `InputOps.Admissible` boundary.
+- `Zigolean.Integration.Walls` — exact remaining wall package and the theorem
+  that the unconditional north-star theorem is not yet closed.
+
+The external boundary X3-X5 remains explicit; the closure DAG does not turn
+it into a proved theorem.

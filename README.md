@@ -14,8 +14,9 @@ check the specification.
 - Specification and proof artifacts: [`docs/SPEC.md`](docs/SPEC.md) and the
   pinned `zigolean` dependency.
 - Performance baseline and methodology: [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
-- Lean check: `scripts/check-lean.sh` imports the codec and encoder-law modules
-  from the pinned zigolean checkout and checks the named theorems.
+- Lean check: `scripts/check-lean.sh` imports the codec, encoder, memory-bridge
+  and integration-law modules from the pinned zigolean checkout and checks the
+  named theorems. Remaining proof walls: [`docs/CLOSURE.md`](docs/CLOSURE.md).
 
 ## Install
 
@@ -116,12 +117,15 @@ export ZIGOLEAN_ROOT=/path/to/zigolean
 scripts/check-lean.sh
 ```
 
-It builds the codec and encoder law modules in the zigolean Lean project and
-runs [`lean/ZjsonSpec.lean`](lean/ZjsonSpec.lean), which verifies the core JSON
-codec laws, the shipped encoder round-trip/validity laws, and the float-value
-round-trip law. The proof modules live in zigolean at the pinned revision
-`d6b45cb807a09419631fb01d061c1da32aee9e48`; the flake input pins that
-revision.
+It builds the codec, encoder, memory-bridge and integration-law modules in
+the zigolean Lean project and runs [`lean/ZjsonSpec.lean`](lean/ZjsonSpec.lean),
+which verifies the core JSON codec laws, the shipped encoder
+round-trip/validity laws, the float-value round-trip law, the memory-safety
+bridge laws over their explicit admissibility interfaces, and the model-level
+end-to-end theorems. The proof modules live in zigolean at the pinned revision
+`6d160a4b7d88f7dee2c90ca2b234519d1e7bf158`; the flake input pins that
+revision. The remaining source-refinement and memory walls are listed in
+[`docs/CLOSURE.md`](docs/CLOSURE.md).
 
 The Lean check does not claim to prove the CPython interpreter or the Zig
 compiler. Those are explicit trusted boundaries in the zigolean proof records;
@@ -136,6 +140,7 @@ see [`docs/SPEC.md`](docs/SPEC.md#proof-boundary).
 | `lean/ZjsonSpec.lean` | Lean theorem check for the JSON codec and encoder laws |
 | `docs/SPEC.md` | JSON behaviour, policy, and proof boundary |
 | `docs/PERFORMANCE.md` | Remote paired-median baseline against orjson and stdlib |
+| `docs/CLOSURE.md` | Remaining proof-closure DAG and wall counts |
 | `benchmarks/` | Reproducible loads/dumps benchmark harness and result JSON |
 | `flake.nix` | Pinned zigolean input, Python/Zig shell, and `wheel` package |
 | `scripts/` | Wheel build, Lean check, and wheel smoke test drivers |
