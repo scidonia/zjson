@@ -1,0 +1,10 @@
+.lake/
+lake-packages/
+.direnv/
+result*
+*.olean
+dist/
+build/
+*.egg-info/
+__pycache__/
+*.pyc

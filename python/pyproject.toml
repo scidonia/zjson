@@ -1,0 +1,11 @@
+[build-system]
+requires = []
+build-backend = "zjson_build_backend"
+backend-path = ["."]
+
+[project]
+name = "zjson"
+version = "0.1.0"
+description = "A Zig JSON parser and serializer built to the zigolean specification"
+requires-python = ">=3.12,<3.13"
+license = { text = "Apache-2.0" }
