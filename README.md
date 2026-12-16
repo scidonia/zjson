@@ -13,6 +13,7 @@ check the specification.
 - Runtime API: `loads`, `dumps`, `DecodeError`, and the `OPT_*` constants.
 - Specification and proof artifacts: [`docs/SPEC.md`](docs/SPEC.md) and the
   pinned `zigolean` dependency.
+- Performance baseline and methodology: [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
 - Lean check: `scripts/check-lean.sh` imports the codec and encoder-law modules
   from the pinned zigolean checkout and checks the named theorems.
 
@@ -105,6 +106,8 @@ see [`docs/SPEC.md`](docs/SPEC.md#proof-boundary).
 | `python/src/zjson/__init__.py` | Public package re-exporting `loads`, `dumps`, `DecodeError`, and options |
 | `lean/ZjsonSpec.lean` | Lean theorem check for the JSON codec and encoder laws |
 | `docs/SPEC.md` | JSON behaviour, policy, and proof boundary |
+| `docs/PERFORMANCE.md` | Remote paired-median baseline against orjson and stdlib |
+| `benchmarks/` | Reproducible loads/dumps benchmark harness and result JSON |
 | `flake.nix` | Pinned zigolean input, Python/Zig shell, and `wheel` package |
 | `scripts/` | Wheel build, Lean check, and wheel smoke test drivers |
 
