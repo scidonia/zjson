@@ -9,23 +9,10 @@ set_option linter.unusedVariables false
 namespace Zjson.Theory.ZigSubset.SourceClosure
 
 def wallRowsSourceForms : List WallRow :=
-  [ -- G3: aggregate/table global data is modeled, but its comptime block
-    -- initializer is not executed or source-encoded.
-    { kind := .comptimeBlock
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "const token_end: [256]bool = blk: {"
-      status := "wall"
-      reason := "table global data is modeled and source-pinned; the blk/@splat/for initializer is not executed by Z0" },
-    { kind := .comptimeBlock
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "const hex_nibble: [256]u8 = blk: {"
-      status := "wall"
-      reason := "table global data is modeled and source-pinned; the blk/@splat/while/switch initializer is not executed by Z0" },
-    { kind := .comptimeBlock
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "const escape_table: [256][8]u8 = blk: {"
-      status := "wall"
-      reason := "table global data is modeled and source-pinned; the comptime block initializer is not source-encoded or executed" },
+  [ -- G3: the token_end, hex_nibble and escape_table blk initializers are
+    -- source-encoded and executed by the comptime initializer model; their
+    -- recorded table data equals the source initializer result.  The
+    -- remaining rows are method, pointer-field-write and float forms.
     -- G4: method receivers; scalar pointer-field writes are modeled, so the
     -- remaining pointer-field row is blocked by the other forms in
     -- materializeInner, not by the field write itself.
@@ -44,14 +31,6 @@ def wallRowsSourceForms : List WallRow :=
       lineAnchor := "out.status = sink.status_ok;"
       status := "wall"
       reason := "the scalar pointer-field write form is encoded, but materializeInner also uses try/catch, defer, method calls, and extern calls that are not modeled" },
-    -- G5: array `@splat` is modeled and witnessed (`Features.lean`), but the
-    -- containing token_end comptime block is still unencoded; remaining SIMD
-    -- forms are other SIMD uses (vector @ctz/@clz remain unmodeled).
-    { kind := .simdVector
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "var t: [256]bool = @splat(false);"
-      status := "wall"
-      reason := "array @splat is modeled and witnessed, but the containing token_end comptime block initializer is not executed or source-encoded" },
     -- G6: float arithmetic, formatting, and tables.
     { kind := .floatFormat
       source := "python/src/zigolean_dumps.zig"

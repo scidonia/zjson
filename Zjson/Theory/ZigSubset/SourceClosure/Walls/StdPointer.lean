@@ -48,11 +48,6 @@ def wallRowsStdPointer : List WallRow :=
       lineAnchor := "self.i += 1;"
       status := "wall"
       reason := "scalar pointer-field compound assignment is modeled and lowered, but the containing parser method slice is not source-encoded" },
-    { kind := .labelledBlock
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "break :blk t;"
-      status := "wall"
-      reason := "labelled block break is not modeled" },
     { kind := .sliceFor
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "for (sci[i..e_pos]) |ch| {"

@@ -10,11 +10,11 @@ error-set declarations `dom.Fail`, fused `ScanError`, and dumps `EncodeError`
 are source-pinned and elaborated (`ErrorSets.lean`); `@reduce(.Or, …)` on
 unsigned vectors and array `@splat` are modeled (`ReduceOr.lean`,
 `Features.lean`), and scalar pointer-field reads with compound field
-assignment are modeled and witnessed (`Features.lean`). The form-level rows for
-array `@splat` and compound field assignment remain walled because their
-containing shipped slices still use other unmodeled forms; the remaining SIMD
-walls are other SIMD forms outside the admitted lane-wise vector subset (vector
-`@ctz`/`@clz` remain unmodeled).
+assignment are modeled and witnessed (`Features.lean`). Array `@splat` is
+closed through the comptime table-initializer model (`ComptimeTables.lean`);
+the compound field-assignment row remains walled because its containing
+shipped slices still use other unmodeled forms; no `.simdVector` row remains,
+and vector `@ctz`/`@clz` remain unmodeled.
 -/
 import Zjson.Theory.ZigSubset.Semantics
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
@@ -37,12 +37,12 @@ no longer wall rows: `Encoded.lean` parses the pinned source slices, encodes
 them into Z0 `Program`s, and proves their denotation. Z0 also admits `f64`
 scalar globals as 64-bit patterns (witnessed), but no shipped f64 literal or
 global initializer is source-encoded and f64 arithmetic/formatting remains
-unsupported. G3's `token_end`, `hex_nibble`, and `escape_table` table data are
-modeled as source-pinned data (`Program.tables`), while all three `blk:`
-initializers are still not executed, so the three G3 rows remain as
-comptime-block walls. The shipped `Hex4`/`hex4At` slice is now
-source-encoded and denoted (`Hex4.lean`), so its `@as(*align(1) const u32,
-@ptrCast(p)).*` load is no longer a wall row; the scalar `@clz` builtin and `decimalDigitCount`
+unsupported. The `token_end`, `hex_nibble` and `escape_table` `blk:` table
+initializers are source-encoded and executed by the comptime initializer
+model (`ComptimeTables.lean`), so the G3 comptime-block rows, the array
+`@splat` row and the labelled-block row are no longer walls. The shipped
+`Hex4`/`hex4At` slice is now source-encoded and denoted (`Hex4.lean`), so its
+`@as(*align(1) const u32, @ptrCast(p)).*` load is no longer a wall row; the scalar `@clz` builtin and `decimalDigitCount`
 slice are encoded and denoted (`DecimalDigitCount.lean`); aggregator order across `Walls/` is exact. -/
 def wallRows : List WallRow :=
   wallRowsSourceForms ++
@@ -53,31 +53,31 @@ def wallRows : List WallRow :=
 
 /-- Unsupported forms still recorded outside the wall anchors: f64 arithmetic,
 comparison and formatting; signed bitwise and division/remainder; SIMD forms
-beyond the admitted lane-wise vector subset (including indexed vector-pointer
-loads and vector stores), std.*, externs,
-pointer/aggregate layouts, atomics, and computed table initializers. -/
+beyond the admitted lane-wise vector subset (indexed vector-pointer loads,
+vector stores), std.*, externs, pointer/aggregate layouts, atomics, and
+computed table initializers outside the admitted subset. -/
 def remainingUnsupported : List String :=
   [ "f64 arithmetic, comparison, formatting and f64 literal initializers (f64 scalar globals are admitted as bit patterns)",
     "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned arithmetic and scalar-pointer addition subset",
     "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, vector reductions other than @reduce(.Or, …) on unsigned vectors, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), vector @ctz/@clz, @intFromBool, @memcpy/@memset",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
-    "function-pointer owner method calls and method dispatch beyond supplied-signature receiver-first lowering, nested-aggregate or non-core pointer field reads/writes and layouts, labelled blocks, slice for-loops and runtime aggregate layout",
-    "atomics/volatile access, anytype/comptime type generics, and computed table initializers" ]
+    "function-pointer owner method calls and method dispatch beyond supplied-signature receiver-first lowering, nested-aggregate or non-core pointer field reads/writes and layouts, general labelled blocks, slice for-loops and runtime aggregate layout",
+    "atomics/volatile access, anytype/comptime type generics, and computed table initializers outside the admitted table-initializer subset" ]
 
 /-- The wall manifest is non-empty. -/
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 49 rows after the G1/G2 closures, the encoded
+/-- The wall manifest has 44 rows after the G1/G2 closures, the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte`,
-`sink.numGrammar`, and `decimalDigitCount` source slices, and the
+`sink.numGrammar`, `decimalDigitCount` source slices, and the comptime
+table initializers `token_end`, `hex_nibble`, and `escape_table`; the
 source-elaborated error-set declarations `dom.Fail`, fused `ScanError`, and
 dumps `EncodeError`; the fused extern declarations are source-encoded as
 `ExternDecl`s in `ExternDecls` while their boundary semantics remain the
-explicit `ExternOracle` wall, array `@splat` and scalar pointer-field reads
-with compound field assignment are modeled and witnessed, while the
-containing shipped slices remain walled by other unmodeled forms. -/
-theorem wallRows_length : wallRows.length = 49 := by
+explicit `ExternOracle` wall, and scalar pointer-field reads with compound
+field assignment are modeled and witnessed while their containing shipped slices remain walled by other unmodeled forms. -/
+theorem wallRows_length : wallRows.length = 44 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by
