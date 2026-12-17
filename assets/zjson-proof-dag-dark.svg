@@ -40,7 +40,7 @@
 <title>Z2</title>
 <path fill="#3b2f12" stroke="#fbbf24" stroke-width="1.3" d="M602,-391C602,-391 520,-391 520,-391 514,-391 508,-385 508,-379 508,-379 508,-352 508,-352 508,-346 514,-340 520,-340 520,-340 602,-340 602,-340 608,-340 614,-346 614,-352 614,-352 614,-379 614,-379 614,-385 608,-391 602,-391"/>
 <text text-anchor="middle" x="561" y="-375.4" font-family="Inter" font-size="12.00" fill="#e6edf5">Z2</text>
-<text text-anchor="middle" x="561" y="-362.4" font-family="Inter" font-size="12.00" fill="#e6edf5">parser walls 21</text>
+<text text-anchor="middle" x="561" y="-362.4" font-family="Inter" font-size="12.00" fill="#e6edf5">parser walls 19</text>
 <text text-anchor="middle" x="561" y="-349.4" font-family="Inter" font-size="12.00" fill="#e6edf5">feature walls 31</text>
 </g>
 <!-- Z1&#45;&gt;Z2 -->
@@ -97,7 +97,7 @@
 <path fill="#3b2f12" stroke="#fbbf24" stroke-width="1.3" d="M600.5,-292.5C600.5,-292.5 521.5,-292.5 521.5,-292.5 515.5,-292.5 509.5,-286.5 509.5,-280.5 509.5,-280.5 509.5,-253.5 509.5,-253.5 509.5,-247.5 515.5,-241.5 521.5,-241.5 521.5,-241.5 600.5,-241.5 600.5,-241.5 606.5,-241.5 612.5,-247.5 612.5,-253.5 612.5,-253.5 612.5,-280.5 612.5,-280.5 612.5,-286.5 606.5,-292.5 600.5,-292.5"/>
 <text text-anchor="middle" x="561" y="-276.9" font-family="Inter" font-size="12.00" fill="#e6edf5">W2&#45;ParserB</text>
 <text text-anchor="middle" x="561" y="-263.9" font-family="Inter" font-size="12.00" fill="#e6edf5">ParserMethods</text>
-<text text-anchor="middle" x="561" y="-250.9" font-family="Inter" font-size="12.00" fill="#e6edf5">8 rows left</text>
+<text text-anchor="middle" x="561" y="-250.9" font-family="Inter" font-size="12.00" fill="#e6edf5">6 rows left</text>
 </g>
 <!-- Z2&#45;&gt;P2B -->
 <g id="edge6" class="edge">
