@@ -5,14 +5,15 @@ The item reduces the builder/input/parser source wall manifest by
 source-encoding and denoting three builder scalar slices, corrects the six
 adapter-parity-shifted `zigolean_json_ext.zig` wall ranges, and advances the
 multiplicity-aware dict and raw-payload/release bridge.  The manifest has
-closed twenty-six pinned builder rows: seven whose source-level contracts
+closed twenty-nine pinned builder rows: seven whose source-level contracts
 live in `BuilderSourceContracts`, four refcount-lane rows whose contracts live
 in `RefcountLane`, six source contracts in `Utf8Strict`, `ListOwnership`,
-`DictOwnership`, `ReleaseInline` and `FusedSourceContracts`, and nine rows in
-`UnicodeSourceContracts` and `FusedControlContracts`; it records the remaining
-21 source walls, including `newUtf8String` (whose model abstracts string
-contents) and the unresolved transition/loop, aggregate and extern rows.
-Residual walls are recorded explicitly in the ledger below.
+`DictOwnership`, `ReleaseInline` and `FusedSourceContracts`, nine rows in
+`UnicodeSourceContracts` and `FusedControlContracts`, and the three Fused
+key-cache rows in `FusedCacheContracts`; it records the remaining 18 source
+walls, including `newUtf8String` (whose model abstracts string contents) and
+the unresolved transition/loop, aggregate and extern rows.  Residual walls are
+recorded explicitly in the ledger below.
 -/
 import Zjson.MemoryBridge.R4bChecks
 import Zjson.MemoryBridge.DictMultiplicity
@@ -26,6 +27,7 @@ import Zjson.MemoryBridge.DictOwnership
 import Zjson.MemoryBridge.FusedSourceContracts
 import Zjson.MemoryBridge.UnicodeSourceContracts
 import Zjson.MemoryBridge.FusedControlContracts
+import Zjson.MemoryBridge.FusedCacheContracts
 import Zjson.MemoryBridge.ShippedFaultFreedom
 import Zjson.CPython.ApiChecks
 import Zjson.Theory.ZigSubset.SourceClosure.BuilderScalars
@@ -50,7 +52,7 @@ def r4cObligations : List R4bObligation :=
   , ⟨"R4c-DICT-3", "dictOwnership", "proved",
       "DictMultiplicity.dictReplace_multiSafe / knownHashSetItem_replace_multiSafe / dictSource_pair_replace_multiSafe / DictMultiPairSuccess / DictMultiPairFailure / dictSourceLoop_ok_multiSafe / dictSourceLoop_fail_multiSafe: duplicate-key replace and frame-based pair-loop composition under Invocation.MultiSafe"⟩
   , ⟨"R4c-SRC-3", "sourceClosure", "proved",
-      "BuilderSourceContracts holds 36 exact source pins (20 historical plus 16 Unicode writers, Fused control rows and their capacity/entry facts); UnicodeSourceContracts and FusedControlContracts close newAsciiString, newUnicodeKnown, newUnicodeFromCodes, Fused.init, Fused.cacheUsable, Fused.begin, Fused.beginArray, Fused.buildList and Fused.buildDict; newUtf8String remains a wall because its model abstracts string contents; builderInputWallZ0Features records the exact residual features for the remaining 21 wall rows"⟩
+      "BuilderSourceContracts holds 36 exact source pins (20 historical plus 16 Unicode writers, Fused control rows and their capacity/entry facts); UnicodeSourceContracts and FusedControlContracts close newAsciiString, newUnicodeKnown, newUnicodeFromCodes, Fused.init, Fused.cacheUsable, Fused.begin, Fused.beginArray, Fused.buildList and Fused.buildDict; FusedCacheContracts pins six key-cache source slices and closes Fused.findKey, Fused.rememberKey and Fused.keyCache over KeyCacheState and the local allocator; newUtf8String remains a wall because its model abstracts string contents; builderInputWallZ0Features records the exact residual features for the remaining 18 wall rows"⟩
   , ⟨"R4c-LANE-1", "sourceClosure", "proved",
       "RefcountLane.retainCachedLane_of_lt / retainCachedLane_at_max / retainCached_lane_multiSafe / newNone_source_lane / newTrue_source_lane / newFalse_source_lane: pinned low-32-bit lane add, alias cast, conditional store and immortal saturation correspond to Invocation.retainCachedModel under MultiSafe; closedBuilderSourceWalls records the four closed rows"⟩
   , ⟨"R4c-FF-1", "inputBuffer", "proved",
@@ -62,33 +64,38 @@ def r4cObligations : List R4bObligation :=
   , ⟨"R4c-WALL-2", "inputBuffer", "external",
       "RawPayloadBridge.rawPayloadResidualWalls (5) remain exact: pyObject_payloadExtent_source_shape (no bytearray/memoryview constructor), bufferLength_nonExact_wall (BufferLength admits 0 and 7 on the same dict cell), C3Model.releaseOne_erases_cell_wall contrasted with rawPayload_release_preserves_cell, C3Walls.byteArrayAsString_raw_arbitrary / objectGetBuffer_raw_len_arbitrary and C3Walls.objectGetBuffer_release_can_target_other; rawPayload_release_contract remains a parallel conjunction with no image-to-invocation heap correspondence"⟩
   , ⟨"R4c-WALL-3", "sourceWalls", "wall",
-      "BuilderSourceWalls.builderInputWalls reduced from 47 to 40 by the seven BuilderSourceContracts rows, to 36 by the four RefcountLane rows, to 30 by the six builder source contracts, and to 21 by the nine UnicodeSourceContracts/FusedControlContracts rows (newAsciiString, newUnicodeKnown, newUnicodeFromCodes, Fused.init, Fused.cacheUsable, Fused.begin, Fused.beginArray, Fused.buildList, Fused.buildDict); newUtf8String and the remaining 21 rows stay walls for abstracted content/transition/loop, aggregate layout or extern forms; builderInputWallZ0Features records required features for the remaining 21 rows"⟩
+      "BuilderSourceWalls.builderInputWalls reduced from 47 to 40 by the seven BuilderSourceContracts rows, to 36 by the four RefcountLane rows, to 30 by the six builder source contracts, to 21 by the nine UnicodeSourceContracts/FusedControlContracts rows (newAsciiString, newUnicodeKnown, newUnicodeFromCodes, Fused.init, Fused.cacheUsable, Fused.begin, Fused.beginArray, Fused.buildList, Fused.buildDict), and to 18 by FusedCacheContracts (Fused.findKey, Fused.rememberKey, Fused.keyCache); newUtf8String and the remaining 18 rows stay walls for abstracted content/transition/loop, aggregate layout or extern forms; builderInputWallZ0Features records required features for the remaining 18 rows"⟩
   , ⟨"R4c-SRC-4", "sourceClosure", "proved",
-      "Utf8Strict.utf8StepStrict_contract / utf8StepStrict_read_contract / scanUtf8Body_contract / scanUtf8Body_read_contract, ListOwnership.newListFromRefs_contract, DictOwnership.newDictFromRefs_contract, ReleaseInline.release_inline_contract, FusedSourceContracts.Fused_releaseRange_contract / Fused_finishValue_contract, UnicodeSourceContracts.newAsciiString_contract / newUnicodeKnown_contract / newUnicodeFromCodes_contract, FusedControlContracts.Fused_init_contract / Fused_cacheUsable_contract / Fused_begin_contract / Fused_beginArray_contract / Fused_buildList_contract / Fused_buildDict_contract: exact source pins, denotations and memory/ownership contracts under MultiSafe; builderInputWalls 36 -> 30 -> 21 and builderInputWallZ0Features 36 -> 30 -> 21"⟩
+      "Utf8Strict.utf8StepStrict_contract / utf8StepStrict_read_contract / scanUtf8Body_contract / scanUtf8Body_read_contract, ListOwnership.newListFromRefs_contract, DictOwnership.newDictFromRefs_contract, ReleaseInline.release_inline_contract, FusedSourceContracts.Fused_releaseRange_contract / Fused_finishValue_contract, UnicodeSourceContracts.newAsciiString_contract / newUnicodeKnown_contract / newUnicodeFromCodes_contract, FusedControlContracts.Fused_init_contract / Fused_cacheUsable_contract / Fused_begin_contract / Fused_beginArray_contract / Fused_buildList_contract / Fused_buildDict_contract, FusedCacheContracts.Fused_findKey_contract / Fused_keyCache_contract / Fused_rememberKey_contract: exact source pins, denotations and memory/ownership contracts under MultiSafe; builderInputWalls 36 -> 30 -> 21 -> 18 and builderInputWallZ0Features 36 -> 30 -> 21 -> 18"⟩
   , ⟨"R4c-WALL-4", "sourceWalls", "wall",
-      "builderInputWalls retains 21 rows: newBigInt, newFloatLexeme, newUtf8String, Fused.deinit, Fused.findKey, Fused.rememberKey, Fused.keyCache, Fused.ensure, Fused.pushBuilt, Fused.reserve, Fused.pushCached, Fused.push, Fused.end, KeyCache, Py_buffer, raiseFusedFailure, isSubtype, docView, fusedLoads, zigolean_fused_materialize, zigolean_tiny_materialize; rawPayloadResidualWalls remains 5 exact interfaces"⟩ ]
+      "builderInputWalls retains 18 rows: newBigInt, newFloatLexeme, newUtf8String, Fused.deinit, Fused.ensure, Fused.pushBuilt, Fused.reserve, Fused.pushCached, Fused.push, Fused.end, KeyCache, Py_buffer, raiseFusedFailure, isSubtype, docView, fusedLoads, zigolean_fused_materialize, zigolean_tiny_materialize; rawPayloadResidualWalls remains 5 exact interfaces"⟩ ]
 
 theorem r4cObligation_ids_distinct :
     (r4cObligations.map (fun o => o.id)).Nodup := by decide
 
-theorem witness_source_wall_count_21 :
-    builderInputWalls.length = 21 ∧
+theorem witness_source_wall_count_18 :
+    builderInputWalls.length = 18 ∧
       builderInputWalls.all (fun w => w.startLine ≤ w.endLine) = true := by
   refine ⟨builderInputWalls_count, ?_⟩
   decide
 
 theorem witness_builder_source_contracts_closed :
-    builderInputWalls.length = 21 ∧
+    builderInputWalls.length = 18 ∧
       builderSourceSliceTexts.length = 36 ∧
       closedBuilderOwnershipWalls.length = 6 ∧
       closedBuilderUnicodeControlWalls.length = 9 ∧
-      builderInputWallZ0Features.length = 21 ∧
+      closedBuilderCacheWalls.length = 3 ∧
+      builderInputWallZ0Features.length = 18 ∧
       closedBuilderOwnershipWalls.all
         (fun s => builderInputWalls.all (fun w => w.symbol != s)) = true ∧
       closedBuilderUnicodeControlWalls.all
+        (fun s => builderInputWalls.all (fun w => w.symbol != s)) = true ∧
+      closedBuilderCacheWalls.all
         (fun s => builderInputWalls.all (fun w => w.symbol != s)) = true := by
   refine ⟨builderInputWalls_count, by decide, closedBuilderOwnershipWalls_count,
-    closedBuilderUnicodeControlWalls_count, builderInputWallZ0Features_count, ?_, ?_⟩
+    closedBuilderUnicodeControlWalls_count, closedBuilderCacheWalls_count,
+    builderInputWallZ0Features_count, ?_, ?_, ?_⟩
+  · decide
   · decide
   · decide
 
@@ -135,7 +142,7 @@ theorem witness_dict_replace_multiSafe :
 
 theorem witness_builder_source_contracts :
     builderSourceSliceTexts.length = 36 ∧
-      builderInputWallZ0Features.length = 21 ∧
+      builderInputWallZ0Features.length = 18 ∧
       (builderInputWallZ0Features.map Prod.fst) =
         builderInputWalls.map (fun w => w.symbol) := by
   refine ⟨by decide, builderInputWallZ0Features_count, ?_⟩
@@ -546,7 +553,7 @@ theorem witness_dictSourceLoop_fail_multiSafe_closed :
 
 #print axioms r4cObligations
 #print axioms r4cObligation_ids_distinct
-#print axioms witness_source_wall_count_21
+#print axioms witness_source_wall_count_18
 #print axioms witness_builder_source_contracts_closed
 #print axioms Zjson.MemoryBridge.newAsciiString_contract
 #print axioms Zjson.MemoryBridge.newUnicodeKnown_contract
@@ -558,6 +565,11 @@ theorem witness_dictSourceLoop_fail_multiSafe_closed :
 #print axioms Zjson.MemoryBridge.Fused_buildList_contract
 #print axioms Zjson.MemoryBridge.Fused_buildDict_contract
 #print axioms Zjson.MemoryBridge.closedBuilderUnicodeControlWalls_count
+#print axioms Zjson.MemoryBridge.closedBuilderCacheWalls_count
+#print axioms Zjson.MemoryBridge.keyHashSlot_eq_mod
+#print axioms Zjson.MemoryBridge.Fused_findKey_contract
+#print axioms Zjson.MemoryBridge.Fused_keyCache_contract
+#print axioms Zjson.MemoryBridge.Fused_rememberKey_contract
 #print axioms Zjson.MemoryBridge.witness_newAsciiString_empty
 #print axioms Zjson.MemoryBridge.witness_newUnicodeFromCodes_empty
 #print axioms Zjson.MemoryBridge.witness_newUnicodeKnown_ascii_empty

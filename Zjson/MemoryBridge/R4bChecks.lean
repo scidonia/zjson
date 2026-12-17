@@ -78,7 +78,7 @@ def r4bObligations : List R4bObligation :=
   , ⟨"R4b-WALL-1", "refcounts", "proved",
       "MultiRelease.c3_decRef_not_oneOccurrence / c3_bufferRelease_not_oneOccurrence"⟩
   , ⟨"R4b-WALL-2", "ffiBoundary", "proved",
-      "C3Model.releaseOne_erases_cell_wall and BuilderSourceWalls.builderInputWalls (21 anchored rows after the refcount-lane, source-contract, builder-ownership and Unicode/Fused control closures)"⟩
+      "C3Model.releaseOne_erases_cell_wall and BuilderSourceWalls.builderInputWalls (18 anchored rows after the refcount-lane, source-contract, builder-ownership, Unicode/Fused control and key-cache closures)"⟩
   , ⟨"R4b-WALL-3", "inputBuffer", "external",
       "Zjson.CPython.PyObject has no bytearray or memoryview payload constructor; C3Model uses live-object BufferLength representatives and records the wall"⟩ ]
 
@@ -309,7 +309,7 @@ theorem witness_parser_alloc :
     exact ⟨[(1, .cpython)], rfl⟩
 
 theorem witness_source_walls :
-    0 < builderInputWalls.length ∧ builderInputWalls.length = 21 := by
+    0 < builderInputWalls.length ∧ builderInputWalls.length = 18 := by
   refine ⟨?_, builderInputWalls_count⟩
   rw [builderInputWalls_count]
   decide

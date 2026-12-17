@@ -17,8 +17,10 @@ low-32-bit lane add/alias/wrap store to `Invocation.retainCachedModel` and
 `Invocation.MultiSafe`.  `newUtf8String` remains a wall because its model does
 not relate the returned string's contents to the pinned bytes.  The additional
 pins include the Unicode writer slices and the Fused control slices closed by
-`UnicodeSourceContracts` and `FusedControlContracts`.  The canonical residual
-Z0 feature census for the remaining 21 rows is
+`UnicodeSourceContracts` and `FusedControlContracts`.  `FusedCacheContracts`
+closes `Fused.findKey`, `Fused.rememberKey` and `Fused.keyCache` over
+`KeyCacheState` and the local allocator.  The canonical residual Z0 feature
+census for the remaining 18 rows is
 `BuilderSourceWalls.builderInputWallZ0Features`.
 -/
 import Zjson.MemoryBridge.DictMultiplicity
@@ -829,10 +831,11 @@ theorem witness_newUtf8String_denotation {S : Singletons} {E : Env}
 
 /-! ## Residual Z0 feature walls
 
-The canonical residual feature census for the remaining 21 wall rows lives in
+The canonical residual feature census for the remaining 18 wall rows lives in
 `BuilderSourceWalls.builderInputWallZ0Features`; this module keeps only the
 source-level semantic contracts above, while `RefcountLane` carries the
-refcount-lane closures.
+refcount-lane closures and `FusedCacheContracts` carries the key-cache
+closures.
 -/
 
 /-! ## Axiom census -/
@@ -841,6 +844,7 @@ refcount-lane closures.
 #print axioms allocPost_multiSafe
 #print axioms builderSourceSliceTexts
 #print axioms Zjson.MemoryBridge.closedBuilderSourceWalls_count
+#print axioms Zjson.MemoryBridge.closedBuilderCacheWalls_count
 #print axioms retainCachedDenotes
 #print axioms retainCached_denotation_multiSafe
 #print axioms newNoneDenotes

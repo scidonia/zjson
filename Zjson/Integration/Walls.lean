@@ -13,8 +13,8 @@ The package records four independent groups:
   `Zjson/ParserProof/FusedRefinement/SourceParser.lean:412,422`) and the
   Z0 source-closure `wallRows` (49 rows,
   `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:47,80`);
-* builder/input and memory boundary: `builderInputWalls` (21 rows,
-  `Zjson/MemoryBridge/BuilderSourceWalls.lean:52,89`), the raw-payload
+* builder/input and memory boundary: `builderInputWalls` (18 rows,
+  `Zjson/MemoryBridge/BuilderSourceWalls.lean:54,99`), the raw-payload
   residual list (5 rows, `Zjson/MemoryBridge/RawPayloadBridge.lean:257,261`),
   and the named memory/input counterexample walls in
   `Zjson/MemoryBridge/{BoundaryWalls,C3Walls,ParserFrameWall}.lean`;
@@ -77,11 +77,11 @@ def wallLines : List WallLine :=
       "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 80,
       "Z0 wall manifest cardinality 49"⟩,
     ⟨"builder-input", "builderInputWalls",
-      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 52,
-      "21 shipped builder/input/parser source wall rows"⟩,
+      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 54,
+      "18 shipped builder/input/parser source wall rows"⟩,
     ⟨"builder-input", "builderInputWalls_count",
-      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 89,
-      "builder/input wall manifest cardinality 21"⟩,
+      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 99,
+      "builder/input wall manifest cardinality 18"⟩,
     ⟨"raw-payload", "rawPayloadResidualWalls",
       "Zjson/MemoryBridge/RawPayloadBridge.lean", 257,
       "5 residual raw-payload CPython boundary walls"⟩,
@@ -189,7 +189,7 @@ def wallCounts : WallCounts :=
 
 theorem wallCounts_exact :
     wallCounts =
-      { parserSource := 27, z0Source := 49, builderInput := 21,
+      { parserSource := 27, z0Source := 49, builderInput := 18,
         encoderSource := 22, rawPayload := 5, floatGaps := 6 } := by
   unfold wallCounts
   rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
@@ -232,7 +232,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 /-- The kernel-checked wall package carried by the integration layer. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
-    { parserSource := 27, z0Source := 49, builderInput := 21,
+    { parserSource := 27, z0Source := 49, builderInput := 18,
       encoderSource := 22, rawPayload := 5, floatGaps := 6 }
   lines_length : wallLines.length = 33
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true

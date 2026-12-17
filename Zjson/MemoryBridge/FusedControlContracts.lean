@@ -66,9 +66,12 @@ structure FusedFrame where
   failed : Bool
 deriving Repr, DecidableEq
 
-/-- One cached member-name entry; its object is the cache's owned reference. -/
+/-- One cached member-name entry; its object is the cache's owned reference,
+and its logical key is the stored byte slice and its length. -/
 structure KeyEntry where
   obj : ObjId
+  len : Nat := 0
+  bytes : List UInt8 := []
 deriving Repr, DecidableEq
 
 /-- The open-addressed key cache state read by `cacheUsable` and `findKey`. -/
@@ -79,20 +82,36 @@ structure KeyCacheState where
   disabled : Bool
 deriving Repr, DecidableEq
 
+/-- The occupied slot count of the table. -/
+def KeyCacheState.occupied (kc : KeyCacheState) : Nat :=
+  (kc.slots.filterMap id).length
+
 /-- The cached object ids in slot order. -/
 def KeyCacheState.ids (kc : KeyCacheState) : List ObjId :=
   kc.slots.filterMap (fun s => Option.map KeyEntry.obj s)
+
+theorem KeyCacheState.ids_eq_map (kc : KeyCacheState) :
+    kc.ids = (kc.slots.filterMap id).map KeyEntry.obj := by
+  unfold KeyCacheState.ids
+  induction kc.slots with
+  | nil => rfl
+  | cons x xs ih =>
+      cases x with
+      | none => simpa [List.filterMap] using ih
+      | some e => simp [List.filterMap, ih]
 
 /-- Every cached object id is backed by an owned occurrence in the invocation. -/
 def KeyCacheState.OwnedBound (kc : KeyCacheState) (inv : Invocation) : Prop :=
   ∀ o, kc.ids.occurs o ≤ inv.owned.occurs o
 
 /-- Key-cache coherence: at most the fixed table capacity, no more used slots
-than stored slots, and every cached object accounted for in ownership. -/
+than stored slots, the used counter equals the occupied slot count, and every
+cached object accounted for in ownership. -/
 def KeyCacheState.Inv (inv : Invocation) (kc : KeyCacheState) : Prop :=
   kc.slots.length = keyCacheSlots ∧
   kc.used ≤ keyCacheMaxLoad ∧
   kc.used ≤ kc.slots.length ∧
+  kc.used = kc.occupied ∧
   kc.OwnedBound inv
 
 /-- The receiver fields of `Fused` relevant to the control methods. -/
@@ -564,9 +583,15 @@ private theorem replicate_none_filterMap_fused (n : Nat) :
   | zero => rfl
   | succ n ih => simp [List.replicate, ih]
 
+private theorem replicate_none_id_filterMap_fused (n : Nat) :
+    (List.replicate n (none : Option KeyEntry)).filterMap id = [] := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [List.replicate, ih]
+
 private theorem sampleDisabledKeyCache_inv :
     KeyCacheState.Inv sampleInvocation sampleDisabledKeyCache := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · show (List.replicate keyCacheSlots (none : Option KeyEntry)).length =
       keyCacheSlots
     exact replicate_length_fused keyCacheSlots none
@@ -576,6 +601,11 @@ private theorem sampleDisabledKeyCache_inv :
       (none : Option KeyEntry)).length
     rw [replicate_length_fused]
     exact Nat.zero_le _
+  · show (0 : Nat) = (sampleDisabledKeyCache.occupied)
+    unfold KeyCacheState.occupied
+    change 0 = ((List.replicate keyCacheSlots (none : Option KeyEntry)).filterMap id).length
+    rw [replicate_none_id_filterMap_fused]
+    rfl
   · unfold KeyCacheState.OwnedBound KeyCacheState.ids
     rw [replicate_none_filterMap_fused]
     intro o
