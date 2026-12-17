@@ -18,10 +18,10 @@ The package records four independent groups:
   residual list (5 rows, `Zjson/MemoryBridge/RawPayloadBridge.lean:257,261`),
   and the named memory/input counterexample walls in
   `Zjson/MemoryBridge/{BoundaryWalls,C3Walls,ParserFrameWall}.lean`;
-* encoder closure: `r8Walls` (19 rows,
-  `Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean:95,203`) and
-  `floatRealizationGaps` (5 rows,
-  `Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean:297,345`);
+* encoder closure: `r8Walls` (14 rows,
+  `Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean:100,183`) and
+  `floatRealizationGaps` (4 rows,
+  `Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean:301,342`);
 * external boundary: the five `Zjson.MemoryBridge.externalAssumptions`
   entries and the `Zjson.CPython.externalBoundary` list (including the
   open X4/X5 entries and the refuted raw-hash agreement).
@@ -137,17 +137,17 @@ def wallLines : List WallLine :=
       "Zjson/ParserProof/FusedRefinement/Witnesses.lean", 113,
       "all-fuel relation false at fuel zero"⟩,
     ⟨"encoder-source", "r8Walls",
-      "Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean", 95,
-      "19 remaining encoder source/branch walls"⟩,
+      "Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean", 100,
+      "14 remaining encoder source/branch walls"⟩,
     ⟨"encoder-source", "r8Walls_length",
-      "Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean", 203,
-      "encoder wall manifest cardinality 19"⟩,
+      "Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean", 183,
+      "encoder wall manifest cardinality 14"⟩,
     ⟨"encoder-source", "floatRealizationGaps",
-      "Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean", 297,
-      "5 float renderer realization/primitive gaps"⟩,
+      "Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean", 301,
+      "4 float renderer realization/primitive gaps"⟩,
     ⟨"encoder-source", "floatRealizationGaps_length",
-      "Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean", 345,
-      "float realization gap cardinality 5"⟩,
+      "Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean", 342,
+      "float realization gap cardinality 4"⟩,
     ⟨"memory-register", "obligations_not_all_unproved",
       "Zjson/MemoryBridge/Register.lean", 172,
       "memory bridge obligation register is not all proved"⟩,
@@ -190,7 +190,7 @@ def wallCounts : WallCounts :=
 theorem wallCounts_exact :
     wallCounts =
       { parserSource := 27, z0Source := 39, builderInput := 18,
-        encoderSource := 19, rawPayload := 5, floatGaps := 5 } := by
+        encoderSource := 14, rawPayload := 5, floatGaps := 4 } := by
   unfold wallCounts
   rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
     Zjson.Theory.ZigSubset.SourceClosure.wallRows_length,
@@ -233,7 +233,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
     { parserSource := 27, z0Source := 39, builderInput := 18,
-      encoderSource := 19, rawPayload := 5, floatGaps := 5 }
+      encoderSource := 14, rawPayload := 5, floatGaps := 4 }
   lines_length : wallLines.length = 33
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
   memory_has_unproved_obligation :
