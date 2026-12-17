@@ -35,6 +35,7 @@ reached through the type parser, not this set. -/
 inductive Builtin where
   | asCast | intCast | truncate | bitCast | ptrCast | alignCast | splat | ctz | clz
   | intFromBool | intFromPtr
+  | memset | memcpy | sliceToEnd
   | reduceOr
   | sizeOf | offsetOf | compileError | importModule | exportSymbol
   deriving Repr, BEq, DecidableEq

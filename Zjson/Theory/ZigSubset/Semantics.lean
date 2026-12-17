@@ -61,6 +61,8 @@ semantics' report that the program left the admitted domain. -/
 inductive SemFault where
   | mem (f : MemFault)
   | unsupportedLayout
+  | overlap
+  | lengthMismatch
   | overflow
   | underflow
   | unsupportedSignedArith
@@ -210,11 +212,41 @@ def execThen (r : TaskRes) (k : State → TaskRes) : TaskRes :=
 def liftAccess : AccessFault → SemFault
   | .mem f => .mem f
   | .unsupportedLayout => .unsupportedLayout
+  | .overlap => .overlap
+  | .lengthMismatch => .lengthMismatch
 
 /-- Lift an `Except AccessFault` into `Except SemFault`. -/
 def liftAccessExcept {α : Type} : Except AccessFault α → Except SemFault α
   | .ok x => .ok x
   | .error f => .error (liftAccess f)
+
+/-- Slice a fixed-array field of a struct through a single-item pointer,
+checking the field declaration, the layout slot, the result slice type, the
+descriptor's `usize` range, and the element bounds. Open ranges use the full
+array length as the upper bound. -/
+def evalFieldSlice (p : Program) (d : PtrDesc) (elemTy : Ty)
+    (field : String) (resTy : Ty) (lo : Nat) (hi? : Option Nat) :
+    Except SemFault Val :=
+  match elemTy with
+  | .strct sn _ fts =>
+      match lookupPair? fts field, p.layout.lookup sn with
+      | some (.array n elem), some entry =>
+          match lookupPair? entry.offsets field, elem.byteSize? with
+          | some off, some sz =>
+              if !(resTy == Ty.slice (decide d.isConst) elem) ||
+                 !(decide (off + n * sz ≤ entry.size)) then
+                .error .unsupportedLayout
+              else if decide (d.offset + off + n * sz > SliceDesc.maxUsize) then
+                .error .overflow
+              else
+                let hi := hi?.getD n
+                if hi < lo ∨ n < hi then .error (.mem .outOfBounds)
+                else .ok (Val.slice
+                  ⟨d.alloc, d.offset + off + lo * sz, (hi - lo) * sz,
+                    if d.isConst then .readOnly else .writable⟩ elem)
+          | _, _ => .error .unsupportedLayout
+      | _, _ => .error .unsupportedLayout
+  | _ => .error .typeMismatch
 
 
 /-! ## Value operations -/
@@ -880,6 +912,10 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                         | .ok d' => .ev (.ok (.slice d' elem) st''')
                         | .error f => .ev (.fault (.mem f))
                     | none => .ev (.fault .unsupportedLayout)
+                | .manyPtr d elem, some l, some h =>
+                    match PtrOps.subslice? d elem l h with
+                    | .ok sd => .ev (.ok (.slice sd elem) st''')
+                    | .error f => .ev (.fault (liftAccess f))
                 | _, _, _ => .ev (.fault .typeMismatch))))
       | .field _ _ a name =>
           evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
@@ -1043,7 +1079,57 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                       | none => .ev (.fault .typeMismatch)
                     else .ev (.fault .typeMismatch)
                 | _, _ => .ev (.fault .typeMismatch))
-          | .memcpy, _ => .ev (.fault .unsupported)
+          | .memset, [d, v] =>
+              evalThen (runTask p o fuel (.expr st d)) (fun vd st' =>
+                evalThen (runTask p o fuel (.expr st' v)) (fun vv st'' =>
+                  match vd with
+                  | .slice sd elem =>
+                      match liftAccessExcept (SliceOps.memset? sd elem st''.heap vv) with
+                      | .ok h' => .ev (.ok (.scalar .unit) { st'' with heap := h' })
+                      | .error f => .ev (.fault f)
+                  | _ => .ev (.fault .typeMismatch)))
+          | .memcpy, [d, src] =>
+              evalThen (runTask p o fuel (.expr st d)) (fun vd st' =>
+                evalThen (runTask p o fuel (.expr st' src)) (fun vs st'' =>
+                  match vd, vs with
+                  | .slice dd de, .slice ds se =>
+                      if de == se then
+                        match liftAccessExcept (SliceOps.memcpy? dd ds de st''.heap) with
+                        | .ok h' => .ev (.ok (.scalar .unit) { st'' with heap := h' })
+                        | .error f => .ev (.fault f)
+                      else .ev (.fault .typeMismatch)
+                  | _, _ => .ev (.fault .typeMismatch)))
+          | .sliceToEnd, [base, lo] =>
+              evalThen (runTask p o fuel (.expr st base)) (fun v st' =>
+                evalThen (runTask p o fuel (.expr st' lo)) (fun vl st'' =>
+                  match v, vl.asNat? with
+                  | .slice d elem, some l =>
+                      match elem.byteSize? with
+                      | some sz =>
+                          match Slice.subslice? d (l * sz) d.length with
+                          | .ok d' => .ev (.ok (.slice d' elem) st'')
+                          | .error f => .ev (.fault (.mem f))
+                      | none => .ev (.fault .unsupportedLayout)
+                  | _, _ => .ev (.fault .typeMismatch)))
+          | .fieldSlice fname, [base, lo] =>
+              evalThen (runTask p o fuel (.expr st base)) (fun v st' =>
+                evalThen (runTask p o fuel (.expr st' lo)) (fun vl st'' =>
+                  match v, vl.asNat? with
+                  | .singlePtr d elemTy, some l =>
+                      match evalFieldSlice p d elemTy fname ty l none with
+                      | .ok v => .ev (.ok v st'')
+                      | .error f => .ev (.fault f)
+                  | _, _ => .ev (.fault .typeMismatch)))
+          | .fieldSlice fname, [base, lo, hi] =>
+              evalThen (runTask p o fuel (.expr st base)) (fun v st' =>
+                evalThen (runTask p o fuel (.expr st' lo)) (fun vl st'' =>
+                  evalThen (runTask p o fuel (.expr st'' hi)) (fun vh st''' =>
+                    match v, vl.asNat?, vh.asNat? with
+                    | .singlePtr d elemTy, some l, some hgt =>
+                        match evalFieldSlice p d elemTy fname ty l (some hgt) with
+                        | .ok v => .ev (.ok v st''')
+                        | .error f => .ev (.fault f)
+                    | _, _, _ => .ev (.fault .typeMismatch))))
           | _, _ => .ev (.fault .unsupported)
       | .typeRef _ _ => .ev (.fault (.unmodeledComptime "type reference"))
       | .structLit _ t fields =>

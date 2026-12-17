@@ -26,6 +26,8 @@ subset does not model in memory. -/
 inductive AccessFault where
   | mem (f : MemFault)
   | unsupportedLayout
+  | overlap
+  | lengthMismatch
 deriving Repr, DecidableEq
 
 /-! ## Byte assembly over slices -/
@@ -103,6 +105,85 @@ def writeElem? (s : Slice) (elem : Ty) (h : Heap) (i : Nat) (v : Val) :
     | _, _ => .error .unsupportedLayout
   else .error (.mem .readOnlyWrite)
 
+/-- Fill `len` bytes starting at `base` with repeated little-endian copies of
+the low `sz` bytes of `n`, initializing each written byte and preserving all
+other bytes and initialization bits. The caller checks that `0 < sz` and
+`len % sz = 0`. -/
+def fillAlloc (a : Alloc) (base len n sz : Nat) : Alloc :=
+  { a with
+    bytes := fun x =>
+      if base ≤ x ∧ x < base + len then
+        UInt8.ofNat (Nat.shiftRight n (8 * ((x - base) % sz)))
+      else a.bytes x,
+    init := fun x =>
+      if base ≤ x ∧ x < base + len then true else a.init x }
+
+/-- Copy `len` bytes from `sa` at `srcBase` to `da` at `dstBase`,
+initializing the destination range and preserving all other destination bytes
+and initialization bits. The caller checks source liveness, bounds, and
+initialization. -/
+def copyAlloc (da sa : Alloc) (dstBase srcBase len : Nat) : Alloc :=
+  { da with
+    bytes := fun x =>
+      if dstBase ≤ x ∧ x < dstBase + len then
+        sa.bytes (srcBase + (x - dstBase))
+      else da.bytes x,
+    init := fun x =>
+      if dstBase ≤ x ∧ x < dstBase + len then true else da.init x }
+
+/-- Fill a writable slice with a repeating element value. Fault order: slice
+bounds, writability, then a modeled positive-width element range with a whole
+number of elements and an in-range value. -/
+def memset? (s : Slice) (elem : Ty) (h : Heap) (v : Val) :
+    Except AccessFault Heap :=
+  match s.boundsFault? h with
+  | some f => .error (.mem f)
+  | none =>
+      if !s.writable then .error (.mem .readOnlyWrite)
+      else
+        match elem.byteSize?, elem.maxValue?, v.asNat? with
+        | some sz, some m, some n =>
+            if decide (0 < sz ∧ s.length % sz = 0 ∧ n ≤ m) then
+              match h.lookup s.alloc with
+              | some a => .ok (h.setAlloc s.alloc (fillAlloc a s.offset s.length n sz))
+              | none => .error (.mem .deadAllocation)
+            else .error .unsupportedLayout
+        | _, _, _ => .error .unsupportedLayout
+
+/-- Copy a source slice into a disjoint writable destination slice of the same
+byte length. Fault order: destination bounds, source bounds, destination
+writability, length equality, disjointness, modeled element shape, then source
+liveness and initialization; the heap is replaced only after every check
+succeeds. -/
+def memcpy? (dst src : Slice) (elem : Ty) (h : Heap) :
+    Except AccessFault Heap :=
+  match dst.boundsFault? h with
+  | some f => .error (.mem f)
+  | none =>
+      match src.boundsFault? h with
+      | some f => .error (.mem f)
+      | none =>
+          if !dst.writable then .error (.mem .readOnlyWrite)
+          else if dst.length ≠ src.length then .error .lengthMismatch
+          else if !Slice.disjoint dst src then .error .overlap
+          else
+            match elem.byteSize? with
+            | none => .error .unsupportedLayout
+            | some sz =>
+                if decide (0 < sz ∧ dst.length % sz = 0) then
+                  match h.lookup src.alloc with
+                  | none => .error (.mem .deadAllocation)
+                  | some sa =>
+                      match Ptr.uninit? sa src.offset src.length with
+                      | some f => .error (.mem f)
+                      | none =>
+                          match h.lookup dst.alloc with
+                          | some da =>
+                              .ok (h.setAlloc dst.alloc
+                                (copyAlloc da sa dst.offset src.offset src.length))
+                          | none => .error (.mem .deadAllocation)
+                else .error .unsupportedLayout
+
 end SliceOps
 
 /-! ## Pointer helpers -/
@@ -126,6 +207,23 @@ def sub? (p : PtrDesc) (n : Nat) : Option PtrDesc :=
     let off := p.offset - d
     if off ≤ SliceDesc.maxUsize then some { p with offset := off } else none
   else none
+
+/-- Slice a many-item pointer from element `lo` up to element `hi`, using the
+logical element type's byte size. The element width must match the descriptor's
+byte width, `hi < lo` is an out-of-bounds range, and the exclusive end offset
+must fit the pinned `usize` range. The result is read-only exactly when the
+pointer is const. -/
+def subslice? (d : PtrDesc) (elem : Ty) (lo hi : Nat) :
+    Except AccessFault SliceDesc :=
+  match elem.byteSize? with
+  | none => .error .unsupportedLayout
+  | some sz =>
+      if sz ≠ d.elem.bytes then .error .unsupportedLayout
+      else if hi < lo then .error (.mem .outOfBounds)
+      else if d.offset + hi * sz ≤ SliceDesc.maxUsize then
+        .ok ⟨d.alloc, d.offset + lo * sz, (hi - lo) * sz,
+              if d.isConst then .readOnly else .writable⟩
+      else .error (.mem .outOfBounds)
 
 /-- View a pointer as a slice of `len` bytes. -/
 def toSlice? (p : PtrDesc) (len : Nat) : Option Slice :=

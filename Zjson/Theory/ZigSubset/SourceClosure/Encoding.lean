@@ -337,6 +337,43 @@ partial def addrTakenStmt (s : Zjson.JsonSurface.Syntax.Stmt) : List String :=
 
 end
 
+mutual
+
+/-- The slice type produced by slicing `base`: a slice keeps its constness, a
+many-item pointer becomes a slice of the same constness, and an array field of
+a struct reached through a pointer takes the pointer's constness. Direct array
+bases are not admitted here; slicing a struct array field through a pointer is
+lowered to `.fieldSlice`, while a direct array range has no Z0 `subslice`
+semantics. -/
+partial def rangeBaseSliceTy? (ctx : EncCtx)
+    (base : Zjson.JsonSurface.Syntax.Expr) : Option Ty :=
+  match base with
+  | .field _ recv fname =>
+      match inferEncTy ctx recv with
+      | some (.ptr c (.strct _ _ fts)) =>
+          match lookupPair? fts fname with
+          | some (.array _ elem) => some (.slice c elem)
+          | _ =>
+              match inferEncTy ctx base with
+              | some (.manyPtr c' elem) => some (.slice c' elem)
+              | some (.slice c' elem) => some (.slice c' elem)
+              | _ => none
+      | _ =>
+          match inferEncTy ctx base with
+          | some (.manyPtr c' elem) => some (.slice c' elem)
+          | some (.slice c' elem) => some (.slice c' elem)
+          | _ => none
+  | .ident _ n =>
+      match inferEncTy ctx base with
+      | some (.manyPtr c elem) => some (.slice c elem)
+      | some (.slice c elem) => some (.slice c elem)
+      | _ => none
+  | _ =>
+      match inferEncTy ctx base with
+      | some (.manyPtr c elem) => some (.slice c elem)
+      | some (.slice c elem) => some (.slice c elem)
+      | _ => none
+
 partial def inferEncTy (ctx : EncCtx)
     (e : Zjson.JsonSurface.Syntax.Expr) : Option Ty :=
   match e with
@@ -466,7 +503,18 @@ partial def inferEncTy (ctx : EncCtx)
       else none
   | .builtin _ .intFromPtr (.exprs args) =>
       if args.size == 1 then some Ty.usize else none
+  | .range _ base _ _ => rangeBaseSliceTy? ctx base
+  | .builtin _ .memset _ => some Ty.unit
+  | .builtin _ .memcpy _ => some Ty.unit
+  | .builtin _ .sliceToEnd (.exprs args) =>
+      if args.size == 2 then
+        match args[0]? with
+        | some base => rangeBaseSliceTy? ctx base
+        | none => none
+      else none
   | _ => none
+
+end
 
 private def zBinOp? : Zjson.JsonSurface.Syntax.BinOp → Option BinOp
   | .eq => some .eq
@@ -581,6 +629,54 @@ private def callSig? (ctx : EncCtx)
       | none => ctx.externSigs.find? (fun p => p.1 == n)
   | .field _ _ n => ctx.funcSigs.find? (fun p => p.1 == n)
   | _ => none
+
+/-- Recognise a range base that is a fixed-array struct field reached through
+a single-item pointer: returns the receiver expression, its pointer type, the
+result slice type (with the pointer's constness), and the field name when the
+field declaration and layout slot agree. -/
+private def ptrArrayField? (ctx : EncCtx)
+    (base : Zjson.JsonSurface.Syntax.Expr) :
+    Option (Zjson.JsonSurface.Syntax.Expr × Ty × Ty × String) :=
+  match base with
+  | .field _ recv fname =>
+      match inferEncTy ctx recv with
+      | some (.ptr c (.strct sn isExt fts)) =>
+          match lookupPair? fts fname with
+          | some (.array n elem) =>
+              match elem.byteSize?, ctx.layout.lookup sn with
+              | some sz, some entry =>
+                  match lookupPair? entry.offsets fname with
+                  | some off =>
+                      if decide (off + n * sz ≤ entry.size) then
+                        some (recv, .ptr c (.strct sn isExt fts), .slice c elem, fname)
+                      else none
+                  | none => none
+              | _, _ => none
+          | _ => none
+      | _ => none
+  | _ => none
+
+/-- Attach the expected-type equality or ascription cast to an encoded result. -/
+private def encResultWith (sp : Span) (expected : Option Ty)
+    (res : Expr) (resTy : Ty) : Except String (Expr × Ty) :=
+  match expected with
+  | none => .ok (res, resTy)
+  | some t =>
+      if t == resTy then .ok (res, resTy)
+      else if castOK .ascribe resTy t then
+        .ok (.cast sp .ascribe t res, t)
+      else .error s!"result {reprStr resTy} where {reprStr t} expected"
+
+mutual
+
+/-- Encode a slice bound expression, requiring an integer result type. -/
+partial def encodeBound (ctx : EncCtx)
+    (e : Zjson.JsonSurface.Syntax.Expr) : Except String Expr :=
+  match encodeEncExpr ctx false none e with
+  | .error msg => .error msg
+  | .ok (ee, ety) =>
+      if ety.isInt then .ok ee
+      else .error s!"slice bound has non-integer type {reprStr ety}"
 
 partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
     (e : Zjson.JsonSurface.Syntax.Expr) : Except String (Expr × Ty) :=
@@ -833,6 +929,45 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                       else if castOK .ascribe elem t then
                         .ok (.cast sp .ascribe t indexed, t)
                       else .error s!"index at {reprStr elem} where {reprStr t} expected"
+  | .range _ base lo hi =>
+      match ptrArrayField? ctx base with
+      | some (recv, pty, resTy, fname) =>
+          match encodeEncExpr ctx false (some pty) recv with
+          | .error msg => .error msg
+          | .ok (recvE, rty) =>
+              if rty != pty then
+                .error "range receiver type mismatch in Z0 source encoder"
+              else
+                match encodeBound ctx lo with
+                | .error msg => .error msg
+                | .ok loE =>
+                    match encodeBound ctx hi with
+                    | .error msg => .error msg
+                    | .ok hiE =>
+                        let res : Expr :=
+                          .builtin sp resTy (.fieldSlice fname) [recvE, loE, hiE]
+                        encResultWith sp expected res resTy
+      | none =>
+          match encodeEncExpr ctx false none base with
+          | .error msg => .error msg
+          | .ok (be, bty) =>
+              let resTy? : Option Ty :=
+                match bty with
+                | .slice c elem => some (.slice c elem)
+                | .manyPtr c elem => some (.slice c elem)
+                | _ => none
+              match resTy? with
+              | none =>
+                  .error s!"range base is not a slice or many-item pointer: {reprStr bty}"
+              | some resTy =>
+                  match encodeBound ctx lo with
+                  | .error msg => .error msg
+                  | .ok loE =>
+                      match encodeBound ctx hi with
+                      | .error msg => .error msg
+                      | .ok hiE =>
+                          let res : Expr := .subslice sp resTy be loE hiE
+                          encResultWith sp expected res resTy
   | .structLit _ tyName fields =>
       let ty? :=
         match tyName with
@@ -1222,6 +1357,97 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                           else
                             .error s!"reduce result {reprStr elem} where {reprStr t} expected"
                 | _ => .error "reduce expects a vector argument"
+  | .builtin _ .sliceToEnd (.exprs args) =>
+      if args.size ≠ 2 then .error "sliceToEnd arity"
+      else
+        match args[0]?, args[1]? with
+        | some base, some lo =>
+            match ptrArrayField? ctx base with
+            | some (recv, pty, resTy, fname) =>
+                match encodeEncExpr ctx false (some pty) recv with
+                | .error msg => .error msg
+                | .ok (recvE, rty) =>
+                    if rty != pty then
+                      .error "sliceToEnd receiver type mismatch in Z0 source encoder"
+                    else
+                      match encodeBound ctx lo with
+                      | .error msg => .error msg
+                      | .ok loE =>
+                          let res : Expr :=
+                            .builtin sp resTy (.fieldSlice fname) [recvE, loE]
+                          encResultWith sp expected res resTy
+            | none =>
+                match encodeEncExpr ctx false none base with
+                | .error msg => .error msg
+                | .ok (be, bty) =>
+                    match bty with
+                    | .slice c elem =>
+                        match encodeBound ctx lo with
+                        | .error msg => .error msg
+                        | .ok loE =>
+                            let resTy := Ty.slice c elem
+                            let res : Expr := .builtin sp resTy .sliceToEnd [be, loE]
+                            encResultWith sp expected res resTy
+                    | _ =>
+                        .error s!"sliceToEnd base is not a slice or struct array field: {reprStr bty}"
+        | _, _ => .error "sliceToEnd arity"
+  | .builtin _ .memset (.exprs args) =>
+      if args.size ≠ 2 then .error "memset arity"
+      else
+        match args[0]?, args[1]? with
+        | some dest, some value =>
+            match inferEncTy ctx dest with
+            | some (.slice false elem) =>
+                if !elem.copyElemOK then
+                  .error s!"memset element type {reprStr elem} is not copyable"
+                else
+                  match encodeEncExpr ctx false (some (.slice false elem)) dest with
+                  | .error msg => .error msg
+                  | .ok (de, dty) =>
+                      if dty != .slice false elem then
+                        .error "memset destination type mismatch in Z0 source encoder"
+                      else
+                        match encodeEncExpr ctx false (some elem) value with
+                        | .error msg => .error msg
+                        | .ok (ve, vty) =>
+                            if vty != elem then
+                              .error "memset value type mismatch in Z0 source encoder"
+                            else
+                              let res : Expr := .builtin sp Ty.unit .memset [de, ve]
+                              encResultWith sp expected res Ty.unit
+            | some (.slice _ _) =>
+                .error "memset destination is not a writable slice in Z0 source encoder"
+            | some _ => .error "memset destination is not a slice in Z0 source encoder"
+            | none => .error "cannot infer memset destination type in Z0 source encoder"
+        | _, _ => .error "memset arity"
+  | .builtin _ .memcpy (.exprs args) =>
+      if args.size ≠ 2 then .error "memcpy arity"
+      else
+        match args[0]?, args[1]? with
+        | some dest, some src =>
+            match inferEncTy ctx dest, inferEncTy ctx src with
+            | some (.slice false elem), some (.slice _ selem) =>
+                if selem != elem then
+                  .error "memcpy element types differ in Z0 source encoder"
+                else if !elem.copyElemOK then
+                  .error s!"memcpy element type {reprStr elem} is not copyable"
+                else
+                  match encodeEncExpr ctx false (some (.slice false elem)) dest with
+                  | .error msg => .error msg
+                  | .ok (de, dty) =>
+                      if dty != .slice false elem then
+                        .error "memcpy destination type mismatch in Z0 source encoder"
+                      else
+                        match encodeEncExpr ctx false (some (.slice true elem)) src with
+                        | .error msg => .error msg
+                        | .ok (se, sty) =>
+                            if sty != .slice true elem then
+                              .error "memcpy source type mismatch in Z0 source encoder"
+                            else
+                              let res : Expr := .builtin sp Ty.unit .memcpy [de, se]
+                              encResultWith sp expected res Ty.unit
+            | _, _ => .error "memcpy operands are not slices in Z0 source encoder"
+        | _, _ => .error "memcpy arity"
   | .switchExpr _ scrut arms dflt =>
       match inferEncTy ctx scrut with
       | none => .error "cannot infer switch scrutinee type"
@@ -1263,6 +1489,8 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
   | .retExpr _ _ =>
       .error "return expression outside an if-expression initializer in Z0 source encoder"
   | _ => .error "unsupported expression form in Z0 source encoder"
+
+end
 
 private def exprHasRetIf (e : Zjson.JsonSurface.Syntax.Expr) : Bool :=
   match e with
@@ -1808,6 +2036,21 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
               | .ok body =>
                   .ok (.seq ctx.spans.stmtSpan
                     (.exprStmt ctx.spans.stmtSpan ve) body)
+      | .exprStmt _ e =>
+          match encodeEncExpr ctx false (some .unit) e with
+          | .error msg => .error msg
+          | .ok (ve, vty) =>
+              if vty != .unit then
+                .error "expression statement at non-unit type in Z0 source encoder"
+              else
+                match encodeEncBlockStmts ctx rest with
+                | .error msg => .error msg
+                | .ok body =>
+                    if rest.isEmpty then
+                      .ok (.exprStmt ctx.spans.stmtSpan ve)
+                    else
+                      .ok (.seq ctx.spans.stmtSpan
+                        (.exprStmt ctx.spans.stmtSpan ve) body)
       | .continueStmt _ =>
           let c : Stmt := .cont ctx.spans.stmtSpan
           match encodeEncBlockStmts ctx rest with
