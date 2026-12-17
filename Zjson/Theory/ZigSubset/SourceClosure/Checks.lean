@@ -9,6 +9,7 @@ import Zjson.Theory.ZigSubset.SourceClosure.Noncharacter
 import Zjson.Theory.ZigSubset.SourceClosure.Walls
 import Zjson.Theory.ZigSubset.SourceClosure.Encoded
 import Zjson.Theory.ZigSubset.SourceClosure.ComptimeTables
+import Zjson.Theory.ZigSubset.SourceClosure.SourceFormsClosures
 import Zjson.Theory.ZigSubset.SourceClosure.DigitOps
 import Zjson.Theory.ZigSubset.SourceClosure.Hex4
 import Zjson.Theory.ZigSubset.SourceClosure.PointerFields
@@ -396,6 +397,9 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms tokenEnd_source_init_denotation
 #print axioms hexNibble_source_init_denotation
 #print axioms escapeTable_source_init_denotation
+#print axioms pow10Fused_source_init_denotation
+#print axioms pow10Fused_bits_are_ieee
+#print axioms witness_pow10Fused_table
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.leanllvmJsonUtf8Decl_wf
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.llzigBodyScanDecl_wf
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.tinyMaterializeDecl_wf

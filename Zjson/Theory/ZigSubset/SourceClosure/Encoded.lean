@@ -928,6 +928,16 @@ def pow10DumpsSourceText : String :=
 def pow10DumpsSha256 : String :=
   "d3d8772aa4015dfbbc5d5ef670c965a8803697bc2aa6aaa3d95689b33660a5e0"
 
+def pow10FusedSourceText : String :=
+  "const pow10 = [_]f64{\n" ++
+  "    1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,\n" ++
+  "    1e8,  1e9,  1e10, 1e11, 1e12, 1e13, 1e14, 1e15,\n" ++
+  "    1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22,\n" ++
+  "};\n"
+
+def pow10FusedSha256 : String :=
+  "38632447ca0bbc3640648c0198f317d80856c34d3978550829b8f873156efc08"
+
 def decimalDigitCountDumpsSourceText : String :=
   "/// Decimal digit count of a `u64`: a base-2 logarithm scaled by log10(2)\n" ++
   "/// gives a guess that one comparison against a power of ten corrects.\n" ++
@@ -1156,6 +1166,8 @@ def sourcePins : List SourcePin :=
       "1705026b28cd61967b673df9eda898b2ff4823117174898f0b16cd4e1ececca4"⟩,
     ⟨"pow10", "python/src/zigolean_dumps.zig", 1106, 1127,
       pow10DumpsSourceText, pow10DumpsSha256⟩,
+    ⟨"fused pow10", "python/src/zigolean_fused_ext.zig", 154, 158,
+      pow10FusedSourceText, pow10FusedSha256⟩,
     ⟨"decimalDigitCount", "python/src/zigolean_dumps.zig", 1172, 1179,
       decimalDigitCountDumpsSourceText, decimalDigitCountDumpsSha256⟩,
     ⟨"digitCount", "python/src/zigolean_dumps.zig", 238, 240,
@@ -1178,7 +1190,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 60 := by decide
+theorem sourcePins_count : sourcePins.length = 61 := by decide
 
 
 set_option maxHeartbeats 1000000 in

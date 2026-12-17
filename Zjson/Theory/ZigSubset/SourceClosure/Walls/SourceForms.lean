@@ -2,6 +2,9 @@
 Comptime-table, method, pointer-field, SIMD and float source-closure walls.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
+-- Imported so the wall manifest's import closure carries the closed fused
+-- `pow10` table's source denotation (`SourceFormsClosures.lean`).
+import Zjson.Theory.ZigSubset.SourceClosure.SourceFormsClosures
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -31,7 +34,9 @@ def wallRowsSourceForms : List WallRow :=
       lineAnchor := "out.status = sink.status_ok;"
       status := "wall"
       reason := "the scalar pointer-field write form is encoded, but materializeInner also uses try/catch, defer, method calls, and extern calls that are not modeled" },
-    -- G6: float arithmetic, formatting, and tables.
+    -- G6: float arithmetic, formatting, and conversion builtins.  The fused
+    -- `pow10` f64 array table is source-encoded and denoted
+    -- (`SourceFormsClosures.lean`), so its row is closed.
     { kind := .floatFormat
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "std.fmt.float.render(&sci_buf, value, .{ .mode = .scientific }) catch"
@@ -42,11 +47,6 @@ def wallRowsSourceForms : List WallRow :=
       lineAnchor := "const exp = std.fmt.parseInt(i32, sci[e_pos + 1 ..], 10) catch return error.NoMemory;"
       status := "wall"
       reason := "float text parsing and formatting are not modeled" },
-    { kind := .floatFormat
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "const pow10 = [_]f64{"
-      status := "wall"
-      reason := "f64 array literal and float lookup tables are not modeled" },
     { kind := .floatFormat
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "@floatFromInt(m)"

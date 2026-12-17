@@ -2,25 +2,30 @@
 Comptime table initializers for the shipped Z0 table globals.
 
 `token_end`, `hex_nibble` and `escape_table` are module-level arrays whose
-initializers are `blk:` expressions.  The runtime table model in `Encoded.lean`
-pins their final `TableDecl` data; this module supplies the source-level
-comptime initializer model and proves that executing the exact initializer
-slices yields those recorded table values.
+initializers are `blk:` expressions, and the fused `pow10` table is a module-
+level `[_]f64` array literal.  The runtime table model in `Encoded.lean` pins
+their final `TableDecl` data; this module supplies the source-level comptime
+initializer model and proves that executing the exact initializer slices yields
+those recorded table values.
 
-The initializer language is the restricted subset used by the three shipped
-blocks: fixed-size arrays and their element stores, `@splat`, `undefined`,
-array literals, integer and character literals, `@intCast`, range and array
-`for` loops, `while` with a continue expression, `switch` with char-range arms,
-and a labelled `break :blk value`.  Arrays are represented as immutable lists
-in an environment of typed bindings; stores replace one element.  `undefined`
-cells are explicit and rejected if they survive to the final `TableVal`
-conversion, so an initializer cannot claim a table value it did not fill.
+The initializer language is the restricted subset used by these shipped
+literals: fixed-size arrays and their element stores, `@splat`, `undefined`,
+array literals, integer, character and exact decimal float literals, `@intCast`,
+range and array `for` loops, `while` with a continue expression, `switch` with
+char-range arms, and a labelled `break :blk value`.  Arrays are represented as
+immutable lists in an environment of typed bindings; stores replace one
+element.  `undefined` cells are explicit and rejected if they survive to the
+final `TableVal` conversion, so an initializer cannot claim a table value it
+did not fill.  Exact decimal float literals convert to IEEE-754 binary64 bit
+patterns by `parseExactFloatBits?`, and f64 table entries are carried as those
+64-bit patterns.
 
-Each source slice is pinned in `Encoded.lean` (`tokenEndFusedSourceText`,
-`hexNibbleFusedSourceText`, `escapeTableDumpsSourceText`); the `#guard`s below
-check that parsing those pinned texts produces exactly the recorded initializer
-ASTs, and the denotation theorems check that evaluating those ASTs yields the
-recorded table values.
+The three `blk:` source slices are pinned in `Encoded.lean`
+(`tokenEndFusedSourceText`, `hexNibbleFusedSourceText`,
+`escapeTableDumpsSourceText`) and their `#guard`s and denotation theorems live
+below.  The fused `pow10FusedSourceText` pin is in `Encoded.lean`, while its
+recorded `pow10FusedTable`, parse `#guard`, and denotation theorem live in
+`SourceFormsClosures.lean`.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Encoded
 
@@ -39,6 +44,7 @@ inductive CTy where
   | bool
   | u8
   | usize
+  | f64
   | array (n : Nat) (elem : CTy)
 deriving Repr, BEq, DecidableEq
 
@@ -46,6 +52,7 @@ inductive CVal where
   | undef
   | int (n : Nat)
   | bool (b : Bool)
+  | f64 (bits : Nat)
   | array (xs : List CVal)
 deriving Repr, BEq
 
@@ -55,6 +62,7 @@ def CVal.fits (v : CVal) (ty : CTy) : Bool :=
   | .bool _, .bool => true
   | .int n, .u8 => decide (n < 2 ^ 8)
   | .int n, .usize => decide (n < 2 ^ 64)
+  | .f64 bits, .f64 => decide (bits < 2 ^ 64)
   | .array xs, .array n elem =>
       decide (xs.length = n) && xs.all (fun x => x.fits elem)
   | .undef, _ => true
@@ -63,14 +71,18 @@ def CVal.fits (v : CVal) (ty : CTy) : Bool :=
 def CVal.inferTy : CVal → CTy
   | .bool _ => .bool
   | .int n => if n < 2 ^ 8 then .u8 else .usize
+  | .f64 _ => .f64
   | .array xs =>
-      let byteLike :=
-        xs.all (fun x =>
-          match x with
-          | .int n => decide (n < 2 ^ 8)
-          | .bool _ => true
-          | _ => false)
-      .array xs.length (if byteLike then .u8 else .usize)
+      if !xs.isEmpty && xs.all (fun x => match x with | .f64 _ => true | _ => false) then
+        .array xs.length .f64
+      else
+        let byteLike :=
+          xs.all (fun x =>
+            match x with
+            | .int n => decide (n < 2 ^ 8)
+            | .bool _ => true
+            | _ => false)
+        .array xs.length (if byteLike then .u8 else .usize)
   | .undef => .usize
 
 /-- Fuel-indexed conversion of a completed comptime value to a table value,
@@ -80,6 +92,7 @@ def cValToTableValFuel : Nat → CVal → Option TableVal
   | f + 1, .undef => none
   | f + 1, .int n => some (.scalar n)
   | f + 1, .bool b => some (.scalar (if b then 1 else 0))
+  | f + 1, .f64 bits => some (.scalar bits)
   | f + 1, .array xs =>
       let ys :=
         xs.foldr
@@ -100,6 +113,7 @@ def CVal.toTableVal? (v : CVal) : Option TableVal :=
 inductive CExpr where
   | int (n : Nat)
   | bool (b : Bool)
+  | floatLit (bits : Nat)
   | str (bytes : List Nat)
   | var (name : String)
   | arrayLit (elemTy : Option CTy) (elems : List CExpr)
@@ -195,6 +209,7 @@ private def evalExpr (fuel : Nat) (env : CEnv) (expected : Option CTy)
       match e with
       | .int n => some (.int n)
       | .bool b => some (.bool b)
+      | .floatLit bits => some (.f64 bits)
       | .str bytes => some (.array (bytes.map CVal.int))
       | .undefined =>
           match expected with
@@ -433,6 +448,62 @@ def evalItemBinding (env : CEnv) (item : CItem) : Option CEnv :=
       | some v => some (CBinding.mk name ty v false :: env)
       | none => none
 
+/-! ## Exact IEEE-754 binary64 literals -/
+
+/-- Number of significant bits in a positive natural (zero for zero). -/
+private def natBitLen (n : Nat) : Nat :=
+  if n = 0 then 0 else natBitLen (n / 2) + 1
+termination_by n
+decreasing_by
+  exact Nat.div_lt_self (by omega) (by decide)
+
+/-- The value of a nonempty decimal digit string. -/
+private def parseDecDigits? (cs : List Char) : Option Nat :=
+  if cs.isEmpty then none
+  else if cs.all (fun c => decide (48 ≤ c.toNat ∧ c.toNat ≤ 57)) then
+    some (cs.foldl (fun acc c => acc * 10 + (c.toNat - 48)) 0)
+  else none
+
+/-- Split a decimal mantissa from its `e`/`E` exponent text. -/
+private def splitAtExpAux (acc : List Char) : List Char → Option (List Char × List Char)
+  | [] => none
+  | c :: rest =>
+      if decide (c = 'e') || decide (c = 'E') then
+        some (acc.reverse, rest)
+      else splitAtExpAux (c :: acc) rest
+
+/-- Parse a nonnegative decimal exponent, with an optional `+`. -/
+private def parseExponent? (cs : List Char) : Option Nat :=
+  match cs with
+  | [] => none
+  | c :: rest =>
+      if decide (c = '+') then parseDecDigits? rest
+      else parseDecDigits? cs
+
+/-- The exact IEEE-754 binary64 bits of `mantissa * 10 ^ exp` when the value
+is a normal positive number with at most a 53-bit significand and no rounding is
+needed.  Source literals in the admitted table subset are exact decimal powers
+of ten. -/
+private def exactDecimalBits? (mantissa exp : Nat) : Option Nat :=
+  if mantissa = 0 then some 0 else
+  let p := mantissa * 5 ^ exp
+  let l := natBitLen p
+  if l = 0 || l > 53 then none else
+  let b := (l - 1) + exp
+  if b + 1023 ≥ 2047 then none else
+  let frac := (p <<< (53 - l)) - 2 ^ 52
+  some (((b + 1023) <<< 52) ||| frac)
+
+/-- Convert a nonnegative integer-mantissa scientific float literal (such as
+`1e22`, with `e`/`E` and an optional `+`) to its exact binary64 bit pattern. -/
+private def parseExactFloatBits? (txt : String) : Option Nat :=
+  match splitAtExpAux [] txt.toList with
+  | none => none
+  | some (mantCs, expCs) =>
+      match parseDecDigits? mantCs, parseExponent? expCs with
+      | some mant, some exp => exactDecimalBits? mant exp
+      | _, _ => none
+
 /-! ## Parser for the initializer subset -/
 
 private def expectKind (k : TokenKind) (ts : List Tok) :
@@ -530,6 +601,7 @@ partial def parseCTy (ts : List Tok) : Except String (CTy × List Tok) :=
       | .ident "u8" => .ok (.u8, rest)
       | .ident "usize" => .ok (.usize, rest)
       | .ident "bool" => .ok (.bool, rest)
+      | .ident "f64" => .ok (.f64, rest)
       | k => .error s!"unsupported initializer type {k.text}"
   | [] => .error "expected initializer type, got end of input"
 
@@ -950,6 +1022,10 @@ partial def parseCPrimary (ts : List Tok) : Except String (CExpr × List Tok) :=
   | t :: rest =>
       match t.kind with
       | .intLit v => .ok (.int v, rest)
+      | .floatLit txt =>
+          match parseExactFloatBits? txt with
+          | some bits => .ok (.floatLit bits, rest)
+          | none => .error s!"unsupported float literal {txt}"
       | .charLit txt =>
           match decodeCharLit txt with
           | some n => .ok (.int n, rest)
