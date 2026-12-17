@@ -60,7 +60,7 @@ table initializers. -/
 def remainingUnsupported : List String :=
   [ "f64 arithmetic, comparison, formatting and non-table f64 literal initializers (f64 scalar globals and the fused pow10 table are admitted as bit patterns)",
     "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned arithmetic and scalar-pointer addition subset",
-    "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, vector reductions other than @reduce(.Or, …) on unsigned vectors, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), vector @ctz/@clz, @memcpy/@memset",
+    "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, vector reductions other than @reduce(.Or, …) on unsigned vectors, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), vector @ctz/@clz",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
     "function-pointer owner method calls and method dispatch beyond supplied-signature receiver-first lowering, nested-aggregate or non-core pointer field reads/writes and layouts, general labelled blocks, slice for-loops and runtime aggregate layout",
     "atomics/volatile access, anytype/comptime type generics, and computed table initializers outside the admitted table-initializer subset" ]
@@ -69,7 +69,7 @@ def remainingUnsupported : List String :=
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 34 rows after the G1/G2 closures, the encoded
+/-- The wall manifest has 31 rows after the G1/G2 closures, the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte`,
 `sink.numGrammar`, `decimalDigitCount`, and `digitCount` source slices, the
 comptime table initializers `token_end`, `hex_nibble`, `escape_table`, and
@@ -81,8 +81,10 @@ as `ExternDecl`s in `ExternDecls` while their boundary semantics remain the
 explicit `ExternOracle` wall; `SinkEntryClosures` closes the sink `anytype`/`Ctx`
 rows and `StdPointerClosure` closes pointer/alignment rows; array `@splat` and
 scalar pointer-field reads with compound field assignment are modeled and
-witnessed, while containing shipped slices remain walled by other unmodeled forms. -/
-theorem wallRows_length : wallRows.length = 34 := by
+witnessed, while containing shipped slices remain walled by other unmodeled forms.
+`ExternBuiltinsClosure` closes the pinned wall-row `@memset`/`@memcpy` call sites; the
+three extern/CPython boundary rows remain. -/
+theorem wallRows_length : wallRows.length = 31 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by

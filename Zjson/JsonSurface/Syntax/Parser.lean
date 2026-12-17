@@ -678,9 +678,21 @@ mutual
           | some t2 =>
             if t2.kind == .dotDot then do
               advance
-              let hi ← parseExpr
-              let rb ← expectTok .rbracket "']'"
-              parsePostfixLoop (.range (Span.of e.span.start rb.stop) e lo hi)
+              let extended ← isExtended
+              match ← peek? with
+              | some t3 =>
+                  if t3.kind == .rbracket && extended then do
+                    let rb ← expectTok .rbracket "']'"
+                    parsePostfixLoop (.builtin (Span.of e.span.start rb.stop)
+                      .sliceToEnd (.exprs #[e, lo]))
+                  else do
+                    let hi ← parseExpr
+                    let rb ← expectTok .rbracket "']'"
+                    parsePostfixLoop (.range (Span.of e.span.start rb.stop) e lo hi)
+              | none => do
+                  let hi ← parseExpr
+                  let rb ← expectTok .rbracket "']'"
+                  parsePostfixLoop (.range (Span.of e.span.start rb.stop) e lo hi)
             else do
               let rb ← expectTok .rbracket "']'"
               parsePostfixLoop (.index (Span.of e.span.start rb.stop) e lo)
@@ -838,6 +850,12 @@ mutual
     | "intFromPtr" =>
         if ← isExtended then parseBuiltinOneArg t .intFromPtr
         else failWith t.span (.unsupportedBuiltin "@intFromPtr")
+    | "memset" =>
+        if ← isExtended then parseBuiltinTwoArgs t .memset
+        else failWith t.span (.unsupportedBuiltin "@memset")
+    | "memcpy" =>
+        if ← isExtended then parseBuiltinTwoArgs t .memcpy
+        else failWith t.span (.unsupportedBuiltin "@memcpy")
     | "reduce" => do
         if ← isExtended then do
           let _ ← expectTok .lparen "'('"
@@ -867,6 +885,15 @@ mutual
     let e ← parseExpr
     let rp ← expectTok .rparen "')'"
     pure (.builtin (Span.of t.span.start rp.stop) b (.exprs #[e]))
+
+  /-- Parse a two-expression builtin call. -/
+  partial def parseBuiltinTwoArgs (t : Tok) (b : Builtin) : P Expr := do
+    let _ ← expectTok .lparen "'('"
+    let a ← parseExpr
+    let _ ← expectTok .comma "','"
+    let bE ← parseExpr
+    let rp ← expectTok .rparen "')'"
+    pure (.builtin (Span.of t.span.start rp.stop) b (.exprs #[a, bE]))
 
   /-- Parse a field-initializer list's interior, after the opening `{`. -/
   partial def parseFieldInitList : P (Array FieldInit) := do

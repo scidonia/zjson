@@ -1288,7 +1288,10 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
                       | cons _ _ => simp [evalNGExpr] at he
               | sizeOf => simp [evalNGExpr] at he
               | offsetOf => simp [evalNGExpr] at he
+              | memset => simp [evalNGExpr] at he
               | memcpy => simp [evalNGExpr] at he
+              | sliceToEnd => simp [evalNGExpr] at he
+              | fieldSlice _ => simp [evalNGExpr] at he
               | max => simp [evalNGExpr] at he
               | min => simp [evalNGExpr] at he
               | clz => simp [evalNGExpr] at he

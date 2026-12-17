@@ -609,7 +609,10 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
                       | cons _ _ => simp [evalHovExpr] at he
               | sizeOf => simp [evalHovExpr] at he
               | offsetOf => simp [evalHovExpr] at he
+              | memset => simp [evalHovExpr] at he
               | memcpy => simp [evalHovExpr] at he
+              | sliceToEnd => simp [evalHovExpr] at he
+              | fieldSlice _ => simp [evalHovExpr] at he
               | max => simp [evalHovExpr] at he
               | min => simp [evalHovExpr] at he
               | ctz => simp [evalHovExpr] at he

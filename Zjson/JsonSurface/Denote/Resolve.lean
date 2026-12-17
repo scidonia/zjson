@@ -320,6 +320,10 @@ mutual
             throw (⟨sp, .unsupportedBuiltin "@intFromBool"⟩ : DenoteError)
         | .intFromPtr, _ =>
             throw (⟨sp, .unsupportedBuiltin "@intFromPtr"⟩ : DenoteError)
+        | .memset, _ => throw (⟨sp, .unsupportedBuiltin "@memset"⟩ : DenoteError)
+        | .memcpy, _ => throw (⟨sp, .unsupportedBuiltin "@memcpy"⟩ : DenoteError)
+        | .sliceToEnd, _ =>
+            throw (⟨sp, .unsupportedBuiltin "@sliceToEnd"⟩ : DenoteError)
         | .reduceOr, _ => throw (⟨sp, .unsupportedBuiltin "@reduce"⟩ : DenoteError)
         | .compileError, _ =>
             throw (⟨sp, .unsupportedBuiltin "@compileError"⟩ : DenoteError)
@@ -723,6 +727,9 @@ mutual
         | .clz => .error ⟨sp, .unsupportedBuiltin "@clz"⟩
         | .intFromBool => .error ⟨sp, .unsupportedBuiltin "@intFromBool"⟩
         | .intFromPtr => .error ⟨sp, .unsupportedBuiltin "@intFromPtr"⟩
+        | .memset => .error ⟨sp, .unsupportedBuiltin "@memset"⟩
+        | .memcpy => .error ⟨sp, .unsupportedBuiltin "@memcpy"⟩
+        | .sliceToEnd => .error ⟨sp, .unsupportedBuiltin "@sliceToEnd"⟩
         | .reduceOr => .error ⟨sp, .unsupportedBuiltin "@reduce"⟩
         | .asCast =>
             match args with

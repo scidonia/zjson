@@ -1,7 +1,10 @@
 /-
-Extern-boundary and missing-builtin source-closure walls.
+Extern-boundary source-closure walls. The three pinned wall-row `@memset`/`@memcpy`
+call sites are closed by `ExternBuiltinsClosure`; the three extern/CPython
+declaration and call boundary rows remain.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
+import Zjson.Theory.ZigSubset.SourceClosure.ExternBuiltinsClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -27,22 +30,6 @@ def wallRowsExternBuiltins : List WallRow :=
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "extern fn zigolean_tiny_materialize(doc: [*]const u8, n: u64) ?*PyObject;"
       status := "wall"
-      reason := "declaration source-encoded as ExternDecl; CPython object-boundary call semantics remain the explicit ExternOracle boundary" },
-    -- G12: missing builtins and unsupported forms.
-    { kind := .builtinUnsupported
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "@memset(raw[0..before], 0);"
-      status := "wall"
-      reason := "@memset executable semantics are not modeled" },
-    { kind := .builtinUnsupported
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "@memcpy(raw[before .. before + len], doc[0..len]);"
-      status := "wall"
-      reason := "@memcpy executable semantics are not modeled" },
-    { kind := .builtinUnsupported
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "@memset(self.heads[0..], no_index);"
-      status := "wall"
-      reason := "@memset executable semantics are not modeled" } ]
+      reason := "declaration source-encoded as ExternDecl; CPython object-boundary call semantics remain the explicit ExternOracle boundary" } ]
 
 end Zjson.Theory.ZigSubset.SourceClosure

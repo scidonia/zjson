@@ -1249,7 +1249,10 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
                       | cons _ _ => simp [evalAscExpr] at he
               | sizeOf => simp [evalAscExpr] at he
               | offsetOf => simp [evalAscExpr] at he
+              | memset => simp [evalAscExpr] at he
               | memcpy => simp [evalAscExpr] at he
+              | sliceToEnd => simp [evalAscExpr] at he
+              | fieldSlice _ => simp [evalAscExpr] at he
               | max => simp [evalAscExpr] at he
               | min => simp [evalAscExpr] at he
               | ctz => simp [evalAscExpr] at he

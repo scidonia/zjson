@@ -210,6 +210,14 @@ def maxValue? : Ty → Option Nat
   | .enumTy _ b _ => b.maxValue?
   | _ => none
 
+/-- Whether an element type can be filled or copied as bytes: only scalar
+`bool` and integer types with a positive byte width are admitted. -/
+def copyElemOK (t : Ty) : Bool :=
+  match t with
+  | .bool => true
+  | .int _ b => decide (0 < (b + 7) / 8)
+  | _ => false
+
 def isInt : Ty → Bool
   | .int _ _ => true
   | _ => false
@@ -664,13 +672,17 @@ inductive CastKind where
 deriving Repr, BEq, DecidableEq
 
 /-- The builtins the fast path uses: the comptime layout builtins (`@sizeOf`,
-`@offsetOf`, `@max`, `@min`), `memcpy` (`std.mem`), `splat`, the
-trailing-zero count `ctz` (`@ctz`), the leading-zero count `clz` (`@clz`),
-boolean-to-integer `intFromBool` (`@intFromBool`), and the lane-wise vector
-OR reduction `@reduce(.Or, …)`. -/
+`@offsetOf`, `@max`, `@min`), the memory builtins `memset` and `memcpy`
+(`@memset`, `@memcpy`), `splat`, the trailing-zero count `ctz` (`@ctz`), the
+leading-zero count `clz` (`@clz`), boolean-to-integer `intFromBool`
+(`@intFromBool`), the lane-wise vector OR reduction `@reduce(.Or, …)`, and
+the internal Z0 encoding builtins `sliceToEnd` and
+`fieldSlice (field : String)` emitted by the source encoder for a slice range
+and for a range over a struct's fixed-array field through a pointer; these
+are internal encoding forms, not Zig source spellings. -/
 inductive Builtin where
-  | sizeOf | offsetOf | memcpy | max | min | splat | ctz | clz | intFromBool
-  | reduceOr
+  | sizeOf | offsetOf | memset | memcpy | sliceToEnd | fieldSlice (field : String)
+  | max | min | splat | ctz | clz | intFromBool | reduceOr
 deriving Repr, BEq, DecidableEq
 
 /-- A `switch` pattern. `intExact`/`intRange` match integer values,
@@ -1192,6 +1204,22 @@ def fieldStorable? (lt : LayoutTable) (t : Ty) : Bool :=
       | none => false
   | _ => false
 
+/-- The layout-checked element type of a fixed-array struct field reached
+through a single-item pointer, paired with the pointer's constness. The field
+must be an array whose layout slot lies wholly inside the struct entry. -/
+def fieldSliceElem? (p : Program) (baseTy : Ty) (field : String) :
+    Option (Bool × Ty) :=
+  match baseTy with
+  | .ptr c (.strct sn _ fts) =>
+      match lookupPair? fts field, p.layout.lookup sn with
+      | some (.array n elem), some entry =>
+          match lookupPair? entry.offsets field, elem.byteSize? with
+          | some off, some sz =>
+              if decide (off + n * sz ≤ entry.size) then some (c, elem) else none
+          | _, _ => none
+      | _, _ => none
+  | _ => none
+
 /-- Conservative expression well-formedness at a function return type and a
 local context. The carried type must be the rule's result type. -/
 def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
@@ -1230,7 +1258,7 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
         lo.ty.isInt && hi.ty.isInt &&
         (match e.ty, t with
          | .slice c elem, .slice c' elem' => c == c' && elem == elem'
-         | .array _ elem, .slice _ elem' => elem == elem'
+         | .manyPtr c elem, .slice c' elem' => c == c' && elem == elem'
          | _, _ => false)
   | fuel + 1, .field s t e name =>
       s.wf && e.wf p ret Γ fuel &&
@@ -1305,7 +1333,29 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
         (match b, args, t with
          | .sizeOf, [_], .usize => true
          | .offsetOf, [_, _], .usize => true
-         | .memcpy, [_, _, _], .unit => true
+         | .memcpy, [d, s], .unit =>
+             (match d.ty, s.ty with
+              | .slice false de, .slice true se => de == se && de.copyElemOK
+              | _, _ => false)
+         | .memset, [d, v], .unit =>
+             (match d.ty, v.ty with
+              | .slice false elem, vt => vt == elem && elem.copyElemOK
+              | _, _ => false)
+         | .sliceToEnd, [base, lo], tt =>
+             lo.ty.isInt &&
+               (match base.ty, tt with
+                | .slice c elem, .slice c' elem' => c == c' && elem == elem'
+                | _, _ => false)
+         | .fieldSlice fname, [base, lo], tt =>
+             lo.ty.isInt &&
+               (match fieldSliceElem? p base.ty fname, tt with
+                | some (c, elem), .slice c' elem' => c == c' && elem == elem'
+                | _, _ => false)
+         | .fieldSlice fname, [base, lo, hi], tt =>
+             lo.ty.isInt && hi.ty.isInt &&
+               (match fieldSliceElem? p base.ty fname, tt with
+                | some (c, elem), .slice c' elem' => c == c' && elem == elem'
+                | _, _ => false)
          | .max, [a, b'], tt => a.ty == b'.ty && tt == a.ty
          | .min, [a, b'], tt => a.ty == b'.ty && tt == a.ty
          | .splat, [a], tt =>
