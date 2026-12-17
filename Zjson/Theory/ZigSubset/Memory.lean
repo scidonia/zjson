@@ -175,6 +175,12 @@ def packedAt? (elem : Ty) (v : Val) : Option Nat :=
           | .opt _ none => some 0
           | .opt _ (some w) => (packedAt? e w).map (fun n => n + 1)
           | _ => none
+      | .errorUnion errs _ =>
+          match v with
+          | .opt ty none => if ty == e then some 0 else none
+          | .opt ty (some (.err t n)) =>
+              if ty == e && t == e && errs.contains n then some (n + 1) else none
+          | _ => none
       | _ => v.asNat?
   | _ => v.asNat?
 
@@ -212,6 +218,17 @@ def writeVal? (p : PtrDesc) (elem : Ty) (h : Heap) (i : Nat) (v : Val) :
                 else .error .unsupportedLayout
             | _, _ => .error .unsupportedLayout
           else .error .unsupportedLayout
+      | .errorUnion _ _ =>
+          match elem.byteSize?, packedAt? elem v with
+          | some sz, some n =>
+              if sz = p.elem.bytes then
+                if n ≤ 2 ^ 64 - 1 then
+                  match Ptr.write? p h i n with
+                  | .ok h' => .ok h'
+                  | .error f => .error (.mem f)
+                else .error .unsupportedLayout
+              else .error .unsupportedLayout
+          | _, _ => .error .unsupportedLayout
       | _ =>
           match elem.byteSize?, v.asNat? with
           | some sz, some n =>

@@ -32,4 +32,5 @@ import Zjson.Theory.ZigSubset.SourceClosure.Features
 import Zjson.Theory.ZigSubset.SourceClosure.FeatureForms
 import Zjson.Theory.ZigSubset.SourceClosure.ExternDecls
 import Zjson.Theory.ZigSubset.SourceClosure.ErrorSets
+import Zjson.Theory.ZigSubset.SourceClosure.SinkEntryClosures
 import Zjson.Theory.ZigSubset.SourceClosure.Checks

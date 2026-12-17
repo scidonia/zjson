@@ -37,6 +37,7 @@ import Zjson.Theory.ZigSubset.SourceClosure.ExternDecls
 import Zjson.Theory.ZigSubset.SourceClosure.ErrorSets
 import Zjson.Theory.ZigSubset.SourceClosure.LayoutClosure
 import Zjson.Theory.ZigSubset.SourceClosure.IntFromBoolClosure
+import Zjson.Theory.ZigSubset.SourceClosure.SinkEntryClosures
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -592,5 +593,10 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms tinyIsRunEnd_program_denotation
 #print axioms tinySkipWs_program_wf
 #print axioms tinySkipWs_program_denotation
+#print axioms sinkCtx_source_refinement
+#print axioms sinkFail_program_wf
+#print axioms sinkFail_program_denotation
+#print axioms sinkMaterialize_program_delegation
+#print axioms sinkMaterialize_program_wf
 
 end Zjson.Theory.ZigSubset.SourceClosure

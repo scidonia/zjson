@@ -9,8 +9,8 @@ kernel-checked figures those modules prove.
 
 The package records four independent groups:
 
-* parser source closure: `parserSourceWalls` (27 shipped parser-path slices,
-  `Zjson/ParserProof/FusedRefinement/SourceParser.lean:412,422`) and the
+* parser source closure: `parserSourceWalls` (24 remaining shipped parser-path slices,
+  `Zjson/ParserProof/FusedRefinement/SourceParser.lean:415,425`) and the
   Z0 source-closure `wallRows` (39 rows,
   `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:47,84`);
 * builder/input and memory boundary: `builderInputWalls` (12 rows,
@@ -67,11 +67,11 @@ obligations that are not closed at the current base.  The source line is the
 declaration line of the named theorem or definition. -/
 def wallLines : List WallLine :=
   [ ⟨"parser-source", "parserSourceWalls",
-      "Zjson/ParserProof/FusedRefinement/SourceParser.lean", 412,
-      "27 shipped parser-path slices outside Z0 denotation"⟩,
+      "Zjson/ParserProof/FusedRefinement/SourceParser.lean", 415,
+      "24 shipped parser-path slices outside Z0 denotation"⟩,
     ⟨"parser-source", "parserSourceWalls_count",
-      "Zjson/ParserProof/FusedRefinement/SourceParser.lean", 422,
-      "parser wall manifest cardinality 27"⟩,
+      "Zjson/ParserProof/FusedRefinement/SourceParser.lean", 425,
+      "parser wall manifest cardinality 24"⟩,
     ⟨"z0-source", "wallRows",
       "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 47,
       "39 Z0 feature/source wall rows"⟩,
@@ -191,7 +191,7 @@ def wallCounts : WallCounts :=
 
 theorem wallCounts_exact :
     wallCounts =
-      { parserSource := 27, z0Source := 39, builderInput := 12,
+      { parserSource := 24, z0Source := 39, builderInput := 12,
         encoderSource := 14, rawPayload := 5, floatGaps := 4 } := by
   unfold wallCounts
   rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
@@ -234,7 +234,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 /-- The kernel-checked wall package carried by the integration layer. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
-    { parserSource := 27, z0Source := 39, builderInput := 12,
+    { parserSource := 24, z0Source := 39, builderInput := 12,
       encoderSource := 14, rawPayload := 5, floatGaps := 4 }
   lines_length : wallLines.length = 33
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
