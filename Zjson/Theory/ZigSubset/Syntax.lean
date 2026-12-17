@@ -676,13 +676,14 @@ deriving Repr, BEq, DecidableEq
 (`@memset`, `@memcpy`), `splat`, the trailing-zero count `ctz` (`@ctz`), the
 leading-zero count `clz` (`@clz`), boolean-to-integer `intFromBool`
 (`@intFromBool`), the lane-wise vector OR reduction `@reduce(.Or, …)`, and
-the internal Z0 encoding builtins `sliceToEnd` and
-`fieldSlice (field : String)` emitted by the source encoder for a slice range
-and for a range over a struct's fixed-array field through a pointer; these
-are internal encoding forms, not Zig source spellings. -/
+the internal Z0 encoding builtins `sliceToEnd`, `fieldSlice (field : String)`
+and `memOrder` emitted by the source encoder for a slice range, for a range
+over a struct's fixed-array field through a pointer, and for
+`std.mem.order(u8, a, b)`; these are internal encoding forms, not Zig source
+spellings. -/
 inductive Builtin where
   | sizeOf | offsetOf | memset | memcpy | sliceToEnd | fieldSlice (field : String)
-  | max | min | splat | ctz | clz | intFromBool | reduceOr
+  | max | min | splat | ctz | clz | intFromBool | reduceOr | memOrder
 deriving Repr, BEq, DecidableEq
 
 /-- A `switch` pattern. `intExact`/`intRange` match integer values,
@@ -719,7 +720,8 @@ inductive Expr where
   | boolLit (s : Span) (b : Bool)
   | intLit (s : Span) (ty : Ty) (v : Nat)
   | f64Lit (s : Span) (bits : UInt64)
-  /-- A comptime string literal, used by `@offsetOf`. It has no runtime use. -/
+  /-- A string literal, evaluated as a read-only byte slice; `@offsetOf` also
+  matches it directly as the field-name argument. -/
   | strLit (s : Span) (v : String)
   /-- An error literal at its full error-union type. -/
   | errLit (s : Span) (ty : Ty) (name : Nat)
@@ -1378,6 +1380,11 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
                (match a.ty with
                 | .vector _ e => e == tt
                 | _ => false)
+         | .memOrder, [a, b'], tt =>
+             tt == Ty.u8 &&
+               (match a.ty, b'.ty with
+                | .slice _ e1, .slice _ e2 => e1 == Ty.u8 && e2 == Ty.u8
+                | _, _ => false)
          | _, _, _ => false)
   | fuel + 1, .typeRef s _ => s.wf
   | fuel + 1, .structLit s t fields =>

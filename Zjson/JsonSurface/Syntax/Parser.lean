@@ -776,7 +776,15 @@ mutual
             let fields ← parseFieldInitList
             let rb ← expectTok .rbrace "'}'"
             pure (.structLit (Span.of t.span.start rb.stop) none fields)
-          else failWith t2.span (.unexpectedToken "'{'" t2.kind.text)
+          else
+            match t2.kind with
+            | .ident n =>
+                if ← isExtended then do
+                  advance
+                  advance
+                  pure (.ident (Span.of t.span.start t2.span.stop) ("." ++ n))
+                else failWith t2.span (.unexpectedToken "'{'" t2.kind.text)
+            | _ => failWith t2.span (.unexpectedToken "'{'" t2.kind.text)
         | none => failEnd "'{'"
       | .kwStruct => do
           let kw ← expectTok .kwStruct "struct"

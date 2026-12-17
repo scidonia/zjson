@@ -1296,6 +1296,7 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
               | min => simp [evalNGExpr] at he
               | clz => simp [evalNGExpr] at he
               | intFromBool => simp [evalNGExpr] at he
+              | memOrder => simp [evalNGExpr] at he
           | ifE s ty cond thenE elseE =>
               simp only [ngExprDepth] at hd
               have hmax : max (ngExprDepth cond)

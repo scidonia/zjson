@@ -115,6 +115,59 @@ def decodeCharLit (text : String) : Option Nat :=
   | ['\\', '"'] => some 0x22
   | _ => none
 
+/-- Decode a Zig string literal body into its bytes, supporting the same
+escapes as `decodeCharLit`. -/
+private def decodeStringLitGo : List Char → List UInt8 → Option (List UInt8)
+  | [], acc => some acc.reverse
+  | '\\' :: [], _ => none
+  | '\\' :: c :: rest, acc =>
+      let b? : Option UInt8 :=
+        match c with
+        | 'n' => some 0x0A
+        | 'r' => some 0x0D
+        | 't' => some 0x09
+        | '0' => some 0
+        | 'b' => some 0x08
+        | 'f' => some 0x0C
+        | '\\' => some 0x5C
+        | '\'' => some 0x27
+        | '"' => some 0x22
+        | _ => none
+      match b? with
+      | some b => decodeStringLitGo rest (b :: acc)
+      | none => none
+  | c :: rest, acc =>
+      if c.toNat < 256 then
+        decodeStringLitGo rest (UInt8.ofNat c.toNat :: acc)
+      else none
+
+private def decodeStringLitBytes (text : String) : Option (List UInt8) :=
+  decodeStringLitGo text.toList []
+
+/-- Store decoded string bytes as a Lean string whose characters carry those
+code points unchanged; the Z0 `.strLit` evaluator reads each character's code
+point as one byte. -/
+private def bytesToRawString (bs : List UInt8) : String :=
+  String.ofList (bs.map (fun b => Char.ofNat b.toNat))
+
+/-- The integer code of a `std.mem.Order` enum literal. The source-encoder
+models `std.mem.order`'s result as this `u8` code: `lt = 0`, `eq = 1`, `gt = 2`. -/
+private def enumOrderCode? : String → Option Nat
+  | ".lt" => some 0
+  | ".eq" => some 1
+  | ".gt" => some 2
+  | _ => none
+
+private def isByteSliceTy (t : Ty) : Bool :=
+  match t with
+  | .slice _ elem => elem == Ty.u8
+  | _ => false
+
+private def stdMemOrderCallee (callee : Zjson.JsonSurface.Syntax.Expr) : Bool :=
+  match callee with
+  | .field _ (.field _ (.ident _ "std") "mem") "order" => true
+  | _ => false
+
 /-- Whether a field read through pointer type `bty` is modeled: a scalar
 field, pointer-valued field, optional pointer, or plain-struct field whose
 layout entry supplies an in-bounds slot offset. -/
@@ -378,19 +431,23 @@ partial def inferEncTy (ctx : EncCtx)
     (e : Zjson.JsonSurface.Syntax.Expr) : Option Ty :=
   match e with
   | .ident _ n =>
-      match lookupAddrPointer ctx n with
-      | some (_, ty) => some ty
+      match enumOrderCode? n with
+      | some _ => some Ty.u8
       | none =>
-          match lookupLocal ctx n with
-          | some p => some p.2.1
+          match lookupAddrPointer ctx n with
+          | some (_, ty) => some ty
           | none =>
-              match ctx.globals.find? (fun g => g.name == n) with
-              | some g => some g.ty
+              match lookupLocal ctx n with
+              | some p => some p.2.1
               | none =>
-                  match ctx.tables.find? (fun d => d.name == n) with
-                  | some d => some d.ty
-                  | none => none
+                  match ctx.globals.find? (fun g => g.name == n) with
+                  | some g => some g.ty
+                  | none =>
+                      match ctx.tables.find? (fun d => d.name == n) with
+                      | some d => some d.ty
+                      | none => none
   | .charLit _ _ => some Ty.u8
+  | .stringLit _ _ => some (Ty.slice true Ty.u8)
   | .boolLit _ _ => some .bool
   | .bin _ op lhs rhs =>
       match op with
@@ -433,10 +490,12 @@ partial def inferEncTy (ctx : EncCtx)
   | .field _ base name =>
       match inferEncTy ctx base with
       | some t =>
-          match t with
-          | .strct _ _ _ => t.fieldType? name
-          | .ptr _ elem => elem.fieldType? name
-          | _ => none
+          match name == "len", t with
+          | true, .slice _ _ => some Ty.usize
+          | true, .array _ _ => some Ty.usize
+          | _, .strct _ _ _ => t.fieldType? name
+          | _, .ptr _ elem => elem.fieldType? name
+          | _, _ => none
       | none => none
   | .ifExpr _ _ thenE elseE =>
       match inferEncTy ctx thenE, inferEncTy ctx elseE with
@@ -474,19 +533,21 @@ partial def inferEncTy (ctx : EncCtx)
           inferEncTy ctx body
       | [] => inferEncTy ctx dflt
   | .call _ callee _ =>
-      match callee with
-      | .ident _ n =>
-          match ctx.funcSigs.find? (fun p => p.1 == n) with
-          | some (_, _, _, ret) => some ret
-          | none =>
-              match ctx.externSigs.find? (fun p => p.1 == n) with
-              | some (_, _, _, ret) => some ret
-              | none => none
-      | .field _ _ name =>
-          match ctx.funcSigs.find? (fun p => p.1 == name) with
-          | some (_, _, (_ :: _), ret) => some ret
-          | _ => none
-      | _ => none
+      if stdMemOrderCallee callee then some Ty.u8
+      else
+        match callee with
+        | .ident _ n =>
+            match ctx.funcSigs.find? (fun p => p.1 == n) with
+            | some (_, _, _, ret) => some ret
+            | none =>
+                match ctx.externSigs.find? (fun p => p.1 == n) with
+                | some (_, _, _, ret) => some ret
+                | none => none
+        | .field _ _ name =>
+            match ctx.funcSigs.find? (fun p => p.1 == name) with
+            | some (_, _, (_ :: _), ret) => some ret
+            | _ => none
+        | _ => none
   | .orelseExpr _ e _ =>
       match inferEncTy ctx e with
       | some (.optional t) => some t
@@ -697,6 +758,19 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
           else .error s!"character literal out of range for {reprStr ty}"
       | none, _ => .error s!"unsupported character literal {txt}"
       | _, _ => .error "character literal at non-integer type"
+  | .stringLit _ txt =>
+      match decodeStringLitBytes txt with
+      | none => .error s!"unsupported string literal {txt}"
+      | some bs =>
+          let ty := Ty.slice true Ty.u8
+          let res : Expr := .strLit sp (bytesToRawString bs)
+          match expected with
+          | none => .ok (res, ty)
+          | some t =>
+              if t == ty then .ok (res, ty)
+              else if castOK .ascribe ty t then
+                .ok (.cast sp .ascribe t res, t)
+              else .error s!"string literal at {reprStr ty} where {reprStr t} expected"
   | .boolLit _ b =>
       match expected with
       | none => .ok (.boolLit sp b, .bool)
@@ -741,6 +815,25 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
               if xety == xt.2 then .ok xe
               else .error "call argument type mismatch in Z0 source encoder"
       match callee with
+      | .field _ (.field _ (.ident _ "std") "mem") "order" =>
+          match args.toList with
+          | [.ident _ "u8", a, b] =>
+              match encodeEncExpr ctx false (some (Ty.slice true Ty.u8)) a,
+                    encodeEncExpr ctx false (some (Ty.slice true Ty.u8)) b with
+              | .ok (ae, aty), .ok (be, bty) =>
+                  if isByteSliceTy aty && isByteSliceTy bty then
+                    let res : Expr := .builtin sp Ty.u8 .memOrder [ae, be]
+                    match expected with
+                    | none => .ok (res, Ty.u8)
+                    | some t =>
+                        if t == Ty.u8 then .ok (res, Ty.u8)
+                        else if castOK .ascribe Ty.u8 t then
+                          .ok (.cast sp .ascribe t res, t)
+                        else .error s!"std.mem.order result {reprStr Ty.u8} where {reprStr t} expected"
+                  else .error "std.mem.order operands are not []const u8"
+              | .error msg, _ => .error msg
+              | _, .error msg => .error msg
+          | _ => .error "std.mem.order expects (u8, []const u8, []const u8)"
       | .ident _ n =>
           match elideTypeArgs ctx n args with
           | .error msg => .error msg
@@ -783,42 +876,50 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
               .error "method call on function with no receiver parameter"
       | _ => .error "unsupported call target in Z0 source encoder"
   | .ident _ n =>
-      match lookupAddrPointer ctx n with
-      | some (pid, ty) =>
-          let res : Expr := .deref sp ty (.local sp pid (.ptr false ty))
+      match enumOrderCode? n with
+      | some code =>
           match expected with
+          | none => .ok (.intLit sp Ty.u8 code, Ty.u8)
           | some t =>
-              if ty == t then .ok (res, ty)
-              else .error s!"local {n} has type {reprStr ty}, expected {reprStr t}"
-          | none => .ok (res, ty)
+              if t == Ty.u8 then .ok (.intLit sp Ty.u8 code, Ty.u8)
+              else .error s!"enum literal {n} at {reprStr Ty.u8} where {reprStr t} expected"
       | none =>
-          match lookupLocal ctx n with
-          | some p =>
-              let ty := p.2.1
+          match lookupAddrPointer ctx n with
+          | some (pid, ty) =>
+              let res : Expr := .deref sp ty (.local sp pid (.ptr false ty))
               match expected with
               | some t =>
-                  if ty == t then .ok (.local sp p.1 ty, ty)
-                  else if castOK .ascribe ty t then
-                    .ok (.cast sp .ascribe t (.local sp p.1 ty), t)
+                  if ty == t then .ok (res, ty)
                   else .error s!"local {n} has type {reprStr ty}, expected {reprStr t}"
-              | none => .ok (.local sp p.1 ty, ty)
+              | none => .ok (res, ty)
           | none =>
-              match ctx.globals.find? (fun g => g.name == n) with
-              | some g =>
+              match lookupLocal ctx n with
+              | some p =>
+                  let ty := p.2.1
                   match expected with
-                  | some t => if g.ty == t then
-                        .ok (.comptimeConst sp g.ty g.name, g.ty)
-                      else .error s!"global {n} has type {reprStr g.ty}, expected {reprStr t}"
-                  | none => .ok (.comptimeConst sp g.ty g.name, g.ty)
+                  | some t =>
+                      if ty == t then .ok (.local sp p.1 ty, ty)
+                      else if castOK .ascribe ty t then
+                        .ok (.cast sp .ascribe t (.local sp p.1 ty), t)
+                      else .error s!"local {n} has type {reprStr ty}, expected {reprStr t}"
+                  | none => .ok (.local sp p.1 ty, ty)
               | none =>
-                  match ctx.tables.find? (fun d => d.name == n) with
-                  | some d =>
+                  match ctx.globals.find? (fun g => g.name == n) with
+                  | some g =>
                       match expected with
-                      | some t => if d.ty == t then
-                            .ok (.tableConst sp d.ty d.name, d.ty)
-                          else .error s!"table {n} has type {reprStr d.ty}, expected {reprStr t}"
-                      | none => .ok (.tableConst sp d.ty d.name, d.ty)
-                  | none => .error s!"unbound name {n}"
+                      | some t => if g.ty == t then
+                            .ok (.comptimeConst sp g.ty g.name, g.ty)
+                          else .error s!"global {n} has type {reprStr g.ty}, expected {reprStr t}"
+                      | none => .ok (.comptimeConst sp g.ty g.name, g.ty)
+                  | none =>
+                      match ctx.tables.find? (fun d => d.name == n) with
+                      | some d =>
+                          match expected with
+                          | some t => if d.ty == t then
+                                .ok (.tableConst sp d.ty d.name, d.ty)
+                              else .error s!"table {n} has type {reprStr d.ty}, expected {reprStr t}"
+                          | none => .ok (.tableConst sp d.ty d.name, d.ty)
+                      | none => .error s!"unbound name {n}"
   | .ifExpr _ cond thenE elseE =>
       let branchTy? : Option Ty :=
         match expected with
@@ -1053,26 +1154,46 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
           match encodeEncExpr ctx false none base with
           | .error msg => .error msg
           | .ok (be, bty) =>
-              let fieldTy? : Option Ty :=
-                match bty with
-                | .strct _ _ _ => bty.fieldType? name
-                | .ptr _ elem => elem.fieldType? name
-                | _ => none
-              match fieldTy? with
-              | none => .error s!"unknown field {name} on {reprStr bty}"
-              | some fty =>
-                  let readable : Bool := encPtrFieldOK ctx bty name fty
-                  if !readable then
-                    .error s!"pointer field read of non-scalar or unlaid-out field {name}"
-                  else
-                    let res : Expr := .field sp fty be name
-                    match expected with
-                    | none => .ok (res, fty)
-                    | some t =>
-                        if fty == t then .ok (res, fty)
-                        else if castOK .ascribe fty t then
-                          .ok (.cast sp .ascribe t res, t)
-                        else .error s!"field {name} at {reprStr fty} where {reprStr t} expected"
+              match name == "len", bty with
+              | true, .slice _ _ =>
+                  let res : Expr := .len sp be
+                  match expected with
+                  | none => .ok (res, Ty.usize)
+                  | some t =>
+                      if t == Ty.usize then .ok (res, Ty.usize)
+                      else if castOK .ascribe Ty.usize t then
+                        .ok (.cast sp .ascribe t res, t)
+                      else .error s!"slice len at {reprStr Ty.usize} where {reprStr t} expected"
+              | true, .array _ _ =>
+                  let res : Expr := .len sp be
+                  match expected with
+                  | none => .ok (res, Ty.usize)
+                  | some t =>
+                      if t == Ty.usize then .ok (res, Ty.usize)
+                      else if castOK .ascribe Ty.usize t then
+                        .ok (.cast sp .ascribe t res, t)
+                      else .error s!"array len at {reprStr Ty.usize} where {reprStr t} expected"
+              | _, _ =>
+                  let fieldTy? : Option Ty :=
+                    match bty with
+                    | .strct _ _ _ => bty.fieldType? name
+                    | .ptr _ elem => elem.fieldType? name
+                    | _ => none
+                  match fieldTy? with
+                  | none => .error s!"unknown field {name} on {reprStr bty}"
+                  | some fty =>
+                      let readable : Bool := encPtrFieldOK ctx bty name fty
+                      if !readable then
+                        .error s!"pointer field read of non-scalar or unlaid-out field {name}"
+                      else
+                        let res : Expr := .field sp fty be name
+                        match expected with
+                        | none => .ok (res, fty)
+                        | some t =>
+                            if fty == t then .ok (res, fty)
+                            else if castOK .ascribe fty t then
+                              .ok (.cast sp .ascribe t res, t)
+                            else .error s!"field {name} at {reprStr fty} where {reprStr t} expected"
   | .unary _ .not e =>
       match encodeEncExpr ctx false (some .bool) e with
       | .error msg => .error msg
