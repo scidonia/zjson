@@ -46,11 +46,6 @@ def wallRowsExternBuiltins : List WallRow :=
       reason := "@memcpy executable semantics are not modeled" },
     { kind := .builtinUnsupported
       source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "const log2v: u32 = 63 - @clz(v | 1);"
-      status := "wall"
-      reason := "@clz is not modeled" },
-    { kind := .builtinUnsupported
-      source := "python/src/zigolean_dumps.zig"
       lineAnchor := "@memset(self.heads[0..], no_index);"
       status := "wall"
       reason := "@memset executable semantics are not modeled" } ]

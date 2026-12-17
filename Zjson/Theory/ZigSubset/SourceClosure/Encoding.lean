@@ -402,6 +402,15 @@ partial def inferEncTy (ctx : EncCtx)
         | some arg => inferEncTy ctx arg
         | none => none
       else none
+  | .builtin _ .clz (.exprs args) =>
+      if args.size == 1 then
+        match args[0]? with
+        | some arg =>
+            match inferEncTy ctx arg with
+            | some aty => aty.clzResult?
+            | none => none
+        | none => none
+      else none
   | .builtin _ .reduceOr (.exprs args) =>
       if args.size == 1 then
         match args[0]? with
@@ -1057,6 +1066,27 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                         .ok (.cast sp .ascribe t (.builtin sp aty .ctz [ae]), t)
                       else
                         .error s!"ctz result {reprStr aty} where {reprStr t} expected"
+  | .builtin _ .clz (.exprs args) =>
+      if args.size ≠ 1 then .error "clz arity"
+      else
+        match args[0]? with
+        | none => .error "clz arity"
+        | some arg =>
+            match encodeEncExpr ctx false none arg with
+            | .error msg => .error msg
+            | .ok (ae, aty) =>
+                match aty.clzResult? with
+                | none => .error s!"clz argument at non-unsigned type {reprStr aty}"
+                | some rty =>
+                    let res : Expr := .builtin sp rty .clz [ae]
+                    match expected with
+                    | none => .ok (res, rty)
+                    | some t =>
+                        if t == rty then .ok (res, rty)
+                        else if castOK .ascribe rty t then
+                          .ok (.cast sp .ascribe t res, t)
+                        else
+                          .error s!"clz result {reprStr rty} where {reprStr t} expected"
   | .builtin _ .reduceOr (.exprs args) =>
       if args.size ≠ 1 then .error "reduce arity"
       else

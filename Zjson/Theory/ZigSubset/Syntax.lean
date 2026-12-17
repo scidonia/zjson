@@ -29,7 +29,7 @@ field access; layouts are not derived from source declarations. Unsupported
 and named here rather than approximated: Zig
 `union(enum)`, SIMD forms outside the admitted lane-wise vector subset
 (indexed vector-pointer loads, vector memory stores, vector reductions other
-than `@reduce(.Or, …)` on unsigned vectors, vector arithmetic, `@clz`, and
+than `@reduce(.Or, …)` on unsigned vectors, vector arithmetic, vector `@clz`, and
 `@bitCast` other than a boolean vector to a same-width unsigned integer),
 floating-point arithmetic and formatting
 (only the bit pattern is carried), arbitrary-precision integers, `std.*`
@@ -212,6 +212,15 @@ def isInt : Ty → Bool
 def isUnsigned : Ty → Bool
   | .int false _ => true
   | _ => false
+
+/-- The result type of scalar `@clz` at an unsigned operand type: the minimum
+unsigned width that holds the operand's bit count. -/
+def clzResult? : Ty → Option Ty
+  | .int false w =>
+      if decide (0 < w ∧ w ≤ 64) then
+        some (.int false (Nat.log2 w + 1))
+      else none
+  | _ => none
 
 def isSlice : Ty → Bool
   | .slice _ _ => true
@@ -624,10 +633,10 @@ deriving Repr, BEq, DecidableEq
 
 /-- The builtins the fast path uses: the comptime layout builtins (`@sizeOf`,
 `@offsetOf`, `@max`, `@min`), `memcpy` (`std.mem`), `splat`, the
-trailing-zero count `ctz` (`@ctz`), and the lane-wise vector OR reduction
-`@reduce(.Or, …)`. -/
+trailing-zero count `ctz` (`@ctz`), the leading-zero count `clz` (`@clz`), and
+the lane-wise vector OR reduction `@reduce(.Or, …)`. -/
 inductive Builtin where
-  | sizeOf | offsetOf | memcpy | max | min | splat | ctz | reduceOr
+  | sizeOf | offsetOf | memcpy | max | min | splat | ctz | clz | reduceOr
 deriving Repr, BEq, DecidableEq
 
 /-- A `switch` pattern. `intExact`/`intRange` match integer values,
@@ -1268,6 +1277,11 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
                 | _ => false)
          | .ctz, [a], tt =>
              tt.isUnsigned && tt.wf && a.ty == tt
+         | .clz, [a], tt =>
+             tt.isUnsigned && tt.wf &&
+               (match a.ty.clzResult? with
+                | some rt => rt == tt
+                | none => false)
          | .reduceOr, [a], tt =>
              tt.isUnsigned && tt.wf &&
                (match a.ty with

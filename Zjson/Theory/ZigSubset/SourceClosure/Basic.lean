@@ -25,6 +25,7 @@ import Zjson.Theory.ZigSubset.SourceClosure.ParserHeap
 import Zjson.Theory.ZigSubset.SourceClosure.SkipWs
 import Zjson.Theory.ZigSubset.SourceClosure.TailClose
 import Zjson.Theory.ZigSubset.SourceClosure.FindClose
+import Zjson.Theory.ZigSubset.SourceClosure.DecimalDigitCount
 import Zjson.Theory.ZigSubset.SourceClosure.TinyParser
 import Zjson.Theory.ZigSubset.SourceClosure.Features
 import Zjson.Theory.ZigSubset.SourceClosure.FeatureForms

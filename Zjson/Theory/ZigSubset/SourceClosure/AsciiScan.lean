@@ -1253,6 +1253,7 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
               | max => simp [evalAscExpr] at he
               | min => simp [evalAscExpr] at he
               | ctz => simp [evalAscExpr] at he
+              | clz => simp [evalAscExpr] at he
           | f64Lit s bits => simp [evalAscExpr] at he
           | strLit s str => simp [evalAscExpr] at he
           | errLit s t n => simp [evalAscExpr] at he

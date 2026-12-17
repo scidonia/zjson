@@ -313,6 +313,7 @@ mutual
         | .ptrCast, _ => throw (⟨sp, .unsupportedBuiltin "@ptrCast"⟩ : DenoteError)
         | .splat, _ => throw (⟨sp, .unsupportedBuiltin "@splat"⟩ : DenoteError)
         | .ctz, _ => throw (⟨sp, .unsupportedBuiltin "@ctz"⟩ : DenoteError)
+        | .clz, _ => throw (⟨sp, .unsupportedBuiltin "@clz"⟩ : DenoteError)
         | .reduceOr, _ => throw (⟨sp, .unsupportedBuiltin "@reduce"⟩ : DenoteError)
         | .compileError, _ =>
             throw (⟨sp, .unsupportedBuiltin "@compileError"⟩ : DenoteError)
@@ -712,6 +713,7 @@ mutual
         | .ptrCast => .error ⟨sp, .unsupportedBuiltin "@ptrCast"⟩
         | .splat => .error ⟨sp, .unsupportedBuiltin "@splat"⟩
         | .ctz => .error ⟨sp, .unsupportedBuiltin "@ctz"⟩
+        | .clz => .error ⟨sp, .unsupportedBuiltin "@clz"⟩
         | .reduceOr => .error ⟨sp, .unsupportedBuiltin "@reduce"⟩
         | .asCast =>
             match args with

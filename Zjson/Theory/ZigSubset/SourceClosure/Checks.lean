@@ -27,6 +27,7 @@ import Zjson.Theory.ZigSubset.SourceClosure.ParserHeap
 import Zjson.Theory.ZigSubset.SourceClosure.SkipWs
 import Zjson.Theory.ZigSubset.SourceClosure.TailClose
 import Zjson.Theory.ZigSubset.SourceClosure.FindClose
+import Zjson.Theory.ZigSubset.SourceClosure.DecimalDigitCount
 import Zjson.Theory.ZigSubset.SourceClosure.TinyParser
 import Zjson.Theory.ZigSubset.SourceClosure.Features
 import Zjson.Theory.ZigSubset.SourceClosure.FeatureForms
@@ -565,6 +566,12 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms witness_findClose_escaped_quote
 #print axioms witness_findClose_block_crossing
 #print axioms witness_findClose_tail_refusal
+#print axioms decimalDigitCount_program_wf
+#print axioms decimalDigitCount_program_denotation
+#print axioms witness_decimalDigitCount_zero
+#print axioms witness_decimalDigitCount_nine
+#print axioms witness_decimalDigitCount_ten
+#print axioms witness_decimalDigitCount_u64max
 #print axioms tinyIsRunEnd_program_denotation
 #print axioms tinySkipWs_program_wf
 #print axioms tinySkipWs_program_denotation

@@ -54,7 +54,7 @@ def gapSimdReduce : GapEvidence :=
 def gapSimdBitCast : GapEvidence :=
    ⟨.simdBitCast, simdAnchor, "Z0 now has boolean-vector-to-same-width-unsigned-integer @bitCast in SourceClosure; specialMask and sink.numGrammar are source-encoded and denoted; other vector bitCasts remain unmodeled"⟩
 def gapCtzZero : GapEvidence :=
-   ⟨.ctzZero, simdAnchor, "Z0 now has scalar unsigned @ctz in SourceClosure for nonzero operands; @ctz(0) faults .undefinedValue; vector @ctz and @clz remain unmodeled"⟩
+   ⟨.ctzZero, simdAnchor, "Z0 now has scalar unsigned @ctz and @clz in SourceClosure for nonzero operands; @ctz(0) and @clz(0) fault .undefinedValue; vector @ctz and vector @clz remain unmodeled"⟩
 def gapFloatArithmetic : GapEvidence :=
   ⟨.floatArithmetic, floatAnchor, "Z0 has no floating-point arithmetic"⟩
 def gapFloatComparison : GapEvidence :=

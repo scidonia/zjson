@@ -829,6 +829,7 @@ mutual
     | "ptrCast" => parseBuiltinOneArg t .ptrCast
     | "splat" => parseBuiltinOneArg t .splat
     | "ctz" => parseBuiltinOneArg t .ctz
+    | "clz" => parseBuiltinOneArg t .clz
     | "reduce" => do
         if ← isExtended then do
           let _ ← expectTok .lparen "'('"

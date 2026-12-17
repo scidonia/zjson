@@ -766,6 +766,12 @@ def ctzNatAux (n : Nat) : Nat → Nat
       if n % 2 = 1 then 0
       else 1 + ctzNatAux (n / 2) fuel
 
+/-- Leading-zero count of a value in a width-`w` unsigned integer: each step
+tests whether the current top bit is clear. Zero returns the full width. -/
+def clzNatAux (n : Nat) : Nat → Nat
+  | 0 => 0
+  | w + 1 => if n < 2 ^ w then 1 + clzNatAux n w else 0
+
 /-! ## The machine -/
 
 /-- The fuel-indexed machine. Every recursive call passes the predecessor of
@@ -994,6 +1000,19 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                       if n = 0 then .ev (.fault .undefinedValue)
                       else if n < 2 ^ w then
                         match Val.ofIntAt? (.int false w) (ctzNatAux n w) with
+                        | some v => .ev (.ok v st')
+                        | none => .ev (.fault .typeMismatch)
+                      else .ev (.fault .typeMismatch)
+                    else .ev (.fault .typeMismatch)
+                | _, _, _ => .ev (.fault .typeMismatch))
+          | .clz, [a] =>
+              evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+                match ty, va.ty?, va.asNat? with
+                | .int false rw, some (.int false w), some n =>
+                    if (rw == Nat.log2 w + 1) && decide (0 < w ∧ w ≤ 64) then
+                      if n = 0 then .ev (.fault .undefinedValue)
+                      else if n < 2 ^ w then
+                        match Val.ofIntAt? (.int false rw) (clzNatAux n w) with
                         | some v => .ev (.ok v st')
                         | none => .ev (.fault .typeMismatch)
                       else .ev (.fault .typeMismatch)

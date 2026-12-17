@@ -778,6 +778,22 @@ def hexNibbleTable : TableDecl :=
     ty := .array 256 Ty.u8
     value := hexNibbleValue }
 
+/-- The shipped `pow10` table of decimal powers in `python/src/zigolean_dumps.zig`. -/
+def pow10Values : List Nat :=
+  [ 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000,
+    1000000000, 10000000000, 100000000000, 1000000000000,
+    10000000000000, 100000000000000, 1000000000000000,
+    10000000000000000, 100000000000000000, 1000000000000000000,
+    10000000000000000000 ]
+
+def pow10Value : TableVal :=
+  .array (pow10Values.map fun n => .scalar n)
+
+def pow10Table : TableDecl :=
+  { name := "pow10"
+    ty := .array 20 Ty.u64
+    value := pow10Value }
+
 /-! ## Encoder span policies -/
 
 private abbrev s100 : Span := ⟨0, 100⟩
@@ -831,6 +847,46 @@ def encodeErrorDumpsSourceText : String :=
   "    DefaultRecursionLimit,\n" ++
   "    TimeTzinfoSet,\n" ++
   "};\n"
+
+def pow10DumpsSourceText : String :=
+  "const pow10 = [20]u64{\n" ++
+  "    1,\n" ++
+  "    10,\n" ++
+  "    100,\n" ++
+  "    1000,\n" ++
+  "    10000,\n" ++
+  "    100000,\n" ++
+  "    1000000,\n" ++
+  "    10000000,\n" ++
+  "    100000000,\n" ++
+  "    1000000000,\n" ++
+  "    10000000000,\n" ++
+  "    100000000000,\n" ++
+  "    1000000000000,\n" ++
+  "    10000000000000,\n" ++
+  "    100000000000000,\n" ++
+  "    1000000000000000,\n" ++
+  "    10000000000000000,\n" ++
+  "    100000000000000000,\n" ++
+  "    1000000000000000000,\n" ++
+  "    10000000000000000000,\n" ++
+  "};\n"
+
+def pow10DumpsSha256 : String :=
+  "d3d8772aa4015dfbbc5d5ef670c965a8803697bc2aa6aaa3d95689b33660a5e0"
+
+def decimalDigitCountDumpsSourceText : String :=
+  "/// Decimal digit count of a `u64`: a base-2 logarithm scaled by log10(2)\n" ++
+  "/// gives a guess that one comparison against a power of ten corrects.\n" ++
+  "inline fn decimalDigitCount(v: u64) usize {\n" ++
+  "    const log2v: u32 = 63 - @clz(v | 1);\n" ++
+  "    var d: usize = @intCast((log2v * 1233) >> 12);\n" ++
+  "    if (v >= pow10[d + 1]) d += 1;\n" ++
+  "    return d + 1;\n" ++
+  "}\n"
+
+def decimalDigitCountDumpsSha256 : String :=
+  "5c02b88ee527cd605d1242bc7b4e025061a4e44ca6f4eb6fea0a87e3aa12b3a5"
 
 def findCloseFusedSourceText : String :=
   "    fn findClose(self: *Parser, base0: u64, mask0: u32, pos0: u64) ScanError!u64 {\n" ++
@@ -987,6 +1043,10 @@ def sourcePins : List SourcePin :=
     ⟨"dumps EncodeError", "python/src/zigolean_dumps.zig", 24, 37,
       encodeErrorDumpsSourceText,
       "1705026b28cd61967b673df9eda898b2ff4823117174898f0b16cd4e1ececca4"⟩,
+    ⟨"pow10", "python/src/zigolean_dumps.zig", 1106, 1127,
+      pow10DumpsSourceText, pow10DumpsSha256⟩,
+    ⟨"decimalDigitCount", "python/src/zigolean_dumps.zig", 1172, 1179,
+      decimalDigitCountDumpsSourceText, decimalDigitCountDumpsSha256⟩,
     ⟨"Parser.findClose", "python/src/zigolean_fused_ext.zig", 475, 521,
       findCloseFusedSourceText,
       "45c1f2e9bf1b48d903a2931d01c14bcf3cb8abe239a3f53e9cb5888dbbd58d22"⟩ ]
@@ -998,7 +1058,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 51 := by decide
+theorem sourcePins_count : sourcePins.length = 53 := by decide
 
 
 set_option maxHeartbeats 1000000 in
