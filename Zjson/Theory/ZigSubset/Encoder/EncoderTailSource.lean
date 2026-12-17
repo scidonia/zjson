@@ -17,8 +17,9 @@ and refusal (`CursorStep` / `ActionOutcome` / `CloseOutcome`): a refused
 `refill` retains the preceding sync, a one-refill indent refusal keeps earlier
 bytes, and a guard pop in `close` or a container open in the bracket writers
 remains visible after a later `noMemory` refusal. `putNewlineIndentM` models the
-shipped one-refill writer; the standalone volatile `writeSpaces` overrun and
-`sliceLessThan` unaligned/ctz lowering are exact R8 wall rows in
+shipped one-refill writer; the standalone volatile `writeSpaces` overrun is
+pinned and proved in `EncoderSpacesSource`, while the `sliceLessThan`
+unaligned/ctz lowering remains an exact R8 wall row in
 `Encoder.RefinementWalls`. `floatValue` is refined over D1's supplied
 `FloatRenderers` in `EncoderFloatSource`.
 -/
@@ -328,8 +329,9 @@ theorem putByteTail_spec
 room with one refill, then store the newline and `width` spaces.
 `putNewlineIndent_spec` models only the exact newline-plus-width byte prefix
 written inside the reserved `width + 64` slack; volatile `writeSpaces` padding
-beyond the prefix is the exact R8 wall row in `Encoder.RefinementWalls`.  A
-failed refill returns the synced memory/cursor state. -/
+beyond the prefix is pinned and proved as an exact 16-byte block extent in
+`EncoderSpacesSource`.  A failed refill returns the synced memory/cursor
+state. -/
 def putNewlineIndentM
     (ensure : Mem → BufferState → Nat → Option (Mem × BufferState))
     (m : Mem) (c : CursorState) (width : Nat) : CursorStep :=

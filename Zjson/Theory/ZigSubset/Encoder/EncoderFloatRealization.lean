@@ -148,6 +148,88 @@ theorem zigFloatRyuSlices_shape :
           !s.symbol.isEmpty && !s.lineAnchor.isEmpty) = true := by
   decide
 
+/-- Exact text of the pinned `std.fmt.float.formatScientific` slice
+(`lib/zig/std/fmt/float.zig:195-259`),
+sha256 `0a4db074714b3449fcaed9dd0bdbfad8ea70bbd5192b1384fc4a1ac209b6e8ea`. -/
+def formatScientificSourceText : String :=
+  "pub fn formatScientific(comptime T: type, buf: []u8, f_: FloatDecimal(T), precision: ?usize) Error![]const u8 {\n" ++
+  "    std.debug.assert(buf.len >= min_buffer_size);\n" ++
+  "    var f = f_;\n" ++
+  "\n" ++
+  "    if (f.exponent == special_exponent) {\n" ++
+  "        return copySpecialStr(buf, f);\n" ++
+  "    }\n" ++
+  "\n" ++
+  "    if (precision) |prec| {\n" ++
+  "        f = round(T, f, .scientific, prec);\n" ++
+  "    }\n" ++
+  "\n" ++
+  "    var output = f.mantissa;\n" ++
+  "    const olength = decimalLength(output);\n" ++
+  "\n" ++
+  "    if (precision) |prec| {\n" ++
+  "        // fixed bound: sign(1) + leading_digit(1) + point(1) + exp_sign(1) + exp_max(4)\n" ++
+  "        const req_bytes = 8 + prec;\n" ++
+  "        if (buf.len < req_bytes) {\n" ++
+  "            return error.BufferTooSmall;\n" ++
+  "        }\n" ++
+  "    }\n" ++
+  "\n" ++
+  "    // Step 5: Print the scientific representation\n" ++
+  "    var index: usize = 0;\n" ++
+  "    if (f.sign) {\n" ++
+  "        buf[index] = '-';\n" ++
+  "        index += 1;\n" ++
+  "    }\n" ++
+  "\n" ++
+  "    // 1.12345\n" ++
+  "    writeDecimal(buf[index + 2 ..], &output, olength - 1);\n" ++
+  "    buf[index] = '0' + @as(u8, @intCast(output % 10));\n" ++
+  "    buf[index + 1] = '.';\n" ++
+  "    index += 2;\n" ++
+  "    const dp_index = index;\n" ++
+  "    if (olength > 1) index += olength - 1 else index -= 1;\n" ++
+  "\n" ++
+  "    if (precision) |prec| {\n" ++
+  "        index += @intFromBool(olength == 1);\n" ++
+  "        if (prec > olength - 1) {\n" ++
+  "            const len = prec - (olength - 1);\n" ++
+  "            @memset(buf[index..][0..len], '0');\n" ++
+  "            index += len;\n" ++
+  "        } else {\n" ++
+  "            index = dp_index + prec - @intFromBool(prec == 0);\n" ++
+  "        }\n" ++
+  "    }\n" ++
+  "\n" ++
+  "    // e100\n" ++
+  "    buf[index] = 'e';\n" ++
+  "    index += 1;\n" ++
+  "    var exp = f.exponent + @as(i32, @intCast(olength)) - 1;\n" ++
+  "    if (exp < 0) {\n" ++
+  "        buf[index] = '-';\n" ++
+  "        index += 1;\n" ++
+  "        exp = -exp;\n" ++
+  "    }\n" ++
+  "    var uexp: u32 = @intCast(exp);\n" ++
+  "    const elength = decimalLength(uexp);\n" ++
+  "    writeDecimal(buf[index..], &uexp, elength);\n" ++
+  "    index += elength;\n" ++
+  "\n" ++
+  "    return buf[0..index];\n" ++
+  "}\n"
+
+def formatScientificSha256 : String :=
+  "0a4db074714b3449fcaed9dd0bdbfad8ea70bbd5192b1384fc4a1ac209b6e8ea"
+
+theorem formatScientific_pin_shape :
+    formatScientificSourceText.length > 0 ∧ formatScientificSha256.length = 64 := by
+  constructor
+  · unfold formatScientificSourceText
+    simp only [String.length_append]
+    have h1 : ("pub fn formatScientific(comptime T: type, buf: []u8, f_: FloatDecimal(T), precision: ?usize) Error![]const u8 {\n").length > 0 := by decide
+    omega
+  · decide
+
 /-- The pinned source constants used by the rendering model. -/
 def zigSpecialExponent : Int := 0x7fffffff
 def zigMinBufferSize : Nat := 53
@@ -1309,6 +1391,172 @@ theorem zigFormatScientificPlain_length_le (d : ZigFloatDecimal)
   unfold zigMinBufferSize zigFloatBufferSize
   exact ⟨hlen38, by omega, by omega⟩
 
+/-! ## Exact `formatScientific` grammar and zero forms -/
+
+private theorem digitByte_bounds (d : Nat) (hd : d < 10) :
+    (0x30 : UInt8) ≤ 0x30 + UInt8.ofNat d ∧
+      0x30 + UInt8.ofNat d ≤ 0x39 := by
+  have hcases : d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3 ∨ d = 4 ∨
+      d = 5 ∨ d = 6 ∨ d = 7 ∨ d = 8 ∨ d = 9 := by omega
+  rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    decide
+
+/-- Every byte written by `zigWriteDecimal` is an ASCII decimal digit. -/
+theorem zigWriteDecimal_digit_bounds (value count : Nat) :
+    ∀ b ∈ zigWriteDecimal value count, (0x30 : UInt8) ≤ b ∧ b ≤ 0x39 := by
+  induction count generalizing value with
+  | zero => simp [zigWriteDecimal]
+  | succ n ih =>
+      intro b hb
+      rw [zigWriteDecimal] at hb
+      simp only [List.mem_append, List.mem_singleton] at hb
+      rcases hb with hb | rfl
+      · exact ih (value / 10) b hb
+      · exact digitByte_bounds (value % 10) (Nat.mod_lt _ (by decide))
+
+/-- `decimalLength` is always at least one. -/
+theorem zigDecimalLength_pos (v : Nat) : 0 < zigDecimalLength v := by
+  by_cases h : v < 100000000000000000
+  · rw [zigDecimalLength_eq_digitCount h]
+    rw [digitCount]
+    have hne := decimalDigitList_ne' v
+    cases hds : decimalDigitList v with
+    | nil => exact absurd hds hne
+    | cons _ _ => simp [hds]
+  · have h16 : 10000000000000000 ≤ v := by omega
+    simp [zigDecimalLength, h16]
+
+/-- The scientific-format output with an explicit fractional digit count: one
+leading decimal digit, then (when the precision is nonzero) a point and exactly
+`prec` decimal digits, then `e` and the unpadded signed exponent. -/
+def ZigScientificFormatSpec (neg : Bool) (lead : UInt8) (frac : List UInt8)
+    (prec : Nat) (exp : Int) (sci : List UInt8) : Prop :=
+  (0x30 : UInt8) ≤ lead ∧ lead ≤ 0x39 ∧
+    (∀ b ∈ frac, (0x30 : UInt8) ≤ b ∧ b ≤ 0x39) ∧
+    frac.length = prec ∧
+    sci = (if neg then [0x2D] else []) ++ [lead] ++
+      (if prec = 0 then [] else [0x2E] ++ frac) ++
+      [0x65] ++ zigScientificExponentBytes exp
+
+/-- Every precision-format result has the source scientific grammar. -/
+theorem zigFormatScientificPrecision_grammar (d : ZigFloatDecimal) (prec : Nat) :
+    ∃ lead frac,
+      ZigScientificFormatSpec (zigRoundScientific d prec).sign lead frac prec
+        ((zigRoundScientific d prec).exponent +
+          (zigDecimalLength (zigRoundScientific d prec).mantissa : Int) - 1)
+        (zigFormatScientificPrecision d prec) := by
+  let r : ZigFloatDecimal := zigRoundScientific d prec
+  let olength : Nat := zigDecimalLength r.mantissa
+  let ds : List UInt8 := zigWriteDecimal r.mantissa olength
+  have hds_len : ds.length = olength := by
+    show (zigWriteDecimal r.mantissa olength).length = olength
+    exact zigWriteDecimal_length r.mantissa olength
+  have hol_pos : 0 < olength := by
+    show 0 < zigDecimalLength r.mantissa
+    exact zigDecimalLength_pos r.mantissa
+  cases hds : ds with
+  | nil =>
+      have hlen0 : ds.length = 0 := by rw [hds]; rfl
+      omega
+  | cons lead rest =>
+      have hZig : zigWriteDecimal r.mantissa (zigDecimalLength r.mantissa) =
+          lead :: rest := by
+        show ds = lead :: rest
+        rw [hds]
+      have hrest_len : rest.length = olength - 1 := by
+        have hl : ds.length = rest.length + 1 := by rw [hds]; rfl
+        omega
+      have hlead_digit : (0x30 : UInt8) ≤ lead ∧ lead ≤ 0x39 := by
+        have hmem : lead ∈ zigWriteDecimal r.mantissa olength := by
+          show lead ∈ ds
+          rw [hds]; simp
+        exact zigWriteDecimal_digit_bounds r.mantissa olength lead hmem
+      have hrest_digit : ∀ b ∈ rest,
+          (0x30 : UInt8) ≤ b ∧ b ≤ 0x39 := by
+        intro b hb
+        have hmem : b ∈ zigWriteDecimal r.mantissa olength := by
+          show b ∈ ds
+          rw [hds]; simp [hb]
+        exact zigWriteDecimal_digit_bounds r.mantissa olength b hmem
+      let frac : List UInt8 :=
+        if prec ≤ olength - 1 then rest.take prec
+        else rest ++ List.replicate (prec - (olength - 1)) 0x30
+      have hfrac_len : frac.length = prec := by
+        unfold frac
+        by_cases hle : prec ≤ olength - 1
+        · rw [if_pos hle, List.length_take]
+          rw [Nat.min_eq_left]
+          omega
+        · rw [if_neg hle, List.length_append, hrest_len,
+            List.length_replicate]
+          omega
+      have hfrac_digit : ∀ b ∈ frac,
+          (0x30 : UInt8) ≤ b ∧ b ≤ 0x39 := by
+        intro b hb
+        unfold frac at hb
+        by_cases hle : prec ≤ olength - 1
+        · rw [if_pos hle] at hb
+          exact hrest_digit b (List.mem_of_mem_take hb)
+        · rw [if_neg hle, List.mem_append] at hb
+          rcases hb with hb | hb
+          · exact hrest_digit b hb
+          · rw [List.mem_replicate] at hb
+            rw [hb.2]
+            decide
+      have hZig' :
+          zigWriteDecimal (zigRoundScientific d prec).mantissa
+              (zigDecimalLength (zigRoundScientific d prec).mantissa) =
+            lead :: rest := by
+        simpa [r, olength] using hZig
+      refine ⟨lead, frac, ?_⟩
+      unfold ZigScientificFormatSpec
+      refine ⟨hlead_digit.1, hlead_digit.2, hfrac_digit, hfrac_len, ?_⟩
+      show zigFormatScientificPrecision d prec =
+        (if r.sign then [0x2D] else []) ++ [lead] ++
+          (if prec = 0 then [] else [0x2E] ++ frac) ++
+          [0x65] ++ zigScientificExponentBytes
+            (r.exponent + (olength : Int) - 1)
+      unfold zigFormatScientificPrecision
+      dsimp only [r, olength]
+      by_cases hprec0 : prec = 0
+      · simp only [if_pos hprec0, hZig', List.take_succ_cons,
+          List.take_zero, List.nil_append, List.append_assoc]
+      · dsimp only [r, olength, frac]
+        simp only [if_neg hprec0, hZig', List.take_succ_cons,
+          List.take_zero, List.drop_succ_cons, List.drop_zero,
+          List.append_assoc]
+
+/-- The default-precision finite format is the exact Zig scientific spelling. -/
+theorem zigFormatScientific_default_grammar (d : ZigFloatDecimal)
+    (hm : d.mantissa < 100000000000000000)
+    (hexp : (d.exponent + (digitCount d.mantissa : Int) - 1).natAbs <
+      100000000000000000)
+    (hns : d.exponent ≠ zigSpecialExponent) :
+    ZigScientificSpelling d.sign d.mantissa
+      (d.exponent + (digitCount d.mantissa : Int) - 1)
+      (zigFormatScientific d none) := by
+  rw [zigFormatScientific_default d hns]
+  exact zigFormatScientificPlain_scientificSpelling d hm hexp
+
+/-- The source `formatScientific` zero forms are exactly `0e0` and `-0e0`. -/
+theorem zigFormatScientific_zero_forms :
+    zigFormatScientific { mantissa := 0, exponent := 0, sign := false } none =
+        [0x30, 0x65, 0x30] ∧
+      zigFormatScientific { mantissa := 0, exponent := 0, sign := true } none =
+        [0x2D, 0x30, 0x65, 0x30] := by
+  constructor <;> decide
+
+/-- The special-value branch is exactly optional minus plus `nan` (nonzero
+mantissa payload) or `inf` (zero payload). -/
+theorem zigFormatScientific_special_bytes (d : ZigFloatDecimal)
+    (h : d.exponent = zigSpecialExponent) (prec : Option Nat) :
+    zigFormatScientific d prec =
+      (if d.sign then [0x2D] else []) ++
+        (if d.mantissa ≠ 0 then [0x6E, 0x61, 0x6E]
+          else [0x69, 0x6E, 0x66]) := by
+  rw [zigFormatScientific_special d h]
+  rfl
+
 /-! ## Concrete `roundToInteger` / `writeShortFloat` source composition -/
 
 /-- Total-downward machine f64 primitive lowering: every operation and
@@ -1893,6 +2141,13 @@ theorem witness_zigStep4_odd_tie_rounds_up :
 #print axioms zigFormatScientific_default
 #print axioms zigFormatScientificPlain_scientificSpelling
 #print axioms zigFormatScientificPlain_length_le
+#print axioms formatScientific_pin_shape
+#print axioms zigWriteDecimal_digit_bounds
+#print axioms zigDecimalLength_pos
+#print axioms zigFormatScientificPrecision_grammar
+#print axioms zigFormatScientific_default_grammar
+#print axioms zigFormatScientific_zero_forms
+#print axioms zigFormatScientific_special_bytes
 #print axioms floatPrimitiveWall_of_machineWall
 #print axioms zigRoundToIntegerFromOps_realization
 #print axioms zigShortSearchFromOps_eq_aux

@@ -10,10 +10,11 @@ imported from here assumes these facts, and no existing policy is weakened.
 `f7b3a6f4d28eceb55a0f54bef14f3fcfe0881f108711839491fbde591f4c9a2c`:
 `render` lines 55-80, `formatScientific` lines 195-259, `binaryToDecimal`
 lines 361-496 (with `copySpecialStr` line 91, `writeDecimal` line 104, `round`
-line 137 and `decimalLength` line 498).  That source is not in this repository
-and not in Z0; exact byte conformance for finite f64 is missing, including
-the shortest decimal digits, the tie/trailing-zero rule, `0e0`/`-0e0`, the
-absence of a plus or padding in the exponent, and the 64-byte buffer fit.
+line 137 and `decimalLength` line 498).  The `formatScientific` slice is now
+pinned exactly and its scientific grammar, zero forms, special bytes and
+default-precision spelling are proved in `EncoderFloatRealization`; exact
+byte conformance for finite f64 remains missing for the shortest decimal
+digits, the tie/trailing-zero rule, and the 64-byte buffer fit.
 
 (b) Concrete Zig f64 primitives behind `roundToInteger`
 (`python/src/zigolean_dumps.zig:470-478`) and `writeShortFloat` (`:485-535`):
@@ -292,7 +293,7 @@ structure FloatRealizationGapRow where
   missing : String
 deriving Repr, DecidableEq
 
-/-- The six missing float-realization facts. -/
+/-- The five missing float-realization facts. -/
 def floatRealizationGaps : List FloatRealizationGapRow :=
   [ { gap := "std-scientific-render"
       source := zigFloatSourcePath
@@ -301,13 +302,6 @@ def floatRealizationGaps : List FloatRealizationGapRow :=
       lineEnd := 80
       lineAnchor := "pub fn render(buf: []u8, value: anytype, options: Options) Error![]const u8 {"
       missing := "exact byte conformance for finite f64: shortest decimal digits, tie/trailing-zero rule, 0e0/-0e0, no plus or padding in the exponent, and 64-byte buffer fit" },
-    { gap := "std-scientific-format"
-      source := zigFloatSourcePath
-      sourceSha256 := zigFloatSourceSha256
-      lineStart := 195
-      lineEnd := 259
-      lineAnchor := "pub fn formatScientific(comptime T: type, buf: []u8, f_: FloatDecimal(T), precision: ?usize) Error![]const u8 {"
-      missing := "exact scientific grammar and zero forms" },
     { gap := "std-shortest-decimal"
       source := zigFloatSourcePath
       sourceSha256 := zigFloatSourceSha256
@@ -347,8 +341,8 @@ theorem floatRealizationGaps_fields :
         decide (r.lineStart ≤ r.lineEnd)) = true := by
   decide
 
-/-- The gap manifest carries exactly six rows. -/
-theorem floatRealizationGaps_length : floatRealizationGaps.length = 6 := by
+/-- The gap manifest carries exactly five rows. -/
+theorem floatRealizationGaps_length : floatRealizationGaps.length = 5 := by
   decide
 
 #eval do

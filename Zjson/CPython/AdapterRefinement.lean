@@ -299,8 +299,8 @@ theorem witness_optionFromObject_bits :
 
 /-- Retain every member occurrence in order: `snapshotRefs` calls `incRefFast`
 once per copied list index; the CPython 3.12 immortal/saturating raw-word
-lowering of `incRefFast`/`decRefFast` is an exact R8 wall in
-`Encoder.RefinementWalls`. -/
+lowering of `incRefFast`/`decRefFast` is pinned and proved in
+`CPython.EncoderRefcountSource`. -/
 def Heap.retainAll (h : Heap) : List ObjId → Heap
   | [] => h
   | o :: os => (h.incRef o).retainAll os
