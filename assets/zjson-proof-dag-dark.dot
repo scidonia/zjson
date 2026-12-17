@@ -5,20 +5,28 @@ digraph ZjsonProofDAG {
 
   Z0 [label="Z0\nproof corpus in zjson", fillcolor="#173d2b", color="#4ade80"];
   Z1 [label="Z1\ntooling-only Lean imports\n+ implementation pin", fillcolor="#173d2b", color="#4ade80"];
-  Z2 [label="Z2\nparser walls 19\nfeature walls 30", fillcolor="#3b2f12", color="#fbbf24"];
-  Z3 [label="Z3\nbuilder/input 5\nraw/C3 5", fillcolor="#3b2f12", color="#fbbf24"];
-  Z4 [label="Z4\nencoder/CPython 1\nfloat 4", fillcolor="#3b2f12", color="#fbbf24"];
+  Z2 [label="Z2\nparser walls 19\nZ0 feature walls 30", fillcolor="#3b2f12", color="#fbbf24"];
+  Z3 [label="Z3\nbuilder walls 5\nraw-C3 walls 3", fillcolor="#3b2f12", color="#fbbf24"];
+  Z4 [label="Z4\nencoder walls 1\nfloat gaps 4", fillcolor="#3b2f12", color="#fbbf24"];
 
-  subgraph cluster_w2 {
-    label="Wave 2 active lanes";
-    fontcolor="#e6edf5";
-    color="#64748b";
-    style="rounded,dashed";
-    P2A [label="W2-ParserA\nFusedEntry + SinkEntry\n6 rows", fillcolor="#3b2f12", color="#fbbf24"];
-    P2B [label="W2-ParserB\nParserMethods\n6 rows left", fillcolor="#3b2f12", color="#fbbf24"];
-    P2C [label="W2-ParserC\nSinkWalk\n7 rows", fillcolor="#3b2f12", color="#fbbf24"];
-    Z0A [label="W2-Z0A\nJsonSurface + SourceForms\n17 rows left", fillcolor="#3b2f12", color="#fbbf24"];
-    Z0B [label="W2-Z0B\nStdPointer + LayoutAbi\n+ ExternBuiltins\n13 rows left", fillcolor="#3b2f12", color="#fbbf24"];
+  subgraph cluster_w3 {
+    label="Wave 3: completed / landing";
+    fontcolor="#e6edf5"; color="#4ade80"; style="rounded,dashed";
+    PL [label="W3-ParserLiteral\n2 closed", fillcolor="#173d2b", color="#4ade80"];
+    ER [label="W3-EncoderRest\n4 closed", fillcolor="#173d2b", color="#4ade80"];
+    MD [label="W3-MemoryDom\n2 closed", fillcolor="#173d2b", color="#4ade80"];
+    ZP [label="W3-Z0Pointer\n1 closed", fillcolor="#173d2b", color="#4ade80"];
+    BP [label="W3-RawC3 / BufferProtocol\n2 closed / 3 residual", fillcolor="#3b2f12", color="#fbbf24"];
+  }
+
+  subgraph cluster_w4 {
+    label="Wave 4: next";
+    fontcolor="#e6edf5"; color="#fbbf24"; style="rounded,dashed";
+    W4P [label="Parser\nremaining ParserMethods rows", fillcolor="#3b2f12", color="#fbbf24"];
+    W4Z [label="Z0\nremaining feature rows", fillcolor="#3b2f12", color="#fbbf24"];
+    W4M [label="Builder\nKeyCache + DomConstructors\n+ tiny materialize", fillcolor="#3b2f12", color="#fbbf24"];
+    W4F [label="Float\n4 realization gaps\n+ 1 encoder row", fillcolor="#3b2f12", color="#fbbf24"];
+    W4T [label="Raw/C3\nlastReferenceRelease\narbitraryC3Pointer\narbitraryC3Token", fillcolor="#3b2f12", color="#fbbf24"];
   }
 
   Z5 [label="Z5\nshipped parser/encoder refinement\n+ materialize", fillcolor="#26262e", color="#64748b"];
@@ -31,8 +39,11 @@ digraph ZjsonProofDAG {
 
   Z0 -> Z1;
   Z1 -> Z2; Z1 -> Z3; Z1 -> Z4;
-  Z2 -> P2A; Z2 -> P2B; Z2 -> P2C; Z2 -> Z0A; Z2 -> Z0B;
-  Z2 -> Z5; Z3 -> Z5; Z4 -> Z5;
+  Z2 -> PL; Z2 -> W4P; Z2 -> W4Z; Z2 -> W4T;
+  Z3 -> MD; Z3 -> W4M;
+  Z4 -> ER; Z4 -> W4F;
+  PL -> Z5; ER -> Z5; MD -> Z5; ZP -> Z5; BP -> Z5;
+  W4P -> Z5; W4Z -> Z5; W4M -> Z5; W4F -> Z5; W4T -> Z5;
   Z5 -> Z6; Z6 -> Z7; Z7 -> Z8;
   X3 -> Z6 [style=dashed]; X4 -> Z6 [style=dashed]; X5 -> Z6 [style=dashed];
 }

@@ -5,10 +5,11 @@ has no instantiated M1 source semantics for `materialize`, and the C2 ownership
 set cannot represent the builder's duplicate cached-key/singleton references
 (`Register.acquire_duplicate_not_safe`).  The frame contract is not a
 consequence of the input boundary alone: a parser that drops an existing cell
-violates it.  The `InputOps.Admissible` contract is stronger than the C3/C7
-posts: those posts admit any raw pointer and any owned release token, so the
-shipped calls cannot be shown to satisfy `SpanGood` and token provenance from
-C3 alone.
+violates it.  The shipped `InputOps.Admissible` obligation remains a wall:
+C3/C7 do not establish the M1 span/provenance and release-token conditions for
+every shipped call path, and the residual raw/C3 walls
+(`lastReferenceRelease`, `arbitraryC3Pointer`, `arbitraryC3Token`) record the
+remaining gaps.
 -/
 import Zjson.MemoryBridge.InputBuffer
 import Zjson.CPython.Api
@@ -60,10 +61,11 @@ theorem unicodeAsUTF8AndSize_raw_arbitrary {E : Env} {s : Invocation}
   exact ⟨st, p, h, rfl, rfl, rfl⟩
 
 /-- The shipped `InputOps.Admissible` contract is an explicit wall: its span
-provenance/readability and release-token clauses are not entailed by C3/C7's
-raw-pointer and arbitrary-owned-token posts (`bytesAsString_raw_not_tied`,
-`bufferRelease_token_not_functional`, and the two arbitrary-pointer theorems
-above); `sampleOps_admissible` only witnesses the interface's satisfiability. -/
+provenance/readability and release-token clauses are not entailed by the
+available C3/C7 posts, and the residual raw/C3 walls
+(`lastReferenceRelease`, `arbitraryC3Pointer`, `arbitraryC3Token`) record the
+remaining gaps; `sampleOps_admissible` only witnesses the interface's
+satisfiability. -/
 theorem inputOps_admissible_wall (E : Env) :
     ∃ (s : Invocation) (o : ObjId) (bt : Bytes) (p q : Nat),
       CellIs s o (.bytes bt) ∧ p ≠ q ∧

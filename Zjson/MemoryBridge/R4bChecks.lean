@@ -3,7 +3,7 @@ R4b witnesses, the new obligation ledger, and the scaffold axiom census.
 
 The witnesses instantiate the multiplicity-aware release contracts, the
 fused-builder cache/stack duplicate ownership model, the payload image bridge,
-the last-reference release wall, the allocation-only parser run, and the
+the residual raw/C3 walls, the allocation-only parser run, and the
 source-wall manifest.
 -/
 import Zjson.MemoryBridge.Register
@@ -72,15 +72,15 @@ def r4bObligations : List R4bObligation :=
   , ⟨"R4b-C2-2", "dictOwnership", "proved",
       "BuilderMultiplicity.pushStack_multiSafe / pushRoot_multiSafe / remember_multiSafe / releaseOneAll_multiSafe / releaseRange_multiSafe / deinit_multiSafe / dictPair_cleanup_multiSafe"⟩
   , ⟨"R4b-C3-1", "inputBuffer", "proved",
-      "C3Model.Mem.ofInvocationPayload / imageOps_admissible / unicodePostOk_realization / bytesPostOk_realization / byteArrayPostOk_realization / getBufferPostOk_realization / releaseBufferPostOk_realization_unique / releaseBufferOnePostOk_realization"⟩
+      "C3Model.Mem.ofInvocationPayload / Mem.ofInvocationBuffers / ofInvocationBuffers_WF / imageOps_admissible / unicodePostOk_realization / bytesPostOk_realization / byteArrayPostOk_realization / getBufferPostOk_realization / getBufferPostErr_realization / releaseBufferPostOk_realization_oneView / releaseBufferOnePostOk_realization"⟩
   , ⟨"R4b-PARSER-1", "inputBuffer", "proved",
       "ParserFrame.allocSteps_wf_and_preserves / parserAdmissible_of_allocOnly / allocParser_admissible"⟩
-  , ⟨"R4b-WALL-1", "refcounts", "proved",
-      "MultiRelease.c3_decRef_not_oneOccurrence / c3_bufferRelease_not_oneOccurrence"⟩
+  , ⟨"R4b-WALL-1", "refcounts", "external",
+      "MultiRelease.c3_decRef_not_oneOccurrence / bufferRelease_token_oneOccurrence (one-occurrence discharge under token release; unique-token active-record removal remains the residual arbitraryC3Token wall)"⟩
   , ⟨"R4b-WALL-2", "ffiBoundary", "proved",
       "C3Model.releaseOne_erases_cell_wall and BuilderSourceWalls.builderInputWalls (5 anchored rows after the refcount-lane, source-contract, builder-ownership, Unicode/Fused control, key-cache, JsonExt, FusedDom, FusedDomEnd and FusedDomDeinit closures; zigolean_tiny_materialize remains a wall)"⟩
   , ⟨"R4b-WALL-3", "inputBuffer", "external",
-      "Zjson.CPython.PyObject has no bytearray or memoryview payload constructor; C3Model uses live-object BufferLength representatives and records the wall"⟩ ]
+      "lastReferenceRelease, arbitraryC3Pointer and arbitraryC3Token: RawPayloadBridge.rawPayload_release_preserves_cell versus C3Model.releaseOne_erases_cell_wall (the M1 source image decrements borrows while the CPython token model erases a last-reference cell); C3Model.getBufferPostOk_realization returns Ptr.objPtr id while the CPython post returns d.ptr = bufferPtrRepr d.dataOwner d.offset with RawPayloadBridge.rawPayload_getBuffer_realization assuming hptr rather than deriving pointer correspondence; and the API release contract does not require unique tokens while releaseBufferToken filters all matching ledger records, so exact active-record removal and unique token provenance are not established"⟩ ]
 
 theorem r4bObligation_ids_distinct :
     (r4bObligations.map (fun o => o.id)).Nodup := by
@@ -154,114 +154,176 @@ theorem witness_builder_cacheStack_duplicate :
   · have h := hde.2 k
     rw [h, hoccF, hoccDeinit]
 
+@[reducible] def c3PayloadHeap : Heap :=
+  sampleHeap ++
+    [ (9, { obj := .byteArray ⟨[0x61, 0x62, 0x63, 0x64]⟩, refcnt := 3,
+            immortal := false }),
+      (10, { obj := .memoryView { exporter := 9, offset := 1, length := 2,
+                                   readonly := true, contiguous := true },
+             refcnt := 1, immortal := false }),
+      (11, { obj := .memoryView { exporter := 9, offset := 1, length := 2,
+                                   readonly := true, contiguous := false },
+             refcnt := 1, immortal := false }) ]
+
+@[reducible] def c3PayloadInvocation : Invocation :=
+  { heap := c3PayloadHeap, owned := [3], borrowed := [4],
+    err := some { cls := .jsonDecode, message := "unexpectedByte",
+                  value := some 6, traceback := none } }
+
+@[reducible] def c3MemoryViewDescriptor : BufferDescriptor :=
+  { dataOwner := 9, offset := 1, ptr := bufferPtrRepr 9 1, len := 2,
+    readonly := true, contiguous := true }
+
 theorem witness_c3_payload_bridge :
-    let bytes2 : Bytes := ByteString.literal [0x61, 0x62]
-    let s : Invocation :=
-      { heap := sampleHeap ++ [(9, { obj := .bytes bytes2, refcnt := 1, immortal := false })]
-        owned := [3], borrowed := [], err := none }
+    let s := c3PayloadInvocation
     let views : List ObjId := []
-    let mNew := Mem.ofInvocationPayload s views
-    let mOld := Mem.ofInvocation s
-    let p := Ptr.objPtr 9
+    let e9 : HeapObject :=
+      { obj := .byteArray ⟨[0x61, 0x62, 0x63, 0x64]⟩, refcnt := 3,
+        immortal := false }
+    let e10 : HeapObject :=
+      { obj := .memoryView { exporter := 9, offset := 1, length := 2,
+                             readonly := true, contiguous := true },
+        refcnt := 1, immortal := false }
+    let e11 : HeapObject :=
+      { obj := .memoryView { exporter := 9, offset := 1, length := 2,
+                             readonly := true, contiguous := false },
+        refcnt := 1, immortal := false }
     ImageInvariant sampleSingletons s views ∧
-      (∃ c : Cell, mNew.cells 9 = some c ∧ c.extent = 2) ∧
-      (∃ c : Cell, mOld.cells 9 = some c ∧ c.extent = 1) ∧
-      (imageOps (fun _ => .bytes)).Admissible ∧
-      ((imageOps (fun _ => .bytes)).bytesAsStringAndSize mNew p = some (p, 2) ∧
-        (bytesAsStringAndSize pinnedEnv).postOk s [.obj (some 9), .num 0, .num 0]
-          (.int 0) [.num (Ptr.rawRepr p), .num 2] s) ∧
-      ((imageOps (fun _ => .memoryView)).getBuffer mNew p =
-          .ok ⟨p, 2, Mem.ofInvocationPayload (s.acquire 9) [9]⟩ ∧
-        (objectGetBuffer pinnedEnv).postOk s [.obj (some 9), .num 0, .num 0]
-          (.int 0) [.num (Ptr.rawRepr p), .num 2] (s.acquire 9)) := by
-  let bytes2 : Bytes := ByteString.literal [0x61, 0x62]
-  let e9 : HeapObject := { obj := .bytes bytes2, refcnt := 1, immortal := false }
-  let s : Invocation :=
-    { heap := sampleHeap ++ [(9, e9)], owned := [3], borrowed := [], err := none }
+      (∃ c : Cell, (Mem.ofInvocationBuffers s views).cells 9 = some c ∧
+        c.extent = 4) ∧
+      (∃ c : Cell, (Mem.ofInvocationBuffers s views).cells 10 = some c ∧
+        c.extent = 2) ∧
+      (imageOps (fun _ => .byteArray)).Admissible ∧
+      ((imageOps (fun _ => .byteArray)).byteArrayAsStringAndSize
+          (Mem.ofInvocationBuffers s views) (Ptr.objPtr 9) =
+          some (Ptr.objPtr 9, 4) ∧
+        (byteArrayAsString pinnedEnv).postOk s [.obj (some 9)]
+          (.raw (bufferPtrRepr 9 0)) [] s ∧
+        (byteArraySize pinnedEnv).postOk s [.obj (some 9)]
+          (.int 4) [] s) ∧
+      ((imageOps (fun _ => .memoryView)).getBuffer
+          (Mem.ofInvocationBuffers s views) (Ptr.objPtr 10) =
+          .ok ⟨Ptr.objPtr 10, 2,
+            Mem.ofInvocationBuffers (s.acquire 10) (10 :: views)⟩ ∧
+        (objectGetBuffer pinnedEnv).postOk s
+          [.obj (some 10), .num 7, .num (PyBUF_CONTIG_RO : Int)]
+          (.int 0)
+          [.num (c3MemoryViewDescriptor.ptr : Int),
+            .num c3MemoryViewDescriptor.len]
+          (s.acquireBuffer 10 7 PyBUF_CONTIG_RO c3MemoryViewDescriptor)) ∧
+      (∃ e : PyErr, e.cls = .buffer ∧
+        (objectGetBuffer pinnedEnv).postErr s
+          [.obj (some 11), .num 0, .num (PyBUF_CONTIG_RO : Int)]
+          (.int (-1)) [] e (s.raise e)) := by
+  dsimp only
+  let s := c3PayloadInvocation
   let views : List ObjId := []
-  let mNew := Mem.ofInvocationPayload s views
-  let mOld := Mem.ofInvocation s
-  let p := Ptr.objPtr 9
-  change ImageInvariant sampleSingletons s views ∧
-    (∃ c : Cell, mNew.cells 9 = some c ∧ c.extent = 2) ∧
-    (∃ c : Cell, mOld.cells 9 = some c ∧ c.extent = 1) ∧
-    (imageOps (fun _ => .bytes)).Admissible ∧
-    ((imageOps (fun _ => .bytes)).bytesAsStringAndSize mNew p = some (p, 2) ∧
-      (bytesAsStringAndSize pinnedEnv).postOk s [.obj (some 9), .num 0, .num 0]
-        (.int 0) [.num (Ptr.rawRepr p), .num 2] s) ∧
-    ((imageOps (fun _ => .memoryView)).getBuffer mNew p =
-        .ok ⟨p, 2, Mem.ofInvocationPayload (s.acquire 9) [9]⟩ ∧
-      (objectGetBuffer pinnedEnv).postOk s [.obj (some 9), .num 0, .num 0]
-        (.int 0) [.num (Ptr.rawRepr p), .num 2] (s.acquire 9))
+  let e9 : HeapObject :=
+    { obj := .byteArray ⟨[0x61, 0x62, 0x63, 0x64]⟩, refcnt := 3,
+      immortal := false }
+  let e10 : HeapObject :=
+    { obj := .memoryView { exporter := 9, offset := 1, length := 2,
+                           readonly := true, contiguous := true },
+      refcnt := 1, immortal := false }
+  let e11 : HeapObject :=
+    { obj := .memoryView { exporter := 9, offset := 1, length := 2,
+                           readonly := true, contiguous := false },
+      refcnt := 1, immortal := false }
   have hlook9 : s.heap.lookup 9 = some e9 := rfl
-  have hsafe : Invocation.Safe sampleSingletons s := by decide
-  have hmulti : Invocation.MultiSafe sampleSingletons s := hsafe.toMultiSafe
-  have hvcorr : ViewCorrespondence s views := by
-    intro id
-    change ([] : List ObjId).occurs id ≤ _ 
-    simp [List.occurs]
-  have himg : ImageInvariant sampleSingletons s views := ⟨hmulti, hvcorr⟩
-  have hext9 : e9.obj.payloadExtent = 2 := by
-    simp [e9, bytes2, PyObject.payloadExtent, ByteString.size_literal]
-  have hnewCell : ∃ c : Cell, mNew.cells 9 = some c ∧ c.extent = 2 := by
-    let cell : Cell :=
-      { gen := 0, extent := e9.obj.payloadExtent, bytes := e9.obj.payloadByte,
-        init := e9.obj.payloadInit,
-        refs := s.referenceCountMulti 9 - views.occurs 9,
-        borrows := views.occurs 9, owner := .cpython }
-    have hcellm : mNew.cells 9 = some cell :=
-      ofInvocationPayload_cells_some (s := s) (views := views) (id := 9) (e := e9) hlook9
-    refine ⟨cell, hcellm, ?_⟩
-    simp [cell, hext9]
-  have holdCell : ∃ c : Cell, mOld.cells 9 = some c ∧ c.extent = 1 := by
-    refine ⟨{ gen := 0, extent := 1, bytes := fun _ => 0, init := fun _ => true,
-              refs := s.referenceCount 9,
-              borrows := if (9 : ObjId) ∈ s.borrowed then 1 else 0,
-              owner := .cpython }, ?_, rfl⟩
-    dsimp only [mOld]
-    unfold Mem.ofInvocation
-    dsimp only
-    rw [hlook9]
-    rfl
-  have hadm : (imageOps (fun _ => .bytes)).Admissible :=
-    imageOps_admissible (fun _ => .bytes)
-  have hbytesReal := bytesPostOk_realization (S := sampleSingletons) (E := pinnedEnv)
-    (s := s) (views := views) (id := 9) (e := e9) (bt := bytes2)
-    (fun _ => .bytes) himg hlook9 rfl rfl
-  dsimp only at hbytesReal
-  have hsize : bytes2.size = 2 := by
-    change (ByteString.literal [0x61, 0x62]).size = 2
-    simp [ByteString.size_literal]
-  have hbytesInst : (imageOps (fun _ => .bytes)).bytesAsStringAndSize mNew p = some (p, 2) ∧
-      (bytesAsStringAndSize pinnedEnv).postOk s [.obj (some 9), .num 0, .num 0]
-        (.int 0) [.num (Ptr.rawRepr p), .num 2] s := by
-    refine ⟨?_, ?_⟩
-    · simpa [mNew, p, hsize] using hbytesReal.1
-    · simpa [p, hsize] using hbytesReal.2.2
-  have hnotown9 : (9 : ObjId) ∉ s.owned := by simp [s]
-  have hbufReal := getBufferPostOk_realization (S := sampleSingletons) (E := pinnedEnv)
-    (s := s) (views := views) (id := 9) (e := e9)
-    (fun _ => .memoryView) himg hlook9 rfl hnotown9
+  have hlook10 : s.heap.lookup 10 = some e10 := rfl
+  have hlook11 : s.heap.lookup 11 = some e11 := rfl
+  have himg : ImageInvariant sampleSingletons s views := by
+    constructor
+    · exact (by decide : Invocation.Safe sampleSingletons s).toMultiSafe
+    · intro id
+      simp [views, List.occurs]
+  have hcell9 : ∃ c : Cell, (Mem.ofInvocationBuffers s views).cells 9 =
+      some c ∧ c.extent = 4 := by
+    refine ⟨{ gen := 0, extent := s.payloadExtentOf 9 e9,
+              bytes := s.payloadByteOf 9 e9, init := s.payloadInitOf 9 e9,
+              refs := s.referenceCountMulti 9 - views.occurs 9,
+              borrows := views.occurs 9, owner := .cpython },
+      ofInvocationBuffers_cells_some (s := s) (views := views)
+        (id := 9) (e := e9) hlook9, ?_⟩
+    simp [s, c3PayloadInvocation, e9, Invocation.payloadExtentOf]
+  have hcell10 : ∃ c : Cell, (Mem.ofInvocationBuffers s views).cells 10 =
+      some c ∧ c.extent = 2 := by
+    refine ⟨{ gen := 0, extent := s.payloadExtentOf 10 e10,
+              bytes := s.payloadByteOf 10 e10, init := s.payloadInitOf 10 e10,
+              refs := s.referenceCountMulti 10 - views.occurs 10,
+              borrows := views.occurs 10, owner := .cpython },
+      ofInvocationBuffers_cells_some (s := s) (views := views)
+        (id := 10) (e := e10) hlook10, ?_⟩
+    simp [s, c3PayloadInvocation, e10, Invocation.payloadExtentOf]
+  have hadm : (imageOps (fun _ => .byteArray)).Admissible :=
+    imageOps_admissible (fun _ => .byteArray)
+  have hbaReal := byteArrayPostOk_realization (S := sampleSingletons)
+    (E := pinnedEnv) (s := s) (views := views) (id := 9) (e := e9)
+    (ba := ⟨[0x61, 0x62, 0x63, 0x64]⟩) (fun _ => .byteArray)
+    himg hlook9 rfl rfl
+  dsimp only at hbaReal
+  have hbytesInst :
+      (imageOps (fun _ => .byteArray)).byteArrayAsStringAndSize
+          (Mem.ofInvocationBuffers s views) (Ptr.objPtr 9) =
+          some (Ptr.objPtr 9, 4) ∧
+        (byteArrayAsString pinnedEnv).postOk s [.obj (some 9)]
+          (.raw (bufferPtrRepr 9 0)) [] s ∧
+        (byteArraySize pinnedEnv).postOk s [.obj (some 9)]
+          (.int 4) [] s := by
+    refine ⟨hbaReal.1, ?_, ?_⟩
+    · simpa using hbaReal.2.2.1
+    · simpa using hbaReal.2.2.2.2
+  have hd10 : s.bufferDescriptor? 10 = some c3MemoryViewDescriptor := by decide
+  have hnotown10 : (10 : ObjId) ∉ s.owned := by decide
+  have htok10 : lookupBufferToken s 7 = none := by
+    simp [s, c3PayloadInvocation, lookupBufferToken, lookupBufferTokenList]
+  have hbufReal := getBufferPostOk_realization (S := sampleSingletons)
+    (E := pinnedEnv) (s := s) (views := views) (id := 10) (e := e10)
+    (mv := { exporter := 9, offset := 1, length := 2, readonly := true,
+             contiguous := true }) (d := c3MemoryViewDescriptor) (tok := 7)
+    (fun _ => .memoryView) himg hlook10 rfl hd10 rfl rfl hnotown10 htok10
   dsimp only at hbufReal
   obtain ⟨acq, hget, hptr, hlen, hafter, himg2, hpostBuf⟩ := hbufReal
-  have hacq : acq = ⟨p, 2, Mem.ofInvocationPayload (s.acquire 9) [9]⟩ := by
+  have hacq : acq = ⟨Ptr.objPtr 10, 2,
+      Mem.ofInvocationBuffers (s.acquire 10) (10 :: views)⟩ := by
     cases acq with
     | mk ptr len after =>
       dsimp only at hptr hlen hafter
       rw [BufferAcquire.mk.injEq]
       refine ⟨hptr, ?_, ?_⟩
-      · rw [hlen, hext9]
-        simp
+      · rw [hlen]
+        rfl
       · simpa [views] using hafter
-  have hbufInst : (imageOps (fun _ => .memoryView)).getBuffer mNew p =
-        .ok ⟨p, 2, Mem.ofInvocationPayload (s.acquire 9) [9]⟩ ∧
-      (objectGetBuffer pinnedEnv).postOk s [.obj (some 9), .num 0, .num 0]
-        (.int 0) [.num (Ptr.rawRepr p), .num 2] (s.acquire 9) := by
+  have hbufInst :
+      (imageOps (fun _ => .memoryView)).getBuffer
+          (Mem.ofInvocationBuffers s views) (Ptr.objPtr 10) =
+          .ok ⟨Ptr.objPtr 10, 2,
+            Mem.ofInvocationBuffers (s.acquire 10) (10 :: views)⟩ ∧
+        (objectGetBuffer pinnedEnv).postOk s
+          [.obj (some 10), .num 7, .num (PyBUF_CONTIG_RO : Int)]
+          (.int 0)
+          [.num (c3MemoryViewDescriptor.ptr : Int),
+            .num c3MemoryViewDescriptor.len]
+          (s.acquireBuffer 10 7 PyBUF_CONTIG_RO c3MemoryViewDescriptor) := by
     refine ⟨?_, ?_⟩
     · rw [← hacq]
       exact hget
-    · simpa [p, hext9] using hpostBuf
-  exact ⟨himg, hnewCell, holdCell, hadm, hbytesInst, hbufInst⟩
+    · simpa using hpostBuf
+  have hd11 : s.bufferDescriptor? 11 =
+      some { dataOwner := 9, offset := 1, ptr := bufferPtrRepr 9 1, len := 2,
+             readonly := true, contiguous := false } := by decide
+  have herrInst : ∃ e : PyErr, e.cls = .buffer ∧
+      (objectGetBuffer pinnedEnv).postErr s
+        [.obj (some 11), .num 0, .num (PyBUF_CONTIG_RO : Int)]
+        (.int (-1)) [] e (s.raise e) :=
+    getBufferPostErr_realization (E := pinnedEnv) (s := s) (id := 11)
+      (e := e11)
+      (mv := { exporter := 9, offset := 1, length := 2, readonly := true,
+               contiguous := false })
+      (d := { dataOwner := 9, offset := 1, ptr := bufferPtrRepr 9 1, len := 2,
+              readonly := true, contiguous := false })
+      hlook11 rfl hd11 rfl
+  exact ⟨himg, hcell9, hcell10, hadm, hbytesInst, hbufInst, herrInst⟩
 
 theorem witness_c3_release_wall (E : Env) :
     (∃ (s : Invocation) (id : ObjId) (e : HeapObject) (views : List ObjId),
@@ -271,9 +333,33 @@ theorem witness_c3_release_wall (E : Env) :
         ∃ m' : Mem,
           sampleReleaseBuffer (Mem.ofInvocationPayload s views) (Ptr.objPtr id) = some m' ∧
             ∃ c : Cell, m'.cells id = some c) ∧
-      (∃ s : Invocation, ∃ k : ObjId, k ∉ s.errRefs ∧
-        ¬ (bufferRelease E).postOk s [.num 0] .null [] (s.releaseOne k)) := by
-  exact ⟨releaseOne_erases_cell_wall, c3_bufferRelease_not_oneOccurrence E⟩
+      (∃ s : Invocation, ∃ b : BufferExport,
+        lookupBufferToken s 7 = some b ∧
+        (bufferReleaseOne E).pre s [.num (7 : Int)] ∧
+        ∀ r out t, (bufferReleaseOne E).postOk s [.num (7 : Int)] r out t →
+          r = .null ∧ out = [] ∧ t = s.releaseBufferToken 7 ∧
+            t.owned.occurs b.viewObj = s.owned.occurs b.viewObj - 1) := by
+  refine ⟨releaseOne_erases_cell_wall, ?_⟩
+  let b : BufferExport :=
+    { token := 7, viewObj := 3,
+      descriptor := { dataOwner := 3, offset := 0, ptr := bufferPtrRepr 3 0,
+                      len := 0, readonly := true, contiguous := true },
+      flags := PyBUF_CONTIG_RO }
+  let s : Invocation := { sampleInvocation with buffers := [b] }
+  have htok : lookupBufferToken s 7 = some b := by
+    simp [s, b, lookupBufferToken, lookupBufferTokenList]
+  have hown : b.viewObj ∈ s.owned := by decide
+  have herr : b.viewObj ∉ s.errRefs := by decide
+  obtain ⟨hpre, hpost⟩ :=
+    bufferRelease_token_oneOccurrence (E := E) (s := s) (tok := 7)
+      (b := b) (by decide : (0 : Int) ≤ 7) htok hown herr
+  refine ⟨s, b, htok, hpre, ?_⟩
+  intro r out t hp
+  obtain ⟨hr, hout, ht, -, -, hocc, -⟩ := hpost r out t hp
+  have hocc' : t.owned.occurs b.viewObj = s.owned.occurs b.viewObj - 1 := by
+    rw [ht]
+    simpa using hocc
+  exact ⟨hr, hout, ht, hocc'⟩
 
 theorem witness_parser_alloc :
     ParserAdmissible allocParser ∧
@@ -323,7 +409,16 @@ theorem witness_source_walls :
 #print axioms bufferReleaseOne_post_multiSafe
 #print axioms decRefOne_eq_decRef_of_nodup
 #print axioms c3_decRef_not_oneOccurrence
-#print axioms c3_bufferRelease_not_oneOccurrence
+#print axioms bufferRelease_token_oneOccurrence
+#print axioms releaseBufferToken_lastReference
+#print axioms releaseBufferToken_preserves_other_ref
+#print axioms releaseBufferToken_multiSafe
+#print axioms byteArraySet_updates_data
+#print axioms bytes_readonly_and_contig_view_readonly
+#print axioms contigRo_export_nonwritable
+#print axioms byteArrayResize_refused_of_activeExport
+#print axioms byteArrayResize_succeeds_of_no_export
+#print axioms byteArrayResize_succeeds_after_release
 
 #print axioms Invocation.retainCachedModel
 #print axioms retainCachedModel_multiSafe
@@ -373,9 +468,16 @@ theorem witness_source_walls :
 #print axioms bytesPostOk_realization
 #print axioms byteArrayPostOk_realization
 #print axioms getBufferPostOk_realization
-#print axioms releaseBufferPostOk_realization_unique
+#print axioms releaseBufferPostOk_realization_oneView
 #print axioms releaseBufferOnePostOk_realization
 #print axioms releaseOne_erases_cell_wall
+#print axioms Mem.ofInvocationBuffers
+#print axioms ofInvocationBuffers_WF
+#print axioms ofInvocationBuffers_cells_some
+#print axioms getBufferPostErr_realization
+#print axioms c3PayloadHeap
+#print axioms c3PayloadInvocation
+#print axioms c3MemoryViewDescriptor
 
 #print axioms allocSteps
 #print axioms allocSteps_wf_and_preserves
@@ -396,6 +498,11 @@ theorem witness_source_walls :
 #print axioms witness_builder_cacheStack_duplicate
 #print axioms witness_c3_payload_bridge
 #print axioms witness_c3_release_wall
+#print axioms Zjson.CPython.bufferReleaseOne_post_exact
+#print axioms Zjson.CPython.bufferReleaseOne_post_multiSafe
+#print axioms Zjson.CPython.bufferRelease_token_oneOccurrence
+#print axioms Zjson.CPython.releaseBufferToken_lastReference
+#print axioms Zjson.CPython.releaseBufferToken_preserves_other_ref
 #print axioms witness_parser_alloc
 #print axioms witness_source_walls
 

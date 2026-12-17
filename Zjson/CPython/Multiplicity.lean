@@ -339,7 +339,8 @@ def Invocation.releaseOne (s : Invocation) (o : ObjId) : Invocation :=
   { heap := s.heap.dropEdge o
     owned := List.removeFirstOwned s.owned o
     borrowed := s.borrowed
-    err := s.err }
+    err := s.err
+    buffers := s.buffers }
 
 theorem Invocation.multiplicity_releaseOne {s : Invocation} {o : ObjId}
     (hown : o ∈ s.owned) :

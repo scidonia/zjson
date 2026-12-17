@@ -33,17 +33,20 @@ open LeanLLVM.JSON
 /-- A heap identity: the key a container edge and an ownership set mention. -/
 abbrev ObjId := Nat
 
-/-- The ten object-kind buckets: the nine exact-type buckets the Zig dispatch
-tests and the `other` refusal path.  These are buckets, not CPython type
-objects. -/
+/-- The object-kind buckets: the exact-type buckets the Zig dispatch tests,
+the buffer-source buckets, and the `other` refusal path.  These are buckets,
+not CPython type objects. -/
 inductive ObjKind where
-  | none | bool | int | float | str | bytes | list | tuple | dict | other
+  | none | bool | int | float | str | bytes | byteArray | memoryView
+  | list | tuple | dict | other
 deriving DecidableEq, Repr
 
 /-- The type name the encoder prints on an exact-type refusal. -/
 def ObjKind.typeName : ObjKind → String
   | .none => "NoneType" | .bool => "bool" | .int => "int" | .float => "float"
-  | .str => "str" | .bytes => "bytes" | .list => "list" | .tuple => "tuple"
+  | .str => "str" | .bytes => "bytes" | .byteArray => "bytearray"
+  | .memoryView => "memoryview"
+  | .list => "list" | .tuple => "tuple"
   | .dict => "dict" | .other => "object"
 
 /-- The four compact-Unicode widths `PyUnicode_New(maxchar)` selects. -/
@@ -108,6 +111,21 @@ def PyLong.wellFormedB (n : PyLong) : Bool :=
 
 @[reducible] def PyLong.wellFormed (n : PyLong) : Prop := n.wellFormedB = true
 
+/-- A bytearray's mutable byte payload. -/
+structure PyByteArray where
+  data : List UInt8
+deriving Repr, DecidableEq
+
+/-- A memoryview over an exporter allocation: the exporter id is the heap edge
+that keeps the backing storage alive, and the view names a slice of it. -/
+structure PyMemoryView where
+  exporter : ObjId
+  offset : Nat
+  length : Nat
+  readonly : Bool
+  contiguous : Bool
+deriving Repr, DecidableEq
+
 /-- The object universe.  Containers hold heap identities, not nested values.
 `Repr` makes the tree printable.  The derived `DecidableEq` is *structural*
 equality of the value tree, provided for witness computation only: it is not
@@ -119,6 +137,8 @@ inductive PyObject where
   | float (f : Float)
   | str (s : PyStr)
   | bytes (b : Bytes)
+  | byteArray (ba : PyByteArray)
+  | memoryView (mv : PyMemoryView)
   | list (items : List ObjId)
   | tuple (items : List ObjId)
   | dict (entries : List (ObjId × ObjId))
@@ -128,12 +148,17 @@ deriving Repr, DecidableEq
 /-- The bucket an object falls in. -/
 def PyObject.kind : PyObject → ObjKind
   | .none => .none | .bool _ => .bool | .int _ => .int | .float _ => .float
-  | .str _ => .str | .bytes _ => .bytes | .list _ => .list | .tuple _ => .tuple
+  | .str _ => .str | .bytes _ => .bytes | .byteArray _ => .byteArray
+  | .memoryView _ => .memoryView
+  | .list _ => .list | .tuple _ => .tuple
   | .dict _ => .dict | .other _ => .other
 
-/-- The heap references an object holds.  A dict yields keys and values. -/
+/-- The heap references an object holds.  A dict yields keys and values and a
+memoryview retains its exporter allocation. -/
 def PyObject.children : PyObject → List ObjId
   | .list xs => xs | .tuple xs => xs | .dict es => es.flatMap (fun e => [e.1, e.2])
+  | .memoryView mv => [mv.exporter]
+  | .byteArray _ => []
   | _ => []
 
 /-- The dict entry list, empty for every other shape. -/
@@ -148,6 +173,8 @@ def PyObject.wellFormedB : PyObject → Bool
   | .float _ => true
   | .str s => s.wellFormedB
   | .bytes _ => true
+  | .byteArray _ => true
+  | .memoryView _ => true
   | .list _ => true
   | .tuple _ => true
   | .dict _ => true
@@ -170,5 +197,52 @@ def PyObject.keyEqualB : PyObject → PyObject → Bool
   | _, _ => false
 
 @[reducible] def PyObject.keyEqual (a b : PyObject) : Prop := a.keyEqualB b = true
+
+/-- CPython 3.12 buffer-protocol request flag: a read-only contiguous buffer. -/
+def PyBUF_CONTIG_RO : Nat := 0x0008
+
+/-- CPython 3.12 buffer-protocol request flag: writable storage. -/
+def PyBUF_WRITABLE : Nat := 0x0001
+
+/-- Canonical raw pointer encoding: matches `Ptr.rawRepr` for a generation-0,
+const, width-1 pointer at `offset`. -/
+def bufferPtrRepr (id : ObjId) (offset : Nat) : Nat :=
+  id * 16777216 + offset * 256 + 1
+
+/-- The resolved buffer descriptor an object exports. -/
+structure BufferDescriptor where
+  dataOwner : ObjId
+  offset : Nat
+  ptr : Nat
+  len : Int
+  readonly : Bool
+  contiguous : Bool
+deriving Repr, DecidableEq
+
+/-- An active buffer export: its scalar token, the input object the release
+drops a reference to, the resolved descriptor, and the request flags. -/
+structure BufferExport where
+  token : Nat
+  viewObj : ObjId
+  descriptor : BufferDescriptor
+  flags : Nat
+deriving Repr, DecidableEq
+
+/-- Whether an export grants writable access: the descriptor must not be
+read-only and the request must carry `PyBUF_WRITABLE`. -/
+def BufferExport.writable (b : BufferExport) : Bool :=
+  !b.descriptor.readonly && decide ((b.flags &&& PyBUF_WRITABLE) ≠ 0)
+
+/-- Exact buffer length for buffer-capable objects, undefined for the rest. -/
+def PyObject.bufferLength? : PyObject → Option Int
+  | .bytes b => some (b.size : Int)
+  | .byteArray ba => some (ba.data.length : Int)
+  | .memoryView mv => some (mv.length : Int)
+  | _ => Option.none
+
+theorem PyObject.bufferLength?_exact {o : PyObject} {n m : Int}
+    (hn : o.bufferLength? = some n) (hm : o.bufferLength? = some m) : n = m := by
+  rw [hn] at hm
+  exact Option.some.inj hm
 
 end Zjson.CPython

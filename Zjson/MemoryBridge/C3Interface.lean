@@ -1,15 +1,17 @@
 /-
 The missing-clause interface named by the source calls.
 
-The existing C3 contracts only state raw-pointer, buffer-length, and
-arbitrary-owned-token posts; their exact walls are in `C3Walls` and
+The C3 contracts in `Api` carry exact bytearray-query and contiguous
+buffer-acquisition posts plus a release post that names the token and moves to
+`releaseBufferToken` without requiring unique tokens; their consequences are in
+`C3Walls`, and the remaining bytes/Unicode arbitrary-pointer walls live in
 `BoundaryWalls`.  `C3StrengthenedPostClauses` names the seven clauses of the
 shipped `InputOps.Admissible` by the source call each stands for: the Unicode,
 bytes, bytearray, and buffer span clauses, the buffer borrow clause, and the
 release shape and totality clauses.  It is definitionally equivalent to
-`InputOps.Admissible` and restates it at call granularity; it is not a C3
-`postOk` strengthening and not an `Invocation`-to-`Mem` representation bridge.
-No C3 contract instance is claimed to satisfy it.  `sampleOps_c3_clauses`
+`InputOps.Admissible` and restates it at call granularity; it is not itself a
+C3 `postOk` strengthening or an `Invocation`-to-`Mem` representation bridge.
+No C3 contract instance is claimed to satisfy it here.  `sampleOps_c3_clauses`
 witnesses only satisfiability of the clause-naming module, via
 `sampleOps_admissible`.
 -/

@@ -22,11 +22,14 @@ The shipped-encoder closure and snapshot target live in the separate
 Options/ShippedEncoderClosure lane disjoint from the CPython Contract lane
 imported by the memory-bridge register.
 
-The free C3 span/token walls (`bytesAsStringAndSize_raw_arbitrary`,
-`unicodeAsUTF8AndSize_raw_arbitrary`, `byteArrayAsString_raw_arbitrary`,
-`objectGetBuffer_raw_len_arbitrary`, `objectGetBuffer_release_can_target_other`,
-`inputOps_admissible_wall`) and the raw-payload residual walls are catalogued
-in `Zjson.Integration.Walls`; no C3 contract instance is invented here.
+The free C3 span walls (`bytesAsStringAndSize_raw_arbitrary`,
+`unicodeAsUTF8AndSize_raw_arbitrary`, `inputOps_admissible_wall`) and the
+remaining raw-payload walls (`lastReferenceRelease`, `arbitraryC3Pointer`,
+`arbitraryC3Token`) are catalogued in `Zjson.Integration.Walls`; no C3
+contract instance is invented here, while the bytearray-query and
+buffer-acquisition contracts are exact at the C3 post level, with the
+memoryview pointer correspondence retained as `arbitraryC3Pointer` and
+unique-token active-record release retained as `arbitraryC3Token`.
 -/
 import Zjson.MemoryBridge.InputBuffer
 import Zjson.MemoryBridge.C3Interface
