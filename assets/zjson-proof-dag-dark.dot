@@ -1,5 +1,5 @@
 digraph ZjsonProofDAG {
-  graph [rankdir=LR, bgcolor="#0b0e13", fontname="Inter", fontcolor="#e6edf5", fontsize=15, pad=0.4, nodesep=0.35, ranksep=0.45];
+  graph [rankdir=TB, bgcolor="#0b0e13", fontname="Inter", fontcolor="#e6edf5", fontsize=15, pad=0.4, nodesep=0.35, ranksep=0.5, compound=true];
   node [shape=box, style="rounded,filled", fontname="Inter", fontcolor="#e6edf5", fontsize=12, color="#64748b", penwidth=1.3, margin="0.12,0.08"];
   edge [color="#64748b", arrowsize=0.7, penwidth=1.2];
 
@@ -9,14 +9,17 @@ digraph ZjsonProofDAG {
   Z3 [label="Z3\nbuilder/input 12\nraw/C3 5", fillcolor="#3b2f12", color="#fbbf24"];
   Z4 [label="Z4\nencoder/CPython 14\nfloat 4", fillcolor="#3b2f12", color="#fbbf24"];
 
-  Z0F1 [label="Z0-F1\nSourceForms + StdPointer", fillcolor="#3b2f12", color="#fbbf24"];
-  Z0F2 [label="Z0-F2\nJsonSurface + ExternBuiltins\n+ LayoutAbi", fillcolor="#3b2f12", color="#fbbf24"];
-  P2A1 [label="P2-A1\nFusedEntry + SinkEntry", fillcolor="#3b2f12", color="#fbbf24"];
-  P2A2 [label="P2-A2\nSinkWalk + ParserMethods", fillcolor="#2a2618", color="#a3a3a3"];
-  M2A1 [label="M2-A1\nJsonExt + FusedExt", fillcolor="#3b2f12", color="#fbbf24"];
-  M2A2 [label="M2-A2\nDomConstructors + DomFused", fillcolor="#2a2618", color="#a3a3a3"];
-  M2A3 [label="M2-A3\nC3Walls + BoundaryWalls", fillcolor="#2a2618", color="#a3a3a3"];
-  E2A [label="E2-A\nEncoder/float boundary", fillcolor="#3b2f12", color="#fbbf24"];
+  subgraph cluster_w2 {
+    label="Wave 2 active lanes";
+    fontcolor="#e6edf5";
+    color="#64748b";
+    style="rounded,dashed";
+    P2A [label="W2-ParserA\nFusedEntry + SinkEntry\n6 rows", fillcolor="#3b2f12", color="#fbbf24"];
+    P2B [label="W2-ParserB\nParserMethods\n11 rows", fillcolor="#3b2f12", color="#fbbf24"];
+    P2C [label="W2-ParserC\nSinkWalk\n7 rows", fillcolor="#3b2f12", color="#fbbf24"];
+    Z0A [label="W2-Z0A\nJsonSurface + SourceForms\n18 rows", fillcolor="#3b2f12", color="#fbbf24"];
+    Z0B [label="W2-Z0B\nStdPointer + LayoutAbi\n+ ExternBuiltins\n21 rows", fillcolor="#3b2f12", color="#fbbf24"];
+  }
 
   Z5 [label="Z5\nshipped parser/encoder refinement\n+ materialize", fillcolor="#26262e", color="#64748b"];
   Z6 [label="Z6\nunconditional memory-safety theorem", fillcolor="#26262e", color="#64748b"];
@@ -28,9 +31,7 @@ digraph ZjsonProofDAG {
 
   Z0 -> Z1;
   Z1 -> Z2; Z1 -> Z3; Z1 -> Z4;
-  Z2 -> Z0F1; Z2 -> Z0F2; Z2 -> P2A1; Z2 -> P2A2;
-  Z3 -> M2A1; Z3 -> M2A2; Z3 -> M2A3;
-  Z4 -> E2A;
+  Z2 -> P2A; Z2 -> P2B; Z2 -> P2C; Z2 -> Z0A; Z2 -> Z0B;
   Z2 -> Z5; Z3 -> Z5; Z4 -> Z5;
   Z5 -> Z6; Z6 -> Z7; Z7 -> Z8;
   X3 -> Z6 [style=dashed]; X4 -> Z6 [style=dashed]; X5 -> Z6 [style=dashed];

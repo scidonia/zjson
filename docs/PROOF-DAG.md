@@ -20,6 +20,15 @@ flowchart TD
   Z2["Z2: close parser source walls (24) + feature walls (39)"]:::active
   Z3["Z3: close memory walls (12 builder/input + 5 raw/C3)"]:::active
   Z4["Z4: close encoder/CPython walls (14) + float walls (4)"]:::active
+
+  subgraph W2["Wave 2 active lanes"]
+    P2A["W2-ParserA: FusedEntry + SinkEntry (6 rows)"]:::active
+    P2B["W2-ParserB: ParserMethods (11 rows)"]:::active
+    P2C["W2-ParserC: SinkWalk (7 rows)"]:::active
+    Z0A["W2-Z0A: JsonSurface + SourceForms (18 rows)"]:::active
+    Z0B["W2-Z0B: StdPointer + LayoutAbi + ExternBuiltins (21 rows)"]:::active
+  end
+
   Z5["Z5: shipped parser/encoder refinement + materialize"]:::blocked
   Z6["Z6: unconditional memory-safety theorem"]:::blocked
   Z7["Z7: end-to-end loads_dumps / dumps_loads + options/adapters"]:::blocked
@@ -32,6 +41,11 @@ flowchart TD
   Z1 --> Z2
   Z1 --> Z3
   Z1 --> Z4
+  Z2 --> P2A
+  Z2 --> P2B
+  Z2 --> P2C
+  Z2 --> Z0A
+  Z2 --> Z0B
   Z2 --> Z5
   Z3 --> Z5
   Z4 --> Z5
