@@ -208,6 +208,8 @@ def exprKind : Expr → String
   | .switchExpr .. => "switchExpr"
   | .retExpr .. => "retExpr"
   | .orelseExpr .. => "orelseExpr"
+  | .tryExpr .. => "tryExpr"
+  | .catchBlock .. => "catchBlock"
 
 def lvalueKind : LValue → String
   | .ident .. => "ident"
@@ -215,6 +217,7 @@ def lvalueKind : LValue → String
   | .deref .. => "deref"
   | .derefExpr .. => "derefExpr"
   | .index .. => "index"
+  | .indexExpr .. => "indexExpr"
 
 /-! ## Admitted corpus: every fixture parses, covering the whole input -/
 
@@ -802,6 +805,80 @@ def lvalueKind : LValue → String
 /- Each admitted row occurs at least once in the corpus. -/
 #guard Census.specAdmitted.all (fun r =>
   (Census.rowSetLenient Fixtures.admittedCorpus).any (fun x => x == r))
+
+/-! ## Extended grammar: catch blocks, error patterns, try, index stores, f64 -/
+
+def parseExtOk? (src : String) : Option Module :=
+  match parseExt src with
+  | .ok m => some m
+  | .error _ => none
+
+def extItemAt? (src : String) (i : Nat) : Option Item :=
+  match parseExtOk? src with
+  | some m =>
+      if h : i < m.items.size then some m.items[i] else none
+  | none => none
+
+def extFnDecl? (src : String) : Option FnDecl :=
+  match extItemAt? src 0 with
+  | some (.fnItem f) => some f
+  | _ => none
+
+def extFnStmts? (src : String) : Option (Array Stmt) :=
+  match extFnDecl? src with
+  | some (.mk _ _ _ (some b) _ _ _ _ _) => some b.stmts
+  | _ => none
+
+def extStmtAt? (src : String) (i : Nat) : Option Stmt :=
+  match extFnStmts? src with
+  | some ss => if h : i < ss.size then some ss[i] else none
+  | none => none
+
+#guard (match extFnDecl? "fn f(out: *sink.Outcome) void {}\n" with
+  | some (.mk _ ps _ _ _ _ _ _ _) =>
+      match ps.toList with
+      | [.mk _ (.ptr _ false none (.prim _ "sink.Outcome")) _ _] => true
+      | _ => false
+  | none => false)
+
+#guard (match extStmtAt?
+    ("fn f(out: *sink.Outcome) ?*PyObject {\n" ++
+     "    return inner() catch |e| {\n" ++
+     "        out.status = switch (e) {\n" ++
+     "            error.NoMemory => a,\n" ++
+     "            error.PyError => b,\n" ++
+     "        };\n" ++
+     "        return null;\n" ++
+     "    };\n" ++
+     "}\n") 0 with
+  | some (.ret _ (some (.catchBlock _ _ "e" (.mk hs _)))) =>
+      match hs.toList with
+      | [.assign _ _ .eq (.switchExpr _ _ arms none),
+         .ret _ (some (.nullLit _))] =>
+          arms.size == 2 &&
+            arms.toList.all (fun a =>
+              match a with
+              | .mk p _ _ =>
+                  match p with
+                  | .errorName _ _ => true
+                  | _ => false)
+      | _ => false
+  | _ => false)
+
+#guard (match extStmtAt?
+    ("fn f(value: f64) EncodeError!void {\n" ++
+     "    if (self.len >= self.cap) try self.ensure(1);\n" ++
+     "    self.base()[self.len] = b;\n" ++
+     "    self.len += 1;\n" ++
+     "}\n") 0, extStmtAt?
+    ("fn f(value: f64) EncodeError!void {\n" ++
+     "    if (self.len >= self.cap) try self.ensure(1);\n" ++
+     "    self.base()[self.len] = b;\n" ++
+     "    self.len += 1;\n" ++
+     "}\n") 1 with
+  | some (.ifThen _ _ (.stmt (.exprStmt _ (.tryExpr _ _))) none),
+    some (.assign _ (.indexExpr _ _ _) .eq _) => true
+  | _, _ => false)
 
 end Tests
 

@@ -453,6 +453,8 @@ mutual
     | .switchExpr sp _ _ _ => throw ⟨sp, .unsupportedExpr "switch expression"⟩
     | .retExpr sp _ => throw ⟨sp, .unsupportedExpr "return expression"⟩
     | .orelseExpr sp _ _ => throw ⟨sp, .unsupportedExpr "orelse"⟩
+    | .tryExpr sp _ => throw ⟨sp, .unsupportedExpr "try"⟩
+    | .catchBlock sp _ _ _ => throw ⟨sp, .unsupportedExpr "catch"⟩
   termination_by sizeOf e
   decreasing_by all_goals (simp_wf; (try rw [sizeOf_toList]); try omega)
 
@@ -485,6 +487,7 @@ mutual
     | .field sp _ _ => throw (elabError sp .nonStoreTarget)
     | .deref sp _ => throw (elabError sp .nonStoreTarget)
     | .derefExpr sp _ => throw (elabError sp .nonStoreTarget)
+    | .indexExpr sp _ _ => throw (elabError sp .nonStoreTarget)
 
   /-- Resolve a statement list as a sequence: declarations wrap their tail,
   other statements sequence onto it, and an empty list is `skip` at the block

@@ -449,6 +449,10 @@ def checkExpr (layouts : List String) (ctx : KCallCtx) (fuel : Nat)
           .error ⟨sp, .unsupportedExpr "return expression"⟩
       | .orelseExpr sp _ _ =>
           .error ⟨sp, .unsupportedExpr "orelse"⟩
+      | .tryExpr sp _ =>
+          .error ⟨sp, .unsupportedExpr "try"⟩
+      | .catchBlock sp _ _ _ =>
+          .error ⟨sp, .unsupportedExpr "catch"⟩
 
 /-- Check every expression of an argument array. -/
 def checkExprs (layouts : List String) (ctx : KCallCtx) (fuel : Nat)
@@ -532,6 +536,9 @@ def checkLValue (layouts : List String) (ctx : KCallCtx) (fuel : Nat)
           checkLValue layouts ctx n env base
       | .derefExpr sp _ =>
           throw (⟨sp, .unsupportedStmt "expression dereference assignment"⟩ :
+            DenoteError)
+      | .indexExpr sp _ _ =>
+          throw (⟨sp, .unsupportedStmt "expression index assignment"⟩ :
             DenoteError)
       | .index sp base idx => do
           match base with
@@ -755,6 +762,10 @@ def rewriteExpr (layouts : List String) (fuel : Nat) (e : Syntax.Expr) :
           .error ⟨sp, .unsupportedExpr "return expression"⟩
       | .orelseExpr sp _ _ =>
           .error ⟨sp, .unsupportedExpr "orelse"⟩
+      | .tryExpr sp _ =>
+          .error ⟨sp, .unsupportedExpr "try"⟩
+      | .catchBlock sp _ _ _ =>
+          .error ⟨sp, .unsupportedExpr "catch"⟩
 
 /-- Rewrite every expression of an array. -/
 def rewriteExprs (layouts : List String) (fuel : Nat) (es : Array Syntax.Expr) :
@@ -941,6 +952,10 @@ def rewriteLValue (layouts : List String) (fuel : Nat) (lv : Syntax.LValue) :
           let base' ← rewriteLValue layouts n base
           let idx' ← rewriteExpr layouts n idx
           pure (.index sp base' idx')
+      | .indexExpr sp base idx => do
+          let base' ← rewriteExpr layouts n base
+          let idx' ← rewriteExpr layouts n idx
+          pure (.indexExpr sp base' idx')
 
 end
 

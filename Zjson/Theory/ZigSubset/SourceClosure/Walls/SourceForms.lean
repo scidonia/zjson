@@ -1,10 +1,13 @@
 /-
 Comptime-table, method, pointer-field, SIMD and float source-closure walls.
+The `Buffer.appendShortFloat` adapter slice is source-encoded and denoted in
+`BufferShortFloatClosure.lean`.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
 -- Imported so the wall manifest's import closure carries the closed fused
 -- `pow10` table's source denotation (`SourceFormsClosures.lean`).
 import Zjson.Theory.ZigSubset.SourceClosure.SourceFormsClosures
+import Zjson.Theory.ZigSubset.SourceClosure.BufferShortFloatClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -19,11 +22,6 @@ def wallRowsSourceForms : List WallRow :=
     -- G4: method receivers; scalar pointer-field writes are modeled, so the
     -- remaining pointer-field row is blocked by the other forms in
     -- materializeInner, not by the field write itself.
-    { kind := .methodReceiver
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "self.ensure(max_short_float);"
-      status := "wall"
-      reason := "the dumps Buffer method slice is not source-encoded; supplied-signature method-call lowering is modeled, but the slice also uses buffer/float forms outside the source subset" },
     { kind := .methodReceiver
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "owner.grow(owner.ctx, self.heap, self.len, new_cap) orelse"

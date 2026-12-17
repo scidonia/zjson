@@ -360,6 +360,8 @@ mutual
     | .switchExpr sp _ _ _ => throw ⟨sp, .unsupportedExpr "switch expression"⟩
     | .retExpr sp _ => throw ⟨sp, .unsupportedExpr "return expression"⟩
     | .orelseExpr sp _ _ => throw ⟨sp, .unsupportedExpr "orelse"⟩
+    | .tryExpr sp _ => throw ⟨sp, .unsupportedExpr "try"⟩
+    | .catchBlock sp _ _ _ => throw ⟨sp, .unsupportedExpr "catch"⟩
   termination_by sizeOf e
   decreasing_by all_goals (simp_wf; (try rw [sizeOf_toList]); try omega)
 
@@ -559,6 +561,7 @@ mutual
                 else throw (elabError sp .nonStoreTarget)
         | _ => throw (elabError sp .nonStoreTarget)
     | .derefExpr sp _ => throw (elabError sp .nonStoreTarget)
+    | .indexExpr sp _ _ => throw (elabError sp .nonStoreTarget)
     | .field sp _ _ => throw (elabError sp .nonStoreTarget)
   termination_by sizeOf l
   decreasing_by all_goals (simp_wf; omega)
