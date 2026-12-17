@@ -15,8 +15,9 @@ namespace Zjson.Theory.ZigSubset.SourceClosure
 
 private abbrev s100 : Span := ⟨0, 100⟩
 
-/-- The opaque CPython `PyObject` target used by the tiny-materialize extern
-signature. Its C layout is not derived from source. -/
+/-- The opaque CPython `PyObject` target placeholder used by the
+tiny-materialize extern signature. The field-carrying `PyObject` declaration
+and its source-derived C layout live in `LayoutClosure.lean`. -/
 def pyObjectTy : Ty := .strct "PyObject" true []
 
 def leanllvmJsonUtf8Decl : ExternDecl :=

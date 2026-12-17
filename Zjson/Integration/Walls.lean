@@ -11,8 +11,8 @@ The package records four independent groups:
 
 * parser source closure: `parserSourceWalls` (27 shipped parser-path slices,
   `Zjson/ParserProof/FusedRefinement/SourceParser.lean:412,422`) and the
-  Z0 source-closure `wallRows` (49 rows,
-  `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:47,80`);
+  Z0 source-closure `wallRows` (44 rows,
+  `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:47,83`);
 * builder/input and memory boundary: `builderInputWalls` (18 rows,
   `Zjson/MemoryBridge/BuilderSourceWalls.lean:54,99`), the raw-payload
   residual list (5 rows, `Zjson/MemoryBridge/RawPayloadBridge.lean:257,261`),
@@ -72,10 +72,10 @@ def wallLines : List WallLine :=
       "parser wall manifest cardinality 27"⟩,
     ⟨"z0-source", "wallRows",
       "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 47,
-      "49 Z0 feature/source wall rows"⟩,
+      "44 Z0 feature/source wall rows"⟩,
     ⟨"z0-source", "wallRows_length",
-      "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 80,
-      "Z0 wall manifest cardinality 49"⟩,
+      "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 83,
+      "Z0 wall manifest cardinality 44"⟩,
     ⟨"builder-input", "builderInputWalls",
       "Zjson/MemoryBridge/BuilderSourceWalls.lean", 54,
       "18 shipped builder/input/parser source wall rows"⟩,
@@ -189,7 +189,7 @@ def wallCounts : WallCounts :=
 
 theorem wallCounts_exact :
     wallCounts =
-      { parserSource := 27, z0Source := 49, builderInput := 18,
+      { parserSource := 27, z0Source := 44, builderInput := 18,
         encoderSource := 19, rawPayload := 5, floatGaps := 5 } := by
   unfold wallCounts
   rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
@@ -232,7 +232,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 /-- The kernel-checked wall package carried by the integration layer. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
-    { parserSource := 27, z0Source := 49, builderInput := 18,
+    { parserSource := 27, z0Source := 44, builderInput := 18,
       encoderSource := 19, rawPayload := 5, floatGaps := 5 }
   lines_length : wallLines.length = 33
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true

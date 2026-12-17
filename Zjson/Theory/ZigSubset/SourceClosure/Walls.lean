@@ -54,12 +54,13 @@ def wallRows : List WallRow :=
 /-- Unsupported forms still recorded outside the wall anchors: f64 arithmetic,
 comparison and formatting; signed bitwise and division/remainder; SIMD forms
 beyond the admitted lane-wise vector subset (including indexed vector-pointer
-loads and vector stores), std.*, externs,
-pointer/aggregate layouts, atomics, and computed table initializers. -/
+loads and vector stores), std.*, externs, pointer/nested/runtime aggregate
+layouts beyond the modeled extern-struct leaf fields, atomics, and computed
+table initializers. -/
 def remainingUnsupported : List String :=
   [ "f64 arithmetic, comparison, formatting and f64 literal initializers (f64 scalar globals are admitted as bit patterns)",
     "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned arithmetic and scalar-pointer addition subset",
-    "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, vector reductions other than @reduce(.Or, …) on unsigned vectors, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), vector @ctz/@clz, @intFromBool, @memcpy/@memset",
+    "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, vector reductions other than @reduce(.Or, …) on unsigned vectors, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), vector @ctz/@clz, @memcpy/@memset",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
     "function-pointer owner method calls and method dispatch beyond supplied-signature receiver-first lowering, nested-aggregate or non-core pointer field reads/writes and layouts, labelled blocks, slice for-loops and runtime aggregate layout",
     "atomics/volatile access, anytype/comptime type generics, and computed table initializers" ]
@@ -68,16 +69,18 @@ def remainingUnsupported : List String :=
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 49 rows after the G1/G2 closures, the encoded
+/-- The wall manifest has 44 rows after the G1/G2 closures, the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte`,
-`sink.numGrammar`, and `decimalDigitCount` source slices, and the
+`sink.numGrammar`, `decimalDigitCount`, and `digitCount` source slices, the
 source-elaborated error-set declarations `dom.Fail`, fused `ScanError`, and
-dumps `EncodeError`; the fused extern declarations are source-encoded as
+dumps `EncodeError`, and the source-derived extern-struct layouts with
+comptime assertions `PyObject`, `S1Carry`, `S1Masks`, `LoadsLimits`, and
+`LoadsError`; the fused extern declarations are source-encoded as
 `ExternDecl`s in `ExternDecls` while their boundary semantics remain the
 explicit `ExternOracle` wall, array `@splat` and scalar pointer-field reads
 with compound field assignment are modeled and witnessed, while the
 containing shipped slices remain walled by other unmodeled forms. -/
-theorem wallRows_length : wallRows.length = 49 := by
+theorem wallRows_length : wallRows.length = 44 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by

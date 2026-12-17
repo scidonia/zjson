@@ -346,6 +346,59 @@ def loadsErrorSourceText : String :=
   "    offset: u64,\n" ++
   "};\n"
 
+/-- Exact text of `PyObject` (`python/src/zigolean_dom.zig:29-32`). -/
+def pyObjectDomSourceText : String :=
+  "pub const PyObject = extern struct {\n" ++
+  "    ob_refcnt: isize,\n" ++
+  "    ob_type: ?*anyopaque,\n" ++
+  "};\n"
+
+/-- Exact text of the sink's ABI struct declarations
+(`python/src/zigolean_sink.zig:30-56`): `S1Carry`, `S1Masks`, `LoadsLimits`
+and `LoadsError`. -/
+def sinkAbiStructsSourceText : String :=
+  "const S1Carry = extern struct {\n" ++
+  "    esc_open: u64,\n" ++
+  "    esc_ppar: u64,\n" ++
+  "    im_carry: u64,\n" ++
+  "};\n" ++
+  "\n" ++
+  "const S1Masks = extern struct {\n" ++
+  "    quote: u64,\n" ++
+  "    delim: u64,\n" ++
+  "    in_string: u64,\n" ++
+  "    ws: u64,\n" ++
+  "    backslash: u64,\n" ++
+  "    ctl: u64,\n" ++
+  "};\n" ++
+  "\n" ++
+  "/// `tape_sink.h`'s limits and error.\n" ++
+  "const LoadsLimits = extern struct {\n" ++
+  "    max_input_bytes: u64,\n" ++
+  "    max_depth: u64,\n" ++
+  "    max_tokens: u64,\n" ++
+  "};\n" ++
+  "\n" ++
+  "const LoadsError = extern struct {\n" ++
+  "    result: c_int,\n" ++
+  "    reason: c_int,\n" ++
+  "    offset: u64,\n" ++
+  "};\n"
+
+/-- Exact text of the sink's ABI layout assertions
+(`python/src/zigolean_sink.zig:936-945`). -/
+def sinkComptimeBlockSourceText : String :=
+  "comptime {\n" ++
+  "    // The C headers' layouts are the ABI; a change here is a change at the\n" ++
+  "    // walk's boundary, not a local detail.\n" ++
+  "    if (@sizeOf(S1Carry) != 24) @compileError(\"s1_carry layout\");\n" ++
+  "    if (@sizeOf(S1Masks) != 48) @compileError(\"s1_masks layout\");\n" ++
+  "    if (@sizeOf(LoadsLimits) != 24) @compileError(\"loads_limits layout\");\n" ++
+  "    if (@sizeOf(LoadsError) != 16) @compileError(\"loads_error layout\");\n" ++
+  "    if (@offsetOf(LoadsError, \"offset\") != 8) @compileError(\"loads_error offset\");\n" ++
+  "    if (@sizeOf(u32) != 4 or @sizeOf(u64) != 8) @compileError(\"record width\");\n" ++
+  "}\n"
+
 def sinkWalkConstantsSourceText : String :=
   "const walk_ok: c_int = 0;\n" ++
   "const walk_invalid: c_int = 1;\n" ++
@@ -888,6 +941,14 @@ def decimalDigitCountDumpsSourceText : String :=
 def decimalDigitCountDumpsSha256 : String :=
   "5c02b88ee527cd605d1242bc7b4e025061a4e44ca6f4eb6fea0a87e3aa12b3a5"
 
+def digitCountDumpsSourceText : String :=
+  "inline fn digitCount(negative: bool, magnitude: u64) usize {\n" ++
+  "    return decimalDigitCount(magnitude) + @intFromBool(negative);\n" ++
+  "}\n"
+
+def digitCountDumpsSha256 : String :=
+  "b79e5a8d14707cad201f58d820a7d747a716f811965615a92204f327bdeb3a66"
+
 def findCloseFusedSourceText : String :=
   "    fn findClose(self: *Parser, base0: u64, mask0: u32, pos0: u64) ScanError!u64 {\n" ++
   "        const d = self.doc;\n" ++
@@ -963,6 +1024,15 @@ def sourcePins : List SourcePin :=
       hex4AtFusedSourceText, hex4AtFusedSha256⟩,
     ⟨"LoadsError", "python/src/zigolean_sink.zig", 52, 56,
       loadsErrorSourceText, loadsErrorSha256⟩,
+    ⟨"PyObject", "python/src/zigolean_dom.zig", 29, 32,
+      pyObjectDomSourceText,
+      "547eb0c24d624469a70541bdd589d1e04bb25efe38ad1b5e15abd38c71cb1924"⟩,
+    ⟨"sink ABI structs", "python/src/zigolean_sink.zig", 30, 56,
+      sinkAbiStructsSourceText,
+      "af20ca2cda9c6c77f2debd493db1c2d2a800052ea8ffd3f5832524702a99ff1b"⟩,
+    ⟨"sink ABI assertions", "python/src/zigolean_sink.zig", 936, 945,
+      sinkComptimeBlockSourceText,
+      "15b3cb551adc240df4bff0235fe46e8d4b5f81337bbc5b267a58bf6ae312e442"⟩,
     ⟨"sink walk constants", "python/src/zigolean_sink.zig", 107, 111,
       sinkWalkConstantsSourceText, sinkWalkConstantsSha256⟩,
     ⟨"sink.walkInvalid/walkLimit", "python/src/zigolean_sink.zig", 283, 295,
@@ -1047,6 +1117,8 @@ def sourcePins : List SourcePin :=
       pow10DumpsSourceText, pow10DumpsSha256⟩,
     ⟨"decimalDigitCount", "python/src/zigolean_dumps.zig", 1172, 1179,
       decimalDigitCountDumpsSourceText, decimalDigitCountDumpsSha256⟩,
+    ⟨"digitCount", "python/src/zigolean_dumps.zig", 238, 240,
+      digitCountDumpsSourceText, digitCountDumpsSha256⟩,
     ⟨"Parser.findClose", "python/src/zigolean_fused_ext.zig", 475, 521,
       findCloseFusedSourceText,
       "45c1f2e9bf1b48d903a2931d01c14bcf3cb8abe239a3f53e9cb5888dbbd58d22"⟩ ]
@@ -1058,7 +1130,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 53 := by decide
+theorem sourcePins_count : sourcePins.length = 57 := by decide
 
 
 set_option maxHeartbeats 1000000 in

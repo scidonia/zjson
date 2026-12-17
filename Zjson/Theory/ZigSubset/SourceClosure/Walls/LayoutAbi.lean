@@ -1,5 +1,5 @@
 /-
-Module, ABI, generic-type, layout and synchronization source-closure walls.
+Module, ABI, generic-type and synchronization source-closure walls.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
 
@@ -35,31 +35,11 @@ def wallRowsLayoutAbi : List WallRow :=
       lineAnchor := "fn Ctx(comptime S: type) type {"
       status := "wall"
       reason := "comptime type parameters and type-returning containers are not modeled" },
-    { kind := .aggregateLayout
-      source := "python/src/zigolean_dom.zig"
-      lineAnchor := "pub const PyObject = extern struct {"
-      status := "wall"
-      reason := "CPython extern struct layout declarations are not derived from source; Z0 supplies aggregate layout only through a LayoutTable for comptime checks" },
     { kind := .externBoundary
       source := "python/src/zigolean_dom.zig"
       lineAnchor := "extern fn PyUnicode_New(size: isize, maxchar: u32) ?*PyObject;"
       status := "wall"
       reason := "CPython DOM extern-function boundary semantics are not modeled" },
-    { kind := .aggregateLayout
-      source := "python/src/zigolean_sink.zig"
-      lineAnchor := "const S1Carry = extern struct {"
-      status := "wall"
-      reason := "extern struct C layout is not derived; Z0 supplies aggregate layout only through a LayoutTable for comptime checks" },
-    { kind := .aggregateLayout
-      source := "python/src/zigolean_sink.zig"
-      lineAnchor := "if (@sizeOf(S1Carry) != 24) @compileError(\"s1_carry layout\");"
-      status := "wall"
-      reason := "@sizeOf aggregate layout assertions are not verified from source declarations; only supplied LayoutTable facts are checked" },
-    { kind := .aggregateLayout
-      source := "python/src/zigolean_sink.zig"
-      lineAnchor := "if (@offsetOf(LoadsError, \"offset\") != 8) @compileError(\"loads_error offset\");"
-      status := "wall"
-      reason := "@offsetOf aggregate field offsets are not derived from source declarations; only supplied LayoutTable facts are checked" },
     { kind := .atomicAccess
       source := "python/src/zigolean_sink.zig"
       lineAnchor := "if (!@atomicLoad(bool, &entry_table_ready, .acquire)) {"

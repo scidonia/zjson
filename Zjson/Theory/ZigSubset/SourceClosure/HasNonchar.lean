@@ -614,6 +614,7 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
               | min => simp [evalHovExpr] at he
               | ctz => simp [evalHovExpr] at he
               | clz => simp [evalHovExpr] at he
+              | intFromBool => simp [evalHovExpr] at he
               | reduceOr => simp [evalHovExpr] at he
           | f64Lit s bits => simp [evalHovExpr] at he
           | strLit s str => simp [evalHovExpr] at he

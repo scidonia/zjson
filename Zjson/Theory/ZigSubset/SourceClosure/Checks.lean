@@ -34,6 +34,8 @@ import Zjson.Theory.ZigSubset.SourceClosure.FeatureForms
 import Zjson.Theory.ZigSubset.SourceClosure.BuilderScalars
 import Zjson.Theory.ZigSubset.SourceClosure.ExternDecls
 import Zjson.Theory.ZigSubset.SourceClosure.ErrorSets
+import Zjson.Theory.ZigSubset.SourceClosure.LayoutClosure
+import Zjson.Theory.ZigSubset.SourceClosure.IntFromBoolClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -405,6 +407,16 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.encodeError_resolve
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.encodeError_denotation
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.witness_errorSet_union_order
+#print axioms pyObject_layout_derived
+#print axioms s1Carry_layout_derived
+#print axioms s1Masks_layout_derived
+#print axioms loadsLimits_layout_derived
+#print axioms loadsError_layout_derived
+#print axioms sinkComptimeAssertions_hold
+#print axioms sink_sizeOf_S1Carry_holds
+#print axioms sink_offsetOf_LoadsError_holds
+#print axioms digitCount_program_wf
+#print axioms digitCount_program_denotation
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.witness_scanError_members
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.witness_encodeError_members
 #print axioms remainingUnsupported_nonempty
