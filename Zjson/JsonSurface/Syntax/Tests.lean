@@ -213,6 +213,7 @@ def lvalueKind : LValue → String
   | .ident .. => "ident"
   | .field .. => "field"
   | .deref .. => "deref"
+  | .derefExpr .. => "derefExpr"
   | .index .. => "index"
 
 /-! ## Admitted corpus: every fixture parses, covering the whole input -/

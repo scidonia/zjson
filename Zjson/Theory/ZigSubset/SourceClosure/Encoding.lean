@@ -347,6 +347,7 @@ partial def addrTakenLValue (l : Zjson.JsonSurface.Syntax.LValue) : List String 
   | .ident _ _ => []
   | .field _ base _ => addrTakenLValue base
   | .deref _ base => addrTakenLValue base
+  | .derefExpr _ ptr => addrTakenExpr ptr
   | .index _ base idx => addrTakenLValue base ++ addrTakenExpr idx
 
 partial def addrTakenBranch (b : Zjson.JsonSurface.Syntax.Branch) : List String :=
@@ -389,6 +390,38 @@ partial def addrTakenStmt (s : Zjson.JsonSurface.Syntax.Stmt) : List String :=
          | none => [])
 
 end
+
+/-- The result type of `std.math.maxInt(T)` when `T` is a fixed-width
+integer type visible in the encoder context. Zig evaluates `maxInt` at
+comptime; the encoder lowers it to the type's largest representable value. -/
+private def stdMathMaxIntTy? (ctx : EncCtx)
+    (callee : Zjson.JsonSurface.Syntax.Expr)
+    (args : Array Zjson.JsonSurface.Syntax.Expr) : Option Ty :=
+  match callee, args.toList with
+  | .field _ (.field _ (.ident _ "std") "math") "maxInt", [.ident _ nm] =>
+      match resolveEncTy ctx.types
+          (.prim (Zjson.Surface.Span.of 0 0) nm) with
+      | .ok ty =>
+          match ty with
+          | .int _ b => if decide (0 < b) then some ty else none
+          | _ => none
+      | .error _ => none
+  | _, _ => none
+
+/-- The largest integer value at a fixed-width integer type. -/
+private def intMaxValue : Ty → Option Nat
+  | .int false b => if decide (0 < b) then some (2 ^ b - 1) else none
+  | .int true b => if decide (0 < b) then some (2 ^ (b - 1) - 1) else none
+  | _ => none
+
+/-- Whether a nonnegative comptime integer value coerces to a target scalar
+type. `std.math.maxInt(T)` yields a comptime integer, so its value may be
+used at any integer context that can represent it, not only at `T`. -/
+private def intFitsTy (v : Nat) (ty : Ty) : Bool :=
+  match ty with
+  | .int false b => decide (v < 2 ^ b)
+  | .int true b => if decide (0 < b) then decide (v < 2 ^ (b - 1)) else false
+  | _ => false
 
 mutual
 
@@ -532,22 +565,25 @@ partial def inferEncTy (ctx : EncCtx)
       | Zjson.JsonSurface.Syntax.SwitchArm.mk _ body _ :: _ =>
           inferEncTy ctx body
       | [] => inferEncTy ctx dflt
-  | .call _ callee _ =>
-      if stdMemOrderCallee callee then some Ty.u8
-      else
-        match callee with
-        | .ident _ n =>
-            match ctx.funcSigs.find? (fun p => p.1 == n) with
-            | some (_, _, _, ret) => some ret
-            | none =>
-                match ctx.externSigs.find? (fun p => p.1 == n) with
+  | .call _ callee args =>
+      match stdMathMaxIntTy? ctx callee args with
+      | some _ => none
+      | none =>
+          if stdMemOrderCallee callee then some Ty.u8
+          else
+            match callee with
+            | .ident _ n =>
+                match ctx.funcSigs.find? (fun p => p.1 == n) with
                 | some (_, _, _, ret) => some ret
-                | none => none
-        | .field _ _ name =>
-            match ctx.funcSigs.find? (fun p => p.1 == name) with
-            | some (_, _, (_ :: _), ret) => some ret
+                | none =>
+                    match ctx.externSigs.find? (fun p => p.1 == n) with
+                    | some (_, _, _, ret) => some ret
+                    | none => none
+            | .field _ _ name =>
+                match ctx.funcSigs.find? (fun p => p.1 == name) with
+                | some (_, _, (_ :: _), ret) => some ret
+                | _ => none
             | _ => none
-        | _ => none
   | .orelseExpr _ e _ =>
       match inferEncTy ctx e with
       | some (.optional t) => some t
@@ -815,6 +851,18 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
               if xety == xt.2 then .ok xe
               else .error "call argument type mismatch in Z0 source encoder"
       match callee with
+      | .field _ (.field _ (.ident _ "std") "math") "maxInt" =>
+          match stdMathMaxIntTy? ctx callee args with
+          | some ty =>
+              match intMaxValue ty with
+              | some v =>
+                  match expected with
+                  | some t =>
+                      if intFitsTy v t then .ok (.intLit sp t v, t)
+                      else .error s!"std.math.maxInt value does not fit expected type {reprStr t}"
+                  | none => .error "std.math.maxInt needs an integer context type"
+              | none => .error "std.math.maxInt type is not an integer"
+          | none => .error "std.math.maxInt expects an integer type argument"
       | .field _ (.field _ (.ident _ "std") "mem") "order" =>
           match args.toList with
           | [.ident _ "u8", a, b] =>
@@ -1290,17 +1338,35 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
       match resolveEncTy ctx.types t with
       | .error msg => .error msg
       | .ok ty =>
-          let inner : Except String (Expr × Ty) :=
-            match inferEncTy ctx e with
-            | some src =>
-                if src == ty then encodeEncExpr ctx false (some ty) e
-                else if castOK .ascribe src ty then
-                  encodeEncExpr ctx false (some src) e
-                else .error s!"cannot ascribe {reprStr src} to {reprStr ty}"
-            | none => encodeEncExpr ctx false (some ty) e
-          match inner with
-          | .error msg => .error msg
-          | .ok (ee, _) => .ok (.cast sp .ascribe ty ee, ty)
+          let maxIntCast : Option (Except String (Expr × Ty)) :=
+            match e with
+            | .call _ callee args =>
+                match stdMathMaxIntTy? ctx callee args with
+                | some srcTy =>
+                    match intMaxValue srcTy with
+                    | some v =>
+                        if intFitsTy v ty then
+                          some (.ok (.intLit sp ty v, ty))
+                        else
+                          some (.error s!"std.math.maxInt value does not fit {reprStr ty}")
+                    | none =>
+                        some (.error "std.math.maxInt type is not an integer")
+                | none => none
+            | _ => none
+          match maxIntCast with
+          | some r => r
+          | none =>
+              let inner : Except String (Expr × Ty) :=
+                match inferEncTy ctx e with
+                | some src =>
+                    if src == ty then encodeEncExpr ctx false (some ty) e
+                    else if castOK .ascribe src ty then
+                      encodeEncExpr ctx false (some src) e
+                    else .error s!"cannot ascribe {reprStr src} to {reprStr ty}"
+                | none => encodeEncExpr ctx false (some ty) e
+              match inner with
+              | .error msg => .error msg
+              | .ok (ee, _) => .ok (.cast sp .ascribe ty ee, ty)
   | .builtin _ .sizeOf (.sizeOf ty) =>
       match resolveEncTy ctx.types ty with
       | .error msg => .error msg
@@ -1922,6 +1988,22 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                                         (.storeField ctx.spans.stmtSpan baseE name ve) body)
                       | _ => .error "field assignment base is not a mutable pointer"
               | _ => .error "unsupported field assignment base"
+          | .derefExpr _ pexpr =>
+              match encodeEncExpr ctx false none pexpr with
+              | .error msg => .error msg
+              | .ok (baseE, bty) =>
+                  match bty with
+                  | .ptr false elem =>
+                      match encodeEncExpr ctx false (some elem) value with
+                      | .error msg => .error msg
+                      | .ok (ve, _) =>
+                          let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                          match encodeEncBlockStmts ctx rest with
+                          | .error msg => .error msg
+                          | .ok body =>
+                              .ok (.seq ctx.spans.stmtSpan
+                                (.store ctx.spans.stmtSpan baseE idxE ve) body)
+                  | _ => .error "deref assignment base is not a mutable single-item pointer"
           | .deref _ (.ident _ bname) =>
               match pointerBase? ctx ctx.spans.exprSpan bname with
               | none => .error s!"unbound deref assignment base {bname}"
@@ -2443,6 +2525,13 @@ partial def encodeEncItems (ctx : EncCtx)
                     | .intLit _ v => some v
                     | .boolLit _ b => some (if b then 1 else 0)
                     | .charLit _ txt => decodeCharLit txt
+                    | .call _ callee args =>
+                        match stdMathMaxIntTy? ctx callee args with
+                        | some ty =>
+                            match intMaxValue ty with
+                            | some v => if intFitsTy v gty then some v else none
+                            | none => none
+                        | none => none
                     | _ => none
                   match value? with
                   | none => .error s!"unsupported general initializer for global {name}"

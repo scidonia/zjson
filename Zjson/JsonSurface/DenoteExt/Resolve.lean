@@ -558,6 +558,7 @@ mutual
                   else throw (elabError sp .readonlyStore)
                 else throw (elabError sp .nonStoreTarget)
         | _ => throw (elabError sp .nonStoreTarget)
+    | .derefExpr sp _ => throw (elabError sp .nonStoreTarget)
     | .field sp _ _ => throw (elabError sp .nonStoreTarget)
   termination_by sizeOf l
   decreasing_by all_goals (simp_wf; omega)

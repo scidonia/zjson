@@ -42,6 +42,8 @@ import Zjson.Theory.ZigSubset.SourceClosure.SinkEntryClosures
 import Zjson.Theory.ZigSubset.SourceClosure.StdPointerClosure
 import Zjson.Theory.ZigSubset.SourceClosure.StdMemOrderClosure
 import Zjson.Theory.ZigSubset.SourceClosure.BufferBaseClosure
+import Zjson.Theory.ZigSubset.SourceClosure.StdAlignStoreClosure
+import Zjson.Theory.ZigSubset.SourceClosure.StdMathClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -118,7 +120,8 @@ private def fusedInventoryAnchors : List String :=
     if r.lineAnchor.length == 0 || (src.splitOn r.lineAnchor).length ≤ 1 then
       throw (IO.userError s!"SourceClosure wall anchor missing: {r.source} :: {r.lineAnchor}")
   IO.println s!"SourceClosure wall rows: {wallRows.length} rows, all anchors present"
-  for p in sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++ bufferBasePins do
+  for p in sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++
+      bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins do
     let src ← IO.FS.readFile p.path
     if p.sourceText.length == 0 || (src.splitOn p.sourceText).length ≤ 1 then
       throw (IO.userError s!"SourceClosure source pin missing: {p.symbol} in {p.path}")
@@ -128,7 +131,7 @@ private def fusedInventoryAnchors : List String :=
     if p.startLine = 0 || p.endLine < p.startLine ||
         nlBefore + 1 ≠ p.startLine || p.startLine + nlIn - 1 ≠ p.endLine then
       throw (IO.userError s!"SourceClosure source pin line mismatch: {p.symbol} in {p.path}: expected {p.startLine}-{p.endLine}")
-  IO.println s!"SourceClosure source pins: {(sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++ bufferBasePins).length} slices, all occur verbatim at their recorded line ranges"
+  IO.println s!"SourceClosure source pins: {(sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++ bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins).length} slices, all occur verbatim at their recorded line ranges"
   for p in fusedBoundaryPins do
     let src ← IO.FS.readFile p.path
     if p.sourceText.length == 0 || (src.splitOn p.sourceText).length ≤ 1 then
@@ -639,5 +642,24 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms witness_addrOfField_usize
 #print axioms witness_bufferBase_heapNull
 #print axioms witness_bufferBase_heapPresent
+#print axioms stdAlignStorePins_count
+#print axioms stdAlignStorePins_digests
+#print axioms storeWord_program_wf
+#print axioms storeWord_program_denotation
+#print axioms parserHeapWrite_lookup_other
+#print axioms parserHeapWrite_byte_other
+#print axioms parserHeapWrite_byte_outside
+#print axioms parserHeapWrite_initialized_inside
+#print axioms parserHeapWrite_preserves_live_other
+#print axioms witness_storeWord_little_endian
+#print axioms stdMathClosurePins_count
+#print axioms stdMathClosurePins_digests
+#print axioms noParentGlobal_wf
+#print axioms noParentProgram_globals_wf
+#print axioms witness_no_parent_global_value
+#print axioms sinkMaxInt_valueExpr_eval
+#print axioms sinkMaxInt_stmt_denotation
+#print axioms witness_maxInt_i64_coerces_u64
+#print axioms witness_sinkMaxInt_guard_false_zero
 
 end Zjson.Theory.ZigSubset.SourceClosure

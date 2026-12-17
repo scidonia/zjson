@@ -215,9 +215,12 @@ partial def exprToLValue (e : Expr) : P LValue :=
   | .field sp recv name => do
       let base ← exprToLValue recv
       pure (.field sp base name)
-  | .deref sp recv => do
-      let base ← exprToLValue recv
-      pure (.deref sp base)
+  | .deref sp recv =>
+      match recv with
+      | .ident .. | .field .. | .index .. | .deref .. => do
+          let base ← exprToLValue recv
+          pure (.deref sp base)
+      | _ => pure (.derefExpr sp recv)
   | .index sp base idx => do
       let b ← exprToLValue base
       pure (.index sp b idx)

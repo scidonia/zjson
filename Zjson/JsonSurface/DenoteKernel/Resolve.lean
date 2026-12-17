@@ -530,6 +530,9 @@ def checkLValue (layouts : List String) (ctx : KCallCtx) (fuel : Nat)
               else pure ()
           | _ => pure ()
           checkLValue layouts ctx n env base
+      | .derefExpr sp _ =>
+          throw (⟨sp, .unsupportedStmt "expression dereference assignment"⟩ :
+            DenoteError)
       | .index sp base idx => do
           match base with
           | .ident _ nm =>
@@ -931,6 +934,9 @@ def rewriteLValue (layouts : List String) (fuel : Nat) (lv : Syntax.LValue) :
       | .deref sp base => do
           let base' ← rewriteLValue layouts n base
           pure (.deref sp base')
+      | .derefExpr sp e => do
+          let e' ← rewriteExpr layouts n e
+          pure (.derefExpr sp e')
       | .index sp base idx => do
           let base' ← rewriteLValue layouts n base
           let idx' ← rewriteExpr layouts n idx

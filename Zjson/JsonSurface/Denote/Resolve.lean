@@ -484,6 +484,7 @@ mutual
         | _ => throw (elabError sp .nonStoreTarget)
     | .field sp _ _ => throw (elabError sp .nonStoreTarget)
     | .deref sp _ => throw (elabError sp .nonStoreTarget)
+    | .derefExpr sp _ => throw (elabError sp .nonStoreTarget)
 
   /-- Resolve a statement list as a sequence: declarations wrap their tail,
   other statements sequence onto it, and an empty list is `skip` at the block
