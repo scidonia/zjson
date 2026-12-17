@@ -888,6 +888,47 @@ def decimalDigitCountDumpsSourceText : String :=
 def decimalDigitCountDumpsSha256 : String :=
   "5c02b88ee527cd605d1242bc7b4e025061a4e44ca6f4eb6fea0a87e3aa12b3a5"
 
+def sinkCtxSourceText : String :=
+  "fn Ctx(comptime S: type) type {\n" ++
+  "    return struct {\n" ++
+  "        sink: *S,\n" ++
+  "        win: [*]const u8,\n" ++
+  "        n: u64,\n" ++
+  "        b: [*]const u8,\n" ++
+  "        ep: [*]const u32,\n" ++
+  "        xp: [*]const u32,\n" ++
+  "        nxp: u64,\n" ++
+  "        depth_lim: u64,\n" ++
+  "        k: u64,\n" ++
+  "        xj: u64,\n" ++
+  "        any_hi: bool,\n" ++
+  "        refuse_reason: *u64,\n" ++
+  "        refuse_offset: *u64,\n" ++
+  "        sink_error: *?Fail,\n" ++
+  "        err: *LoadsError,\n" ++
+  "    };\n" ++
+  "}\n"
+
+def sinkCtxSha256 : String :=
+  "ccb023a08089ccbddfed0a709b7eabdc3c661342b17485d7a1e36ec131ea7096"
+
+def sinkFailSourceText : String :=
+  "inline fn sinkFail(c: anytype, e: Fail) c_int {\n" ++
+  "    c.sink_error.* = e;\n" ++
+  "    return walk_failed;\n" ++
+  "}\n"
+
+def sinkFailSha256 : String :=
+  "7a29648bce704bf8668df41752ff57d7ca17cf0e3982668b81957b352b109948"
+
+def sinkMaterializeSourceText : String :=
+  "pub fn materialize(doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {\n" ++
+  "    return materializeWith(Sink, doc, n, out);\n" ++
+  "}\n"
+
+def sinkMaterializeSha256 : String :=
+  "ca799f0330b723928f47e62942c091abdfd94abc9afe2a13b9679adb157081c3"
+
 def findCloseFusedSourceText : String :=
   "    fn findClose(self: *Parser, base0: u64, mask0: u32, pos0: u64) ScanError!u64 {\n" ++
   "        const d = self.doc;\n" ++
@@ -1049,7 +1090,14 @@ def sourcePins : List SourcePin :=
       decimalDigitCountDumpsSourceText, decimalDigitCountDumpsSha256⟩,
     ⟨"Parser.findClose", "python/src/zigolean_fused_ext.zig", 475, 521,
       findCloseFusedSourceText,
-      "45c1f2e9bf1b48d903a2931d01c14bcf3cb8abe239a3f53e9cb5888dbbd58d22"⟩ ]
+      "45c1f2e9bf1b48d903a2931d01c14bcf3cb8abe239a3f53e9cb5888dbbd58d22"⟩,
+    ⟨"sink.Ctx", "python/src/zigolean_sink.zig", 263, 281,
+      sinkCtxSourceText, sinkCtxSha256⟩,
+    ⟨"sink.sinkFail", "python/src/zigolean_sink.zig", 297, 300,
+      sinkFailSourceText, sinkFailSha256⟩,
+    ⟨"sink.materialize", "python/src/zigolean_sink.zig", 743, 745,
+      sinkMaterializeSourceText, sinkMaterializeSha256⟩ ]
+
 
 
 private def isLowerHexDigest (s : String) : Bool :=
@@ -1058,7 +1106,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 53 := by decide
+theorem sourcePins_count : sourcePins.length = 56 := by decide
 
 
 set_option maxHeartbeats 1000000 in

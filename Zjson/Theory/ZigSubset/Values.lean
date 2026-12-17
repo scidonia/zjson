@@ -129,6 +129,11 @@ def ofIntAt? : Ty → Nat → Option Val
           | .manyPtr c elem =>
               if n = 0 then some (.opt e none)
               else (decodePackedPtr? c true elem (n - 1)).map (fun v => .opt e (some v))
+          | .errorUnion errs _ =>
+              if n = 0 then some (.opt e none)
+              else if errs.contains (n - 1) then
+                some (.opt e (some (.err e (n - 1))))
+              else none
           | _ => none
         else none
       else (SVal.ofIntAt? (.optional e) n).map Val.scalar

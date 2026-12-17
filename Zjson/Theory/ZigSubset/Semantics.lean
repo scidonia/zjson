@@ -469,6 +469,10 @@ def evalCast (k : CastKind) (to : Ty) (v : Val) : Except SemFault Val :=
   match k with
   | .ascribe =>
       match to, v with
+      | .optional t, v' =>
+          if v'.hasTy (.optional t) then .ok v'
+          else if v'.hasTy t then .ok (.opt t (some v'))
+          else .error .typeMismatch
       | .int s w, .scalar (.int s' w' n) =>
           if decide (s = s') && decide (w' ≤ w) && decide (n < 2 ^ w) then
             .ok (.scalar (.int s w n))

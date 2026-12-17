@@ -155,8 +155,10 @@ def bits : Ty → Nat
   | .fnPtr _ _ _ => 64
 
 /-- The byte size of a type when the subset models its layout. `strct` and
-`errorUnion` have no modeled byte size: aggregate layout is a `LayoutTable`
-fact, and error-union memory is outside the subset. `opaque` has no size. -/
+bare `errorUnion` have no modeled byte size: aggregate layout is a
+`LayoutTable` fact, and error-union memory is outside the subset except the
+packed optional-error-set cell `?Fail`, which occupies an eight-byte slot.
+`opaque` has no size. -/
 def byteSize? : Ty → Option Nat
   | .unit => some 0
   | .bool => some 1
@@ -170,6 +172,7 @@ def byteSize? : Ty → Option Nat
   | .optional e =>
       match e with
       | .ptr _ _ | .manyPtr _ _ | .sentinelPtr _ _ | .fnPtr _ _ _ => some 8
+      | .errorUnion _ _ => some 8
       | _ => e.byteSize?.map (fun s => s + 1)
   | .errorUnion _ _ => none
   | .array n e => e.byteSize?.map (fun s => n * s)
@@ -327,6 +330,7 @@ def toCoreTy? : Ty → Option Zjson.Core.Ty
       match e with
       | .ptr _ _ => some (.ptr false .u8)
       | .manyPtr _ _ | .sentinelPtr _ _ => some (.manyPtr false .u8)
+      | .errorUnion _ _ => some .u64
       | _ => none
   | .slice _ _ => some .sliceConstU8
   | _ => none
@@ -1002,6 +1006,9 @@ def castOK (k : CastKind) (src to : Ty) : Bool :=
   match k with
   | .ascribe =>
       src == to ||
+      (match src, to with
+       | _, .optional target => src == target
+       | _, _ => false) ||
       (src.isInt && to.isInt && src.bits ≤ to.bits) ||
       (match src, to with
        | .slice false e, .slice true e' => e == e'
@@ -1083,6 +1090,7 @@ def ptrFieldOK (t : Ty) : Bool :=
   | .optional e =>
       match e with
       | .ptr _ elem | .manyPtr _ elem => (elem.toCoreTy?).isSome
+      | .errorUnion _ _ => true
       | _ => false
   | _ => false
 

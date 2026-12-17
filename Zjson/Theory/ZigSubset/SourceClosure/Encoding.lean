@@ -67,6 +67,13 @@ structure EncCtx where
   globals : List GlobalDecl := []
   tables : List TableDecl := []
   types : List (String × Ty) := []
+  /-- Concrete instantiations of source `anytype` parameters, keyed by
+  function name and parameter name. -/
+  anytypeParams : List (String × String × Ty) := []
+  /-- Callees whose leading source arguments are comptime type arguments,
+  with the number of leading type arguments to elide before matching the
+  runtime parameter list. Each elided argument must name a visible type. -/
+  typeArgCalls : List (String × Nat) := []
   defaults : List (String × List (String × Nat)) := []
   errorNames : List (String × Nat) := []
   /-- Named error sets already elaborated, with their members in declaration
@@ -530,6 +537,27 @@ private def encCallResult (sp : Span) (fid : Nat) (ret : Ty)
     (aes : List Expr) (expected : Option Ty) : Except String (Expr × Ty) :=
   encCallResultWith false sp fid ret aes expected
 
+/-- Drop the declared leading comptime type arguments of a call, checking
+that each elided argument names a type visible in the encoder context. -/
+private def elideTypeArgs (ctx : EncCtx) (name : String)
+    (args : Array Zjson.JsonSurface.Syntax.Expr) :
+    Except String (Array Zjson.JsonSurface.Syntax.Expr) :=
+  match ctx.typeArgCalls.find? (fun p : String × Nat => p.1 == name) with
+  | none => .ok args
+  | some (_, k) =>
+      if args.size < k then
+        .error s!"call {name} has fewer arguments than type parameters"
+      else
+        let pre := (args.toList.take k)
+        let rest := (args.toList.drop k)
+        if pre.all (fun ae =>
+            match ae with
+            | .ident _ tyname => ctx.types.any (fun p : String × Ty => p.1 == tyname)
+            | _ => false) then
+          .ok rest.toArray
+        else
+          .error s!"call {name} has a non-type comptime argument"
+
 private def callSig? (ctx : EncCtx)
     (callee : Zjson.JsonSurface.Syntax.Expr) :
     Option (String × Nat × List Ty × Ty) :=
@@ -605,24 +633,27 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
               else .error "call argument type mismatch in Z0 source encoder"
       match callee with
       | .ident _ n =>
-          match ctx.funcSigs.find? (fun p => p.1 == n) with
-          | some (_, fid, ps, ret) =>
-              if args.size ≠ ps.length then
-                .error s!"call {n} arity mismatch"
-              else
-                match (args.toList.zip ps).mapM step with
-                | .error msg => .error msg
-                | .ok aes => encCallResult sp fid ret aes expected
-          | none =>
-              match ctx.externSigs.find? (fun p => p.1 == n) with
-              | none => .error "unsupported call target in Z0 source encoder"
+          match elideTypeArgs ctx n args with
+          | .error msg => .error msg
+          | .ok args' =>
+              match ctx.funcSigs.find? (fun p => p.1 == n) with
               | some (_, fid, ps, ret) =>
-                  if args.size ≠ ps.length then
-                    .error s!"extern call {n} arity mismatch"
+                  if args'.size ≠ ps.length then
+                    .error s!"call {n} arity mismatch"
                   else
-                    match (args.toList.zip ps).mapM step with
+                    match (args'.toList.zip ps).mapM step with
                     | .error msg => .error msg
-                    | .ok aes => encCallResultWith true sp fid ret aes expected
+                    | .ok aes => encCallResult sp fid ret aes expected
+              | none =>
+                  match ctx.externSigs.find? (fun p => p.1 == n) with
+                  | none => .error "unsupported call target in Z0 source encoder"
+                  | some (_, fid, ps, ret) =>
+                      if args'.size ≠ ps.length then
+                        .error s!"extern call {n} arity mismatch"
+                      else
+                        match (args'.toList.zip ps).mapM step with
+                        | .error msg => .error msg
+                        | .ok aes => encCallResultWith true sp fid ret aes expected
       | .field _ recv name =>
           match ctx.funcSigs.find? (fun p => p.1 == name) with
           | none => .error "unsupported call target in Z0 source encoder"
@@ -1447,6 +1478,32 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                               .ok (.seq ctx.spans.stmtSpan
                                 (.store ctx.spans.stmtSpan baseE idxE ve) body)
                   | _ => .error "deref assignment base is not a mutable pointer"
+          | .deref _ (.field _ (.ident _ bname) fname) =>
+              match pointerBase? ctx ctx.spans.exprSpan bname with
+              | none => .error s!"unbound deref-field assignment base {bname}"
+              | some (baseE, bty) =>
+                  match bty with
+                  | .ptr false elem =>
+                      match elem.fieldType? fname with
+                      | none => .error s!"unknown field {fname}"
+                      | some fty =>
+                          match fty with
+                          | .ptr false innerTy =>
+                              if !encPtrFieldOK ctx bty fname fty then
+                                .error s!"unmodeled pointer field {fname}"
+                              else
+                                match encodeEncExpr ctx false (some innerTy) value with
+                                | .error msg => .error msg
+                                | .ok (ve, _) =>
+                                    let fieldE := Expr.field ctx.spans.exprSpan fty baseE fname
+                                    let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                                    match encodeEncBlockStmts ctx rest with
+                                    | .error msg => .error msg
+                                    | .ok body =>
+                                        .ok (.seq ctx.spans.stmtSpan
+                                          (.store ctx.spans.stmtSpan fieldE idxE ve) body)
+                          | _ => .error "deref-field assignment field is not a mutable pointer"
+                  | _ => .error "deref-field assignment base is not a mutable pointer"
           | _ => .error "unsupported assignment target in Z0 source encoder"
       | .assign _ lhs .addEq value =>
           match lhs with
@@ -1736,7 +1793,7 @@ end
 partial def encodeEncFn (ctx : EncCtx) (fid : Nat)
     (f : Zjson.JsonSurface.Syntax.FnDecl) : Except String Func :=
   match f with
-  | .mk _ params retTy body _ _ isExtern callconv fspan =>
+  | .mk fname params retTy body _ _ isExtern callconv fspan =>
       if isExtern then .error "extern function in Z0 source encoder"
       else if callconv.isSome then .error "callconv in Z0 source encoder"
       else
@@ -1756,7 +1813,16 @@ partial def encodeEncFn (ctx : EncCtx) (fid : Nat)
                   | .mk pname pty _ isComptime =>
                       if isComptime then .error "comptime parameter in Z0 source encoder"
                       else
-                        match resolveEncTy ctx.types pty with
+                        let pty? : Except String Ty :=
+                          match pty with
+                          | .prim _ "anytype" =>
+                              match ctx.anytypeParams.find?
+                                  (fun q : String × String × Ty =>
+                                    q.1 == fname && q.2.1 == pname) with
+                              | some q => .ok q.2.2
+                              | none => .error s!"unknown anytype instantiation {fname}.{pname}"
+                          | _ => resolveEncTy ctx.types pty
+                        match pty? with
                         | .error msg => .error msg
                         | .ok ptyz =>
                             encParams (i + 1)
