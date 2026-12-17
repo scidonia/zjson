@@ -34,8 +34,9 @@ than `@reduce(.Or, …)` on unsigned vectors, vector arithmetic, vector `@clz`, 
 `@bitCast` other than a boolean vector to a same-width unsigned integer),
 floating-point arithmetic and formatting
 (only the bit pattern is carried), arbitrary-precision integers, `std.*`
-semantics, `@import`, `@export`, `@extern`, raw address conversions,
-`anytype`/comptime type generics and reflection, volatile/atomic access,
+semantics, `@import`, `@export`, `@extern`, `@ptrFromInt` and other
+unmodeled address conversions, `anytype`/comptime type generics and
+reflection, volatile/atomic access,
 threads, async, inline assembly, `unreachable`/`@panic`, and the in-memory
 layout of nested aggregates or extern aggregates with fields lacking modeled
 sizes/alignments. The fast path's `union(enum)` count is
@@ -649,13 +650,15 @@ deriving Repr, BEq, DecidableEq
 /-- An explicit coercion or builtin cast. `ascribe` is `@as` and the ordinary
 widening/slice coercions; `intCast`/`truncate` check a runtime range;
 `bitCast` reinterprets equal-size representations; `ptrCast`/`alignCast`/
-`constCast` are the pointer casts the fast path uses. -/
+`constCast` are the pointer casts the fast path uses; `intFromPtr` converts
+a pointer descriptor to its packed `usize` address. -/
 inductive CastKind where
   | ascribe
   | intCast
   | truncate
   | bitCast
   | ptrCast
+  | intFromPtr
   | alignCast
   | constCast
 deriving Repr, BEq, DecidableEq
@@ -1055,6 +1058,7 @@ def castOK (k : CastKind) (src to : Ty) : Bool :=
        | .vector n .bool, .int false w => decide (n = w)
        | _, _ => false)
   | .ptrCast => src.isPointer && to.isPointer
+  | .intFromPtr => src.isPointer && to == Ty.usize
   | .alignCast => src == to
   | .constCast => src.isPointer && to.isPointer
 

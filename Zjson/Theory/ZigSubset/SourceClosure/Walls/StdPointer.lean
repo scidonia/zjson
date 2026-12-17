@@ -20,22 +20,11 @@ def wallRowsStdPointer : List WallRow :=
       lineAnchor := "std.math.maxInt(u64)"
       status := "wall"
       reason := "std.math semantics are not modeled" },
-    -- G8: pointer/alignment/address forms.
-    { kind := .pointerAddress
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "@intFromPtr(p) - @intFromPtr(p_in) + len;"
-      status := "wall"
-      reason := "pointer-to-integer address arithmetic is not modeled" },
     { kind := .alignmentCast
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "@as(*align(1) u64, @ptrCast(self.p)).* = word;"
       status := "wall"
       reason := "aligned pointer cast and load/store semantics are not modeled" },
-    { kind := .alignmentCast
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "const p: [*]u32 = @ptrCast(@alignCast(bytes.ptr));"
-      status := "wall"
-      reason := "@alignCast pointer alignment coercion is not modeled" },
     -- G9: compound assignment, labelled blocks, slice for, while/switch
     -- control flow.
     { kind := .compoundAssignment

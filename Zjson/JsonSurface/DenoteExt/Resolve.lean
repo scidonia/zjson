@@ -261,11 +261,15 @@ mutual
         | .truncate, _ => throw (⟨sp, .unsupportedBuiltin "@truncate"⟩ : DenoteError)
         | .bitCast, _ => throw (⟨sp, .unsupportedBuiltin "@bitCast"⟩ : DenoteError)
         | .ptrCast, _ => throw (⟨sp, .unsupportedBuiltin "@ptrCast"⟩ : DenoteError)
+        | .alignCast, _ =>
+            throw (⟨sp, .unsupportedBuiltin "@alignCast"⟩ : DenoteError)
         | .splat, _ => throw (⟨sp, .unsupportedBuiltin "@splat"⟩ : DenoteError)
         | .ctz, _ => throw (⟨sp, .unsupportedBuiltin "@ctz"⟩ : DenoteError)
         | .clz, _ => throw (⟨sp, .unsupportedBuiltin "@clz"⟩ : DenoteError)
         | .intFromBool, _ =>
             throw (⟨sp, .unsupportedBuiltin "@intFromBool"⟩ : DenoteError)
+        | .intFromPtr, _ =>
+            throw (⟨sp, .unsupportedBuiltin "@intFromPtr"⟩ : DenoteError)
         | .reduceOr, _ => throw (⟨sp, .unsupportedBuiltin "@reduce"⟩ : DenoteError)
         | .compileError, _ =>
             throw (⟨sp, .unsupportedBuiltin "@compileError"⟩ : DenoteError)

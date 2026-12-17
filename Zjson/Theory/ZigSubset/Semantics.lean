@@ -460,9 +460,9 @@ def evalUn (op : UnOp) (a : Val) : Except SemFault Val :=
       | _, _ => .error .typeMismatch
 
 /-- Apply an explicit cast. `ascribe` is the identity/widening/const coercion;
-`intCast` checks the target range; `truncate` takes the low bits; `bitCast`
-reinterprets equal-size integer/`f64` representations, including a boolean
-vector to an equal-width unsigned integer; the pointer casts keep the
+`intCast` checks the target range; `truncate` takes the low bits; `bitCast` reinterprets equal-size integer/`f64` representations, including a boolean
+vector to an equal-width unsigned integer; `intFromPtr` converts a pointer
+descriptor to its packed `usize` address; the pointer casts keep the
 descriptor, update its element width and constness for the target pointer
 type, and change the carried type. -/
 def evalCast (k : CastKind) (to : Ty) (v : Val) : Except SemFault Val :=
@@ -548,6 +548,17 @@ def evalCast (k : CastKind) (to : Ty) (v : Val) : Except SemFault Val :=
           | some ce =>
               .ok (.manyPtr { d with elem := ce, isConst := c, many := true } e)
           | none => keepVector c e d true
+      | _, _ => .error .typeMismatch
+  | .intFromPtr =>
+      match to, v with
+      | .int false 64, .singlePtr d _ =>
+          match PtrOps.ptrAddr? d with
+          | some n => .ok (.scalar (.int false 64 n))
+          | none => .error .overflow
+      | .int false 64, .manyPtr d _ =>
+          match PtrOps.ptrAddr? d with
+          | some n => .ok (.scalar (.int false 64 n))
+          | none => .error .overflow
       | _, _ => .error .typeMismatch
   | .alignCast => .ok v
   | .constCast =>

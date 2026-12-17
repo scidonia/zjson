@@ -43,7 +43,7 @@ model (`ComptimeTables.lean`), so the G3 comptime-block rows, the array
 `@splat` row and the labelled-block row are no longer walls. The shipped
 `Hex4`/`hex4At` slice is now source-encoded and denoted (`Hex4.lean`), so its
 `@as(*align(1) const u32, @ptrCast(p)).*` load is no longer a wall row; the scalar `@clz` builtin and `decimalDigitCount`
-slice are encoded and denoted (`DecimalDigitCount.lean`); aggregator order across `Walls/` is exact. -/
+slice are encoded and denoted (`DecimalDigitCount.lean`); `StdPointerClosure` closes `@intFromPtr` and `@alignCast` with `Cursor.room` and `longDigits`, and the sink `anytype`/`Ctx` rows are closed by `SinkEntryClosures`; aggregator order across `Walls/` is exact. -/
 def wallRows : List WallRow :=
   wallRowsSourceForms ++
     wallRowsStdPointer ++
@@ -69,19 +69,19 @@ def remainingUnsupported : List String :=
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 39 rows after the G1/G2 closures, the encoded
+/-- The wall manifest has 35 rows after the G1/G2 closures, the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte`,
-`sink.numGrammar`, `decimalDigitCount`, and `digitCount` source slices, the
-comptime table initializers `token_end`, `hex_nibble`, and `escape_table`; the
-source-elaborated error-set declarations `dom.Fail`, fused `ScanError`, and
-dumps `EncodeError`, and the source-derived extern-struct layouts with
-comptime assertions `PyObject`, `S1Carry`, `S1Masks`, `LoadsLimits`, and
-`LoadsError`; the fused extern declarations are source-encoded as
-`ExternDecl`s in `ExternDecls` while their boundary semantics remain the
-explicit `ExternOracle` wall, array `@splat` and scalar pointer-field reads
-with compound field assignment are modeled and witnessed, while the
-containing shipped slices remain walled by other unmodeled forms. -/
-theorem wallRows_length : wallRows.length = 39 := by
+`sink.numGrammar`, `decimalDigitCount` and `digitCount` slices, the
+comptime table initializers `token_end`, `hex_nibble`, `escape_table`; the
+error-set declarations `dom.Fail`, fused `ScanError`, `EncodeError` and the
+source-derived extern-struct layouts with `PyObject`, `S1Carry`, `S1Masks`,
+`LoadsLimits` and `LoadsError` assertions; fused externs are source-encoded
+as `ExternDecl`s while call semantics remain the `ExternOracle` wall;
+`SinkEntryClosures` closes the sink `anytype`/`Ctx` rows and
+`StdPointerClosure` closes pointer/alignment rows; array `@splat` and scalar
+pointer-field reads with compound field assignment are modeled and witnessed,
+while containing shipped slices remain walled by other unmodeled forms. -/
+theorem wallRows_length : wallRows.length = 35 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by
