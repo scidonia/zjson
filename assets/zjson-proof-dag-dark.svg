@@ -36,7 +36,7 @@
 <path fill="#3b2f12" stroke="#fbbf24" stroke-width="1.3" d="M477,-607.5C477,-607.5 392,-607.5 392,-607.5 386,-607.5 380,-601.5 380,-595.5 380,-595.5 380,-568.5 380,-568.5 380,-562.5 386,-556.5 392,-556.5 392,-556.5 477,-556.5 477,-556.5 483,-556.5 489,-562.5 489,-568.5 489,-568.5 489,-595.5 489,-595.5 489,-601.5 483,-607.5 477,-607.5"/>
 <text text-anchor="middle" x="434.5" y="-591.9" font-family="Inter" font-size="12.00" fill="#e6edf5">Z2</text>
 <text text-anchor="middle" x="434.5" y="-578.9" font-family="Inter" font-size="12.00" fill="#e6edf5">parser walls 27</text>
-<text text-anchor="middle" x="434.5" y="-565.9" font-family="Inter" font-size="12.00" fill="#e6edf5">feature walls 49</text>
+<text text-anchor="middle" x="434.5" y="-565.9" font-family="Inter" font-size="12.00" fill="#e6edf5">feature walls 44</text>
 </g>
 <!-- Z1&#45;&gt;Z2 -->
 <g id="edge2" class="edge">
