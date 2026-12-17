@@ -19,7 +19,7 @@ flowchart TD
   Z1["Z1: toolchain-only proof imports + exact implementation pin"]:::done
   Z2["Z2: close parser source walls (22) + feature walls (34)"]:::active
   Z3["Z3: close memory walls (12 builder/input + 5 raw/C3)"]:::active
-  Z4["Z4: close encoder/CPython walls (14) + float walls (4)"]:::active
+  Z4["Z4: close encoder/CPython walls (5) + float walls (4)"]:::active
 
   subgraph W2["Wave 2 active lanes"]
     P2A["W2-ParserA: FusedEntry + SinkEntry (6 rows)"]:::active
@@ -70,7 +70,7 @@ flowchart TD
 | **Z1** | Import only proof tooling. Pin Lean 4.35, Zig 0.17.1, LeanLLVM `dcfcb07`, and the pinned Mathlib/lake dependency closure in `zjson`; keep zigolean only as the implementation/library dependency. | `scripts/check-lean.sh` builds zjson-owned modules with tooling-only imports; `flake.lock` records all inputs; source/wheel pins are exact. |
 | **Z2** | Close remaining parser source walls: 22 remaining parser source walls and 34 Z0 feature walls, including `findClose`, pointer/local-binding cases, and unsupported Zig forms where tractable. | Wall lists shrink with exact proofs or named, non-vacuous walls; no removed row without a theorem. |
 | **Z3** | Close memory obligations: 12 builder/input source walls and 5 raw-payload/C3 walls; complete `MultiSafe`, `InputOps.Admissible`, `ParserAdmissible`, and shipped fault-freedom interfaces. | Memory theorem covers every shipped `loads`/`dumps` path; no UAF, double-free, OOB, or invalid-free path under the stated model. |
-| **Z4** | Close encoder/CPython source walls: 14 encoder/CPython walls and 4 float-renderer realization walls remain. | Encoder source semantics/float realization are proved or recorded as exact remaining walls. |
+| **Z4** | Close encoder/CPython source walls: 5 encoder/CPython walls and 4 float-renderer realization walls remain. | Encoder source semantics/float realization are proved or recorded as exact remaining walls. |
 | **Z5** | Instantiate shipped parser/encoder refinement (`RefinesSource`, `materialize`) and remove the source-transcription-only caveat. | Shipped implementation refines the JSON/CPython models, with exact source hashes in the proof record. |
 | **Z6** | Prove unconditional memory safety for shipped `loads`/`dumps` and CPython-facing code. | Kernel-checked no-UAF/double-free/OOB/invalid-free theorem, with only explicitly recorded external assumptions. |
 | **Z7** | Assemble end-to-end `loads_dumps` / `dumps_loads` for supported Python values, options, adapters, input types, limits, UTF-8, surrogates, and refusal precedence. | End-to-end theorems are stated over the shipped package, not only the model; no unconditional hole. |

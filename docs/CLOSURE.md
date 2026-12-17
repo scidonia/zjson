@@ -50,7 +50,7 @@ flowchart TD
 | **Z0** | Pin zigolean proof revision and check the proved codec/encoder/memory/integration laws in `zjson` | Done in the current change |
 | **Z1 / M1d** | Close parser source walls: **22 remaining parser walls**, **34 Z0 feature**; `sink.Ctx`/`sinkFail`/`sink.materialize`, `Parser.literalAt`/`literalWord`, pointer/alignment rows, and fused `pow10` closed | Active |
 | **Z2 / M2d** | Close memory source walls: **12 builder/input**, **5 raw-payload/C3** | Active |
-| **Z3 / C2c** | Encoder source and float-renderer realization: **14 encoder/CPython walls**, **4 float gaps**; Ryu table/interval/rounding and X3 float lowering boundary | Open |
+| **Z3 / C2c** | Encoder source and float-renderer realization: **5 encoder/CPython walls**, **4 float gaps**; Ryu table/interval/rounding and X3 float lowering boundary | Open |
 | **Z4 / C4-C5** | Instantiate shipped parser/builder refinement and assemble `loads_dumps` / `dumps_loads` | Blocked by Z1-Z3 |
 | **Z5** | Unconditional memory-safety theorem for shipped `loads`/`dumps`, including no UAF/double-free/OOB/invalid-free | Blocked by Z4; conditional on X3-X5 |
 | **Z6 / C6** | Final performance-preservation gate; current `loads` is 53/60 rows at/below orjson, dumps residual rows remain | Blocked by Z5 |
