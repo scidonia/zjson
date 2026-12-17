@@ -35,9 +35,9 @@ forms outside the Z0 source encoding and denotation.
 G1 (unsigned bitwise in `Options.fromBits`) and G2 (scalar `u64` globals) are
 no longer wall rows: `Encoded.lean` parses the pinned source slices, encodes
 them into Z0 `Program`s, and proves their denotation. Z0 also admits `f64`
-scalar globals as 64-bit patterns (witnessed), but no shipped f64 literal or
-global initializer is source-encoded and f64 arithmetic/formatting remains
-unsupported. The `token_end`, `hex_nibble` and `escape_table` `blk:` table
+scalar globals (witnessed in `Encoded.lean`) and the fused `pow10` f64 table
+initializer (source-encoded in `SourceFormsClosures.lean`), while f64 arithmetic
+and formatting remain unsupported. The `token_end`, `hex_nibble` and `escape_table` `blk:` table
 initializers are source-encoded and executed by the comptime initializer
 model (`ComptimeTables.lean`), so the G3 comptime-block rows, the array
 `@splat` row and the labelled-block row are no longer walls. The shipped
@@ -58,7 +58,7 @@ loads and vector stores), std.*, externs, pointer/nested/runtime aggregate
 layouts beyond the modeled extern-struct leaf fields, atomics, and computed
 table initializers. -/
 def remainingUnsupported : List String :=
-  [ "f64 arithmetic, comparison, formatting and f64 literal initializers (f64 scalar globals are admitted as bit patterns)",
+  [ "f64 arithmetic, comparison, formatting and non-table f64 literal initializers (f64 scalar globals and the fused pow10 table are admitted as bit patterns)",
     "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned arithmetic and scalar-pointer addition subset",
     "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, vector reductions other than @reduce(.Or, …) on unsigned vectors, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), vector @ctz/@clz, @memcpy/@memset",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
@@ -69,19 +69,20 @@ def remainingUnsupported : List String :=
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 35 rows after the G1/G2 closures, the encoded
+/-- The wall manifest has 34 rows after the G1/G2 closures, the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte`,
-`sink.numGrammar`, `decimalDigitCount` and `digitCount` slices, the
-comptime table initializers `token_end`, `hex_nibble`, `escape_table`; the
-error-set declarations `dom.Fail`, fused `ScanError`, `EncodeError` and the
-source-derived extern-struct layouts with `PyObject`, `S1Carry`, `S1Masks`,
-`LoadsLimits` and `LoadsError` assertions; fused externs are source-encoded
-as `ExternDecl`s while call semantics remain the `ExternOracle` wall;
-`SinkEntryClosures` closes the sink `anytype`/`Ctx` rows and
-`StdPointerClosure` closes pointer/alignment rows; array `@splat` and scalar
-pointer-field reads with compound field assignment are modeled and witnessed,
-while containing shipped slices remain walled by other unmodeled forms. -/
-theorem wallRows_length : wallRows.length = 35 := by
+`sink.numGrammar`, `decimalDigitCount`, and `digitCount` source slices, the
+comptime table initializers `token_end`, `hex_nibble`, `escape_table`, and
+the fused `pow10` f64 table; the source-elaborated error-set declarations
+`dom.Fail`, fused `ScanError`, and dumps `EncodeError`, and the source-derived
+extern-struct layouts with comptime assertions `PyObject`, `S1Carry`, `S1Masks`,
+`LoadsLimits`, and `LoadsError`; the fused extern declarations are source-encoded
+as `ExternDecl`s in `ExternDecls` while their boundary semantics remain the
+explicit `ExternOracle` wall; `SinkEntryClosures` closes the sink `anytype`/`Ctx`
+rows and `StdPointerClosure` closes pointer/alignment rows; array `@splat` and
+scalar pointer-field reads with compound field assignment are modeled and
+witnessed, while containing shipped slices remain walled by other unmodeled forms. -/
+theorem wallRows_length : wallRows.length = 34 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by

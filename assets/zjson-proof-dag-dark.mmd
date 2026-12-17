@@ -1,7 +1,7 @@
 flowchart TD
   Z0["Z0: proof corpus in zjson"]:::done
   Z1["Z1: tooling-only Lean imports + implementation pin"]:::done
-  Z2["Z2: parser walls 22 / feature walls 35"]:::active
+  Z2["Z2: parser walls 22 / feature walls 34"]:::active
   Z3["Z3: builder/input walls 12 + raw/C3 walls 5"]:::active
   Z4["Z4: encoder/CPython walls 14 + float walls 4"]:::active
 
@@ -9,7 +9,7 @@ flowchart TD
     P2A["W2-ParserA: FusedEntry + SinkEntry (6 rows)"]:::active
     P2B["W2-ParserB: ParserMethods (9 rows remaining)"]:::active
     P2C["W2-ParserC: SinkWalk (7 rows)"]:::active
-    Z0A["W2-Z0A: JsonSurface + SourceForms (18 rows)"]:::active
+    Z0A["W2-Z0A: JsonSurface + SourceForms (17 rows remaining)"]:::active
     Z0B["W2-Z0B: StdPointer + LayoutAbi + ExternBuiltins (17 rows remaining)"]:::active
   end
 

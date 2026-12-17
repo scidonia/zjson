@@ -7,6 +7,7 @@ import Zjson.Theory.ZigSubset.SourceClosure.Noncharacter
 import Zjson.Theory.ZigSubset.SourceClosure.Walls
 import Zjson.Theory.ZigSubset.SourceClosure.Encoded
 import Zjson.Theory.ZigSubset.SourceClosure.ComptimeTables
+import Zjson.Theory.ZigSubset.SourceClosure.SourceFormsClosures
 import Zjson.Theory.ZigSubset.SourceClosure.DigitOps
 import Zjson.Theory.ZigSubset.SourceClosure.Hex4
 import Zjson.Theory.ZigSubset.SourceClosure.PointerFields

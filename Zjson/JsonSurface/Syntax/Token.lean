@@ -18,6 +18,7 @@ surrounding quotes; escapes are preserved. -/
 inductive TokenKind where
   | ident (name : String)
   | intLit (value : Nat)
+  | floatLit (text : String)
   | stringLit (text : String)
   | charLit (text : String)
   | builtin (name : String)
@@ -39,6 +40,7 @@ namespace TokenKind
 def text : TokenKind → String
   | .ident n => n
   | .intLit v => toString v
+  | .floatLit t => t
   | .stringLit t => t
   | .charLit t => t
   | .builtin n => "@" ++ n
