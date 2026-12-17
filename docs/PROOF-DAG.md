@@ -17,7 +17,7 @@ Mathlib and the pinned build toolchain), not another repository's proof corpus.
 flowchart TD
   Z0["Z0: move proof corpus into zjson"]:::done
   Z1["Z1: toolchain-only proof imports + exact implementation pin"]:::done
-  Z2["Z2: close parser source walls (19) + feature walls (27)"]:::active
+  Z2["Z2: close parser source walls (19) + feature walls (25)"]:::active
   Z3["Z3: close memory walls (5 builder/input + 3 raw/C3)"]:::active
   Z4["Z4: close encoder/CPython walls (1) + float walls (4)"]:::active
 
