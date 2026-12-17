@@ -6,7 +6,7 @@ digraph ZjsonProofDAG {
   Z0 [label="Z0\nproof corpus in zjson", fillcolor="#173d2b", color="#4ade80"];
   Z1 [label="Z1\ntooling-only Lean imports\n+ implementation pin", fillcolor="#173d2b", color="#4ade80"];
   Z2 [label="Z2\nparser walls 27\nfeature walls 49", fillcolor="#3b2f12", color="#fbbf24"];
-  Z3 [label="Z3\nbuilder/input 18\nraw/C3 5", fillcolor="#3b2f12", color="#fbbf24"];
+  Z3 [label="Z3\nbuilder/input 12\nraw/C3 5", fillcolor="#3b2f12", color="#fbbf24"];
   Z4 [label="Z4\nencoder/CPython 19\nfloat 5", fillcolor="#3b2f12", color="#fbbf24"];
 
   Z0F1 [label="Z0-F1\nSourceForms + StdPointer", fillcolor="#3b2f12", color="#fbbf24"];
