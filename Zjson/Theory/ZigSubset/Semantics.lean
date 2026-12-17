@@ -770,6 +770,32 @@ def readPtrField? (p : Program) (d : PtrDesc) (elemTy : Ty) (field : String)
       | _, _ => .error .unsupportedLayout
   | _ => .error .typeMismatch
 
+/-- Address a field of a plain struct through a mutable single-item pointer,
+aliasing the receiver allocation at the field's supplied layout offset. No
+allocation or byte copy is made; the receiver allocation id is preserved. -/
+def addrOfField? (p : Program) (d : PtrDesc) (elemTy : Ty)
+    (field : String) (fty : Ty) : Except SemFault Val :=
+  match elemTy with
+  | .strct sn isExtern fts =>
+      if isExtern then .error .unsupportedLayout
+      else
+        match lookupPair? fts field, p.layout.lookup sn, fty.byteSize?,
+            addrOfFieldCore? fty with
+        | some dfty, some entry, some sz, some core =>
+            if dfty != fty then .error .typeMismatch
+            else
+              match lookupPair? entry.offsets field with
+              | some off =>
+                  if decide (off + sz ≤ entry.size) then
+                    .ok (.singlePtr
+                      { alloc := d.alloc, offset := d.offset + off,
+                        elem := core, isConst := d.isConst,
+                        many := false } fty)
+                  else .error .unsupportedLayout
+              | none => .error .unsupportedLayout
+        | _, _, _, _ => .error .unsupportedLayout
+  | _ => .error .typeMismatch
+
 /-- Pattern matching on a value. -/
 def Pat.matches (p : Pat) (v : Val) : Bool :=
   match p with
@@ -1210,16 +1236,30 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
               argsThen (runTask p o fuel (.args st elems)) (fun vs st' =>
                 .ev (.ok (.array elem vs) st'))
           | _ => .ev (.fault .typeMismatch)
-      | .addrOf _ _ a =>
-          evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
-            match a.ty.byteSize?, v.asNat?, a.ty.toCoreTy? with
-            | some sz, some n, some core =>
-                let id := st'.nextAlloc
-                let alloc := writeAllocNat (Alloc.empty sz) n sz
-                let h' := st'.heap.setAlloc id alloc
-                let ptr : PtrDesc := ⟨id, 0, core, false, false⟩
-                .ev (.ok (.singlePtr ptr a.ty) { st' with heap := h', nextAlloc := id + 1 })
-            | _, _, _ => .ev (.fault .unsupported))
+      | .addrOf _ ty a =>
+          match a with
+          | .field _ fty base field =>
+              evalThen (runTask p o fuel (.expr st base)) (fun v st' =>
+                match v, ty with
+                | .singlePtr d elemTy, .ptr false tfty =>
+                    if fty != tfty then .ev (.fault .typeMismatch)
+                    else if d.isConst then .ev (.fault .typeMismatch)
+                    else
+                      match addrOfField? p d elemTy field tfty with
+                      | .ok v => .ev (.ok v st')
+                      | .error f => .ev (.fault f)
+                | _, _ => .ev (.fault .typeMismatch))
+          | _ =>
+              evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
+                match a.ty.byteSize?, v.asNat?, a.ty.toCoreTy? with
+                | some sz, some n, some core =>
+                    let id := st'.nextAlloc
+                    let alloc := writeAllocNat (Alloc.empty sz) n sz
+                    let h' := st'.heap.setAlloc id alloc
+                    let ptr : PtrDesc := ⟨id, 0, core, false, false⟩
+                    .ev (.ok (.singlePtr ptr a.ty)
+                      { st' with heap := h', nextAlloc := id + 1 })
+                | _, _, _ => .ev (.fault .unsupported))
       | .deref _ _ a =>
           evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
             match v with

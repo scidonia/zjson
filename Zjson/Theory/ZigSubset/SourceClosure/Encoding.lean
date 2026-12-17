@@ -1224,6 +1224,37 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                           .error "addrOf result type mismatch in Z0 source encoder"
                         else .ok (.addrOf sp ptrTy (.local sp id ty), ptrTy)
                     | none => .ok (.addrOf sp ptrTy (.local sp id ty), ptrTy)
+      | .field _ recv name =>
+          match encodeEncExpr ctx false none recv with
+          | .error msg => .error msg
+          | .ok (recvE, recvTy) =>
+              match recvTy with
+              | .ptr false (.strct sn false fts) =>
+                  match lookupPair? fts name, ctx.layout.lookup sn with
+                  | some fty, some entry =>
+                      match fty.byteSize?, addrOfFieldCore? fty,
+                            lookupPair? entry.offsets name with
+                      | some sz, some _, some off =>
+                          if decide (off + sz ≤ entry.size) then
+                            let ptrTy : Ty := .ptr false fty
+                            match expected with
+                            | none =>
+                                .ok (.addrOf sp ptrTy
+                                  (.field sp fty recvE name), ptrTy)
+                            | some t =>
+                                if t != ptrTy then
+                                  .error "addrOf result type mismatch in Z0 source encoder"
+                                else
+                                  .ok (.addrOf sp ptrTy
+                                    (.field sp fty recvE name), ptrTy)
+                          else
+                            .error "addrOf field offset outside struct layout"
+                      | _, _, _ =>
+                          .error "address-of field lacks modeled size, core width, or layout offset"
+                  | _, _ =>
+                      .error "address-of unknown field or layout"
+              | _ =>
+                  .error "addrOf requires a direct mutable local or a field through a mutable plain-struct pointer"
       | _ => .error "addrOf requires a direct mutable local in Z0 source encoder"
   | .unary _ .bitNot e =>
       let ty? : Option Ty :=
