@@ -377,7 +377,7 @@ def ShortObsMatches (f : Float) (o : ShortObs) : Prop :=
   (Float.isFinite f = true ∧ Float.le 1e15 (Float.abs f) = true ∧
     o.absZero = false ∧ o.belowMin = false ∧ o.atLeastMax = true) ∨
   (∃ m, Float.isFinite f = true ∧ Float.le 1e-9 (Float.abs f) = true ∧
-    Float.lt (Float.abs f) 1e15 = true ∧ Float.abs f = Float.ofNat m ∧
+    Float.lt (Float.abs f) 1e15 = true ∧ ShortIntegerSelected f m ∧
     o.absZero = false ∧ o.belowMin = false ∧ o.atLeastMax = false ∧
     o.integerMatch = true ∧ o.integerMagnitude = m ∧
     o.negative = decide (Float.lt f 0 = true)) ∨
@@ -385,7 +385,7 @@ def ShortObsMatches (f : Float) (o : ShortObs) : Prop :=
     Float.le 1e-9 (Float.abs f) = true ∧
     Float.lt (Float.abs f) 1e15 = true ∧
     (∀ m', Float.abs f ≠ Float.ofNat m') ∧
-    1 ≤ k ∧ k ≤ 9 ∧ ShortRoundTrips f k m ∧
+    1 ≤ k ∧ k ≤ 9 ∧ ShortSelected f k m ∧
     (∀ j m', 1 ≤ j → j < k → ¬ ShortRoundTrips f j m') ∧
     o.absZero = false ∧ o.belowMin = false ∧ o.atLeastMax = false ∧
     o.integerMatch = false ∧
@@ -411,8 +411,8 @@ theorem writeShortFloatSource_refines (r : FloatRenderers)
   rcases ho with
     ⟨hf0, hoz, hon⟩ | ⟨hfneg, hoz, hon⟩ | ⟨hfin, hnz, hlt, hoz, hbm⟩ |
     ⟨hfin, hmaxf, hoz, hbm, ham⟩ |
-    ⟨m, hfin, hle, hlt, haf, hoz, hbm, ham, hintm, him, hnegf⟩ |
-    ⟨k, m, hfin, hle, hlt, hnz, hk1, hk9, hSR, hprev, hoz, hbm, ham,
+    ⟨m, hfin, hle, hlt, hintsel, hoz, hbm, ham, hintm, him, hnegf⟩ |
+    ⟨k, m, hfin, hle, hlt, hnz, hk1, hk9, hsel, hprev, hoz, hbm, ham,
       him, hnegf, hin, hrt, hcm, hprevc⟩ |
     ⟨hfin, hle, hlt, hnz, hnosr, hoz, hbm, ham, him, hnoc⟩
   · subst hf0
@@ -430,12 +430,12 @@ theorem writeShortFloatSource_refines (r : FloatRenderers)
     exact writeShortFloatSource_at_least_max o hoz hbm ham
   · rw [show r.shortForm f =
         some (shortFormBytes (Float.lt f 0 = true) m 0) from
-      hint f m hfin hle hlt haf]
+      hint f m hfin hle hlt hintsel]
     rw [writeShortFloatSource_integer o hoz hbm ham hintm]
     rw [hnegf, him, shortFormBytesList_eq]
   · rw [show r.shortForm f =
         some (shortFormBytes (Float.lt f 0 = true) m k) from
-      hsearch f k m hfin hle hlt hnz hk1 hk9 hSR hprev]
+      hsearch f k m hfin hle hlt hnz hk1 hk9 hsel hprev]
     rw [writeShortFloatSource_search_hit o k hoz hbm ham him hk1 hk9
       hprevc ⟨hin, hrt⟩]
     rw [hnegf, hcm, shortFormBytesList_eq]

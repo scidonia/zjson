@@ -418,6 +418,71 @@ def ShortRoundTrips (f : Float) (k m : Nat) : Prop :=
   1 ≤ m ∧ m ≤ 9007199254740992 ∧
     DecimalModel (shortFormBytes false m k) (Float.abs f)
 
+/-- The sixteen `pow10_f64` entries of the pinned source table
+(`python/src/zigolean_dumps.zig:461-464`), totalized to `0` outside the table. -/
+def shortPow10F64 : Nat → Float
+  | 0 => 1e0
+  | 1 => 1e1
+  | 2 => 1e2
+  | 3 => 1e3
+  | 4 => 1e4
+  | 5 => 1e5
+  | 6 => 1e6
+  | 7 => 1e7
+  | 8 => 1e8
+  | 9 => 1e9
+  | 10 => 1e10
+  | 11 => 1e11
+  | 12 => 1e12
+  | 13 => 1e13
+  | 14 => 1e14
+  | 15 => 1e15
+  | _ => 0
+
+/-- The source `roundToInteger` on `Float`; the `@round` branch is written as
+the identity because every finite binary64 value at or above `2^52` is
+integral.  Equality with `Float.round` is the existing opaque-round gap. -/
+def shortRoundToInteger (value : Float) : Float :=
+  let shift : Float := 4503599627370496.0
+  if Float.lt value shift then
+    let rounded := Float.sub (Float.add value shift) shift
+    if Float.beq (Float.sub value rounded) (0.5 : Float) then
+      Float.add rounded (1.0 : Float)
+    else rounded
+  else value
+
+/-- The scaled, rounded source candidate for the short form at `k`. -/
+def shortCandidateRounded (f : Float) (k : Nat) : Float :=
+  shortRoundToInteger (Float.mul (Float.abs f) (shortPow10F64 k))
+
+/-- The integer magnitude of the source candidate at `k`. -/
+def shortCandidateM (f : Float) (k : Nat) : Nat :=
+  (Float.toUInt64 (shortCandidateRounded f k)).toNat
+
+/-- The source candidate is in range and reproduces `|f|` under the model. -/
+def ShortCandidateOk (f : Float) (k : Nat) : Prop :=
+  let r := shortCandidateRounded f k
+  Float.le (1.0 : Float) r = true ∧
+    Float.le r 9007199254740992.0 = true ∧
+    1 ≤ shortCandidateM f k ∧ shortCandidateM f k ≤ 9007199254740992 ∧
+    DecimalModel (shortFormBytes false (shortCandidateM f k) k) (Float.abs f)
+
+/-- Deterministic selection at one `(f, k)`: the source candidate if it is a
+valid hit, else the least round-tripping mantissa.  The fallback branch is a
+canonical completion, not a claim that the shipped Zig function emits that
+form there; the source-to-observation equality remains behind the
+`zig-f64-int-conversion-short-obs` gap and `ShortObsMatches`. -/
+def ShortSelected (f : Float) (k m : Nat) : Prop :=
+  1 ≤ k ∧ k ≤ 9 ∧ ShortRoundTrips f k m ∧
+    ((ShortCandidateOk f k ∧ m = shortCandidateM f k) ∨
+     (¬ ShortCandidateOk f k ∧
+       ∀ m', ShortRoundTrips f k m' → m ≤ m'))
+
+/-- Deterministic integer magnitude: the least `m` with `|f| = Float.ofNat m`. -/
+def ShortIntegerSelected (f : Float) (m : Nat) : Prop :=
+  Float.abs f = Float.ofNat m ∧
+    ∀ m', Float.abs f = Float.ofNat m' → m ≤ m'
+
 /-- `floatValue`'s composition: the short form when one exists, else the
 scientific text. -/
 def ValueTextPolicy (r : FloatRenderers) : Prop :=
@@ -427,8 +492,9 @@ def ValueTextPolicy (r : FloatRenderers) : Prop :=
       | none => r.scientific f)
 
 /-- `writeShortFloat`'s behaviour, stated over the supplied short-form search:
-zero and negative zero; `none` below `1e-9` and at or above `1e15`; the integral
-form; the least `k ∈ [1,9]` reproducing the magnitude; `none` otherwise. -/
+zero and negative zero; `none` below `1e-9` and at or above `1e15`; the
+deterministically selected integral form; the deterministically selected least
+`k ∈ [1,9]` reproducing the magnitude; `none` otherwise. -/
 def ShortFormPolicy (short : Float → Option Bytes) : Prop :=
   short 0 = some (shortFormBytes false 0 0) ∧
   short (-0.0) = some (shortFormBytes true 0 0) ∧
@@ -437,12 +503,12 @@ def ShortFormPolicy (short : Float → Option Bytes) : Prop :=
   (∀ f, Float.isFinite f = true → Float.le 1e15 (Float.abs f) = true → short f = none) ∧
   (∀ (f : Float) (m : Nat), Float.isFinite f = true →
       Float.le 1e-9 (Float.abs f) = true → Float.lt (Float.abs f) 1e15 = true →
-      Float.abs f = Float.ofNat m →
+      ShortIntegerSelected f m →
       short f = some (shortFormBytes (Float.lt f 0 = true) m 0)) ∧
   (∀ (f : Float) (k m : Nat), Float.isFinite f = true →
       Float.le 1e-9 (Float.abs f) = true → Float.lt (Float.abs f) 1e15 = true →
       (∀ m', Float.abs f ≠ Float.ofNat m') →
-      1 ≤ k → k ≤ 9 → ShortRoundTrips f k m →
+      1 ≤ k → k ≤ 9 → ShortSelected f k m →
       (∀ (j : Nat) (m' : Nat), 1 ≤ j → j < k → ¬ ShortRoundTrips f j m') →
       short f = some (shortFormBytes (Float.lt f 0 = true) m k)) ∧
   (∀ f, Float.isFinite f = true →

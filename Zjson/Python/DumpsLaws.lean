@@ -3657,6 +3657,366 @@ theorem exists_least_short (f : Float) :
         exact ⟨n + 1, m, h1, h2, h3, fun j m' hj hjlt => hlt' j m' hj (by omega)⟩
   exact key 9 ⟨k₀, m₀, h1₀, h2₀, h3₀⟩
 
+/-! ## Part 4: deterministic short-form selection -/
+
+set_option maxRecDepth 100000
+
+private theorem exists_least_nat {P : Nat → Prop} (h : ∃ n, P n) :
+    ∃ n, P n ∧ ∀ m, P m → n ≤ m := by
+  classical
+  have key : ∀ N, (∃ n ≤ N, P n) →
+      ∃ n ≤ N, P n ∧ ∀ m ≤ N, P m → n ≤ m := by
+    intro N
+    induction N with
+    | zero =>
+      rintro ⟨n, hn, hP⟩
+      have hn0 : n = 0 := by omega
+      subst hn0
+      exact ⟨0, Nat.le_refl _, hP, fun m hm _ => by omega⟩
+    | succ N ih =>
+      rintro ⟨n, hn, hP⟩
+      by_cases hN : ∃ k ≤ N, P k
+      · obtain ⟨k, hkNle, hkP, hkmin⟩ := ih hN
+        refine ⟨k, by omega, hkP, ?_⟩
+        intro m hm hmP
+        by_cases hmN : m ≤ N
+        · exact hkmin m hmN hmP
+        · omega
+      · have hnEq : n = N + 1 := by
+          rcases Nat.lt_or_ge n (N + 1) with hlt | hge
+          · have hnN : n ≤ N := by omega
+            exact absurd ⟨n, hnN, hP⟩ hN
+          · omega
+        subst hnEq
+        refine ⟨N + 1, Nat.le_refl _, hP, ?_⟩
+        intro m hm hmP
+        have hmN : ¬ m ≤ N := fun hm' => hN ⟨m, hm', hmP⟩
+        omega
+  rcases h with ⟨n, hn⟩
+  obtain ⟨k, _, hkP, hkmin⟩ := key n ⟨n, Nat.le_refl n, hn⟩
+  exact ⟨k, hkP, fun m hm => by
+    by_cases hmle : m ≤ n
+    · exact hkmin m hmle hm
+    · omega⟩
+
+theorem shortSelected_unique {f : Float} {k m m' : Nat}
+    (h : ShortSelected f k m) (h' : ShortSelected f k m') : m = m' := by
+  rcases h with ⟨_, _, hSR, hsel⟩
+  rcases h' with ⟨_, _, hSR', hsel'⟩
+  rcases hsel with ⟨hok, hmeq⟩ | ⟨hnot, hle⟩
+  · rcases hsel' with ⟨hok', hmeq'⟩ | ⟨hnot', _⟩
+    · rw [hmeq, hmeq']
+    · exact absurd hok hnot'
+  · rcases hsel' with ⟨hok', _⟩ | ⟨_, hle'⟩
+    · exact absurd hok' hnot
+    · exact Nat.le_antisymm (hle m' hSR') (hle' m hSR)
+
+theorem shortSelected_exists {f : Float} {k : Nat} (hk1 : 1 ≤ k) (hk9 : k ≤ 9)
+    (h : ∃ m, ShortRoundTrips f k m) : ∃ m, ShortSelected f k m := by
+  classical
+  by_cases hok : ShortCandidateOk f k
+  · have hr : ShortRoundTrips f k (shortCandidateM f k) := by
+      unfold ShortRoundTrips shortCandidateM
+      rcases hok with ⟨h1, h2, h3, h4, h5⟩
+      exact ⟨h3, h4, h5⟩
+    refine ⟨shortCandidateM f k, hk1, hk9, hr, Or.inl ⟨hok, rfl⟩⟩
+  · obtain ⟨m, hm, hmin⟩ := exists_least_nat (P := fun m => ShortRoundTrips f k m) h
+    exact ⟨m, hk1, hk9, hm, Or.inr ⟨hok, fun m' hm' => hmin m' hm'⟩⟩
+
+theorem shortIntegerSelected_exists {f : Float}
+    (h : ∃ m, Float.abs f = Float.ofNat m) : ∃ m, ShortIntegerSelected f m := by
+  obtain ⟨m, hm, hmin⟩ :=
+    exists_least_nat (P := fun m => Float.abs f = Float.ofNat m) h
+  exact ⟨m, hm, fun m' hm' => hmin m' hm'⟩
+
+theorem shortIntegerSelected_unique {f : Float} {m m' : Nat}
+    (h : ShortIntegerSelected f m) (h' : ShortIntegerSelected f m') : m = m' := by
+  rcases h with ⟨h1, hmin⟩
+  rcases h' with ⟨h2, hmin'⟩
+  exact Nat.le_antisymm (hmin m' h2) (hmin' m h1)
+
+theorem shortSelected_at_least {f : Float}
+    (h : ∃ k m, 1 ≤ k ∧ k ≤ 9 ∧ ShortRoundTrips f k m) :
+    ∃ k m, ShortSelected f k m ∧
+      ∀ j m', 1 ≤ j → j < k → ¬ ShortRoundTrips f j m' := by
+  let P : Nat → Prop := fun k => 1 ≤ k ∧ k ≤ 9 ∧ ∃ m, ShortRoundTrips f k m
+  have hex : ∃ k, P k := by
+    rcases h with ⟨k, m, h1, h2, h3⟩
+    exact ⟨k, h1, h2, ⟨m, h3⟩⟩
+  obtain ⟨k, hkP, hkmin⟩ := exists_least_nat (P := P) hex
+  rcases hkP with ⟨hk1, hk9, hm⟩
+  obtain ⟨m, hsel⟩ := shortSelected_exists hk1 hk9 hm
+  refine ⟨k, m, hsel, ?_⟩
+  intro j m' hj1 hjlt hjSR
+  have hjP : P j := ⟨hj1, by omega, ⟨m', hjSR⟩⟩
+  have hkj : k ≤ j := hkmin j hjP
+  omega
+
+private theorem float_lt_false_of_le {a b : Float}
+    (ha : Float.isFinite a = true) (hb : Float.isFinite b = true)
+    (h : Float.le b a = true) : Float.lt a b = false := by
+  have hla : a.toModel.isFinite = true := ha
+  have hlb : b.toModel.isFinite = true := hb
+  have hlt : a.toModel.lt b.toModel = false := by
+    cases hh : a.toModel.lt b.toModel
+    · rfl
+    · have hcomp := (lt_le_complement hla hlb).mp hh
+      have htrue : b.toModel.le a.toModel = true := h
+      rw [hcomp] at htrue
+      cases htrue
+  exact hlt
+
+private theorem float_le_false_of_lt {a b : Float}
+    (ha : Float.isFinite a = true) (hb : Float.isFinite b = true)
+    (h : Float.lt a b = true) : Float.le b a = false := by
+  have hla : a.toModel.isFinite = true := ha
+  have hlb : b.toModel.isFinite = true := hb
+  have hlt : a.toModel.lt b.toModel = true := h
+  exact (lt_le_complement hla hlb).mp hlt
+
+noncomputable def shortSelector (f : Float) : Option Bytes := by
+  classical
+  exact
+    if f = 0 then some (shortFormBytes false 0 0)
+    else if f = (-0.0) then some (shortFormBytes true 0 0)
+    else if hfin : Float.isFinite f = true then
+      let a := Float.abs f
+      if a = 0 ∨ Float.lt a 1e-9 = true ∨ Float.le 1e15 a = true then none
+      else if h : ∃ m, ShortIntegerSelected f m then
+        some (shortFormBytes (Float.lt f 0 = true) (Classical.choose h) 0)
+      else if h : ∃ k m, 1 ≤ k ∧ k ≤ 9 ∧ ShortSelected f k m ∧
+          (∀ j m', 1 ≤ j → j < k → ¬ ShortRoundTrips f j m') then
+        let k := Classical.choose h
+        let m := Classical.choose (Classical.choose_spec h)
+        some (shortFormBytes (Float.lt f 0 = true) m k)
+      else none
+    else none
+
+private theorem ne_zero_and_negzero_of_le9 {f : Float}
+    (h : Float.le 1e-9 (Float.abs f) = true) :
+    f ≠ 0 ∧ f ≠ (-0.0) := by
+  constructor
+  · intro hf
+    subst hf
+    have hfalso : Float.le 1e-9 (Float.abs (0 : Float)) = false := by decide
+    rw [hfalso] at h
+    cases h
+  · intro hf
+    subst hf
+    have hfalso : Float.le 1e-9 (Float.abs (-0.0 : Float)) = false := by decide
+    rw [hfalso] at h
+    cases h
+
+private theorem not_range_disj {f : Float} (hfin : Float.isFinite f = true)
+    (hle9 : Float.le 1e-9 (Float.abs f) = true)
+    (hlt15 : Float.lt (Float.abs f) 1e15 = true) :
+    ¬ (Float.abs f = 0 ∨ Float.lt (Float.abs f) 1e-9 = true ∨
+        Float.le 1e15 (Float.abs f) = true) := by
+  have habsfin : Float.isFinite (Float.abs f) = true := by
+    simpa [Float.isFinite] using float_model_glue.abs_isFinite f hfin
+  have h1e9fin : Float.isFinite (1e-9 : Float) = true := by decide
+  have h1e15fin : Float.isFinite (1e15 : Float) = true := by decide
+  rintro (hz | hlt | hle)
+  · rw [hz] at hle9
+    have hfalso : Float.le 1e-9 (0 : Float) = false := by decide
+    rw [hfalso] at hle9
+    cases hle9
+  · have hfalse := float_lt_false_of_le habsfin h1e9fin hle9
+    rw [hfalse] at hlt
+    cases hlt
+  · have hfalse := float_le_false_of_lt habsfin h1e15fin hlt15
+    rw [hfalse] at hle
+    cases hle
+
+theorem shortSelector_satisfies_ShortFormPolicy :
+    ShortFormPolicy shortSelector := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [shortSelector]
+  · have hne : (-0.0 : Float) ≠ 0 := by decide
+    simp [shortSelector, hne]
+  · intro f hfin habs hlt
+    have hf0 : f ≠ 0 := by
+      intro hf; subst hf
+      have hfalso : Float.abs (0 : Float) = 0 := by decide
+      exact habs hfalso
+    have hfneg : f ≠ (-0.0) := by
+      intro hf; subst hf
+      have hfalso : Float.abs (-0.0 : Float) = 0 := by decide
+      exact habs hfalso
+    unfold shortSelector
+    rw [if_neg hf0, if_neg hfneg, dif_pos hfin]
+    dsimp only
+    rw [if_pos (Or.inr (Or.inl hlt))]
+  · intro f hfin hle
+    have hf0 : f ≠ 0 := by
+      intro hf; subst hf
+      have hfalso : Float.le 1e15 (Float.abs (0 : Float)) = false := by decide
+      rw [hfalso] at hle
+      cases hle
+    have hfneg : f ≠ (-0.0) := by
+      intro hf; subst hf
+      have hfalso : Float.le 1e15 (Float.abs (-0.0 : Float)) = false := by decide
+      rw [hfalso] at hle
+      cases hle
+    unfold shortSelector
+    rw [if_neg hf0, if_neg hfneg, dif_pos hfin]
+    dsimp only
+    rw [if_pos (Or.inr (Or.inr hle))]
+  · intro f m hfin hle9 hlt15 hsel
+    have hne := ne_zero_and_negzero_of_le9 hle9
+    have hdisj := not_range_disj hfin hle9 hlt15
+    have hex : ∃ m, ShortIntegerSelected f m := ⟨m, hsel⟩
+    have hchosen : Classical.choose hex = m :=
+      shortIntegerSelected_unique (Classical.choose_spec hex) hsel
+    unfold shortSelector
+    rw [if_neg hne.1, if_neg hne.2, dif_pos hfin]
+    dsimp only
+    rw [if_neg hdisj, dif_pos hex, hchosen]
+  · intro f k m hfin hle9 hlt15 hnof hk1 hk9 hsel hprev
+    have hne := ne_zero_and_negzero_of_le9 hle9
+    have hdisj := not_range_disj hfin hle9 hlt15
+    have hintFalse : ¬ ∃ m, ShortIntegerSelected f m := by
+      rintro ⟨m0, hm0, _⟩
+      exact hnof m0 hm0
+    have hpEx : ∃ k' m', 1 ≤ k' ∧ k' ≤ 9 ∧ ShortSelected f k' m' ∧
+        (∀ j m', 1 ≤ j → j < k' → ¬ ShortRoundTrips f j m') :=
+      ⟨k, m, hk1, hk9, hsel, hprev⟩
+    let k' := Classical.choose hpEx
+    let hk'spec := Classical.choose_spec hpEx
+    let m' := Classical.choose hk'spec
+    have hm'spec := Classical.choose_spec hk'spec
+    rcases hm'spec with ⟨hk1', hk9', hsel', hprev'⟩
+    have hk' : k' = k := by
+      have h1 : ¬ k' < k := by
+        intro hlt
+        have hSR' : ShortRoundTrips f k' m' := by
+          rcases hsel' with ⟨_, _, hSR, _⟩; exact hSR
+        exact hprev k' m' hk1' hlt hSR'
+      have h2 : ¬ k < k' := by
+        intro hgt
+        have hSR : ShortRoundTrips f k m := by
+          rcases hsel with ⟨_, _, hSR, _⟩; exact hSR
+        exact hprev' k m hk1 hgt hSR
+      omega
+    have hm' : m' = m := by
+      subst hk'
+      exact shortSelected_unique hsel' hsel
+    unfold shortSelector
+    rw [if_neg hne.1, if_neg hne.2, dif_pos hfin]
+    dsimp only
+    rw [if_neg hdisj, dif_neg hintFalse, dif_pos hpEx]
+    change some (shortFormBytes (Float.lt f 0 = true) m' k') =
+      some (shortFormBytes (Float.lt f 0 = true) m k)
+    rw [hk', hm']
+  · intro f hfin hle9 hlt15 hnof hnosr
+    have hne := ne_zero_and_negzero_of_le9 hle9
+    have hdisj := not_range_disj hfin hle9 hlt15
+    have hintFalse : ¬ ∃ m, ShortIntegerSelected f m := by
+      rintro ⟨m0, hm0, _⟩
+      exact hnof m0 hm0
+    have hpFalse : ¬ ∃ k m, 1 ≤ k ∧ k ≤ 9 ∧ ShortSelected f k m ∧
+        (∀ j m', 1 ≤ j → j < k → ¬ ShortRoundTrips f j m') := by
+      rintro ⟨k, m, hk1, hk9, hsel, _⟩
+      rcases hsel with ⟨_, _, hSR, _⟩
+      exact hnosr k m hk1 hk9 hSR
+    unfold shortSelector
+    rw [if_neg hne.1, if_neg hne.2, dif_pos hfin]
+    dsimp only
+    rw [if_neg hdisj, dif_neg hintFalse, dif_neg hpFalse]
+
+theorem shortFormPolicy_satisfiable : ∃ short : Float → Option Bytes, ShortFormPolicy short :=
+  ⟨shortSelector, shortSelector_satisfies_ShortFormPolicy⟩
+
+private theorem candidateOk_y1 :
+    ShortCandidateOk (Float.ofBits 0x41607c64817d90dc) 9 := by
+  have hcand : shortCandidateM (Float.ofBits 0x41607c64817d90dc) 9 = 8643364046577863 := by
+    decide
+  have hrang : shortCandidateRounded (Float.ofBits 0x41607c64817d90dc) 9 =
+      Float.ofBits 4845509363842490567 := by decide
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · rw [hrang]; decide
+  · rw [hrang]; decide
+  · rw [hcand]; decide
+  · rw [hcand]; decide
+  · rw [hcand]
+    unfold DecimalModel
+    rw [show parseDecimal? (shortFormBytes false 8643364046577863 9) =
+      some (false, 8643364046577863, -(9 : Int)) from by decide]
+    show (Float.ofModel
+      (Float.Model.ofScientific 8643364046577863 (-(9 : Int)))).toModel =
+      (Float.abs (Float.ofBits 0x41607c64817d90dc)).toModel
+    decide
+
+theorem witness_shortSelected_y1 :
+    ShortSelected (Float.ofBits 0x41607c64817d90dc) 9 8643364046577863 ∧
+    ¬ ShortSelected (Float.ofBits 0x41607c64817d90dc) 9 8643364046577864 := by
+  have hcand : shortCandidateM (Float.ofBits 0x41607c64817d90dc) 9 = 8643364046577863 := by
+    decide
+  constructor
+  · refine ⟨by decide, by decide, ?_, Or.inl ⟨candidateOk_y1, ?_⟩⟩
+    · unfold ShortRoundTrips
+      refine ⟨by decide, by decide, ?_⟩
+      unfold DecimalModel
+      rw [show parseDecimal? (shortFormBytes false 8643364046577863 9) =
+        some (false, 8643364046577863, -(9 : Int)) from by decide]
+      show (Float.ofModel
+        (Float.Model.ofScientific 8643364046577863 (-(9 : Int)))).toModel =
+        (Float.abs (Float.ofBits 0x41607c64817d90dc)).toModel
+      decide
+    · exact hcand.symm
+  · intro h
+    rcases h with ⟨_, _, _, hsel⟩
+    rcases hsel with ⟨hok, hmeq⟩ | ⟨hnot, _⟩
+    · have : (8643364046577864 : Nat) = 8643364046577863 := by
+        rw [hmeq, hcand]
+      exact absurd this (by decide)
+    · exact hnot candidateOk_y1
+
+private theorem candidateOk_y2 :
+    ShortCandidateOk (Float.ofBits 0x4308fa46d91453be) 1 := by
+  have hcand : shortCandidateM (Float.ofBits 0x4308fa46d91453be) 1 = 8788227047123118 := by
+    decide
+  have hrang : shortCandidateRounded (Float.ofBits 0x4308fa46d91453be) 1 =
+      Float.ofBits 4845654226843035822 := by decide
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · rw [hrang]; decide
+  · rw [hrang]; decide
+  · rw [hcand]; decide
+  · rw [hcand]; decide
+  · rw [hcand]
+    unfold DecimalModel
+    rw [show parseDecimal? (shortFormBytes false 8788227047123118 1) =
+      some (false, 8788227047123118, -(1 : Int)) from by decide]
+    show (Float.ofModel
+      (Float.Model.ofScientific 8788227047123118 (-(1 : Int)))).toModel =
+      (Float.abs (Float.ofBits 0x4308fa46d91453be)).toModel
+    decide
+
+theorem witness_shortSelected_y2 :
+    ShortSelected (Float.ofBits 0x4308fa46d91453be) 1 8788227047123118 ∧
+    ¬ ShortSelected (Float.ofBits 0x4308fa46d91453be) 1 8788227047123117 := by
+  have hcand : shortCandidateM (Float.ofBits 0x4308fa46d91453be) 1 = 8788227047123118 := by
+    decide
+  constructor
+  · refine ⟨by decide, by decide, ?_, Or.inl ⟨candidateOk_y2, ?_⟩⟩
+    · unfold ShortRoundTrips
+      refine ⟨by decide, by decide, ?_⟩
+      unfold DecimalModel
+      rw [show parseDecimal? (shortFormBytes false 8788227047123118 1) =
+        some (false, 8788227047123118, -(1 : Int)) from by decide]
+      show (Float.ofModel
+        (Float.Model.ofScientific 8788227047123118 (-(1 : Int)))).toModel =
+        (Float.abs (Float.ofBits 0x4308fa46d91453be)).toModel
+      decide
+    · exact hcand.symm
+  · intro h
+    rcases h with ⟨_, _, _, hsel⟩
+    rcases hsel with ⟨hok, hmeq⟩ | ⟨hnot, _⟩
+    · have : (8788227047123117 : Nat) = 8788227047123118 := by
+        rw [hmeq, hcand]
+      exact absurd this (by decide)
+    · exact hnot candidateOk_y2
+
 /-- S8's value-text law, conditional on the model facts `Float.Model` does not state
 (`FloatModelGlue`). -/
 theorem float_value_roundtrip_of_glue (g : FloatModelGlue) (r : FloatRenderers)
@@ -3724,8 +4084,9 @@ theorem float_value_roundtrip_of_glue (g : FloatModelGlue) (r : FloatRenderers)
     have hlt15 : Float.lt (Float.abs f) 1e15 = true :=
       lt_of_le_false habsfin h1e15fin hle15
     by_cases hint : ∃ m, Float.abs f = Float.ofNat m
-    · obtain ⟨m, hm⟩ := hint
-      rw [hs.2.2.2.2.1 f m hf hle9 hlt15 hm] at hsf
+    · obtain ⟨m, hselm⟩ := shortIntegerSelected_exists hint
+      have hm := hselm.1
+      rw [hs.2.2.2.2.1 f m hf hle9 hlt15 hselm] at hsf
       injection hsf with ht
       subst ht
       apply text_of_mag m 0 hz
@@ -3737,11 +4098,13 @@ theorem float_value_roundtrip_of_glue (g : FloatModelGlue) (r : FloatRenderers)
     · have hnof : ∀ m', Float.abs f ≠ Float.ofNat m' := fun m' h => hint ⟨m', h⟩
       by_cases hex : ∃ k m, 1 ≤ k ∧ k ≤ 9 ∧ ShortRoundTrips f k m
       · obtain ⟨k, m, h1, h2, h3, hmin⟩ := exists_least_short f hex
-        rw [hs.2.2.2.2.2.1 f k m hf hle9 hlt15 hnof h1 h2 h3 hmin] at hsf
+        obtain ⟨m', hselm⟩ := shortSelected_exists h1 h2 ⟨m, h3⟩
+        rw [hs.2.2.2.2.2.1 f k m' hf hle9 hlt15 hnof h1 h2 hselm hmin] at hsf
         injection hsf with ht
         subst ht
-        apply text_of_mag m k hz
-        have hSR := h3.2.2
+        apply text_of_mag m' k hz
+        have hSR := hselm.2.2.1
+        rcases hSR with ⟨_, _, hSR⟩
         unfold DecimalModel at hSR
         rw [parseDecimal_shortFormBytes] at hSR
         exact hSR
