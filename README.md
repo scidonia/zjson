@@ -4,19 +4,19 @@
 
 `zjson` is the distribution front end for the JSON implementation developed in
 [`scidonia/zigolean`](https://github.com/scidonia/zigolean). The parser, direct
-CPython object builder, and encoder are written in Zig and depend on zigolean as
-a library: zigolean supplies the JSON value/codec model, parser and encoder
-theorems, CPython API and ownership contracts, and the Lean project files that
-check the specification.
+CPython object builder, and encoder are written in Zig and pinned to zigolean as
+an implementation library. `zjson` owns the Lean proof corpus under `Zjson/`:
+the JSON value/codec model, parser and encoder theorems, CPython API and
+ownership contracts, and the Lean project files that check the specification.
 
 - PyPI distribution: `zjson` — a CPython 3.12 / manylinux x86-64 wheel.
 - Runtime API: `loads`, `dumps`, `DecodeError`, and the `OPT_*` constants.
 - Specification and proof artifacts: [`docs/SPEC.md`](docs/SPEC.md) and the
-  pinned `zigolean` dependency.
+  `Zjson/` proof corpus.
 - Performance baseline and methodology: [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
-- Lean check: `scripts/check-lean.sh` imports the codec, encoder, memory-bridge
-  and integration-law modules from the pinned zigolean checkout and checks the
-  named theorems. Remaining proof walls: [`docs/CLOSURE.md`](docs/CLOSURE.md).
+- Lean check: `scripts/check-lean.sh` builds the zjson-owned codec, encoder,
+  memory-bridge and integration-law modules and checks the named theorems.
+  Remaining proof walls: [`docs/CLOSURE.md`](docs/CLOSURE.md).
 
 ## Install
 
@@ -109,26 +109,24 @@ twine upload dist/zjson-*.whl
 
 ## Check with Lean
 
-`scripts/check-lean.sh` runs the proof check against the pinned zigolean
-checkout:
+`scripts/check-lean.sh` runs the proof check from this repository:
 
 ```bash
-export ZIGOLEAN_ROOT=/path/to/zigolean
 scripts/check-lean.sh
 ```
 
 It builds the codec, encoder, memory-bridge and integration-law modules in
-the zigolean Lean project and runs [`lean/ZjsonSpec.lean`](lean/ZjsonSpec.lean),
+the zjson-owned Lean project and runs [`lean/ZjsonSpec.lean`](lean/ZjsonSpec.lean),
 which verifies the core JSON codec laws, the shipped encoder
 round-trip/validity laws, the float-value round-trip law, the memory-safety
 bridge laws over their explicit admissibility interfaces, and the model-level
-end-to-end theorems. The proof modules live in zigolean at the pinned revision
-`6d160a4b7d88f7dee2c90ca2b234519d1e7bf158`; the flake input pins that
-revision. The remaining source-refinement and memory walls are listed in
-[`docs/CLOSURE.md`](docs/CLOSURE.md).
+end-to-end theorems. The proof modules live in `Zjson/`, imported from zigolean
+at the pinned revision `0092d2110362f4f168e01266a33868613e96b864`; the flake
+input pins that implementation revision. The remaining source-refinement and
+memory walls are listed in [`docs/CLOSURE.md`](docs/CLOSURE.md).
 
 The Lean check does not claim to prove the CPython interpreter or the Zig
-compiler. Those are explicit trusted boundaries in the zigolean proof records;
+compiler. Those are explicit trusted boundaries in the zjson proof records;
 see [`docs/SPEC.md`](docs/SPEC.md#proof-boundary).
 
 ## Repository layout
@@ -137,12 +135,14 @@ see [`docs/SPEC.md`](docs/SPEC.md#proof-boundary).
 |---|---|
 | `python/zjson_build_backend.py` | PEP 517 wheel builder; compiles zigolean's Zig sources and packages `zjson` |
 | `python/src/zjson/__init__.py` | Public package re-exporting `loads`, `dumps`, `DecodeError`, and options |
+| `Zjson/` | zjson-owned Lean proof corpus (theorems, source checks, and wall metadata) |
 | `lean/ZjsonSpec.lean` | Lean theorem check for the JSON codec and encoder laws |
+| `lakefile.toml`, `lake-manifest.json`, `lean-toolchain` | Pinned Lean proof project |
 | `docs/SPEC.md` | JSON behaviour, policy, and proof boundary |
 | `docs/PERFORMANCE.md` | Remote paired-median baseline against orjson and stdlib |
 | `docs/CLOSURE.md` | Remaining proof-closure DAG and wall counts |
 | `benchmarks/` | Reproducible loads/dumps benchmark harness and result JSON |
-| `flake.nix` | Pinned zigolean input, Python/Zig shell, and `wheel` package |
+| `flake.nix` | Pinned implementation and Lean tooling inputs, dev shell, and `wheel` package |
 | `scripts/` | Wheel build, Lean check, and wheel smoke test drivers |
 
 ## License

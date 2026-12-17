@@ -1,0 +1,14 @@
+item V2
+declared.before capture
+declared.basis releasefast-walk-gate-1.10x-c-threshold
+walk.gate rule=r7-walk-gate numerator=walk-zig denominator=walk-flat threshold_ppm=1100000 applies=corpus-median exceptions=named-and-permitted
+e2e.gate numerator=release-executable denominator=croute-executable threshold_ppm=1100000 applies=per-document-and-corpus-median
+equality.gate rows=byte-identical class=agree first_diff=none outcome=declared applies=every-document
+aggregation per-document=median-over-rounds-of-round-median-ratio corpus=median-of-per-document-ratios ppm=round(ratio*1e6)
+process.rounds=5 process.reps=21 process.warmups=1 process.cpu=0 process.stdout=/dev/null process.order=rotated-per-repetition
+inproc.rounds=5 inproc.reps=21 inproc.cpu=0 inproc.driver=kernel/json/bench/baseline.c
+inproc.primary=native-entry/walk-committed inproc.image=zig-archive role=reported-not-gated
+corpus.valid=10 corpus.refusals=18 corpus.refusals.role=equality-only
+quiescence.pre load1_max=1.00 builds=none
+quiescence.per-round steal_ticks=0 running_max=2 load1=recorded sample=single-awk
+identity.binding measured=build-once build=differential=pre-timing=post-timing hash=recorded-not-predicted

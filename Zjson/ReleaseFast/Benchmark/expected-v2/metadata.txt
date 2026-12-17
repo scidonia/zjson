@@ -1,0 +1,78 @@
+item V2
+record Zigolean/ReleaseFast/Benchmark/RECORD-V2.md
+module Zigolean/ReleaseFast/Public/Bench.lean
+base.revision 87e66e1
+host.worker v2-public-entry-benchmark-rebuild-01a23129
+host.zone asia-south1-a
+host.hostname nixos
+host.uname Linux 6.18.64 x86_64
+host.cpu_model AMD EPYC 9B45
+host.nproc 16
+host.digest 08c02b3c1b0449638f49898630c4d487acc645ccd35091d7258252ab1d8cb302
+capture.rounds 5
+capture.reps 21
+capture.warmups 1
+capture.cpu 0
+capture.settle_seconds 2
+capture.quiescence.pre load1_max=1.00 builds=none
+capture.quiescence steal_ticks=0 running_max=2 load1=recorded sample=single-awk
+capture.amendment pre-scoring-quiescence-steal-and-running
+capture.running.probe consolidated-round-start
+capture.aborted.outs v2-capture-2026-12-06,v2-capture-2026-12-06b,v2-capture-2026-12-06c,v2-capture-2026-12-06d,v2-capture-2026-12-06e,v2-capture-2026-12-06f,v2-capture-2026-12-06h,v2-capture-2026-12-06i,v2-capture-2026-12-06j,v2-capture-2026-12-06k,v2-capture-2026-12-06m
+capture.stdout /dev/null
+corpus.valid 10
+corpus.refusals 18
+corpus.manifest.sha256 890bda80e88f40e3b916591b31191e68978c7be3f804360042b406668163c3a2
+corpus.refusals.sha256 1ebe601d1344a95a88c7f84eaca04836c41bb8fd6d81f0723490b9c3f1236031
+corpus.path_env CORPUS
+source.pinned_tree.archive.sha256 64bcf1d174e0419cd3b34874e4299414baf27a4b3e4241394ea6e4dc78e238bc
+source.sha256sums.sha256 2ce7108d16223e903b5a9adc56df5f687119451220977d979c17dc99e61dcb19
+source.executable.path .lake/build/bin/zigolean-releasefast-entry-check
+source.executable.sha256 69712c88bac30d37b48292d5bebaeffaade0c006ff809780b43216f1229e00b2
+source.archive.zig.path .lake/build/releasefast-public/libnative_tape_zig.a
+source.archive.zig.sha256 7aa3cfa700177e32190c562ac5441052111b4e18d18c2b8a0d362fb2c194f9e9
+source.archive.baseline.path .lake/build/releasefast-public/libnative_tape_baseline.a
+source.archive.baseline.sha256 7f4fb026e12d56f3f6b59eceace8e02154ae53016472ddbaf1c2cfaf84f1ae09
+identity.v1.executable.sha256 7c1ac599060422c81d804f4bd503630e045fcba02ae1844c401590411817306b
+identity.v1.archive.zig.sha256 16ac36bed290e61c029407756f21688d00ea9cf7fcfba318aa90e9612a1067a3
+identity.v1.measured no
+identity.measured.class rebuilt-release-candidate
+identity.measured.executable.sha256 69712c88bac30d37b48292d5bebaeffaade0c006ff809780b43216f1229e00b2
+identity.measured.archive.zig.sha256 7aa3cfa700177e32190c562ac5441052111b4e18d18c2b8a0d362fb2c194f9e9
+identity.reconstitution rebuild-87e66e1-pinned-source-path
+identity.reconstitution.worker v2-public-entry-benchmark-rebuild-01a23129
+identity.reconstitution.path.dependence walk_fast.o-depends-on-source-path
+identity.exact_reproduction.archive.zig.match yes
+identity.exact_reproduction.walk_fast.sha256 3c94654505f97955a9a7869539e804e3e12459bf24c1ff14a638f4d4add4ea76
+identity.exact_reproduction.executable.sha256 c6581a597ad94111562622e80666bb2611d533e78bafd88885f13bde1b9bfd16
+source.response.sha256 db09b1df9ed13648bb8018cb091c2308dc5c96223641153eeb577b3b8942402f
+source.response.lines 39
+source.substitution zig-to-baseline-one-token
+source.croute.path croute
+source.croute.sha256 e8856c50d74cf8dd66cf29394596f5d015bdec085af289258c62828c3daec359
+source.driver.path kernel/json/bench/baseline.c
+source.driver.sha256 5b19d65cf2df221b6c1f1874064e7fa6ba71f49ad8f3c09fe2051ba9f3a63b4d
+source.driver_binary.path baseline-zig
+source.driver_binary.sha256 35ae3ac774cc90e31f6807cde3e72563a37263f216ea1e70145cc3f79e601983
+limits.default 1048576,128,1048576
+tool.cc gcc (GCC) 16.2.0
+tool.leanc gcc (GCC) 16.2.0
+tool.lean Lean (version 4.35.0, Release)
+tool.lake Lake version 5.0.0-src (Lean version 4.35.0)
+tool.zig 0.17.1
+tool.taskset taskset from util-linux 2.42.4
+tool.awk GNU Awk 5.4.1, API 4.1, PMA Avon 8-g1
+tool.sha256sum sha256sum (GNU coreutils) 9.11
+tool.nm GNU nm (GNU Binutils) 2.46
+tool.ar GNU ar (GNU Binutils) 2.46
+gates.sha256 d1b0f9b9dea38f220a4830fc981dc244d2cc9ee1c8c44eb00b5d7d8d34e6d198
+cases.sha256 b3cd7e04249f25008b81851780cb40c1f3d90fba4e135bff8ff140d16abd339a
+gates.path Zigolean/ReleaseFast/Benchmark/e2e-gates.txt
+cases.path Zigolean/ReleaseFast/Benchmark/e2e-cases.tsv
+run.command V1_ROOT=$V1_ROOT CORPUS=$CORPUS BASELINE_C=$BASELINE_C PINNED_KERNEL=$PINNED_KERNEL V2_WORKER=$V2_WORKER V2_ZONE=$V2_ZONE V2_OUT=$V2_OUT bash Zigolean/ReleaseFast/Benchmark/e2e-run.sh --out $V2_OUT
+preflight.command V1_ROOT=$V1_ROOT CORPUS=$CORPUS BASELINE_C=$BASELINE_C PINNED_KERNEL=$PINNED_KERNEL V2_WORKER=$V2_WORKER V2_ZONE=$V2_ZONE V2_OUT=$V2_OUT bash Zigolean/ReleaseFast/Benchmark/e2e-run.sh --preflight
+analyse.command awk -f Zigolean/ReleaseFast/Benchmark/e2e-analyze.awk -v mode=process -v manifest=$CORPUS/manifest.tsv -v refusals_file=$CORPUS/refusals/refusals.tsv -v equality_file=$V2_OUT/equality.tsv $V2_OUT/timings-process.tsv ; awk -f Zigolean/ReleaseFast/Benchmark/e2e-analyze.awk -v mode=inproc -v manifest=$CORPUS/manifest.tsv -v refusals_file=$CORPUS/refusals/refusals.tsv $V2_OUT/timings-inproc-zig.tsv
+verify.command bash Zigolean/ReleaseFast/Benchmark/checks/verify-e2e.sh
+build.command.croute cc -o $V2_OUT/croute @$V2_OUT/build/croute.rsp
+build.command.inproc leanc -O3 $(leanc --print-cflags) -I $PINNED_KERNEL/kernel/json $BASELINE_C $V1_ROOT/.lake/build/releasefast-public/libnative_tape_zig.a -o $V2_OUT/baseline-zig
+timestamp.utc 2026-12-06T11:58:03Z

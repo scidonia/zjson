@@ -1,0 +1,7 @@
+item ReleaseFast walk and end-to-end benchmark
+record Zigolean/ReleaseFast/Benchmark/RECORD.md
+harness perf/run.sh
+lane matched-walk
+variants ReleaseFast,ReleaseSafe
+rate.formula doc_s=1/(median_ns/1e9); mib_s=(bytes/1048576)/(median_ns/1e9); mword_s=(count/1e6)/(median_ns/1e9)
+raw.bundle perf/out/r7-2026-12-05

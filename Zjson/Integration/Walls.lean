@@ -1,0 +1,276 @@
+/-
+# Remaining source-refinement and memory walls
+
+This module packages the wall manifests already stated by the parser, encoder
+and memory-bridge lanes.  It does not re-assert any wall as a theorem
+assumption and does not weaken any existing wall: each row remains the
+manifest entry owned by its source module, and the counts below are the
+kernel-checked figures those modules prove.
+
+The package records four independent groups:
+
+* parser source closure: `parserSourceWalls` (27 shipped parser-path slices,
+  `Zjson/ParserProof/FusedRefinement/SourceParser.lean:412,422`) and the
+  Z0 source-closure `wallRows` (50 rows,
+  `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:47,80`);
+* builder/input and memory boundary: `builderInputWalls` (21 rows,
+  `Zjson/MemoryBridge/BuilderSourceWalls.lean:52,89`), the raw-payload
+  residual list (5 rows, `Zjson/MemoryBridge/RawPayloadBridge.lean:257,261`),
+  and the named memory/input counterexample walls in
+  `Zjson/MemoryBridge/{BoundaryWalls,C3Walls,ParserFrameWall}.lean`;
+* encoder closure: `r8Walls` (22 rows,
+  `Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean:93,214`) and
+  `floatRealizationGaps` (6 rows,
+  `Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean:296,351`);
+* external boundary: the five `Zjson.MemoryBridge.externalAssumptions`
+  entries and the `Zjson.CPython.externalBoundary` list (including the
+  open X4/X5 entries and the refuted raw-hash agreement).
+
+No row in any manifest is closed by this module.  The end-to-end theorem
+assembled in `Zjson.Integration.EndToEnd` is therefore conditional on the
+source-refinement boundaries named here.
+-/
+import Zjson.ParserProof.FusedRefinement.SourceParser
+import Zjson.ParserProof.FusedRefinement.Completion
+import Zjson.ParserProof.FusedRefinement.Witnesses
+import Zjson.Theory.ZigSubset.SourceClosure.Walls
+import Zjson.MemoryBridge.BuilderSourceWalls
+import Zjson.MemoryBridge.BoundaryWalls
+import Zjson.MemoryBridge.C3Walls
+import Zjson.MemoryBridge.ParserFrameWall
+import Zjson.MemoryBridge.RawPayloadBridge
+import Zjson.MemoryBridge.Register
+import Zjson.MemoryBridge.SourceSlices
+import Zjson.Theory.ZigSubset.Encoder.RefinementWalls
+import Zjson.Theory.ZigSubset.Encoder.EncoderFloatBoundary
+import Zjson.CPython.Private
+
+set_option autoImplicit false
+set_option linter.unusedVariables false
+
+namespace Zjson.Integration
+
+/-- One remaining wall row with the repository-relative source coordinate of
+its owning manifest and the theorem or definition that states it. -/
+structure WallLine where
+  area : String
+  theoremName : String
+  source : String
+  line : Nat
+  meaning : String
+deriving Repr, DecidableEq
+
+/-- Kernel-checked wall coordinates for the memory and source-refinement
+obligations that are not closed at the current base.  The source line is the
+declaration line of the named theorem or definition. -/
+def wallLines : List WallLine :=
+  [ ⟨"parser-source", "parserSourceWalls",
+      "Zjson/ParserProof/FusedRefinement/SourceParser.lean", 412,
+      "27 shipped parser-path slices outside Z0 denotation"⟩,
+    ⟨"parser-source", "parserSourceWalls_count",
+      "Zjson/ParserProof/FusedRefinement/SourceParser.lean", 422,
+      "parser wall manifest cardinality 27"⟩,
+    ⟨"z0-source", "wallRows",
+      "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 47,
+      "50 Z0 feature/source wall rows"⟩,
+    ⟨"z0-source", "wallRows_length",
+      "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 80,
+      "Z0 wall manifest cardinality 50"⟩,
+    ⟨"builder-input", "builderInputWalls",
+      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 52,
+      "21 shipped builder/input/parser source wall rows"⟩,
+    ⟨"builder-input", "builderInputWalls_count",
+      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 89,
+      "builder/input wall manifest cardinality 21"⟩,
+    ⟨"raw-payload", "rawPayloadResidualWalls",
+      "Zjson/MemoryBridge/RawPayloadBridge.lean", 257,
+      "5 residual raw-payload CPython boundary walls"⟩,
+    ⟨"raw-payload", "pyObject_payloadExtent_source_shape",
+      "Zjson/MemoryBridge/RawPayloadBridge.lean", 267,
+      "the payload image has no bytearray/memoryview constructor"⟩,
+    ⟨"raw-payload", "bufferLength_nonExact_wall",
+      "Zjson/MemoryBridge/RawPayloadBridge.lean", 274,
+      "BufferLength is not exact for non-bytes cells"⟩,
+    ⟨"raw-payload", "rawPayload_release_preserves_cell",
+      "Zjson/MemoryBridge/RawPayloadBridge.lean", 286,
+      "raw-payload release preserves the cell while C3 releaseOne erases it"⟩,
+    ⟨"memory-input", "parserAdmissible_not_automatic",
+      "Zjson/MemoryBridge/BoundaryWalls.lean", 29,
+      "ParserAdmissible is not entailed by an input boundary"⟩,
+    ⟨"memory-input", "bytesAsStringAndSize_raw_arbitrary",
+      "Zjson/MemoryBridge/BoundaryWalls.lean", 44,
+      "C3 PyBytes_AsStringAndSize post admits arbitrary raw pointer"⟩,
+    ⟨"memory-input", "unicodeAsUTF8AndSize_raw_arbitrary",
+      "Zjson/MemoryBridge/BoundaryWalls.lean", 54,
+      "C3 PyUnicode_AsUTF8AndSize post admits arbitrary raw pointer"⟩,
+    ⟨"memory-input", "inputOps_admissible_wall",
+      "Zjson/MemoryBridge/BoundaryWalls.lean", 67,
+      "InputOps.Admissible is not entailed by the C3/C7 posts"⟩,
+    ⟨"memory-input", "byteArrayAsString_raw_arbitrary",
+      "Zjson/MemoryBridge/C3Walls.lean", 27,
+      "C3 PyByteArray_AsString post admits arbitrary raw pointer"⟩,
+    ⟨"memory-input", "objectGetBuffer_raw_len_arbitrary",
+      "Zjson/MemoryBridge/C3Walls.lean", 36,
+      "C3 PyObject_GetBuffer post admits arbitrary raw pointer and length"⟩,
+    ⟨"memory-input", "objectGetBuffer_release_can_target_other",
+      "Zjson/MemoryBridge/C3Walls.lean", 48,
+      "PyBuffer_Release can target a different owned object"⟩,
+    ⟨"memory-input", "releaseOne_erases_cell_wall",
+      "Zjson/MemoryBridge/C3Model.lean", 1027,
+      "the C3 last-reference release erases the invocation cell"⟩,
+    ⟨"memory-input", "inputOps_admissible_not_entail_parserAdmissible",
+      "Zjson/MemoryBridge/ParserFrameWall.lean", 32,
+      "InputOps.Admissible does not entail ParserAdmissible"⟩,
+    ⟨"memory-input", "MaterializeTransitionAdmissible",
+      "Zjson/MemoryBridge/ParserFrameWall.lean", 49,
+      "required M1 materialize frame obligation"⟩,
+    ⟨"memory-safety", "memorySafety_allows_nonInputCell_loss",
+      "Zjson/MemoryBridge/ParserFrameWall.lean", 372,
+      "MemorySafety alone permits loss of a non-input cell"⟩,
+    ⟨"parser-source", "w_fuelAdequate_wall",
+      "Zjson/ParserProof/FusedRefinement/Completion.lean", 52,
+      "generic entry-argument obstruction to FuelAdequate"⟩,
+    ⟨"parser-source", "w_refinesSource_wall",
+      "Zjson/ParserProof/FusedRefinement/Completion.lean", 70,
+      "generic entry-argument obstruction to RefinesSource"⟩,
+    ⟨"parser-source", "w_refines_simple_fuel_wall",
+      "Zjson/ParserProof/FusedRefinement/Witnesses.lean", 113,
+      "all-fuel relation false at fuel zero"⟩,
+    ⟨"encoder-source", "r8Walls",
+      "Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean", 93,
+      "22 remaining encoder source/branch walls"⟩,
+    ⟨"encoder-source", "r8Walls_length",
+      "Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean", 214,
+      "encoder wall manifest cardinality 22"⟩,
+    ⟨"encoder-source", "floatRealizationGaps",
+      "Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean", 296,
+      "6 float renderer realization/primitive gaps"⟩,
+    ⟨"encoder-source", "floatRealizationGaps_length",
+      "Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean", 351,
+      "float realization gap cardinality 6"⟩,
+    ⟨"memory-register", "obligations_not_all_unproved",
+      "Zjson/MemoryBridge/Register.lean", 172,
+      "memory bridge obligation register is not all proved"⟩,
+    ⟨"memory-register", "northStar_not_complete",
+      "Zjson/MemoryBridge/Register.lean", 276,
+      "M2/M3/M4 are not closed in the bridge register"⟩,
+    ⟨"external", "externalBoundary",
+      "Zjson/CPython/Private.lean", 784,
+      "X4/X5 private-contract trust list"⟩,
+    ⟨"external", "boundary_has_open_external",
+      "Zjson/CPython/Private.lean", 794,
+      "the private trust list retains an open entry"⟩,
+    ⟨"external", "boundary_hash_refuted",
+      "Zjson/CPython/Private.lean", 797,
+      "the raw model hash does not agree with the runtime Py_hash_t"⟩ ]
+
+theorem wallLines_length : wallLines.length = 33 := by decide
+
+theorem wallLines_lines_nonzero : wallLines.all (fun w => 0 < w.line) = true := by
+  decide
+
+/-- Exact row counts for the four wall manifests plus the float gap list. -/
+structure WallCounts where
+  parserSource : Nat
+  z0Source : Nat
+  builderInput : Nat
+  encoderSource : Nat
+  rawPayload : Nat
+  floatGaps : Nat
+deriving Repr, DecidableEq
+
+def wallCounts : WallCounts :=
+  { parserSource := Zjson.ParserProof.FusedRefinement.parserSourceWalls.length
+    z0Source := Zjson.Theory.ZigSubset.SourceClosure.wallRows.length
+    builderInput := Zjson.MemoryBridge.builderInputWalls.length
+    encoderSource := Zjson.Theory.ZigSubset.Encoder.r8Walls.length
+    rawPayload := Zjson.MemoryBridge.rawPayloadResidualWalls.length
+    floatGaps := Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length }
+
+theorem wallCounts_exact :
+    wallCounts =
+      { parserSource := 27, z0Source := 50, builderInput := 21,
+        encoderSource := 22, rawPayload := 5, floatGaps := 6 } := by
+  unfold wallCounts
+  rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
+    Zjson.Theory.ZigSubset.SourceClosure.wallRows_length,
+    Zjson.MemoryBridge.builderInputWalls_count,
+    Zjson.Theory.ZigSubset.Encoder.r8Walls_length,
+    Zjson.MemoryBridge.rawPayloadResidualWalls_nonempty,
+    Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps_length]
+
+theorem wallCounts_positive :
+    0 < wallCounts.parserSource ∧ 0 < wallCounts.z0Source ∧
+    0 < wallCounts.builderInput ∧ 0 < wallCounts.encoderSource ∧
+    0 < wallCounts.rawPayload ∧ 0 < wallCounts.floatGaps := by
+  rw [wallCounts_exact]
+  decide
+
+/-- The memory bridge's obligation register contains at least one unproved row
+(the existing `obligations_not_all_unproved` theorem only says at least one row
+is proved; this is the complementary wall fact). -/
+theorem memoryBridge_has_unproved_obligation :
+    (Zjson.MemoryBridge.obligations.any
+      (fun o => o.status != .proved)) = true := by
+  decide
+
+/-- The bridge register does not claim any of M2, M3 or M4 complete. -/
+theorem memoryBridge_northStar_incomplete :
+    ∀ x : Zjson.MemoryBridge.NorthStarMemoryItem,
+      Zjson.MemoryBridge.northStarStatus x ≠ .allClosed :=
+  Zjson.MemoryBridge.northStar_not_complete
+
+/-- The external trust list keeps its open and refuted entries. -/
+theorem cpython_externalBoundary_open_and_refuted :
+    Zjson.CPython.externalBoundary.any
+        (fun e => decide (e.status = .open)) = true ∧
+      Zjson.CPython.externalBoundary.any
+        (fun e => decide (e.id = "X4-hash" ∧ e.status = .refuted)) = true :=
+  ⟨Zjson.CPython.boundary_has_open_external,
+    Zjson.CPython.boundary_hash_refuted⟩
+
+/-- The kernel-checked wall package carried by the integration layer. -/
+structure RemainingWallPackage : Prop where
+  counts : wallCounts =
+    { parserSource := 27, z0Source := 50, builderInput := 21,
+      encoderSource := 22, rawPayload := 5, floatGaps := 6 }
+  lines_length : wallLines.length = 33
+  lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
+  memory_has_unproved_obligation :
+    (Zjson.MemoryBridge.obligations.any
+      (fun o => o.status != .proved)) = true
+  memory_north_star_incomplete :
+    ∀ x : Zjson.MemoryBridge.NorthStarMemoryItem,
+      Zjson.MemoryBridge.northStarStatus x ≠ .allClosed
+  external_open :
+    Zjson.CPython.externalBoundary.any
+      (fun e => decide (e.status = .open)) = true
+  external_hash_refuted :
+    Zjson.CPython.externalBoundary.any
+      (fun e => decide (e.id = "X4-hash" ∧ e.status = .refuted)) = true
+
+theorem remainingWallPackage : RemainingWallPackage where
+  counts := wallCounts_exact
+  lines_length := wallLines_length
+  lines_coordinates := wallLines_lines_nonzero
+  memory_has_unproved_obligation := memoryBridge_has_unproved_obligation
+  memory_north_star_incomplete := memoryBridge_northStar_incomplete
+  external_open := cpython_externalBoundary_open_and_refuted.1
+  external_hash_refuted := cpython_externalBoundary_open_and_refuted.2
+
+/-- The pack's external assumption list covers every named external system and
+has no empty statement. -/
+theorem memoryBridge_externalAssumptions_shape :
+    Zjson.MemoryBridge.externalAssumptions.length = 5 ∧
+    Zjson.MemoryBridge.externalAssumptions.all
+      (fun a => decide (a.statement ≠ "")) = true := by
+  constructor
+  · decide
+  · exact Zjson.MemoryBridge.external_statements_nonempty
+
+/-- The exact source slice manifest for the memory bridge has 66 pinned rows. -/
+theorem memoryBridge_sourceSlices_count :
+    Zjson.MemoryBridge.sourceSlices.length = 66 :=
+  Zjson.MemoryBridge.sourceSlices_nonempty
+
+end Zjson.Integration

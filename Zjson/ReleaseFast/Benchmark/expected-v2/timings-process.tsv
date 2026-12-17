@@ -1,0 +1,240 @@
+PRE	doc=api-64k.json	arm=release	warmup_nsec=45174894	warmup_maxrss_kib=29952
+PRE	doc=api-64k.json	arm=croute	warmup_nsec=44216696	warmup_maxrss_kib=29780
+ROUND	doc=api-64k.json	arm=release	round=0	load1=0.38	steal_ticks=0	cpu_ticks=6364102	running=1
+ROUNDSTAT	doc=api-64k.json	arm=release	round=0	n=21	median_ns=44741724	p25_ns=44549766	p75_ns=44922494	mad_ns=191958	min_ns=44055393	max_ns=45307022
+ROUND	doc=api-64k.json	arm=croute	round=0	load1=0.38	steal_ticks=0	cpu_ticks=6364102	running=1
+ROUNDSTAT	doc=api-64k.json	arm=croute	round=0	n=21	median_ns=44478949	p25_ns=44180982	p75_ns=44574372	mad_ns=212829	min_ns=44039750	max_ns=46763928
+ROUND	doc=api-64k.json	arm=release	round=1	load1=0.38	steal_ticks=0	cpu_ticks=6370541	running=2
+ROUNDSTAT	doc=api-64k.json	arm=release	round=1	n=21	median_ns=44816115	p25_ns=44348853	p75_ns=45030386	mad_ns=256806	min_ns=44043896	max_ns=52724934
+ROUND	doc=api-64k.json	arm=croute	round=1	load1=0.38	steal_ticks=0	cpu_ticks=6370541	running=2
+ROUNDSTAT	doc=api-64k.json	arm=croute	round=1	n=21	median_ns=44520311	p25_ns=44212098	p75_ns=44724657	mad_ns=258198	min_ns=44017807	max_ns=46051188
+ROUND	doc=api-64k.json	arm=release	round=2	load1=0.43	steal_ticks=0	cpu_ticks=6376973	running=1
+ROUNDSTAT	doc=api-64k.json	arm=release	round=2	n=21	median_ns=44767331	p25_ns=44394542	p75_ns=44830756	mad_ns=181002	min_ns=43884417	max_ns=45329066
+ROUND	doc=api-64k.json	arm=croute	round=2	load1=0.43	steal_ticks=0	cpu_ticks=6376973	running=1
+ROUNDSTAT	doc=api-64k.json	arm=croute	round=2	n=21	median_ns=44681632	p25_ns=44413080	p75_ns=44783015	mad_ns=222904	min_ns=43989523	max_ns=45276435
+ROUND	doc=api-64k.json	arm=release	round=3	load1=0.48	steal_ticks=0	cpu_ticks=6383411	running=1
+ROUNDSTAT	doc=api-64k.json	arm=release	round=3	n=21	median_ns=44809924	p25_ns=44561471	p75_ns=45107530	mad_ns=274321	min_ns=43753149	max_ns=47133922
+ROUND	doc=api-64k.json	arm=croute	round=3	load1=0.48	steal_ticks=0	cpu_ticks=6383411	running=1
+ROUNDSTAT	doc=api-64k.json	arm=croute	round=3	n=21	median_ns=44463765	p25_ns=44116354	p75_ns=44734692	mad_ns=322944	min_ns=43810925	max_ns=45436695
+ROUND	doc=api-64k.json	arm=release	round=4	load1=0.60	steal_ticks=0	cpu_ticks=6389841	running=1
+ROUNDSTAT	doc=api-64k.json	arm=release	round=4	n=21	median_ns=44757996	p25_ns=44662453	p75_ns=44840440	mad_ns=95543	min_ns=44336053	max_ns=45679619
+ROUND	doc=api-64k.json	arm=croute	round=4	load1=0.60	steal_ticks=0	cpu_ticks=6389841	running=1
+ROUNDSTAT	doc=api-64k.json	arm=croute	round=4	n=21	median_ns=44438586	p25_ns=44152076	p75_ns=44586930	mad_ns=199208	min_ns=43926608	max_ns=45938177
+ROW	doc=api-64k.json	arm=release	n=105	median_ns=44767331	p25_ns=44571498	p75_ns=44946851	mad_ns=195833	min_ns=43753149	max_ns=52724934	peak_rss_kib=30164	bytes=65536	status=0
+ROW	doc=api-64k.json	arm=croute	n=105	median_ns=44507760	p25_ns=44239378	p75_ns=44724657	mad_ns=245647	min_ns=43810925	max_ns=46763928	peak_rss_kib=29892	bytes=65536	status=0
+PRE	doc=config-16k.json	arm=release	warmup_nsec=15327110	warmup_maxrss_kib=23936
+PRE	doc=config-16k.json	arm=croute	warmup_nsec=15496956	warmup_maxrss_kib=23440
+ROUND	doc=config-16k.json	arm=release	round=0	load1=0.55	steal_ticks=0	cpu_ticks=6394330	running=1
+ROUNDSTAT	doc=config-16k.json	arm=release	round=0	n=21	median_ns=14885839	p25_ns=14745968	p75_ns=14931547	mad_ns=120761	min_ns=14504586	max_ns=16864898
+ROUND	doc=config-16k.json	arm=croute	round=0	load1=0.55	steal_ticks=0	cpu_ticks=6394330	running=1
+ROUNDSTAT	doc=config-16k.json	arm=croute	round=0	n=21	median_ns=14841692	p25_ns=14657145	p75_ns=15017717	mad_ns=184547	min_ns=14480490	max_ns=16626000
+ROUND	doc=config-16k.json	arm=release	round=1	load1=0.55	steal_ticks=0	cpu_ticks=6398750	running=1
+ROUNDSTAT	doc=config-16k.json	arm=release	round=1	n=21	median_ns=15064547	p25_ns=14808011	p75_ns=15124597	mad_ns=133771	min_ns=14692408	max_ns=15987671
+ROUND	doc=config-16k.json	arm=croute	round=1	load1=0.55	steal_ticks=0	cpu_ticks=6398750	running=1
+ROUNDSTAT	doc=config-16k.json	arm=croute	round=1	n=21	median_ns=14932198	p25_ns=14793600	p75_ns=14997136	mad_ns=117256	min_ns=14569624	max_ns=15632028
+ROUND	doc=config-16k.json	arm=release	round=2	load1=0.59	steal_ticks=0	cpu_ticks=6403149	running=1
+ROUNDSTAT	doc=config-16k.json	arm=release	round=2	n=21	median_ns=14739758	p25_ns=14612047	p75_ns=14770315	mad_ns=75645	min_ns=14491767	max_ns=15565958
+ROUND	doc=config-16k.json	arm=croute	round=2	load1=0.59	steal_ticks=0	cpu_ticks=6403149	running=1
+ROUNDSTAT	doc=config-16k.json	arm=croute	round=2	n=21	median_ns=14831216	p25_ns=14748372	p75_ns=14890285	mad_ns=82844	min_ns=14566599	max_ns=15189764
+ROUND	doc=config-16k.json	arm=release	round=3	load1=0.59	steal_ticks=0	cpu_ticks=6407556	running=1
+ROUNDSTAT	doc=config-16k.json	arm=release	round=3	n=21	median_ns=14849694	p25_ns=14804907	p75_ns=14916975	mad_ns=62384	min_ns=14582703	max_ns=15130766
+ROUND	doc=config-16k.json	arm=croute	round=3	load1=0.59	steal_ticks=0	cpu_ticks=6407556	running=1
+ROUNDSTAT	doc=config-16k.json	arm=croute	round=3	n=21	median_ns=14906299	p25_ns=14715863	p75_ns=14956244	mad_ns=129565	min_ns=14606860	max_ns=15420400
+ROUND	doc=config-16k.json	arm=release	round=4	load1=0.62	steal_ticks=0	cpu_ticks=6411954	running=1
+ROUNDSTAT	doc=config-16k.json	arm=release	round=4	n=21	median_ns=14727761	p25_ns=14567120	p75_ns=14835873	mad_ns=124507	min_ns=14475302	max_ns=15309974
+ROUND	doc=config-16k.json	arm=croute	round=4	load1=0.62	steal_ticks=0	cpu_ticks=6411954	running=1
+ROUNDSTAT	doc=config-16k.json	arm=croute	round=4	n=21	median_ns=14751447	p25_ns=14707540	p75_ns=14868572	mad_ns=100159	min_ns=14488762	max_ns=15101331
+ROW	doc=config-16k.json	arm=release	n=105	median_ns=14835122	p25_ns=14725228	p75_ns=14954932	mad_ns=115093	min_ns=14475302	max_ns=16864898	peak_rss_kib=24008	bytes=16384	status=0
+ROW	doc=config-16k.json	arm=croute	n=105	median_ns=14857085	p25_ns=14716984	p75_ns=14970044	mad_ns=128113	min_ns=14480490	max_ns=16626000	peak_rss_kib=23664	bytes=16384	status=0
+PRE	doc=escaped-32k.json	arm=release	warmup_nsec=11509021	warmup_maxrss_kib=25956
+PRE	doc=escaped-32k.json	arm=croute	warmup_nsec=11383422	warmup_maxrss_kib=25608
+ROUND	doc=escaped-32k.json	arm=release	round=0	load1=0.62	steal_ticks=0	cpu_ticks=6416179	running=1
+ROUNDSTAT	doc=escaped-32k.json	arm=release	round=0	n=21	median_ns=11220557	p25_ns=11114759	p75_ns=11262922	mad_ns=105798	min_ns=10936471	max_ns=11866938
+ROUND	doc=escaped-32k.json	arm=croute	round=0	load1=0.62	steal_ticks=0	cpu_ticks=6416179	running=1
+ROUNDSTAT	doc=escaped-32k.json	arm=croute	round=0	n=21	median_ns=11293908	p25_ns=11207809	p75_ns=11334959	mad_ns=73471	min_ns=11021930	max_ns=11523562
+ROUND	doc=escaped-32k.json	arm=release	round=1	load1=0.65	steal_ticks=0	cpu_ticks=6420345	running=1
+ROUNDSTAT	doc=escaped-32k.json	arm=release	round=1	n=21	median_ns=11252866	p25_ns=11172015	p75_ns=11388099	mad_ns=127111	min_ns=10962500	max_ns=11702691
+ROUND	doc=escaped-32k.json	arm=croute	round=1	load1=0.65	steal_ticks=0	cpu_ticks=6420345	running=1
+ROUNDSTAT	doc=escaped-32k.json	arm=croute	round=1	n=21	median_ns=11331474	p25_ns=11121299	p75_ns=11431124	mad_ns=149595	min_ns=10870953	max_ns=12055411
+ROUND	doc=escaped-32k.json	arm=release	round=2	load1=0.60	steal_ticks=0	cpu_ticks=6424514	running=1
+ROUNDSTAT	doc=escaped-32k.json	arm=release	round=2	n=21	median_ns=11326576	p25_ns=11125986	p75_ns=11368760	mad_ns=146569	min_ns=11023903	max_ns=12234769
+ROUND	doc=escaped-32k.json	arm=croute	round=2	load1=0.60	steal_ticks=0	cpu_ticks=6424514	running=1
+ROUNDSTAT	doc=escaped-32k.json	arm=croute	round=2	n=21	median_ns=11253297	p25_ns=11181589	p75_ns=11311053	mad_ns=71708	min_ns=11126196	max_ns=11743132
+ROUND	doc=escaped-32k.json	arm=release	round=3	load1=0.60	steal_ticks=0	cpu_ticks=6428678	running=1
+ROUNDSTAT	doc=escaped-32k.json	arm=release	round=3	n=21	median_ns=11272987	p25_ns=11204353	p75_ns=11342020	mad_ns=69033	min_ns=10946506	max_ns=11919867
+ROUND	doc=escaped-32k.json	arm=croute	round=3	load1=0.60	steal_ticks=0	cpu_ticks=6428678	running=1
+ROUNDSTAT	doc=escaped-32k.json	arm=croute	round=3	n=21	median_ns=11324794	p25_ns=11124714	p75_ns=11427919	mad_ns=147692	min_ns=10995671	max_ns=11970382
+ROUND	doc=escaped-32k.json	arm=release	round=4	load1=0.55	steal_ticks=0	cpu_ticks=6432845	running=1
+ROUNDSTAT	doc=escaped-32k.json	arm=release	round=4	n=21	median_ns=11320197	p25_ns=11222370	p75_ns=11376841	mad_ns=91697	min_ns=11115780	max_ns=12916362
+ROUND	doc=escaped-32k.json	arm=croute	round=4	load1=0.55	steal_ticks=0	cpu_ticks=6432845	running=1
+ROUNDSTAT	doc=escaped-32k.json	arm=croute	round=4	n=21	median_ns=11384344	p25_ns=11288119	p75_ns=11455400	mad_ns=92149	min_ns=11081559	max_ns=11620257
+ROW	doc=escaped-32k.json	arm=release	n=105	median_ns=11272987	p25_ns=11184574	p75_ns=11376841	mad_ns=95773	min_ns=10936471	max_ns=12916362	peak_rss_kib=26108	bytes=32768	status=0
+ROW	doc=escaped-32k.json	arm=croute	n=105	median_ns=11307097	p25_ns=11192185	p75_ns=11435861	mad_ns=124027	min_ns=10870953	max_ns=12055411	peak_rss_kib=25744	bytes=32768	status=0
+PRE	doc=geo-64k.json	arm=release	warmup_nsec=50777116	warmup_maxrss_kib=32056
+PRE	doc=geo-64k.json	arm=croute	warmup_nsec=50763806	warmup_maxrss_kib=31896
+ROUND	doc=geo-64k.json	arm=release	round=0	load1=0.55	steal_ticks=0	cpu_ticks=6439870	running=1
+ROUNDSTAT	doc=geo-64k.json	arm=release	round=0	n=21	median_ns=50607551	p25_ns=50370615	p75_ns=50805387	mad_ns=219660	min_ns=49738317	max_ns=51367071
+ROUND	doc=geo-64k.json	arm=croute	round=0	load1=0.55	steal_ticks=0	cpu_ticks=6439870	running=1
+ROUNDSTAT	doc=geo-64k.json	arm=croute	round=0	n=21	median_ns=50597095	p25_ns=50403765	p75_ns=50699839	mad_ns=108293	min_ns=50172728	max_ns=51025367
+ROUND	doc=geo-64k.json	arm=release	round=1	load1=0.59	steal_ticks=0	cpu_ticks=6446707	running=1
+ROUNDSTAT	doc=geo-64k.json	arm=release	round=1	n=21	median_ns=50587200	p25_ns=50306569	p75_ns=50760019	mad_ns=272609	min_ns=50101221	max_ns=51126059
+ROUND	doc=geo-64k.json	arm=croute	round=1	load1=0.59	steal_ticks=0	cpu_ticks=6446707	running=1
+ROUNDSTAT	doc=geo-64k.json	arm=croute	round=1	n=21	median_ns=50690315	p25_ns=50476644	p75_ns=50828202	mad_ns=187451	min_ns=49778496	max_ns=51204576
+ROUND	doc=geo-64k.json	arm=release	round=2	load1=0.54	steal_ticks=0	cpu_ticks=6453545	running=1
+ROUNDSTAT	doc=geo-64k.json	arm=release	round=2	n=21	median_ns=50610064	p25_ns=50354350	p75_ns=50783364	mad_ns=228102	min_ns=49798867	max_ns=51072417
+ROUND	doc=geo-64k.json	arm=croute	round=2	load1=0.54	steal_ticks=0	cpu_ticks=6453545	running=1
+ROUNDSTAT	doc=geo-64k.json	arm=croute	round=2	n=21	median_ns=50621632	p25_ns=50404656	p75_ns=50867791	mad_ns=221303	min_ns=50242242	max_ns=51349773
+ROUND	doc=geo-64k.json	arm=release	round=3	load1=0.50	steal_ticks=0	cpu_ticks=6460376	running=1
+ROUNDSTAT	doc=geo-64k.json	arm=release	round=3	n=21	median_ns=50497706	p25_ns=50300338	p75_ns=50584224	mad_ns=197368	min_ns=49822752	max_ns=50942652
+ROUND	doc=geo-64k.json	arm=croute	round=3	load1=0.50	steal_ticks=0	cpu_ticks=6460376	running=1
+ROUNDSTAT	doc=geo-64k.json	arm=croute	round=3	n=21	median_ns=50642682	p25_ns=50276703	p75_ns=50810383	mad_ns=235894	min_ns=49676673	max_ns=51249733
+ROUND	doc=geo-64k.json	arm=release	round=4	load1=0.46	steal_ticks=0	cpu_ticks=6467204	running=1
+ROUNDSTAT	doc=geo-64k.json	arm=release	round=4	n=21	median_ns=50574429	p25_ns=50330373	p75_ns=50612466	mad_ns=202463	min_ns=49967549	max_ns=51177604
+ROUND	doc=geo-64k.json	arm=croute	round=4	load1=0.46	steal_ticks=0	cpu_ticks=6467204	running=1
+ROUNDSTAT	doc=geo-64k.json	arm=croute	round=4	n=21	median_ns=50523402	p25_ns=50135220	p75_ns=50652296	mad_ns=223785	min_ns=49630523	max_ns=51014901
+ROW	doc=geo-64k.json	arm=release	n=105	median_ns=50574429	p25_ns=50345947	p75_ns=50750203	mad_ns=215143	min_ns=49738317	max_ns=51367071	peak_rss_kib=32416	bytes=65536	status=0
+ROW	doc=geo-64k.json	arm=croute	n=105	median_ns=50600018	p25_ns=50404656	p75_ns=50810383	mad_ns=196253	min_ns=49630523	max_ns=51349773	peak_rss_kib=32056	bytes=65536	status=0
+PRE	doc=log-64k.json	arm=release	warmup_nsec=34458447	warmup_maxrss_kib=27968
+PRE	doc=log-64k.json	arm=croute	warmup_nsec=34145427	warmup_maxrss_kib=27544
+ROUND	doc=log-64k.json	arm=release	round=0	load1=0.46	steal_ticks=0	cpu_ticks=6473063	running=1
+ROUNDSTAT	doc=log-64k.json	arm=release	round=0	n=21	median_ns=34362342	p25_ns=34024015	p75_ns=34431075	mad_ns=212018	min_ns=33771014	max_ns=34798477
+ROUND	doc=log-64k.json	arm=croute	round=0	load1=0.46	steal_ticks=0	cpu_ticks=6473063	running=1
+ROUNDSTAT	doc=log-64k.json	arm=croute	round=0	n=21	median_ns=34077454	p25_ns=33942451	p75_ns=34184365	mad_ns=111648	min_ns=33689012	max_ns=34333990
+ROUND	doc=log-64k.json	arm=release	round=1	load1=0.50	steal_ticks=0	cpu_ticks=6478784	running=1
+ROUNDSTAT	doc=log-64k.json	arm=release	round=1	n=21	median_ns=34260689	p25_ns=34113719	p75_ns=34345557	mad_ns=115563	min_ns=33777344	max_ns=34754380
+ROUND	doc=log-64k.json	arm=croute	round=1	load1=0.50	steal_ticks=0	cpu_ticks=6478784	running=1
+ROUNDSTAT	doc=log-64k.json	arm=croute	round=1	n=21	median_ns=34213268	p25_ns=33964726	p75_ns=34348891	mad_ns=226079	min_ns=33823974	max_ns=34725447
+ROUND	doc=log-64k.json	arm=release	round=2	load1=0.46	steal_ticks=0	cpu_ticks=6484504	running=1
+ROUNDSTAT	doc=log-64k.json	arm=release	round=2	n=21	median_ns=34261710	p25_ns=34075121	p75_ns=34435180	mad_ns=186589	min_ns=33852256	max_ns=34781130
+ROUND	doc=log-64k.json	arm=croute	round=2	load1=0.46	steal_ticks=0	cpu_ticks=6484504	running=1
+ROUNDSTAT	doc=log-64k.json	arm=croute	round=2	n=21	median_ns=34044224	p25_ns=33937054	p75_ns=34206317	mad_ns=157636	min_ns=33722592	max_ns=34955712
+ROUND	doc=log-64k.json	arm=release	round=3	load1=0.42	steal_ticks=0	cpu_ticks=6490232	running=1
+ROUNDSTAT	doc=log-64k.json	arm=release	round=3	n=21	median_ns=34356532	p25_ns=34088881	p75_ns=34442862	mad_ns=181923	min_ns=33775822	max_ns=34769662
+ROUND	doc=log-64k.json	arm=croute	round=3	load1=0.42	steal_ticks=0	cpu_ticks=6490232	running=1
+ROUNDSTAT	doc=log-64k.json	arm=croute	round=3	n=21	median_ns=34285827	p25_ns=34112927	p75_ns=34347819	mad_ns=86299	min_ns=33968030	max_ns=34498135
+ROUND	doc=log-64k.json	arm=release	round=4	load1=0.42	steal_ticks=0	cpu_ticks=6495956	running=1
+ROUNDSTAT	doc=log-64k.json	arm=release	round=4	n=21	median_ns=34327980	p25_ns=34001660	p75_ns=34423442	mad_ns=215524	min_ns=33806167	max_ns=34779217
+ROUND	doc=log-64k.json	arm=croute	round=4	load1=0.42	steal_ticks=0	cpu_ticks=6495956	running=1
+ROUNDSTAT	doc=log-64k.json	arm=croute	round=4	n=21	median_ns=34150253	p25_ns=33889561	p75_ns=34211555	mad_ns=122494	min_ns=33624684	max_ns=34813468
+ROW	doc=log-64k.json	arm=release	n=105	median_ns=34292818	p25_ns=34081791	p75_ns=34438485	mad_ns=179099	min_ns=33771014	max_ns=34798477	peak_rss_kib=28128	bytes=65536	status=0
+ROW	doc=log-64k.json	arm=croute	n=105	median_ns=34152286	p25_ns=33975761	p75_ns=34277304	mad_ns=155743	min_ns=33624684	max_ns=34955712	peak_rss_kib=27836	bytes=65536	status=0
+PRE	doc=unicode-32k.json	arm=release	warmup_nsec=20201032	warmup_maxrss_kib=27964
+PRE	doc=unicode-32k.json	arm=croute	warmup_nsec=19702543	warmup_maxrss_kib=27644
+ROUND	doc=unicode-32k.json	arm=release	round=0	load1=0.47	steal_ticks=0	cpu_ticks=6500803	running=1
+ROUNDSTAT	doc=unicode-32k.json	arm=release	round=0	n=21	median_ns=19882804	p25_ns=19737767	p75_ns=19981643	mad_ns=120722	min_ns=19532709	max_ns=20393130
+ROUND	doc=unicode-32k.json	arm=croute	round=0	load1=0.47	steal_ticks=0	cpu_ticks=6500803	running=1
+ROUNDSTAT	doc=unicode-32k.json	arm=croute	round=0	n=21	median_ns=19887300	p25_ns=19781933	p75_ns=19984256	mad_ns=102255	min_ns=19633190	max_ns=20269014
+ROUND	doc=unicode-32k.json	arm=release	round=1	load1=0.43	steal_ticks=0	cpu_ticks=6505557	running=1
+ROUNDSTAT	doc=unicode-32k.json	arm=release	round=1	n=21	median_ns=19887581	p25_ns=19780561	p75_ns=19984857	mad_ns=107020	min_ns=19569865	max_ns=20608333
+ROUND	doc=unicode-32k.json	arm=croute	round=1	load1=0.43	steal_ticks=0	cpu_ticks=6505557	running=1
+ROUNDSTAT	doc=unicode-32k.json	arm=croute	round=1	n=21	median_ns=19952098	p25_ns=19840400	p75_ns=20024466	mad_ns=111698	min_ns=19663605	max_ns=20208493
+ROUND	doc=unicode-32k.json	arm=release	round=2	load1=0.43	steal_ticks=0	cpu_ticks=6510302	running=1
+ROUNDSTAT	doc=unicode-32k.json	arm=release	round=2	n=21	median_ns=19897366	p25_ns=19734662	p75_ns=19933460	mad_ns=105538	min_ns=19529113	max_ns=20420510
+ROUND	doc=unicode-32k.json	arm=croute	round=2	load1=0.43	steal_ticks=0	cpu_ticks=6510302	running=1
+ROUNDSTAT	doc=unicode-32k.json	arm=croute	round=2	n=21	median_ns=19854041	p25_ns=19691286	p75_ns=19900481	mad_ns=139599	min_ns=19588663	max_ns=20203685
+ROUND	doc=unicode-32k.json	arm=release	round=3	load1=0.40	steal_ticks=0	cpu_ticks=6515052	running=1
+ROUNDSTAT	doc=unicode-32k.json	arm=release	round=3	n=21	median_ns=19864195	p25_ns=19788121	p75_ns=19982334	mad_ns=118139	min_ns=19614231	max_ns=20284968
+ROUND	doc=unicode-32k.json	arm=croute	round=3	load1=0.40	steal_ticks=0	cpu_ticks=6515052	running=1
+ROUNDSTAT	doc=unicode-32k.json	arm=croute	round=3	n=21	median_ns=19879619	p25_ns=19797146	p75_ns=19962884	mad_ns=83265	min_ns=19459939	max_ns=20197866
+ROUND	doc=unicode-32k.json	arm=release	round=4	load1=0.40	steal_ticks=0	cpu_ticks=6519831	running=1
+ROUNDSTAT	doc=unicode-32k.json	arm=release	round=4	n=21	median_ns=20134401	p25_ns=19958337	p75_ns=20186479	mad_ns=156124	min_ns=19716744	max_ns=20661012
+ROUND	doc=unicode-32k.json	arm=croute	round=4	load1=0.40	steal_ticks=0	cpu_ticks=6519831	running=1
+ROUNDSTAT	doc=unicode-32k.json	arm=croute	round=4	n=21	median_ns=20176044	p25_ns=19926900	p75_ns=20256304	mad_ns=129845	min_ns=19795834	max_ns=20727020
+ROW	doc=unicode-32k.json	arm=release	n=105	median_ns=19908612	p25_ns=19792709	p75_ns=20026980	mad_ns=117726	min_ns=19529113	max_ns=20661012	peak_rss_kib=28128	bytes=32768	status=0
+ROW	doc=unicode-32k.json	arm=croute	n=105	median_ns=19926900	p25_ns=19813089	p75_ns=20076384	mad_ns=130425	min_ns=19459939	max_ns=20727020	peak_rss_kib=27772	bytes=32768	status=0
+PRE	doc=dense-1m.json	arm=release	warmup_nsec=1033078330	warmup_maxrss_kib=211384
+PRE	doc=dense-1m.json	arm=croute	warmup_nsec=1029860440	warmup_maxrss_kib=210984
+ROUND	doc=dense-1m.json	arm=release	round=0	load1=0.45	steal_ticks=0	cpu_ticks=6595833	running=1
+ROUNDSTAT	doc=dense-1m.json	arm=release	round=0	n=21	median_ns=1030976699	p25_ns=1025483954	p75_ns=1037175414	mad_ns=6080855	min_ns=1014416348	max_ns=1045431688
+ROUND	doc=dense-1m.json	arm=croute	round=0	load1=0.45	steal_ticks=0	cpu_ticks=6595833	running=1
+ROUNDSTAT	doc=dense-1m.json	arm=croute	round=0	n=21	median_ns=1027294309	p25_ns=1022050093	p75_ns=1032857822	mad_ns=5341811	min_ns=1012649491	max_ns=1045172240
+ROUND	doc=dense-1m.json	arm=release	round=1	load1=0.74	steal_ticks=0	cpu_ticks=6668386	running=1
+ROUNDSTAT	doc=dense-1m.json	arm=release	round=1	n=21	median_ns=1029911150	p25_ns=1026570997	p75_ns=1031650152	mad_ns=2299294	min_ns=1013370276	max_ns=1045599748
+ROUND	doc=dense-1m.json	arm=croute	round=1	load1=0.74	steal_ticks=0	cpu_ticks=6668386	running=1
+ROUNDSTAT	doc=dense-1m.json	arm=croute	round=1	n=21	median_ns=1026298033	p25_ns=1022363684	p75_ns=1029279941	mad_ns=3502151	min_ns=1014654893	max_ns=1047120892
+ROUND	doc=dense-1m.json	arm=release	round=2	load1=0.81	steal_ticks=0	cpu_ticks=6741010	running=1
+ROUNDSTAT	doc=dense-1m.json	arm=release	round=2	n=21	median_ns=1033190261	p25_ns=1030193051	p75_ns=1036889137	mad_ns=3680997	min_ns=1017618237	max_ns=1053353122
+ROUND	doc=dense-1m.json	arm=croute	round=2	load1=0.81	steal_ticks=0	cpu_ticks=6741010	running=1
+ROUNDSTAT	doc=dense-1m.json	arm=croute	round=2	n=21	median_ns=1025367627	p25_ns=1018072049	p75_ns=1027650562	mad_ns=5983898	min_ns=1009413483	max_ns=1037707821
+ROUND	doc=dense-1m.json	arm=release	round=3	load1=0.83	steal_ticks=0	cpu_ticks=6813785	running=1
+ROUNDSTAT	doc=dense-1m.json	arm=release	round=3	n=21	median_ns=1033325833	p25_ns=1031655345	p75_ns=1035554651	mad_ns=1765253	min_ns=1027257598	max_ns=1045010941
+ROUND	doc=dense-1m.json	arm=croute	round=3	load1=0.83	steal_ticks=0	cpu_ticks=6813785	running=1
+ROUNDSTAT	doc=dense-1m.json	arm=croute	round=3	n=21	median_ns=1031236229	p25_ns=1024008644	p75_ns=1032499668	mad_ns=4049159	min_ns=1014396519	max_ns=1045093799
+ROUND	doc=dense-1m.json	arm=release	round=4	load1=0.79	steal_ticks=0	cpu_ticks=6886515	running=1
+ROUNDSTAT	doc=dense-1m.json	arm=release	round=4	n=21	median_ns=1032113817	p25_ns=1028718676	p75_ns=1038901670	mad_ns=6380803	min_ns=1019057885	max_ns=1051127626
+ROUND	doc=dense-1m.json	arm=croute	round=4	load1=0.79	steal_ticks=0	cpu_ticks=6886515	running=1
+ROUNDSTAT	doc=dense-1m.json	arm=croute	round=4	n=21	median_ns=1026564748	p25_ns=1024107002	p75_ns=1031236584	mad_ns=2971118	min_ns=1013194424	max_ns=1037862068
+ROW	doc=dense-1m.json	arm=release	n=105	median_ns=1032210444	p25_ns=1028718676	p75_ns=1037057554	mad_ns=4302443	min_ns=1013370276	max_ns=1053353122	peak_rss_kib=217188	bytes=1048576	status=0
+ROW	doc=dense-1m.json	arm=croute	n=105	median_ns=1026853595	p25_ns=1023169019	p75_ns=1031878614	mad_ns=4489911	min_ns=1009413483	max_ns=1047120892	peak_rss_kib=241320	bytes=1048576	status=0
+PRE	doc=escaped-1m.json	arm=release	warmup_nsec=237459749	warmup_maxrss_kib=96080
+PRE	doc=escaped-1m.json	arm=croute	warmup_nsec=236957685	warmup_maxrss_kib=95704
+ROUND	doc=escaped-1m.json	arm=release	round=0	load1=0.82	steal_ticks=0	cpu_ticks=6906709	running=2
+ROUNDSTAT	doc=escaped-1m.json	arm=release	round=0	n=21	median_ns=237887769	p25_ns=236362650	p75_ns=238337492	mad_ns=647018	min_ns=235108408	max_ns=241190792
+ROUND	doc=escaped-1m.json	arm=croute	round=0	load1=0.82	steal_ticks=0	cpu_ticks=6906709	running=2
+ROUNDSTAT	doc=escaped-1m.json	arm=croute	round=0	n=21	median_ns=237012677	p25_ns=235806266	p75_ns=238386556	mad_ns=1373879	min_ns=233458283	max_ns=239825273
+ROUND	doc=escaped-1m.json	arm=release	round=1	load1=0.85	steal_ticks=0	cpu_ticks=6926095	running=1
+ROUNDSTAT	doc=escaped-1m.json	arm=release	round=1	n=21	median_ns=237887052	p25_ns=236634704	p75_ns=238539813	mad_ns=975776	min_ns=232899443	max_ns=243645603
+ROUND	doc=escaped-1m.json	arm=croute	round=1	load1=0.85	steal_ticks=0	cpu_ticks=6926095	running=1
+ROUNDSTAT	doc=escaped-1m.json	arm=croute	round=1	n=21	median_ns=236779472	p25_ns=235447734	p75_ns=237498470	mad_ns=1180070	min_ns=233116907	max_ns=240882977
+ROUND	doc=escaped-1m.json	arm=release	round=2	load1=0.80	steal_ticks=0	cpu_ticks=6945557	running=1
+ROUNDSTAT	doc=escaped-1m.json	arm=release	round=2	n=21	median_ns=237783504	p25_ns=236998577	p75_ns=238073159	mad_ns=739769	min_ns=234057486	max_ns=281491830
+ROUND	doc=escaped-1m.json	arm=croute	round=2	load1=0.80	steal_ticks=0	cpu_ticks=6945557	running=1
+ROUNDSTAT	doc=escaped-1m.json	arm=croute	round=2	n=21	median_ns=237168794	p25_ns=236109313	p75_ns=237425767	mad_ns=445086	min_ns=234460400	max_ns=239997234
+ROUND	doc=escaped-1m.json	arm=release	round=3	load1=0.83	steal_ticks=0	cpu_ticks=6964972	running=1
+ROUNDSTAT	doc=escaped-1m.json	arm=release	round=3	n=21	median_ns=238322300	p25_ns=237700105	p75_ns=238688630	mad_ns=491838	min_ns=234039847	max_ns=239436229
+ROUND	doc=escaped-1m.json	arm=croute	round=3	load1=0.83	steal_ticks=0	cpu_ticks=6964972	running=1
+ROUNDSTAT	doc=escaped-1m.json	arm=croute	round=3	n=21	median_ns=237195110	p25_ns=235427776	p75_ns=238150022	mad_ns=1612968	min_ns=233852565	max_ns=240528700
+ROUND	doc=escaped-1m.json	arm=release	round=4	load1=0.79	steal_ticks=0	cpu_ticks=6984381	running=1
+ROUNDSTAT	doc=escaped-1m.json	arm=release	round=4	n=21	median_ns=237948585	p25_ns=237158550	p75_ns=238929447	mad_ns=980862	min_ns=233050648	max_ns=242236968
+ROUND	doc=escaped-1m.json	arm=croute	round=4	load1=0.79	steal_ticks=0	cpu_ticks=6984381	running=1
+ROUNDSTAT	doc=escaped-1m.json	arm=croute	round=4	n=21	median_ns=236803679	p25_ns=236040021	p75_ns=237242347	mad_ns=699298	min_ns=234715185	max_ns=238855197
+ROW	doc=escaped-1m.json	arm=release	n=105	median_ns=237909412	p25_ns=237158550	p75_ns=238703062	mad_ns=793650	min_ns=232899443	max_ns=281491830	peak_rss_kib=96228	bytes=1048576	status=0
+ROW	doc=escaped-1m.json	arm=croute	n=105	median_ns=237012677	p25_ns=235857519	p75_ns=237809461	mad_ns=1030809	min_ns=233116907	max_ns=240882977	peak_rss_kib=95864	bytes=1048576	status=0
+PRE	doc=nested-1m.json	arm=release	warmup_nsec=2318682233	warmup_maxrss_kib=434380
+PRE	doc=nested-1m.json	arm=croute	warmup_nsec=2321427035	warmup_maxrss_kib=434148
+ROUND	doc=nested-1m.json	arm=release	round=0	load1=0.84	steal_ticks=0	cpu_ticks=7151259	running=1
+ROUNDSTAT	doc=nested-1m.json	arm=release	round=0	n=21	median_ns=2323710315	p25_ns=2319295068	p75_ns=2325916505	mad_ns=4017102	min_ns=2291023919	max_ns=2389492392
+ROUND	doc=nested-1m.json	arm=croute	round=0	load1=0.84	steal_ticks=0	cpu_ticks=7151259	running=1
+ROUNDSTAT	doc=nested-1m.json	arm=croute	round=0	n=21	median_ns=2313466276	p25_ns=2301884444	p75_ns=2324249274	mad_ns=11581832	min_ns=2282719187	max_ns=2343727737
+ROUND	doc=nested-1m.json	arm=release	round=1	load1=0.89	steal_ticks=0	cpu_ticks=7312019	running=1
+ROUNDSTAT	doc=nested-1m.json	arm=release	round=1	n=21	median_ns=2338977973	p25_ns=2328620800	p75_ns=2354021885	mad_ns=12153716	min_ns=2295152818	max_ns=2381464537
+ROUND	doc=nested-1m.json	arm=croute	round=1	load1=0.89	steal_ticks=0	cpu_ticks=7312019	running=1
+ROUNDSTAT	doc=nested-1m.json	arm=croute	round=1	n=21	median_ns=2336266871	p25_ns=2322318875	p75_ns=2355788964	mad_ns=18443633	min_ns=2296598958	max_ns=2380502936
+ROUND	doc=nested-1m.json	arm=release	round=2	load1=0.98	steal_ticks=0	cpu_ticks=7472065	running=1
+ROUNDSTAT	doc=nested-1m.json	arm=release	round=2	n=21	median_ns=2343520068	p25_ns=2318387770	p75_ns=2354590543	mad_ns=17207373	min_ns=2301824547	max_ns=2372699693
+ROUND	doc=nested-1m.json	arm=croute	round=2	load1=0.98	steal_ticks=0	cpu_ticks=7472065	running=1
+ROUNDSTAT	doc=nested-1m.json	arm=croute	round=2	n=21	median_ns=2322264005	p25_ns=2304319429	p75_ns=2336612569	mad_ns=17379776	min_ns=2284324637	max_ns=2359413820
+ROUND	doc=nested-1m.json	arm=release	round=3	load1=1.00	steal_ticks=0	cpu_ticks=7631352	running=1
+ROUNDSTAT	doc=nested-1m.json	arm=release	round=3	n=21	median_ns=2324680882	p25_ns=2301284319	p75_ns=2330323691	mad_ns=8288803	min_ns=2289255795	max_ns=2344445083
+ROUND	doc=nested-1m.json	arm=croute	round=3	load1=1.00	steal_ticks=0	cpu_ticks=7631352	running=1
+ROUNDSTAT	doc=nested-1m.json	arm=croute	round=3	n=21	median_ns=2315394818	p25_ns=2309034471	p75_ns=2325566618	mad_ns=7366220	min_ns=2289966117	max_ns=2360308597
+ROUND	doc=nested-1m.json	arm=release	round=4	load1=0.92	steal_ticks=0	cpu_ticks=7791036	running=1
+ROUNDSTAT	doc=nested-1m.json	arm=release	round=4	n=21	median_ns=2327945857	p25_ns=2316898528	p75_ns=2331722079	mad_ns=8879526	min_ns=2293596210	max_ns=2362768038
+ROUND	doc=nested-1m.json	arm=croute	round=4	load1=0.92	steal_ticks=0	cpu_ticks=7791036	running=1
+ROUNDSTAT	doc=nested-1m.json	arm=croute	round=4	n=21	median_ns=2314325632	p25_ns=2302451721	p75_ns=2327238018	mad_ns=12912386	min_ns=2282916530	max_ns=2385097563
+ROW	doc=nested-1m.json	arm=release	n=105	median_ns=2328215901	p25_ns=2319656342	p75_ns=2344445083	mad_ns=11317373	min_ns=2289255795	max_ns=2389492392	peak_rss_kib=435380	bytes=1048576	status=0
+ROW	doc=nested-1m.json	arm=croute	n=105	median_ns=2321768665	p25_ns=2308028598	p75_ns=2336266871	mad_ns=14149241	min_ns=2282719187	max_ns=2385097563	peak_rss_kib=435060	bytes=1048576	status=0
+PRE	doc=numeric-1m.json	arm=release	warmup_nsec=533104135	warmup_maxrss_kib=163800
+PRE	doc=numeric-1m.json	arm=croute	warmup_nsec=526985419	warmup_maxrss_kib=163328
+ROUND	doc=numeric-1m.json	arm=release	round=0	load1=0.99	steal_ticks=0	cpu_ticks=7831910	running=1
+ROUNDSTAT	doc=numeric-1m.json	arm=release	round=0	n=21	median_ns=531360677	p25_ns=528565074	p75_ns=533063431	mad_ns=2235875	min_ns=525071075	max_ns=539169716
+ROUND	doc=numeric-1m.json	arm=croute	round=0	load1=0.99	steal_ticks=0	cpu_ticks=7831910	running=1
+ROUNDSTAT	doc=numeric-1m.json	arm=croute	round=0	n=21	median_ns=530002770	p25_ns=526453879	p75_ns=532076279	mad_ns=2991767	min_ns=525661609	max_ns=539592313
+ROUND	doc=numeric-1m.json	arm=release	round=1	load1=0.99	steal_ticks=0	cpu_ticks=7870978	running=1
+ROUNDSTAT	doc=numeric-1m.json	arm=release	round=1	n=21	median_ns=531022464	p25_ns=529554774	p75_ns=532807313	mad_ns=1672960	min_ns=527794285	max_ns=537310075
+ROUND	doc=numeric-1m.json	arm=croute	round=1	load1=0.99	steal_ticks=0	cpu_ticks=7870978	running=1
+ROUNDSTAT	doc=numeric-1m.json	arm=croute	round=1	n=21	median_ns=528094576	p25_ns=526678839	p75_ns=529700634	mad_ns=1472644	min_ns=522250388	max_ns=533497236
+ROUND	doc=numeric-1m.json	arm=release	round=2	load1=0.99	steal_ticks=0	cpu_ticks=7910011	running=1
+ROUNDSTAT	doc=numeric-1m.json	arm=release	round=2	n=21	median_ns=530456253	p25_ns=527938433	p75_ns=531261899	mad_ns=1759731	min_ns=524356321	max_ns=534800848
+ROUND	doc=numeric-1m.json	arm=croute	round=2	load1=0.99	steal_ticks=0	cpu_ticks=7910011	running=1
+ROUNDSTAT	doc=numeric-1m.json	arm=croute	round=2	n=21	median_ns=528385144	p25_ns=526110803	p75_ns=531267637	mad_ns=2882493	min_ns=521570626	max_ns=538493515
+ROUND	doc=numeric-1m.json	arm=release	round=3	load1=0.91	steal_ticks=0	cpu_ticks=7949352	running=1
+ROUNDSTAT	doc=numeric-1m.json	arm=release	round=3	n=21	median_ns=533961233	p25_ns=532520851	p75_ns=537069033	mad_ns=2452717	min_ns=525592164	max_ns=542437813
+ROUND	doc=numeric-1m.json	arm=croute	round=3	load1=0.91	steal_ticks=0	cpu_ticks=7949352	running=1
+ROUNDSTAT	doc=numeric-1m.json	arm=croute	round=3	n=21	median_ns=532638581	p25_ns=529354815	p75_ns=535124956	mad_ns=3283766	min_ns=524691862	max_ns=543791393
+ROUND	doc=numeric-1m.json	arm=release	round=4	load1=0.86	steal_ticks=0	cpu_ticks=7988927	running=1
+ROUNDSTAT	doc=numeric-1m.json	arm=release	round=4	n=21	median_ns=536698912	p25_ns=532665986	p75_ns=540260275	mad_ns=4032926	min_ns=526924433	max_ns=547216277
+ROUND	doc=numeric-1m.json	arm=croute	round=4	load1=0.86	steal_ticks=0	cpu_ticks=7988927	running=1
+ROUNDSTAT	doc=numeric-1m.json	arm=croute	round=4	n=21	median_ns=538296491	p25_ns=532955041	p75_ns=541504590	mad_ns=4330843	min_ns=527601112	max_ns=547640391
+ROW	doc=numeric-1m.json	arm=release	n=105	median_ns=532520851	p25_ns=529623523	p75_ns=535488635	mad_ns=2966077	min_ns=524356321	max_ns=547216277	peak_rss_kib=163884	bytes=1048576	status=0
+ROW	doc=numeric-1m.json	arm=croute	n=105	median_ns=530821055	p25_ns=528035271	p75_ns=534776904	mad_ns=3225262	min_ns=521570626	max_ns=547640391	peak_rss_kib=163568	bytes=1048576	status=0

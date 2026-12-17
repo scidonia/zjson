@@ -1,0 +1,23 @@
+item V2
+role pre-timing public-entry differential for the measured release candidate
+candidate.executable.sha256 69712c88bac30d37b48292d5bebaeffaade0c006ff809780b43216f1229e00b2
+candidate.archive.zig.sha256 7aa3cfa700177e32190c562ac5441052111b4e18d18c2b8a0d362fb2c194f9e9
+candidate.archive.baseline.sha256 7f4fb026e12d56f3f6b59eceace8e02154ae53016472ddbaf1c2cfaf84f1ae09
+candidate.walk_fast.sha256 4369c7530fe58a09e808b4a2ba6c269008f82b42a6aef797c43b8d48b72710bc
+corpus.pinned_tree 89250da
+corpus.manifest.sha256 890bda80e88f40e3b916591b31191e68978c7be3f804360042b406668163c3a2
+corpus.refusals.sha256 1ebe601d1344a95a88c7f84eaca04836c41bb8fd6d81f0723490b9c3f1236031
+corpus.cases Zigolean/ReleaseFast/Differential/public-cases.tsv
+invocation.cwd $V1_ROOT
+invocation PUBLIC_RUN_OUT=$DIFFERENTIAL_DIR LEAN_LLVM_SRC=$PINNED_KERNEL bash Zigolean/ReleaseFast/Differential/public-run.sh
+rows 45
+divergences 0
+public.obs.sha256 1200f77f75bbe1405d0276d094c4b11f0e374f62f4df5006f7b80f16d245d59c
+compare "45 rows agree, 0 divergences"
+controls control-none-ok 10/10-refused-on-named-field
+started.utc 2026-12-06T11:03:49Z
+finished.utc 2026-12-06T11:03:52Z
+pre_run.stamp.utc 2026-12-06T11:58:03Z
+ordering differential-before-pre-run
+recovered.from worker v2-public-entry-benchmark-rebuild-01a23129:$DIFFERENTIAL_DIR
+recovered.at 2026-12-06T12:52:19Z

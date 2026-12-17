@@ -1,0 +1,38 @@
+MODE	process
+DOC	api-64k.json	1006644	1.006644	1	1
+DOC	log-64k.json	1005204	1.005204	1	2
+DOC	escaped-1m.json	1004678	1.004678	1	3
+DOC	nested-1m.json	1004428	1.004428	1	4
+DOC	dense-1m.json	1003585	1.003585	1	5
+DOC	numeric-1m.json	1002562	1.002562	1	6
+DOC	geo-64k.json	999771	0.999771	1	7
+DOC	unicode-32k.json	999224	0.999224	1	8
+DOC	config-16k.json	998394	0.998394	1	9
+DOC	escaped-32k.json	994365	0.994365	1	10
+AGG	process	median_ppm=1003073	median=1.003073	worst=api-64k.json	worst_ppm=1006644	min_ppm=994365	range_ppm=12279	within10_all=1	within10_median=1	exceptions=none	e2e=pass
+DISP	process	rel_mad_max_ppm=10969	rounds=5	reps=21
+EQUALITY	process	docs=28	identical=28
+MODE	inproc
+DOC	dense-1m.json	1089313	1.089313	1	1
+DOC	config-16k.json	990642	0.990642	1	2
+DOC	escaped-32k.json	987360	0.987360	1	3
+DOC	escaped-1m.json	968694	0.968694	1	4
+DOC	log-64k.json	965556	0.965556	1	5
+DOC	unicode-32k.json	931422	0.931422	1	6
+DOC	nested-1m.json	875490	0.875490	1	7
+DOC	api-64k.json	870336	0.870336	1	8
+DOC	numeric-1m.json	785301	0.785301	1	9
+DOC	geo-64k.json	731958	0.731958	1	10
+AGG	inproc	median_ppm=948489	median=0.948489	worst=dense-1m.json	worst_ppm=1089313	min_ppm=731958	range_ppm=357355	within10_all=1	within10_median=1	exceptions=none	walk=pass
+DISP	inproc	rel_mad_max_ppm=13817	rounds=5	reps=21
+NATIVE	geo-64k.json	526035	0.526035	1
+NATIVE	escaped-1m.json	501845	0.501845	2
+NATIVE	numeric-1m.json	481391	0.481391	3
+NATIVE	escaped-32k.json	391548	0.391548	4
+NATIVE	dense-1m.json	373955	0.373955	5
+NATIVE	nested-1m.json	368193	0.368193	6
+NATIVE	unicode-32k.json	327557	0.327557	7
+NATIVE	config-16k.json	303465	0.303465	8
+NATIVE	log-64k.json	300501	0.300501	9
+NATIVE	api-64k.json	286176	0.286176	10
+NATIVEAGG	inproc	median_ppm=371074	median=0.371074	worst=geo-64k.json	worst_ppm=526035	min_ppm=286176

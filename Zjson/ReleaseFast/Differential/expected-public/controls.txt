@@ -1,0 +1,6 @@
+control	control	producer-refusal	source=empty-object	limits=1048576,128,1048576	ref=ok	status=invalid	error=invalid:badLiteral:0:66616c7365	expected=invalid:badLiteral:0:66616c7365	class=pass
+release-side	case	empty-object	source=empty-object	coverage=plain	outcome=ok	limits=2,128,2	bytes=2	sha=44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a	ref.status=ok	ref.error=none	ref.count=2	ref.size=32	ref.tokens=punct.openBrace:0:1,punct.closeBrace:1:2	ref.words=0000000400000002,0000000800000013	nat.status=ok	nat.error=none	nat.count=2	nat.size=32	nat.tokens=punct.openBrace:0:1,punct.closeBrace:1:2	nat.words=0000000400000002,0000000800000013	class=agree	first_diff=none
+linkselection.tape_abi_zig.relocations leanllvm_json_tape_flat_delivery-0x0000000000000004,leanllvm_json_tape_flat_zig-0x0000000000000004
+linkselection.tape_flat_zig.relocations leanllvm_json_tape-0x0000000000000004
+linkselection.tape_abi_zig.undefined _GLOBAL_OFFSET_TABLE_,lean_alloc_object,lean_dec_ref_cold,lean_internal_panic_out_of_memory,leanllvm_json_tape_flat_delivery,leanllvm_json_tape_flat_zig,lean_notify_assert
+linkselection.tape_flat_zig.undefined free,leanllvm_json_entry_auto,leanllvm_json_entry_table,leanllvm_json_escape_list,leanllvm_json_tape,leanllvm_json_utf8,leanllvm_json_zig_walk_empty,leanllvm_json_zig_walk_val_nopol,leanllvm_json_zig_walk_val_pol,malloc,memcpy

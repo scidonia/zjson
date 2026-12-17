@@ -1,0 +1,64 @@
+metadata.version 1
+source.commit 89250da2e85080b0c4aaa4a8da87fc96863eea6c
+source.root /tmp/llvm-json
+source.manifest.sha256 2ce7108d16223e903b5a9adc56df5f687119451220977d979c17dc99e61dcb19
+source.manifest.kernel_rows 13
+source.manifest.outside_tree LeanLLVM/JSON/TapePacked.lean
+source.sha256 Zigolean/ParserProof/Consumer/KernelDriver.c ded12fbe5f387a0469ddc85a2155d839a24b427aba266e8c03b42ad9721a0570
+source.sha256 kernel/json/entry.c 91cf17437c104a52d310067afd62ffa71a28848cb2370be304e6cded6af6e2d0
+source.sha256 kernel/json/entry.h 1573bd6340be133067141ed7dc211b71be8f4001cd1d11727b766038453b0a40
+source.sha256 kernel/json/escape.c 3dda2c9f5b926681a93ca135c11b3f7f584c52a9ad69dd37b41b7793a4820834
+source.sha256 kernel/json/escape.h 5c6fe0fa1de825b5da7258b1f0e7fa5d1358dc2dd538271f9f0e442cef1a8f17
+source.sha256 kernel/json/s1_block.c 892775bd5ddd5695ad34396968487da1347ba30c03519323a3908c9c42c3ef88
+source.sha256 kernel/json/s1_block.h a4b1906ffe6e748b5d81f00592e63668164b422b5a224ce97f44459fc1506e85
+source.sha256 kernel/json/s1_block_impl.h 10ac093f7ff9c6fb40fd4c59e770403242e40067ddf43d2f3169e21e26dbfe7e
+source.sha256 kernel/json/stage2.c c598539c9e6a0b83ec4477cc1b4a8392f355fb2f6394557a8ba6ee025d6b9443
+source.sha256 kernel/json/stage2.h bf05956d5960969b03437d5cbe93f3d29d16def082235599f04f955e8f1f50cf
+source.sha256 kernel/json/tape_bodyscan.h 45576d3680a6900b61a1e61bcce4d2a1e964faea7799a8b9497dbbab10a5b0f8
+source.sha256 kernel/json/tape_flat.c e7a30db0da7edf0e0718a747b7264291dc43ea05f47dfddd8ccfc98db5cd0016
+source.sha256 kernel/json/tape_flat.h 5bd604eb146fbcee4fcec79c0554faf12c1c2f5283e548ca7b7b4b7929ea6398
+source.sha256 kernel/json/tape_flat_walk.c 93bb66f320c71406f7cadc133c3c4fe6e5417555d931560b67ef914bd4160b72
+source.sha256 kernel/json/tape_native.c b27ca8229b437ad85569f39312b993c85b789efd55264a42b1cdd9318083cb8a
+source.sha256 kernel/json/tape_native.h c7211931764a6400d2e94cbb87676a730e808086cd82232de3264b550a38014f
+source.sha256 kernel/json/tape_pos.h 9ce9a07d8f2f80c986d6cf87a3e086c5e9226ae87d67b56db2c3ad4a5d2daae6
+source.sha256 kernel/json/tape_sink.h 9be4306ba1e25745800872e3bb6ee2f6f565d8a23866b7418b9c3677e9589aed
+source.sha256 kernel/json/tape_walk.c f4f00e2abd659b802cffa1c5352aec770ba51ea8e677d2a6ef445907f0abf1e6
+source.sha256 kernel/json/utf8.c 382a933422f19c36e54f24f260af6ce9a347cea8763639d95e99d75b15221793
+source.sha256 kernel/json/utf8.h 720ba6d4ffb001d6c0d8c10a6bd75b0439164c8f6ed12718c3348446efdf4ef2
+cases.tsv.sha256 abd5e7648f3657ca9a5c4ac219e3dbe1c49f6ea74fca6e47e273f593fe3b48bd
+modelrunner.sha256 6902057aa14932c6528516fa031f66bb36bd5b4a83633d8f348bb76e83450a4e
+path.prefix.lean /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/bin
+path.prefix.cc /nix/store/1pin5ppvqb4k98yms7xw7xpwb88gilwh-gcc-wrapper-15.3.0/bin
+lean.path /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/bin/lean
+lean.version Lean (version 4.35.0, Release)
+cc.path /nix/store/1pin5ppvqb4k98yms7xw7xpwb88gilwh-gcc-wrapper-15.3.0/bin/cc
+cc.version gcc (GCC) 15.3.0
+flags.compile -O2 -march=x86-64-v3 -mpclmul -std=gnu11 -I /tmp/llvm-json/kernel/json
+build.compile.units KernelDriver.c tape_flat.c tape_native.c s1_block.c entry.c escape.c utf8.c tape_flat_walk.c(FLAT_POLICY=0) tape_flat_walk.c(FLAT_POLICY=1)
+build.walk.defines nopol=FLAT_WALK_NAME=leanllvm_json_walk_flat_nopol,FLAT_POLICY=0,FLAT_STAGE2_NAME=stage2_flat_nopol pol=FLAT_WALK_NAME=leanllvm_json_walk_flat_pol,FLAT_POLICY=1,FLAT_STAGE2_NAME=stage2_flat_pol
+build.command lake build Zigolean.ParserProof.Consumer.ModelRunner
+run.command lake env lean --run Zigolean/ParserProof/Consumer/ModelRunner.lean
+driver.sha256 099b1310a678b4698e821d2ddf83f6043268964742a81a1a0b5d0e591b5cd4cc
+native.obs.sha256 47736efec4c1a2edcaad7895fed1c00f47c96857957c910c61ae15c33eff60a0
+model.obs.sha256 de5375284787da79b2b5d48525f2b0a5ee7c21555e6c6276a287ecbcd803c27f
+corpus.case empty bytes=0 sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 class=reject
+corpus.case object bytes=7 sha256=015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862 class=accept
+corpus.case array bytes=7 sha256=a615eeaee21de5179de080de8c3052c8da901138406ba71c38c032845f7d54f4 class=accept
+corpus.case escapes bytes=9 sha256=4c4aa1fb7e5386fab206eb18ff88d4e79c260f7cffd95a51ead895b8d6b27492 class=accept
+corpus.case utf8 bytes=12 sha256=0cdefd49632b8e3b5ba62136c175e6a105ed5aecf9531b5a248ec67ce0abad21 class=accept
+corpus.case nested bytes=30 sha256=175d44de841e5cdb3dd9cf5de3a325f8c941bd71fd700a28f2ea1943707004c3 class=accept
+corpus.case numbers bytes=33 sha256=db0e1f94cecad98b9baf089283914d5dc4be61ab3754714899c43f0bec54a5c0 class=accept
+corpus.case whitespace bytes=21 sha256=de45b53e37c44aa56e43b382fe67c8d3a60977b4eaf207bddf7ce6bf935bb49f class=accept
+corpus.case deep-limit bytes=258 sha256=bf9ccb2c6b046c499dabdebed2f03905969c04d81b93b7f396977cad5d48cae7 class=limit
+corpus.case refuse-unclosed bytes=6 sha256=8b0f0d75aabe01bbfba9341752c2cf7626f154e676aa791427b31aebfabc2592 class=reject
+corpus.case refuse-trailing-comma bytes=4 sha256=886ad6246ed150b2930495926ba07d579307bc7fecaf4b391650dca8bae7bc66 class=reject
+corpus.case refuse-badtoken bytes=3 sha256=e2de3f751ecb78216c447144c8c1f4bf9e0645c32b72a02d3ad1d1c48eec2fe7 class=reject
+corpus.case refuse-float bytes=2 sha256=938db8c9f82c8cb58d3f3ef4fd250036a48d26a712753d2fde5abd03a85cabf4 class=reject
+corpus.case refuse-escape bytes=5 sha256=c8fc1f7c663a6882dd143619c577379fc3b160dc10c44eaa305b9a87ec1cc5ea class=reject
+corpus.case refuse-unterminated bytes=4 sha256=aa885fb27a812abedb8978a3bb3218cbb01a22d270469b74f23995140175c462 class=reject
+corpus.case refuse-colon bytes=7 sha256=767ee938616b3ef0c272d90d58a86d091f76789ba877e30c18514a88a5fdb752 class=reject
+corpus.case refuse-trailing bytes=3 sha256=f71998fe363b9c29116c80b5eecf33a2fedca3b6159724384485804b71651029 class=reject
+corpus.cases 17
+corpus.accept 7
+corpus.limit 1
+corpus.reject 9

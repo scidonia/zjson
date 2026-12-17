@@ -1,0 +1,17 @@
+name = "Zjson"
+version = "0.1.0"
+defaultTargets = ["Zjson"]
+
+[[require]]
+name = "LeanLLVM"
+git = "https://github.com/scidonia/lean-llvm"
+rev = "dcfcb07491d200cde9179b59e044a0f49a3db722"
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "56a005855ea17e0b0958f73ec801ae140b0a1679"
+
+[[lean_lib]]
+name = "Zjson"
+globs = ["Zjson", "Zjson.*"]

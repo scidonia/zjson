@@ -1,0 +1,11 @@
+tag plain rows=21 names=empty-object,empty-array,scalars,utf8-plain,whitespace,escape-simple,escape-unicode-bmp,escape-paired-surrogate,escape-in-key,escaped-control,refuse-empty-doc,refuse-badtoken,refuse-colon,refuse-trailing,refuse-unterminated,refuse-number,refuse-escape,refuse-unpaired-high,refuse-unpaired-low,refuse-escaped-noncharacter,refuse-control-raw
+tag policy rows=13 names=utf8-anyhi-div,utf8-anyhi-yuml,utf8-anyhi-mixed,refuse-pol-trailing,raw-noncharacter-syntax,raw-noncharacter-fffe,raw-noncharacter-fdd0,raw-noncharacter-key,raw-noncharacter-multibyte-prefix,raw-noncharacter-supplementary,raw-noncharacter-escaped,utf8-anyhi-clean,raw-noncharacter-precedence
+tag staging rows=4 names=stage-bom,stage-raw-surrogate,stage-lone-continuation,stage-truncated-utf8
+tag depth rows=4 names=depth-128-accept,depth-129-refuse,depth-520-accept,depth-521-refuse
+tag limit rows=1 names=limit-input-too-long
+tag fallback rows=2 names=fallback-capacity-refuse,fallback-capacity-accept
+outcome ok rows=17
+outcome invalid rows=24
+outcome inputTooLong rows=1
+outcome depthExceeded rows=2
+outcome outOfCapacity rows=1

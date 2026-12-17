@@ -1,0 +1,105 @@
+metadata.version 1
+source.root /tmp/llvm-89250da
+source.manifest.sha256 2ce7108d16223e903b5a9adc56df5f687119451220977d979c17dc99e61dcb19
+source.manifest.kernel_rows 13
+source.sha256 kernel/json/tape_flat.c e7a30db0da7edf0e0718a747b7264291dc43ea05f47dfddd8ccfc98db5cd0016
+source.sha256 kernel/json/tape_flat.h 5bd604eb146fbcee4fcec79c0554faf12c1c2f5283e548ca7b7b4b7929ea6398
+source.sha256 kernel/json/tape_flat_walk.c 93bb66f320c71406f7cadc133c3c4fe6e5417555d931560b67ef914bd4160b72
+source.sha256 kernel/json/tape_flat_walk_empty.c ac5a5041be896b26391027f1c7002cc64815245c5426bb63b3f6ee98304635ad
+source.sha256 kernel/json/tape_abi.c 409ce2b2ee0e351ca2ab01b30260ac8899cb93bbc6e9d439b6ddf7e73f0705a5
+source.sha256 kernel/json/tape_native.c b27ca8229b437ad85569f39312b993c85b789efd55264a42b1cdd9318083cb8a
+source.sha256 kernel/json/tape_walk.c f4f00e2abd659b802cffa1c5352aec770ba51ea8e677d2a6ef445907f0abf1e6
+source.sha256 kernel/json/entry.c 91cf17437c104a52d310067afd62ffa71a28848cb2370be304e6cded6af6e2d0
+source.sha256 kernel/json/escape.c 3dda2c9f5b926681a93ca135c11b3f7f584c52a9ad69dd37b41b7793a4820834
+source.sha256 kernel/json/utf8.c 382a933422f19c36e54f24f260af6ce9a347cea8763639d95e99d75b15221793
+source.sha256 kernel/json/s1_block.c 892775bd5ddd5695ad34396968487da1347ba30c03519323a3908c9c42c3ef88
+source.sha256 kernel/json/zig/walk.zig 586c1711907b14525dffd7f5f7637f7f7df5a67ad7446ecab9907ea0a9416845
+source.sha256 kernel/json/zig/walk_matched.zig 0f1b2283ea244415e471ab2ffc5814ac01845df243f3e2b9636c1439290b44b5
+source.sha256 kernel/json/zig/c_helpers.c 8a347464952e60002fe9f646b64ae7a498a2bf266175b5b8880db1f8bcbe2394
+source.sha256 Zigolean/ReleaseFast/Differential/public-cases.tsv 81cbd3e4ba63f49b6579dfe03a05611e1be50a046fc45660e4d3cf5576546abd
+source.sha256 Zigolean/ReleaseFast/Differential/PublicEntryRunner.lean b15f8d99791af2c1aae53b9ab4624d0d8f5019219ad75d56e4f56e0ced9c23cb
+source.sha256 Zigolean/ReleaseFast/Differential/PublicEntryProducerControl.lean 0d41bcf494e0d98f6755ada1ffbfd366ea71c858b6ccf10d012df5d6cb66b1c4
+source.sha256 Zigolean/ReleaseFast/Differential/controls/fake_producer.c 2c8ceb681a834a1d264728eaa1febfad12daa3321fc48afa3e13d9e52ece2d7e
+source.sha256 Zigolean/ReleaseFast/Differential/public-build.sh 008b99b4cbd4d1216b55885c0e6dbd38e6a25504fe4ddc736baf2fee1b57ccc9
+source.sha256 lakefile.toml d347850863e24062d9367f21cf44a5611c06a6692916907208327fd0f3b40b97
+tool.lean.path /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/bin/lean
+tool.lean.version Lean (version 4.35.0, Release)
+tool.lake.path /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/bin/lake
+tool.lake.version Lake version 5.0.0-src (Lean version 4.35.0)
+tool.leanc.path /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/bin/leanc
+tool.leanc.version gcc (GCC) 16.2.0
+tool.lean.cflags -I /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/include -fstack-clash-protection -ffp-contract=off -fdata-sections -ffunction-sections -fPIC -fvisibility=hidden
+tool.zig.path /nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig
+tool.zig.version 0.17.1
+tool.zig.target x86_64-linux-gnu
+tool.zig.cpu x86_64_v3+pclmul
+tool.zig.mode ReleaseFast
+tool.zig.env x86_64-linux.6.18.64...6.18.64-gnu.2.44
+tool.ar.version GNU ar (GNU Binutils) 2.46
+tool.nm.version GNU nm (GNU Binutils) 2.46
+tool.objdump.version GNU objdump (GNU Binutils) 2.46
+tool.readelf.version GNU readelf (GNU Binutils) 2.46
+host.uname Linux 6.18.64 x86_64
+host.cpu AMD EPYC 9B45
+build.command.cflags -O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I /tmp/llvm-89250da/kernel/json
+build.command.lean_cflags -I /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/include -fstack-clash-protection -ffp-contract=off -fdata-sections -ffunction-sections -fPIC -fvisibility=hidden
+build.command.baseline_tape_flat leanc -O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I /tmp/llvm-89250da/kernel/json -DFLAT_INLINE_S1=1 -DFLAT_ESCLIST_GATE=1 -DFLAT_ASCII_UTF8_SKIP=1 -DFLAT_EMIT_AUTO=1 -DFLAT_EMPTY_WALK=1 -DFLAT_EMIT_POS8=0 -c /tmp/llvm-89250da/kernel/json/tape_flat.c -o .lake/build/releasefast-public/obj/tape_flat.o
+build.command.baseline_walk_flags -DFLAT_SEP=1 -DFLAT_SKIP_EXPANDER=1 -DFLAT_VALIDATE_ONLY=1 -DFLAT_BODYVAL_TABLE=1 -DFLAT_PADDED_BASE=1 -DFLAT_FAST_NUM=1 -DFLAT_RUNTIME_NOESC=0
+build.command.baseline_delivery_walk_flags -DFLAT_SEP=1 -DFLAT_SKIP_EXPANDER=1 -DFLAT_VALIDATE_ONLY=1 -DFLAT_NO_ESCLIST=1 -DFLAT_ABLATE_NUMVAL=1
+build.command.tape_flat_delivery leanc -O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I /tmp/llvm-89250da/kernel/json -DFLAT_ENTRY_NAME=leanllvm_json_tape_flat_delivery -DFLAT_WALK_NOPOL=leanllvm_json_walk_flat_delivery_nopol -DFLAT_WALK_POL=leanllvm_json_walk_flat_delivery_pol -DFLAT_INLINE_S1=1 -DFLAT_ABLATE_ESCLIST=1 -DFLAT_ASCII_UTF8_SKIP=1 -c /tmp/llvm-89250da/kernel/json/tape_flat.c -o .lake/build/releasefast-public/obj/tape_flat_delivery.o
+build.command.tape_abi_baseline leanc -O2 -march=x86-64-v3 -mpclmul -std=gnu11 -I /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/include -fstack-clash-protection -ffp-contract=off -fdata-sections -ffunction-sections -fPIC -fvisibility=hidden -I /tmp/llvm-89250da/kernel/json -c /tmp/llvm-89250da/kernel/json/tape_abi.c -o .lake/build/releasefast-public/obj/tape_abi.o
+build.command.walk /nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig build-obj /tmp/llvm-89250da/kernel/json/zig/walk_matched.zig -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast -fPIC -fcompiler-rt -I /tmp/llvm-89250da/kernel/json -femit-bin=.lake/build/releasefast-public/obj/walk_fast.o
+build.command.tape_flat_zig leanc -O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I /tmp/llvm-89250da/kernel/json -DFLAT_ENTRY_NAME=leanllvm_json_tape_flat_zig -DFLAT_INLINE_S1=1 -DFLAT_ESCLIST_GATE=1 -DFLAT_ASCII_UTF8_SKIP=1 -DFLAT_EMIT_AUTO=1 -DFLAT_EMPTY_WALK=1 -DFLAT_WALK_NOPOL=leanllvm_json_zig_walk_val_nopol -DFLAT_WALK_POL=leanllvm_json_zig_walk_val_pol -DFLAT_WALK_EMPTY=leanllvm_json_zig_walk_empty -c /tmp/llvm-89250da/kernel/json/tape_flat.c -o .lake/build/releasefast-public/obj/tape_flat_zig.o
+build.command.tape_abi_zig leanc -O2 -march=x86-64-v3 -mpclmul -std=gnu11 -I /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/include -fstack-clash-protection -ffp-contract=off -fdata-sections -ffunction-sections -fPIC -fvisibility=hidden -I /tmp/llvm-89250da/kernel/json -DTAPE_ABI_ZIG=1 -c /tmp/llvm-89250da/kernel/json/tape_abi.c -o .lake/build/releasefast-public/obj/tape_abi_zig.o
+build.command.archive_baseline ar rcs .lake/build/releasefast-public/libnative_tape_baseline.a .lake/build/releasefast-public/obj/s1_block.o .lake/build/releasefast-public/obj/entry.o .lake/build/releasefast-public/obj/escape.o .lake/build/releasefast-public/obj/utf8.o .lake/build/releasefast-public/obj/tape_native.o .lake/build/releasefast-public/obj/tape_flat.o .lake/build/releasefast-public/obj/tape_flat_delivery.o .lake/build/releasefast-public/obj/tape_flat_walk_nopol.o .lake/build/releasefast-public/obj/tape_flat_walk_pol.o .lake/build/releasefast-public/obj/tape_flat_walk_empty.o .lake/build/releasefast-public/obj/tape_flat_walk_delivery_nopol.o .lake/build/releasefast-public/obj/tape_flat_walk_delivery_pol.o .lake/build/releasefast-public/obj/tape_abi.o
+build.command.archive_zig cp .lake/build/releasefast-public/libnative_tape_baseline.a .lake/build/releasefast-public/libnative_tape_zig.a && ar d .lake/build/releasefast-public/libnative_tape_zig.a tape_abi.o && ar rcs .lake/build/releasefast-public/libnative_tape_zig.a .lake/build/releasefast-public/obj/tape_abi_zig.o .lake/build/releasefast-public/obj/tape_flat_zig.o .lake/build/releasefast-public/obj/c_helpers.o .lake/build/releasefast-public/obj/walk_fast.o
+build.command.fake_producer leanc -I /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/include -fstack-clash-protection -ffp-contract=off -fdata-sections -ffunction-sections -fPIC -fvisibility=hidden -c Zigolean/ReleaseFast/Differential/controls/fake_producer.c -o .lake/build/releasefast-public-control/fake_producer.o
+build.command.lake lake build && lake build zigolean-releasefast-entry-check zigolean-releasefast-entry-producer-control
+build.moreLinkArgs.entry .lake/build/releasefast-public/libnative_tape_zig.a
+build.moreLinkArgs.control .lake/build/releasefast-public-control/fake_producer.o
+archive.baseline.path .lake/build/releasefast-public/libnative_tape_baseline.a
+archive.baseline.sha256 7f4fb026e12d56f3f6b59eceace8e02154ae53016472ddbaf1c2cfaf84f1ae09
+archive.baseline.members s1_block.o,entry.o,escape.o,utf8.o,tape_native.o,tape_flat.o,tape_flat_delivery.o,tape_flat_walk_nopol.o,tape_flat_walk_pol.o,tape_flat_walk_empty.o,tape_flat_walk_delivery_nopol.o,tape_flat_walk_delivery_pol.o,tape_abi.o
+archive.zig.path .lake/build/releasefast-public/libnative_tape_zig.a
+archive.zig.sha256 7aa3cfa700177e32190c562ac5441052111b4e18d18c2b8a0d362fb2c194f9e9
+archive.zig.members s1_block.o,entry.o,escape.o,utf8.o,tape_native.o,tape_flat.o,tape_flat_delivery.o,tape_flat_walk_nopol.o,tape_flat_walk_pol.o,tape_flat_walk_empty.o,tape_flat_walk_delivery_nopol.o,tape_flat_walk_delivery_pol.o,tape_abi_zig.o,tape_flat_zig.o,c_helpers.o,walk_fast.o
+object.sha256 s1_block.o 793cf2eac2018365d8987e03d93178156d286e8b3ac8a2b2fdab35526bcafbbb
+object.sha256 entry.o 184bfbeac66ca4b5a7a0fa1ec7cb7b41e8f16ba8e632f61edc1acde65da49da8
+object.sha256 escape.o 3824b63a7d0a7fd974b4ec75a645bdb5db94e1012dbc5cac5b76f9553cc5e678
+object.sha256 utf8.o aa68b3e3b6470f3397c9d6c5817c8e7f73d98c01802ce6bc5eb6b688e1104f8a
+object.sha256 tape_native.o 854dbbf37873c985537bd67d660b876c50f3cf244a672355b3b5560047f106a9
+object.sha256 tape_flat.o be9f95e53c5396b06e5211e5e94fd5eea9f819d9f151fc4780429dc9c72a00a0
+object.sha256 tape_flat_delivery.o c6b90775ae68c50de4b3eae3d1f31d45f6a1c7d28da5769898ad28311a1b9cfd
+object.sha256 tape_flat_walk_nopol.o 871d2056d5f35defbe8387fc6761a8a550871f58b7ddc4ee1bb2e88f441165c4
+object.sha256 tape_flat_walk_pol.o f050607ed904ec6478b42fb9cb674b2a1b6b89cab7706344ebe641ad420e39fa
+object.sha256 tape_flat_walk_empty.o 33017cab9af3c0734c7dbc1dc05f68a81c93d2fd7f572c4c57e18da53ac454b5
+object.sha256 tape_flat_walk_delivery_nopol.o cc365528e6145542e9428cbb989116fc1172f1b3f95f1e43baec949e1258846c
+object.sha256 tape_flat_walk_delivery_pol.o 6c6edf8489aad8ad44eaabdf190f05b7ec24c87c322b22193f0fa93a7734f905
+object.sha256 tape_abi.o c50494e2f10262f985c9a5243bceb2fb4a1561fa3a976af57fa4074f026e0f8e
+object.sha256 tape_abi_zig.o 835de388882db6231802df658fba84160b7de272d0714581252ac7d87412e966
+object.sha256 tape_flat_zig.o f29dea1e4f6c6174da58119be6763c9452338f781c8dc0cc0d43597c5c0a7620
+object.sha256 c_helpers.o 0fa48adf2fca68066e050529dc4783bbab5a23a3c693bb4d62fc4b550b96c0b5
+object.sha256 walk_fast.o 4369c7530fe58a09e808b4a2ba6c269008f82b42a6aef797c43b8d48b72710bc
+linkselection.tape_abi_zig.undefined _GLOBAL_OFFSET_TABLE_,lean_alloc_object,lean_dec_ref_cold,lean_internal_panic_out_of_memory,leanllvm_json_tape_flat_delivery,leanllvm_json_tape_flat_zig,lean_notify_assert
+linkselection.tape_abi_zig.relocations leanllvm_json_tape_flat_delivery-0x0000000000000004,leanllvm_json_tape_flat_zig-0x0000000000000004
+linkselection.tape_flat_zig.undefined free,leanllvm_json_entry_auto,leanllvm_json_entry_table,leanllvm_json_escape_list,leanllvm_json_tape,leanllvm_json_utf8,leanllvm_json_zig_walk_empty,leanllvm_json_zig_walk_val_nopol,leanllvm_json_zig_walk_val_pol,malloc,memcpy
+linkselection.tape_flat_zig.relocations leanllvm_json_tape-0x0000000000000004
+exe.entry.path .lake/build/bin/zigolean-releasefast-entry-check
+exe.entry.sha256 69712c88bac30d37b48292d5bebaeffaade0c006ff809780b43216f1229e00b2
+exe.control.path .lake/build/bin/zigolean-releasefast-entry-producer-control
+exe.control.sha256 9d0af3ebf5c2d998e803dededadd8f40cfa7a1336d21b96a02f481a01f2324c2
+exe.entry.symbol leanllvm_json_tape_native t
+exe.entry.symbol leanllvm_json_tape_native_delivery 
+exe.entry.symbol leanllvm_json_tape_flat_zig T
+exe.entry.symbol leanllvm_json_zig_walk_val_nopol T
+exe.entry.symbol leanllvm_json_zig_walk_val_pol T
+exe.entry.symbol leanllvm_json_zig_walk_empty T
+exe.entry.symbol leanllvm_json_tape t
+exe.entry.symbol llzig_string_body 
+exe.entry.symbol llzig_gap_recover t
+exe.entry.symbol llzig_body_scan t
+exe.entry.symbol llzig_source_offset 
+exe.entry.symbol llzig_validate_body t
+exe.entry.undefined abort@GLIBC_2.2.5,backtrace@GLIBC_2.2.5,backtrace_symbols@GLIBC_2.2.5,chdir@GLIBC_2.2.5,chmod@GLIBC_2.2.5,clearenv@GLIBC_2.2.5,clearerr@GLIBC_2.2.5,clock_gettime@GLIBC_2.17,clock@GLIBC_2.2.5,closedir@GLIBC_2.2.5,close@GLIBC_2.2.5,__cxa_allocate_exception@CXXABI_1.3,__cxa_begin_catch@CXXABI_1.3,__cxa_end_catch@CXXABI_1.3,__cxa_finalize@GLIBC_2.2.5,__cxa_free_exception@CXXABI_1.3,__cxa_rethrow@CXXABI_1.3,__cxa_throw@CXXABI_1.3,dup2@GLIBC_2.2.5,__environ@GLIBC_2.2.5,environ@GLIBC_2.2.5,__errno_location@GLIBC_2.2.5,execvp@GLIBC_2.2.5,_exit@GLIBC_2.2.5,exit@GLIBC_2.2.5,_Exit@GLIBC_2.2.5,fclose@GLIBC_2.2.5,fdopen@GLIBC_2.2.5,feof@GLIBC_2.2.5,ferror@GLIBC_2.2.5,fflush@GLIBC_2.2.5,fileno@GLIBC_2.2.5,flockfile@GLIBC_2.2.5,flock@GLIBC_2.2.5,fopen@GLIBC_2.2.5,fork@GLIBC_2.2.5,__fprintf_chk@GLIBC_2.3.4,fputs@GLIBC_2.2.5,fread@GLIBC_2.2.5,free@GLIBC_2.2.5,frexp@GLIBC_2.2.5,fseek@GLIBC_2.2.5,ftello@GLIBC_2.2.5,ftruncate@GLIBC_2.2.5,funlockfile@GLIBC_2.2.5,fwrite@GLIBC_2.2.5,getauxval@GLIBC_2.16,getcwd@GLIBC_2.2.5,getenv@GLIBC_2.2.5,getpid@GLIBC_2.2.5,getrlimit@GLIBC_2.2.5,getrusage@GLIBC_2.2.5,__gmon_start__,__gmpz_add,__gmpz_add_ui,__gmpz_and,__gmpz_clear,__gmpz_cmp,__gmpz_cmp_si,__gmpz_cmp_ui,__gmpz_divexact,__gmpz_fdiv_q_2exp,__gmpz_fdiv_r_2exp,__gmpz_fits_sint_p,__gmpz_gcd,__gmpz_get_si,__gmpz_get_str,__gmpz_init,__gmpz_init_set,__gmpz_init_set_si,__gmpz_init_set_str,__gmpz_init_set_ui,__gmpz_ior,__gmpz_mul,__gmpz_mul_2exp,__gmpz_mul_si,__gmpz_mul_ui,__gmpz_powm,__gmpz_pow_ui,__gmpz_set,__gmpz_set_si,__gmpz_set_str,__gmpz_set_ui,__gmpz_sizeinbase,__gmpz_sub,__gmpz_sub_ui,__gmpz_swap,__gmpz_tdiv_q,__gmpz_tdiv_q_2exp,__gmpz_tdiv_qr,__gmpz_tdiv_q_ui,__gmpz_tdiv_r,__gmpz_xor,__gxx_personality_v0@CXXABI_1.3,isatty@GLIBC_2.2.5,__isoc23_fscanf@GLIBC_2.38,__isoc23_strtol@GLIBC_2.38,__isoc23_strtoull@GLIBC_2.38,_ITM_deregisterTMCloneTable,_ITM_registerTMCloneTable,kill@GLIBC_2.2.5,killpg@GLIBC_2.2.5,__libc_start_main@GLIBC_2.34,madvise@GLIBC_2.2.5,malloc@GLIBC_2.2.5,mkdir@GLIBC_2.2.5,mmap@GLIBC_2.2.5,mprotect@GLIBC_2.2.5,munmap@GLIBC_2.2.5,nanosleep@GLIBC_2.2.5,opendir@GLIBC_2.2.5,open@GLIBC_2.2.5,pathconf@GLIBC_2.2.5,pipe2@GLIBC_2.9,prctl@GLIBC_2.2.5,pthread_attr_destroy@GLIBC_2.2.5,pthread_attr_getstack@GLIBC_2.34,pthread_attr_init@GLIBC_2.2.5,pthread_attr_setstacksize@GLIBC_2.34,pthread_create@GLIBC_2.34,pthread_detach@GLIBC_2.34,pthread_getattr_np@GLIBC_2.32,pthread_join@GLIBC_2.34,pthread_key_create@GLIBC_2.34,pthread_key_delete@GLIBC_2.34,pthread_mutex_destroy@GLIBC_2.2.5,pthread_mutex_lock@GLIBC_2.2.5,pthread_mutex_trylock@GLIBC_2.34,pthread_mutex_unlock@GLIBC_2.2.5,pthread_rwlock_rdlock@GLIBC_2.34,pthread_rwlock_tryrdlock@GLIBC_2.34,pthread_rwlock_trywrlock@GLIBC_2.34,pthread_rwlock_unlock@GLIBC_2.34,pthread_rwlock_wrlock@GLIBC_2.34,pthread_self@GLIBC_2.2.5,pthread_setspecific@GLIBC_2.34,readdir@GLIBC_2.2.5,read@GLIBC_2.2.5,readlink@GLIBC_2.2.5,__realpath_chk@GLIBC_2.4,realpath@GLIBC_2.3,rename@GLIBC_2.2.5,rmdir@GLIBC_2.2.5,scalbn@GLIBC_2.2.5,sched_yield@GLIBC_2.2.5,setenv@GLIBC_2.2.5,setsid@GLIBC_2.2.5,sigaction@GLIBC_2.2.5,sigaltstack@GLIBC_2.2.5,signal@GLIBC_2.2.5,sleep@GLIBC_2.2.5,__snprintf_chk@GLIBC_2.3.4,stderr@GLIBC_2.2.5,stdin@GLIBC_2.2.5,stdout@GLIBC_2.2.5,strdup@GLIBC_2.2.5,strerror@GLIBC_2.2.5,syscall@GLIBC_2.2.5,sysconf@GLIBC_2.2.5,sysinfo@GLIBC_2.2.5,system@GLIBC_2.2.5,__tls_get_addr@GLIBC_2.3,__uflow@GLIBC_2.2.5,unsetenv@GLIBC_2.2.5,_Unwind_Resume@GCC_3.0,uv_accept,uv_async_init,uv_async_send,uv_buf_init,uv_close,uv_cond_init,uv_cond_signal,uv_cond_wait,uv_default_loop,uv_free_interface_addresses,uv_fs_link,uv_fs_lstat,uv_fs_mkdtemp,uv_fs_mkstemp,uv_fs_req_cleanup,uv_fs_stat,uv_fs_unlink,uv_inet_ntop,uv_inet_pton,uv_interface_addresses,uv_listen,uv_loop_alive,uv_loop_configure,uv_mutex_init_recursive,uv_mutex_lock,uv_mutex_trylock,uv_mutex_unlock,uv_os_tmpdir,uv_read_start,uv_read_stop,uv_run,uv_setup_args,uv_shutdown,uv_signal_init,uv_signal_start,uv_signal_start_oneshot,uv_signal_stop,uv_stop,uv_strerror,uv_tcp_bind,uv_tcp_connect,uv_tcp_getpeername,uv_tcp_getsockname,uv_tcp_init,uv_tcp_keepalive,uv_tcp_nodelay,uv_timer_init,uv_timer_start,uv_timer_stop,uv_udp_bind,uv_udp_connect,uv_udp_getpeername,uv_udp_getsockname,uv_udp_init,uv_udp_recv_start,uv_udp_recv_stop,uv_udp_send,uv_udp_set_broadcast,uv_udp_set_membership,uv_udp_set_multicast_interface,uv_udp_set_multicast_loop,uv_udp_set_multicast_ttl,uv_udp_set_ttl,uv_version,uv_write,__vsnprintf_chk@GLIBC_2.3.4,vsnprintf@GLIBC_2.2.5,waitpid@GLIBC_2.2.5,write@GLIBC_2.2.5,_ZdaPv@GLIBCXX_3.4,_ZdaPvm@CXXABI_1.3.9,_ZdlPvm@CXXABI_1.3.9,_Znam@GLIBCXX_3.4,_ZNKRSt7__cxx1115basic_stringbufIcSt11char_traitsIcESaIcEE3strEv@GLIBCXX_3.4.29,_ZNKSt5ctypeIcE13_M_widen_initEv@GLIBCXX_3.4.11,_ZNSo3putEc@GLIBCXX_3.4,_ZNSo5flushEv@GLIBCXX_3.4,_ZNSo5writeEPKcl@GLIBCXX_3.4,_ZNSo9_M_insertIdEERSoT_@GLIBCXX_3.4.9,_ZNSolsEi@GLIBCXX_3.4,_ZNSt18condition_variable10notify_allEv@GLIBCXX_3.4.11,_ZNSt18condition_variable10notify_oneEv@GLIBCXX_3.4.11,_ZNSt18condition_variable4waitERSt11unique_lockISt5mutexE@GLIBCXX_3.4.30,_ZNSt18condition_variableC1Ev@GLIBCXX_3.4.11,_ZNSt18condition_variableD1Ev@GLIBCXX_3.4.11,_ZNSt6chrono3_V212steady_clock3nowEv@GLIBCXX_3.4.19,_ZNSt6chrono3_V212system_clock3nowEv@GLIBCXX_3.4.19,_ZNSt6localeC1Ev@GLIBCXX_3.4,_ZNSt6localeD1Ev@GLIBCXX_3.4,_ZNSt6thread20hardware_concurrencyEv@GLIBCXX_3.4.17,_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE10_M_disposeEv@GLIBCXX_3.4.21,_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE15_M_replace_coldEPcmPKcmm@GLIBCXX_3.4.31,_ZNSt7__cxx1119basic_ostringstreamIcSt11char_traitsIcESaIcEEC1Ev@GLIBCXX_3.4.26,_ZNSt7__cxx1119basic_ostringstreamIcSt11char_traitsIcESaIcEED1Ev@GLIBCXX_3.4.21,_ZNSt8__detail11__wait_implEPKvRNS_16__wait_args_baseE@GLIBCXX_3.4.35,_ZNSt8__detail13__notify_implEPKvbRKNS_16__wait_args_baseE@GLIBCXX_3.4.35,_ZNSt8ios_baseC2Ev@GLIBCXX_3.4,_ZNSt8ios_baseD2Ev@GLIBCXX_3.4,_ZNSt9bad_allocD1Ev@GLIBCXX_3.4,_ZNSt9basic_iosIcSt11char_traitsIcEE4initEPSt15basic_streambufIcS1_E@GLIBCXX_3.4,_ZNSt9basic_iosIcSt11char_traitsIcEE5clearESt12_Ios_Iostate@GLIBCXX_3.4,_ZNSt9exceptionD2Ev@GLIBCXX_3.4,_Znwm@GLIBCXX_3.4,_ZSt15get_new_handlerv@GLIBCXX_3.4.20,_ZSt16__ostream_insertIcSt11char_traitsIcEERSt13basic_ostreamIT_T0_ES6_PKS3_l@GLIBCXX_3.4.9,_ZSt16__throw_bad_castv@GLIBCXX_3.4,_ZSt18_Rb_tree_decrementPSt18_Rb_tree_node_base@GLIBCXX_3.4,_ZSt19__throw_logic_errorPKc@GLIBCXX_3.4,_ZSt19uncaught_exceptionsv@GLIBCXX_3.4.22,_ZSt20__throw_length_errorPKc@GLIBCXX_3.4,_ZSt20__throw_system_errori@GLIBCXX_3.4.11,_ZSt24__throw_out_of_range_fmtPKcz@GLIBCXX_3.4.20,_ZSt25__throw_bad_function_callv@GLIBCXX_3.4.14,_ZSt28_Rb_tree_rebalance_for_erasePSt18_Rb_tree_node_baseRS_@GLIBCXX_3.4,_ZSt29_Rb_tree_insert_and_rebalancebPSt18_Rb_tree_node_baseS0_RS_@GLIBCXX_3.4,_ZSt3cin@GLIBCXX_3.4,_ZSt4cerr@GLIBCXX_3.4,_ZSt4cout@GLIBCXX_3.4,_ZStlsISt11char_traitsIcEERSt13basic_ostreamIcT_ES5_PKc@GLIBCXX_3.4,_ZStrsIcSt11char_traitsIcEERSt13basic_istreamIT_T0_ES6_RS3_@GLIBCXX_3.4,_ZTIi@CXXABI_1.3,_ZTISt12system_error@GLIBCXX_3.4.11,_ZTISt9bad_alloc@GLIBCXX_3.4,_ZTISt9exception@GLIBCXX_3.4,_ZTTNSt7__cxx1119basic_ostringstreamIcSt11char_traitsIcESaIcEEE@GLIBCXX_3.4.21,_ZTVN10__cxxabiv117__class_type_infoE@CXXABI_1.3,_ZTVN10__cxxabiv120__si_class_type_infoE@CXXABI_1.3,_ZTVNSt7__cxx1115basic_stringbufIcSt11char_traitsIcESaIcEEE@GLIBCXX_3.4.21,_ZTVNSt7__cxx1119basic_ostringstreamIcSt11char_traitsIcESaIcEEE@GLIBCXX_3.4.21,_ZTVSt15basic_streambufIcSt11char_traitsIcEE@GLIBCXX_3.4,_ZTVSt9bad_alloc@GLIBCXX_3.4,_ZTVSt9basic_iosIcSt11char_traitsIcEE@GLIBCXX_3.4
+linkselection.c_helpers.definitions llzig_body_scan,llzig_gap_recover,llzig_hexv,llzig_simplev,llzig_source_offset,llzig_string_body,llzig_validate_body
+exe.entry.needed libstdc++.so.6,libgmp.so.10,libuv.so.1,libssl.so.3,libcrypto.so.3,libm.so.6,libdl.so.2,libgcc_s.so.1,libpthread.so.0,libc.so.6,ld-linux-x86-64.so.2

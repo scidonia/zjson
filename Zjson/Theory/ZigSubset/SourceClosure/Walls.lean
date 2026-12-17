@@ -1,0 +1,86 @@
+/-
+Exact wall manifest for the shipped encoder/parser slices. Each row names one
+source form outside the Z0/JsonSurface denotation with its working-file anchor
+and reason. `SourceClosure.Checks` checks every anchor in the working tree and
+fails elaboration if one is absent. No wall row is a theorem assumption. The
+`specialMask`, `sink.hasNoncharByte`, `sink.numGrammar` and fused `shortUtf8`
+slices are now source-encoded and denoted (`SpecialMask.lean`,
+`HasNonchar.lean`, `NumGrammar.lean`, `ShortUtf8.lean`); the shipped
+error-set declarations `dom.Fail`, fused `ScanError`, and dumps `EncodeError`
+are source-pinned and elaborated (`ErrorSets.lean`); `@reduce(.Or, …)` on
+unsigned vectors and array `@splat` are modeled (`ReduceOr.lean`,
+`Features.lean`), and scalar pointer-field reads with compound field
+assignment are modeled and witnessed (`Features.lean`). The form-level rows for
+array `@splat` and compound field assignment remain walled because their
+containing shipped slices still use other unmodeled forms; the remaining SIMD
+walls are other SIMD forms outside the admitted lane-wise vector subset (vector
+`@ctz`/`@clz` remain unmodeled).
+-/
+import Zjson.Theory.ZigSubset.Semantics
+import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
+import Zjson.Theory.ZigSubset.SourceClosure.Walls.SourceForms
+import Zjson.Theory.ZigSubset.SourceClosure.Walls.StdPointer
+import Zjson.Theory.ZigSubset.SourceClosure.Walls.JsonSurface
+import Zjson.Theory.ZigSubset.SourceClosure.Walls.ExternBuiltins
+import Zjson.Theory.ZigSubset.SourceClosure.Walls.LayoutAbi
+
+set_option autoImplicit false
+set_option linter.unusedVariables false
+
+namespace Zjson.Theory.ZigSubset.SourceClosure
+
+/-- The exact wall/extension-disposition manifest for the remaining source
+forms outside the Z0 source encoding and denotation.
+
+G1 (unsigned bitwise in `Options.fromBits`) and G2 (scalar `u64` globals) are
+no longer wall rows: `Encoded.lean` parses the pinned source slices, encodes
+them into Z0 `Program`s, and proves their denotation. Z0 also admits `f64`
+scalar globals as 64-bit patterns (witnessed), but no shipped f64 literal or
+global initializer is source-encoded and f64 arithmetic/formatting remains
+unsupported. G3's `token_end`, `hex_nibble`, and `escape_table` table data are
+modeled as source-pinned data (`Program.tables`), while all three `blk:`
+initializers are still not executed, so the three G3 rows remain as
+comptime-block walls. The shipped `Hex4`/`hex4At` slice is now
+source-encoded and denoted (`Hex4.lean`), so its `@as(*align(1) const u32,
+@ptrCast(p)).*` load is no longer a wall row.  The aggregator keeps the exact
+manifest order across the per-family modules in `Walls/`. -/
+def wallRows : List WallRow :=
+  wallRowsSourceForms ++
+    wallRowsStdPointer ++
+    wallRowsJsonSurface ++
+    wallRowsExternBuiltins ++
+    wallRowsLayoutAbi
+
+/-- Unsupported forms still recorded outside the wall anchors: f64 arithmetic,
+comparison and formatting; signed bitwise and division/remainder; SIMD forms
+beyond the admitted lane-wise vector subset (including indexed vector-pointer
+loads and vector stores), std.*, externs,
+pointer/aggregate layouts, atomics, and computed table initializers. -/
+def remainingUnsupported : List String :=
+  [ "f64 arithmetic, comparison, formatting and f64 literal initializers (f64 scalar globals are admitted as bit patterns)",
+    "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned arithmetic and scalar-pointer addition subset",
+    "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, vector reductions other than @reduce(.Or, …) on unsigned vectors, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), @clz and vector @ctz, @intFromBool, @memcpy/@memset",
+    "std.* library semantics, @import/@export, variadic externs and C calling conventions",
+    "function-pointer owner method calls and method dispatch beyond supplied-signature receiver-first lowering, nested-aggregate or non-core pointer field reads/writes and layouts, labelled blocks, slice for-loops and runtime aggregate layout",
+    "atomics/volatile access, anytype/comptime type generics, and computed table initializers" ]
+
+/-- The wall manifest is non-empty. -/
+theorem wallRows_nonempty : wallRows.length > 0 := by
+  decide
+
+/-- The wall manifest has 50 rows after the G1/G2 closures, the encoded
+`hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte` and
+`sink.numGrammar` source slices, and the source-elaborated error-set
+declarations `dom.Fail`, fused `ScanError`, and dumps `EncodeError`; the fused
+extern declarations are source-encoded as `ExternDecl`s in `ExternDecls` while
+their boundary semantics remain the explicit `ExternOracle` wall, array
+`@splat` and scalar pointer-field reads with compound field assignment are
+modeled and witnessed, while the containing shipped slices remain walled by
+other unmodeled forms. -/
+theorem wallRows_length : wallRows.length = 50 := by
+  decide
+
+theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by
+  decide
+
+end Zjson.Theory.ZigSubset.SourceClosure

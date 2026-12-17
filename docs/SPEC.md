@@ -2,8 +2,9 @@
 
 `zjson` implements the JSON value model and codec specified by the pinned
 [`scidonia/zigolean`](https://github.com/scidonia/zigolean) library. The parser
-and serializer are Zig implementations; the reference specification, policies,
-and Lean proof obligations live in zigolean.
+and serializer are Zig implementations pinned from zigolean; the reference
+specification, policies, and Lean proof obligations live in `zjson` under
+`Zjson/`.
 
 ## Data model
 
@@ -83,17 +84,18 @@ is written in Zig.
 
 The JSON model, codec laws, parser model, refusal classification, CPython
 object/ownership/API contracts, encoder model, and memory model are formalized
-and checked in Lean in zigolean. The public theorem check in
-[`lean/ZjsonSpec.lean`](../lean/ZjsonSpec.lean) names the core codec and encoder
-laws.
+and checked in Lean in `zjson`'s `Zjson/` proof corpus. The public theorem check
+in [`lean/ZjsonSpec.lean`](../lean/ZjsonSpec.lean) names the core codec and
+encoder laws.
 
 The following boundaries remain explicit rather than hidden:
 
-- The Zig compiler and generated machine code (zigolean checks the Zig source
-  semantics and the source-level Z0 model; compiler correctness is external).
+- The Zig compiler and generated machine code (the proof corpus checks the Zig
+  source semantics and the source-level Z0 model; compiler correctness is
+  external).
 - The CPython interpreter, object layout, allocator, and libc/machine semantics.
-- Remaining source-refinement walls recorded in zigolean's proof DAG (see
-  `docs/planning/north-star-closure-dag.md` and the proof records at the pinned
+- Remaining source-refinement walls recorded in the proof corpus (see
+  `docs/CLOSURE.md`, `docs/PROOF-DAG.md`, and the proof records at the pinned
   revision).
 
 The wheel is tested against Python's `json` module, orjson, and the zigolean

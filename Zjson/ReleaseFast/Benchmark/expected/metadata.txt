@@ -1,0 +1,60 @@
+item T4
+source.repo https://github.com/scidonia/lean-llvm
+source.branch dag/json-perf
+source.commit 89250da2e85080b0c4aaa4a8da87fc96863eea6c
+source.extract llvm-json
+source.path_env LEAN_LLVM_SRC
+source.archive.sha256 64bcf1d174e0419cd3b34874e4299414baf27a4b3e4241394ea6e4dc78e238bc
+source.sha256sums.sha256 2ce7108d16223e903b5a9adc56df5f687119451220977d979c17dc99e61dcb19
+source.walk.sha256 586c1711907b14525dffd7f5f7637f7f7df5a67ad7446ecab9907ea0a9416845
+source.walk_matched.sha256 0f1b2283ea244415e471ab2ffc5814ac01845df243f3e2b9636c1439290b44b5
+source.c_helpers.sha256 8a347464952e60002fe9f646b64ae7a498a2bf266175b5b8880db1f8bcbe2394
+source.tape_flat.sha256 e7a30db0da7edf0e0718a747b7264291dc43ea05f47dfddd8ccfc98db5cd0016
+source.tape_abi.sha256 409ce2b2ee0e351ca2ab01b30260ac8899cb93bbc6e9d439b6ddf7e73f0705a5
+source.build_sh.sha256 1f0bdf118300ba283e6398102b2f9955646f9b76a6cdc239dae012ce1d19f5ba
+zig.path /nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig
+zig.version 0.17.1
+zig.target x86_64-linux-gnu
+zig.cpu x86_64_v3+pclmul
+zig.flags -fPIC -fcompiler-rt -I kernel/json
+lane matched
+flat_validate 1
+staging_flags -DFLAT_INLINE_S1=1 -DFLAT_ESCLIST_GATE=1 -DFLAT_ASCII_UTF8_SKIP=1 -DFLAT_EMIT_AUTO=1 -DFLAT_EMPTY_WALK=1
+behavior.diff_driver.rows 188
+behavior.diff_driver.documents 188
+behavior.diff_driver.divergences 0
+behavior.differential_sh.skip no-python3
+corpus.valid 10
+corpus.refusals 18
+corpus.manifest.sha256 890bda80e88f40e3b916591b31191e68978c7be3f804360042b406668163c3a2
+corpus.refusals.sha256 1ebe601d1344a95a88c7f84eaca04836c41bb8fd6d81f0723490b9c3f1236031
+capture.rounds 5
+capture.reps 21
+capture.cpu 0
+capture.warmups 1
+host.worker nixos
+host.uname Linux 6.18.64 x86_64
+host.cpu_model AMD EPYC 9B45
+host.nproc 16
+host.digest 08c02b3c1b0449638f49898630c4d487acc645ccd35091d7258252ab1d8cb302
+run.command bash Zigolean/ReleaseFast/Benchmark/run.sh --out perf/out/r7-2026-12-05
+run.started 2026-12-05T19:09:05Z
+run.finished 2026-12-05T19:10:34Z
+c.flags -O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I kernel/json
+adapter.flags -O2 -march=x86-64-v3 -mpclmul -std=gnu11 -I /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/include -fstack-clash-protection -ffp-contract=off -fdata-sections -ffunction-sections -fPIC -fvisibility=hidden -I kernel/json -DTAPE_ABI_ZIG=1
+build.fast.walk_flags build-obj walk_matched.zig -target x86_64-linux-gnu -mcpu=x86_64_v3+pclmul -O ReleaseFast -fPIC -fcompiler-rt -I kernel/json
+build.fast.archive_baseline_sha256 7305e5664bb28410a226b52ecded7cf4f371592278d6e0906bb3e5e468a8c9fd
+build.fast.archive_zig_sha256 9a9f96f5438fb939083193276bd4d58201f9d707e42e280bae2ac101f94a8525
+build.fast.object.walk_fast.o f49caf2541048affeae6272fc4eee916ea4fb26bf6d745a3c7f95dbe496df9b0
+build.fast.object.c_helpers.o 0fa48adf2fca68066e050529dc4783bbab5a23a3c693bb4d62fc4b550b96c0b5
+build.fast.object.tape_flat_zig.o f29dea1e4f6c6174da58119be6763c9452338f781c8dc0cc0d43597c5c0a7620
+build.fast.object.tape_abi_zig.o 835de388882db6231802df658fba84160b7de272d0714581252ac7d87412e966
+build.fast.object.zig_entry.o fd2c05307241b7a01cae67f02f9f031c29d424ea90f95beded6e5265966ed368
+build.safe.walk_flags build-obj walk_matched.zig -target x86_64-linux-gnu -mcpu=x86_64_v3+pclmul -O ReleaseSafe -fPIC -fcompiler-rt -I kernel/json
+build.safe.archive_baseline_sha256 7305e5664bb28410a226b52ecded7cf4f371592278d6e0906bb3e5e468a8c9fd
+build.safe.archive_zig_sha256 dfa626bc1bb7789d4fa6f933a592e60c2d6f9708fe08c915f1c102e15bb2dc78
+build.safe.object.walk_safe.o db2aa8be4b9fb461dfcd35aed84c645ef919268275363ed4e6b671c58851b11f
+build.safe.object.c_helpers.o 0fa48adf2fca68066e050529dc4783bbab5a23a3c693bb4d62fc4b550b96c0b5
+build.safe.object.tape_flat_zig.o f29dea1e4f6c6174da58119be6763c9452338f781c8dc0cc0d43597c5c0a7620
+build.safe.object.tape_abi_zig.o 835de388882db6231802df658fba84160b7de272d0714581252ac7d87412e966
+build.safe.object.zig_entry.o 951cb0fa7fa508c2f497614a1f6435affcb4513c65cf4d89b96b34653eee831d

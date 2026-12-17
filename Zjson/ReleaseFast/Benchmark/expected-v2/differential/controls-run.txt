@@ -1,0 +1,11 @@
+control-none: ok
+--control-word: exit 1 field=nat.words
+--control-count: exit 1 field=nat.count
+--control-tokens: exit 1 field=nat.tokens
+--control-status: exit 1 field=nat.status
+--control-error: exit 1 field=nat.error
+--control-limits: exit 1 field=limits
+--control-coverage: exit 1 field=coverage
+--control-outcome: exit 1 field=outcome
+--control-name: exit 1 field=name
+--control-class: exit 1 field=class

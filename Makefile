@@ -10,7 +10,7 @@ smoke:
 	ZIGOLEAN_ROOT="$(ZIGOLEAN_ROOT)" PYTHON="$(PYTHON)" scripts/check-wheel.sh
 
 lean-check:
-	ZIGOLEAN_ROOT="$(ZIGOLEAN_ROOT)" scripts/check-lean.sh
+	scripts/check-lean.sh
 
 dist: wheel
 	@echo "Wheel written under dist/; publish with: twine upload dist/zjson-*.whl"

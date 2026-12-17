@@ -1,0 +1,7 @@
+at 2026-12-05T19:09:05Z
+uname Linux 6.18.64 x86_64
+nproc 16
+load1 0.05
+builds none
+gate load1<=1.00, steal_ticks=0
+verdict passed

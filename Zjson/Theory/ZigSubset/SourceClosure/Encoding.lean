@@ -1,0 +1,1985 @@
+/-
+A source encoder from the repository's parsed Zig surface AST into a Z0
+`Program`.
+
+The parser (`Zjson.JsonSurface.Syntax.parse`) is the measured Zig lexer and
+recursive-descent parser; the encoding below is total on its AST subset and
+rejects forms it does not encode. Source encodings of shipped functions pin
+their exact source slices separately (`Encoded.lean`), assert at build time
+that `encodeSource?` on the parsed slice produces the recorded Z0 program, and
+then prove denotation for that program. Spans in the emitted Z0 term are
+supplied by the encoder configuration, not copied from the parser, so a
+source slice can be encoded with a normalized span policy; source locations
+are pinned by the slice text, line range, and digest.
+
+This is a source-to-Z0 encoding for the admitted syntax only. It does not
+verify the Zig compiler's own lowering of these bytes; that boundary remains
+external.
+
+An unannotated local whose initializer has an inferable type uses that type.
+A named comptime-integer-literal local may instead be given a type by the
+caller's `EncCtx.comptimeLocalTypes`; this is not a default integer type and
+does not change the E1/C9 rejection of literals with no expected type.
+
+The encoder also lowers the opt-in extension forms used by the shipped parser
+slices: switch expressions and switch statements (including `...` range
+patterns), `return` in expression position, `continue` and `break`, optional
+and error-union type annotations, `orelse`, and direct first-order calls to
+functions visible in the encoder context.
+-/
+import Zjson.Theory.ZigSubset.Semantics
+import Zjson.JsonSurface.Syntax.Parser
+
+set_option autoImplicit false
+set_option linter.unusedVariables false
+set_option maxRecDepth 10000
+
+namespace Zjson.Theory.ZigSubset.SourceClosure
+
+open Zjson.Theory.ZigSubset
+
+/-- The Z0 spans the encoder assigns to each source construct. The parser's
+exact byte spans are not retained in the Z0 term; `spans` is the policy the
+caller records beside the source pin. -/
+structure EncSpans where
+  fnSpan : Span
+  paramSpan : Span
+  exprSpan : Span
+  topExprSpan : Span
+  stmtSpan : Span
+  blockSpan : Span
+deriving Repr, DecidableEq
+
+/-- Encoder context: visible locals, scalar globals, table globals, named
+types, fresh-local counter, return type, and the span policy. -/
+structure EncCtx where
+  locals : List (String × LocalId × Ty × Mutability) := []
+  /-- Names whose address is taken in the current function body. Detection is
+  function-wide by identifier name, so a same-named declaration in an
+  unrelated scope may be lowered too; active bindings shadow by name. -/
+  addrTaken : List String := []
+  /-- Address-taken mutable locals lowered to pointer locals: source name,
+  pointer local id, and pointed-to type. Entries shadow same-named `locals`
+  bindings; a shadowing declaration removes or replaces the entry. An
+  address-taken local whose initializer contains a return-in-if is not
+  modeled and is rejected by the encoder. -/
+  addrPointers : List (String × LocalId × Ty) := []
+  globals : List GlobalDecl := []
+  tables : List TableDecl := []
+  types : List (String × Ty) := []
+  defaults : List (String × List (String × Nat)) := []
+  errorNames : List (String × Nat) := []
+  /-- Named error sets already elaborated, with their members in declaration
+  order and assigned codes. -/
+  errorSets : List (String × List (String × Nat)) := []
+  layout : LayoutTable := []
+  /-- Explicit integer types for named, unannotated comptime-integer-literal
+  locals in pinned source slices. This is a per-context fact, not a default. -/
+  comptimeLocalTypes : List (String × Ty) := []
+  /-- Functions already encoded before this source slice, included in the
+  emitted program ahead of the newly encoded functions. -/
+  baseFuncs : List Func := []
+  /-- Callable signatures of the base and already encoded functions: name,
+  function id, parameter types, and result type. -/
+  funcSigs : List (String × Nat × List Ty × Ty) := []
+  /-- Extern declarations already in scope, and their callable signatures. -/
+  externs : List ExternDecl := []
+  externSigs : List (String × Nat × List Ty × Ty) := []
+  /-- First fresh id assigned to an extern declaration encoded from source. -/
+  nextExtern : Nat := 1000
+  next : Nat := 0
+  retTy : Ty := .unit
+  spans : EncSpans
+
+/-- Decode the body text of a Zig character literal. -/
+def decodeCharLit (text : String) : Option Nat :=
+  match text.toList with
+  | [c] => some c.toNat
+  | ['\\', 'n'] => some 0x0A
+  | ['\\', 'r'] => some 0x0D
+  | ['\\', 't'] => some 0x09
+  | ['\\', '0'] => some 0
+  | ['\\', 'b'] => some 0x08
+  | ['\\', 'f'] => some 0x0C
+  | ['\\', '\\'] => some 0x5C
+  | ['\\', '\''] => some 0x27
+  | ['\\', '"'] => some 0x22
+  | _ => none
+
+/-- Whether a field read through pointer type `bty` is modeled: a scalar
+field, pointer-valued field, optional pointer, or plain-struct field whose
+layout entry supplies an in-bounds slot offset. -/
+private def encPtrFieldOK (ctx : EncCtx) (bty : Ty) (name : String)
+    (fty : Ty) : Bool :=
+  match bty with
+  | .ptr _ elem =>
+      (match elem with
+       | .strct nm _ _ =>
+           match ctx.layout.lookup nm, fieldSlotSize? ctx.layout fty with
+           | some entry, some sz =>
+               match lookupPair? entry.offsets name with
+               | some off => decide (off + sz ≤ entry.size)
+               | none => false
+           | _, _ => false
+       | _ => false)
+  | _ => true
+
+partial def resolveEncTy (types : List (String × Ty))
+    (t : Zjson.JsonSurface.Syntax.Ty) : Except String Ty :=
+  match t with
+  | .prim _ n =>
+      match n with
+      | "bool" => .ok .bool
+      | "u8" => .ok Ty.u8
+      | "u16" => .ok Ty.u16
+      | "u32" => .ok Ty.u32
+      | "u64" => .ok Ty.u64
+      | "usize" => .ok Ty.usize
+      | "i8" => .ok Ty.i8
+      | "i16" => .ok Ty.i16
+      | "i32" => .ok Ty.i32
+      | "i64" => .ok Ty.i64
+      | "c_int" => .ok Ty.cInt
+      | "c_uint" => .ok Ty.cUint
+      | "void" => .ok .unit
+      | _ =>
+          match types.find? (fun p => p.1 == n) with
+          | some p => .ok p.2
+          | none => .error s!"unknown type {n}"
+  | .int _ signed bits => .ok (.int signed bits)
+  | .manyPtr _ isConst elem =>
+      match resolveEncTy types elem with
+      | .ok e => .ok (.manyPtr isConst e)
+      | .error msg => .error msg
+  | .ptr _ isConst align elem =>
+      match align with
+      | none =>
+          match resolveEncTy types elem with
+          | .ok e => .ok (.ptr isConst e)
+          | .error msg => .error msg
+      | some (.intLit _ 1) =>
+          match resolveEncTy types elem with
+          | .ok e => .ok (.ptr isConst e)
+          | .error msg => .error msg
+      | _ => .error "only natural or explicit align(1) pointer types are encoded"
+  | .slice _ isConst elem =>
+      match resolveEncTy types elem with
+      | .ok e => .ok (.slice isConst e)
+      | .error msg => .error msg
+  | .array _ len elem =>
+      match resolveEncTy types elem with
+      | .ok e => .ok (.array len e)
+      | .error msg => .error msg
+  | .vector _ lanes elem =>
+      match resolveEncTy types elem with
+      | .ok e => .ok (.vector lanes e)
+      | .error msg => .error msg
+  | .optional _ elem =>
+      match resolveEncTy types elem with
+      | .ok e => .ok (.optional e)
+      | .error msg => .error msg
+  | .errorUnion _ errs ok =>
+      match resolveEncTy types errs with
+      | .error msg => .error msg
+      | .ok (.errorUnion codes _) =>
+          match resolveEncTy types ok with
+          | .error msg => .error msg
+          | .ok okTy => .ok (.errorUnion codes okTy)
+      | .ok _ => .error "error-union prefix is not a named error set"
+
+partial def lookupLocal (ctx : EncCtx) (n : String) :
+    Option (LocalId × Ty × Mutability) :=
+  match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == n) with
+  | some (_, id, ty, mt) => some (id, ty, mt)
+  | none => none
+
+def lookupAddrPointer (ctx : EncCtx) (n : String) :
+    Option (LocalId × Ty) :=
+  match ctx.addrPointers.find? (fun p : String × LocalId × Ty => p.1 == n) with
+  | some (_, id, ty) => some (id, ty)
+  | none => none
+
+/-- Resolve an identifier used as an lvalue base: an address-taken local is
+read through its pointer local, and any other local uses its own local id.
+Returns the base expression and its source-visible type. -/
+private def pointerBase? (ctx : EncCtx) (sp : Span) (name : String) :
+    Option (Expr × Ty) :=
+  match lookupAddrPointer ctx name with
+  | some (pid, ty) =>
+      some (.deref sp ty (.local sp pid (.ptr false ty)), ty)
+  | none =>
+      match ctx.locals.find?
+          (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
+      | some (_, id, bty, _) => some (.local sp id bty, bty)
+      | none => none
+
+mutual
+
+/-- Collect the local names whose address is taken directly in an expression. -/
+partial def addrTakenExpr (e : Zjson.JsonSurface.Syntax.Expr) : List String :=
+  match e with
+  | .intLit _ _ | .charLit _ _ | .stringLit _ _ | .boolLit _ _
+  | .nullLit _ | .undefinedLit _ | .ident _ _ => []
+  | .field _ recv _ => addrTakenExpr recv
+  | .deref _ e => addrTakenExpr e
+  | .index _ e idx => addrTakenExpr e ++ addrTakenExpr idx
+  | .range _ e lo hi => addrTakenExpr e ++ addrTakenExpr lo ++ addrTakenExpr hi
+  | .call _ callee args => addrTakenExpr callee ++ args.toList.flatMap addrTakenExpr
+  | .builtin _ _ args => addrTakenBuiltinArgs args
+  | .structLit _ _ fields => fields.toList.flatMap addrTakenFieldInit
+  | .anonStruct _ _ items =>
+      items.toList.flatMap fun it =>
+        match it with
+        | .field (.mk _ _ _ dflt _) =>
+            match dflt with
+            | some e => addrTakenExpr e
+            | none => []
+        | .fnDecl (.mk _ _ _ body _ _ _ _ _) =>
+            match body with
+            | some b => addrTakenBlock b
+            | none => []
+  | .unary _ op e =>
+      match op with
+      | .addrOf =>
+          match e with
+          | .ident _ n => [n]
+          | _ => addrTakenExpr e
+      | _ => addrTakenExpr e
+  | .bin _ _ lhs rhs => addrTakenExpr lhs ++ addrTakenExpr rhs
+  | .ifExpr _ cond thenE elseE =>
+      addrTakenExpr cond ++ addrTakenExpr thenE ++ addrTakenExpr elseE
+  | .comptimeExpr _ e => addrTakenExpr e
+  | .switchExpr _ scrut arms dflt =>
+      addrTakenExpr scrut ++ arms.toList.flatMap addrTakenSwitchArm ++ addrTakenExpr dflt
+  | .retExpr _ e => addrTakenExpr e
+  | .orelseExpr _ e d => addrTakenExpr e ++ addrTakenExpr d
+
+partial def addrTakenBuiltinArgs (a : Zjson.JsonSurface.Syntax.BuiltinArgs) :
+    List String :=
+  match a with
+  | .exprs args => args.toList.flatMap addrTakenExpr
+  | .asArg _ e => addrTakenExpr e
+  | .sizeOf _ => []
+  | .offsetOf _ _ => []
+  | .importPath _ => []
+
+partial def addrTakenFieldInit (f : Zjson.JsonSurface.Syntax.FieldInit) :
+    List String :=
+  match f with
+  | .mk _ _ value _ => addrTakenExpr value
+
+partial def addrTakenSwitchArm (a : Zjson.JsonSurface.Syntax.SwitchArm) :
+    List String :=
+  match a with
+  | .mk _ body _ => addrTakenExpr body
+
+partial def addrTakenSwitchStmtArm (a : Zjson.JsonSurface.Syntax.SwitchStmtArm) :
+    List String :=
+  match a with
+  | .mk _ body _ => addrTakenBranch body
+
+partial def addrTakenLValue (l : Zjson.JsonSurface.Syntax.LValue) : List String :=
+  match l with
+  | .ident _ _ => []
+  | .field _ base _ => addrTakenLValue base
+  | .deref _ base => addrTakenLValue base
+  | .index _ base idx => addrTakenLValue base ++ addrTakenExpr idx
+
+partial def addrTakenBranch (b : Zjson.JsonSurface.Syntax.Branch) : List String :=
+  match b with
+  | .block blk => addrTakenBlock blk
+  | .stmt s => addrTakenStmt s
+
+partial def addrTakenBlock (b : Zjson.JsonSurface.Syntax.Block) : List String :=
+  match b with
+  | .mk stmts _ => stmts.toList.flatMap addrTakenStmt
+
+partial def addrTakenStmt (s : Zjson.JsonSurface.Syntax.Stmt) : List String :=
+  match s with
+  | .letConst _ _ _ init => addrTakenExpr init
+  | .letVar _ _ _ init => addrTakenExpr init
+  | .assign _ lhs _ value => addrTakenLValue lhs ++ addrTakenExpr value
+  | .discard _ value => addrTakenExpr value
+  | .exprStmt _ e => addrTakenExpr e
+  | .ifThen _ cond thenB elseB =>
+      addrTakenExpr cond ++ addrTakenBranch thenB ++
+        (match elseB with
+         | some eb => addrTakenBranch eb
+         | none => [])
+  | .whileLoop _ cond body cont =>
+      addrTakenExpr cond ++ addrTakenBranch body ++
+        (match cont with
+         | some cs => addrTakenStmt cs
+         | none => [])
+  | .ret _ value =>
+      match value with
+      | some e => addrTakenExpr e
+      | none => []
+  | .nestedBlock b => addrTakenBlock b
+  | .continueStmt _ => []
+  | .breakStmt _ => []
+  | .switchStmt _ scrut arms dflt =>
+      addrTakenExpr scrut ++ arms.toList.flatMap addrTakenSwitchStmtArm ++
+        (match dflt with
+         | some db => addrTakenBranch db
+         | none => [])
+
+end
+
+partial def inferEncTy (ctx : EncCtx)
+    (e : Zjson.JsonSurface.Syntax.Expr) : Option Ty :=
+  match e with
+  | .ident _ n =>
+      match lookupAddrPointer ctx n with
+      | some (_, ty) => some ty
+      | none =>
+          match lookupLocal ctx n with
+          | some p => some p.2.1
+          | none =>
+              match ctx.globals.find? (fun g => g.name == n) with
+              | some g => some g.ty
+              | none =>
+                  match ctx.tables.find? (fun d => d.name == n) with
+                  | some d => some d.ty
+                  | none => none
+  | .charLit _ _ => some Ty.u8
+  | .boolLit _ _ => some .bool
+  | .bin _ op lhs rhs =>
+      match op with
+      | .eq | .ne | .lt | .le | .gt | .ge =>
+          match inferEncTy ctx lhs with
+          | some (.vector n _) => some (.vector n .bool)
+          | _ =>
+              match inferEncTy ctx rhs with
+              | some (.vector n _) => some (.vector n .bool)
+              | _ => some .bool
+      | .andOp | .orOp => some .bool
+      | _ =>
+          match inferEncTy ctx lhs with
+          | some t => some t
+          | none => inferEncTy ctx rhs
+  | .index _ base _ =>
+      match inferEncTy ctx base with
+      | some t => t.indexElem?
+      | none => none
+  | .structLit _ (some n) _ =>
+      match ctx.types.find? (fun p : String × Ty => p.1 == n) with
+      | some (_, ty) => some ty
+      | none => none
+  | .unary _ .not _ => some .bool
+  | .unary _ .addrOf e =>
+      match e with
+      | .ident _ n =>
+          match lookupAddrPointer ctx n with
+          | some (_, ty) => some (.ptr false ty)
+          | none =>
+              match lookupLocal ctx n with
+              | some (_, ty, .var) => some (.ptr false ty)
+              | _ => none
+      | _ => none
+  | .unary _ _ e => inferEncTy ctx e
+  | .deref _ e =>
+      match inferEncTy ctx e with
+      | some t => t.ptrElem?
+      | none => none
+  | .field _ base name =>
+      match inferEncTy ctx base with
+      | some t =>
+          match t with
+          | .strct _ _ _ => t.fieldType? name
+          | .ptr _ elem => elem.fieldType? name
+          | _ => none
+      | none => none
+  | .ifExpr _ _ thenE elseE =>
+      match inferEncTy ctx thenE, inferEncTy ctx elseE with
+      | some a, some b => if a == b then some a else none
+      | some a, none => some a
+      | none, some b => some b
+      | none, none => none
+  | .builtin _ .ctz (.exprs args) =>
+      if args.size == 1 then
+        match args[0]? with
+        | some arg => inferEncTy ctx arg
+        | none => none
+      else none
+  | .builtin _ .reduceOr (.exprs args) =>
+      if args.size == 1 then
+        match args[0]? with
+        | some arg =>
+            match inferEncTy ctx arg with
+            | some (.vector _ elem) => some elem
+            | _ => none
+        | none => none
+      else none
+  | .switchExpr _ _ arms dflt =>
+      match arms.toList with
+      | Zjson.JsonSurface.Syntax.SwitchArm.mk _ body _ :: _ =>
+          inferEncTy ctx body
+      | [] => inferEncTy ctx dflt
+  | .call _ callee _ =>
+      match callee with
+      | .ident _ n =>
+          match ctx.funcSigs.find? (fun p => p.1 == n) with
+          | some (_, _, _, ret) => some ret
+          | none =>
+              match ctx.externSigs.find? (fun p => p.1 == n) with
+              | some (_, _, _, ret) => some ret
+              | none => none
+      | .field _ _ name =>
+          match ctx.funcSigs.find? (fun p => p.1 == name) with
+          | some (_, _, (_ :: _), ret) => some ret
+          | _ => none
+      | _ => none
+  | .orelseExpr _ e _ =>
+      match inferEncTy ctx e with
+      | some (.optional t) => some t
+      | _ => none
+  | .retExpr _ _ => none
+  | .builtin _ .asCast (.asArg t _) =>
+      (resolveEncTy ctx.types t).toOption
+  | _ => none
+
+private def zBinOp? : Zjson.JsonSurface.Syntax.BinOp → Option BinOp
+  | .eq => some .eq
+  | .ne => some .ne
+  | .lt => some .lt
+  | .le => some .le
+  | .gt => some .gt
+  | .ge => some .ge
+  | .andOp => some .and
+  | .orOp => some .or
+  | .bitAnd => some .bitAnd
+  | .bitOr => some .bitOr
+  | .shl => some .shl
+  | .shr => some .shr
+  | .add => some .add
+  | .addWrap => some .addWrap
+  | .sub => some .sub
+  | .subWrap => some .subWrap
+  | .mul => some .mul
+  | .mulWrap => some .mulWrap
+
+private def isCmpOp : Zjson.JsonSurface.Syntax.BinOp → Bool
+  | .eq | .ne | .lt | .le | .gt | .ge => true
+  | _ => false
+
+private def encLiteralNat? (e : Zjson.JsonSurface.Syntax.Expr) : Option Nat :=
+  match e with
+  | .intLit _ v => some v
+  | .boolLit _ b => some (if b then 1 else 0)
+  | .charLit _ txt => decodeCharLit txt
+  | _ => none
+
+private def defaultFieldExpr (sp : Span) (ty : Ty) (v : Nat) :
+    Except String Expr :=
+  match ty with
+  | .bool =>
+      if v ≤ 1 then .ok (.boolLit sp (decide (v ≠ 0)))
+      else .error "bool field default out of range"
+  | .int _ b =>
+      if v < 2 ^ b then .ok (.intLit sp ty v)
+      else .error "integer field default out of range"
+  | _ => .error "non-scalar field default in Z0 source encoder"
+
+private def encSwitchPatAtom? (ctx : EncCtx) (scrutTy : Ty)
+    (pat : Zjson.JsonSurface.Syntax.SwitchPat) : Option Nat :=
+  match pat with
+  | .intLit _ v => some v
+  | .charLit _ txt => decodeCharLit txt
+  | .ident _ n =>
+      match ctx.globals.find? (fun g => g.name == n) with
+      | some g => if g.ty == scrutTy then some g.value else none
+      | none => none
+  | .range _ _ _ => none
+
+/-- Encode a switch pattern: an integer or character literal, a typed global
+constant, or an inclusive `lo...hi` range over those atoms. -/
+private def encSwitchPat? (ctx : EncCtx) (scrutTy : Ty)
+    (pat : Zjson.JsonSurface.Syntax.SwitchPat) : Option Pat :=
+  match pat with
+  | .range _ lo hi =>
+      match encSwitchPatAtom? ctx scrutTy lo, encSwitchPatAtom? ctx scrutTy hi with
+      | some a, some b => if a ≤ b then some (.intRange a b) else none
+      | _, _ => none
+  | p =>
+      match encSwitchPatAtom? ctx scrutTy p with
+      | some v => some (.intExact v)
+      | none => none
+
+private def encCallResultWith (isExtern : Bool) (sp : Span) (fid : Nat) (ret : Ty)
+    (aes : List Expr) (expected : Option Ty) : Except String (Expr × Ty) :=
+  let res : Expr := if isExtern then .callExtern sp fid ret aes else .call sp fid ret aes
+  match expected with
+  | none => .ok (res, ret)
+  | some t =>
+      if ret == t then .ok (res, ret)
+      else if castOK .ascribe ret t then
+        .ok (.cast sp .ascribe t res, t)
+      else .error s!"call result {reprStr ret} where {reprStr t} expected"
+
+private def encCallResult (sp : Span) (fid : Nat) (ret : Ty)
+    (aes : List Expr) (expected : Option Ty) : Except String (Expr × Ty) :=
+  encCallResultWith false sp fid ret aes expected
+
+private def callSig? (ctx : EncCtx)
+    (callee : Zjson.JsonSurface.Syntax.Expr) :
+    Option (String × Nat × List Ty × Ty) :=
+  match callee with
+  | .ident _ n =>
+      match ctx.funcSigs.find? (fun p => p.1 == n) with
+      | some s => some s
+      | none => ctx.externSigs.find? (fun p => p.1 == n)
+  | .field _ _ n => ctx.funcSigs.find? (fun p => p.1 == n)
+  | _ => none
+
+partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
+    (e : Zjson.JsonSurface.Syntax.Expr) : Except String (Expr × Ty) :=
+  let sp := if top then ctx.spans.topExprSpan else ctx.spans.exprSpan
+  match e with
+  | .intLit _ v =>
+      let ty := expected.getD Ty.usize
+      match ty with
+      | .int _ b =>
+          if v < 2 ^ b then .ok (.intLit sp ty v, ty)
+          else .error s!"integer literal {v} out of range for {reprStr ty}"
+      | _ => .error "integer literal at non-integer type"
+  | .charLit _ txt =>
+      let ty := expected.getD Ty.u8
+      match decodeCharLit txt, ty with
+      | some v, .int _ b =>
+          if v < 2 ^ b then .ok (.intLit sp ty v, ty)
+          else .error s!"character literal out of range for {reprStr ty}"
+      | none, _ => .error s!"unsupported character literal {txt}"
+      | _, _ => .error "character literal at non-integer type"
+  | .boolLit _ b =>
+      match expected with
+      | none => .ok (.boolLit sp b, .bool)
+      | some .bool => .ok (.boolLit sp b, .bool)
+      | some t => .error s!"bool literal where {reprStr t} expected"
+  | .nullLit _ =>
+      match expected with
+      | some ty@(.optional _) => .ok (.nullLit sp ty, ty)
+      | _ => .error "null literal needs an expected optional type"
+  | .orelseExpr _ e d =>
+      let resTy? : Option Ty :=
+        match expected with
+        | some t => some t
+        | none =>
+            match inferEncTy ctx e with
+            | some (.optional t) => some t
+            | _ => none
+      match resTy? with
+      | none => .error "cannot infer orelse result type"
+      | some t =>
+          match encodeEncExpr ctx false (some (.optional t)) e,
+                encodeEncExpr ctx false (some t) d with
+          | .ok (ee, ety), .ok (de, dty) =>
+              if ety == .optional t && dty == t then
+                let res : Expr := .orelseE sp t ee de
+                match expected with
+                | none => .ok (res, t)
+                | some T =>
+                    if T == t then .ok (res, t)
+                    else if castOK .ascribe t T then
+                      .ok (.cast sp .ascribe T res, T)
+                    else .error s!"orelse result {reprStr t} where {reprStr T} expected"
+              else .error "orelse operand type mismatch in Z0 source encoder"
+          | .error msg, _ => .error msg
+          | _, .error msg => .error msg
+  | .call _ callee args =>
+      let step : Zjson.JsonSurface.Syntax.Expr × Ty → Except String Expr :=
+        fun xt =>
+          match encodeEncExpr ctx false (some xt.2) xt.1 with
+          | .error msg => .error msg
+          | .ok (xe, xety) =>
+              if xety == xt.2 then .ok xe
+              else .error "call argument type mismatch in Z0 source encoder"
+      match callee with
+      | .ident _ n =>
+          match ctx.funcSigs.find? (fun p => p.1 == n) with
+          | some (_, fid, ps, ret) =>
+              if args.size ≠ ps.length then
+                .error s!"call {n} arity mismatch"
+              else
+                match (args.toList.zip ps).mapM step with
+                | .error msg => .error msg
+                | .ok aes => encCallResult sp fid ret aes expected
+          | none =>
+              match ctx.externSigs.find? (fun p => p.1 == n) with
+              | none => .error "unsupported call target in Z0 source encoder"
+              | some (_, fid, ps, ret) =>
+                  if args.size ≠ ps.length then
+                    .error s!"extern call {n} arity mismatch"
+                  else
+                    match (args.toList.zip ps).mapM step with
+                    | .error msg => .error msg
+                    | .ok aes => encCallResultWith true sp fid ret aes expected
+      | .field _ recv name =>
+          match ctx.funcSigs.find? (fun p => p.1 == name) with
+          | none => .error "unsupported call target in Z0 source encoder"
+          | some (_, fid, (rty :: rest), ret) =>
+              if args.size ≠ rest.length then
+                .error s!"call {name} arity mismatch"
+              else
+                match encodeEncExpr ctx false (some rty) recv with
+                | .error msg => .error msg
+                | .ok (recvE, recvTy) =>
+                    if recvTy == rty then
+                      match (args.toList.zip rest).mapM step with
+                      | .error msg => .error msg
+                      | .ok argEs =>
+                          encCallResult sp fid ret (recvE :: argEs) expected
+                    else .error "method receiver type mismatch in Z0 source encoder"
+          | some (_, _, [], _) =>
+              .error "method call on function with no receiver parameter"
+      | _ => .error "unsupported call target in Z0 source encoder"
+  | .ident _ n =>
+      match lookupAddrPointer ctx n with
+      | some (pid, ty) =>
+          let res : Expr := .deref sp ty (.local sp pid (.ptr false ty))
+          match expected with
+          | some t =>
+              if ty == t then .ok (res, ty)
+              else .error s!"local {n} has type {reprStr ty}, expected {reprStr t}"
+          | none => .ok (res, ty)
+      | none =>
+          match lookupLocal ctx n with
+          | some p =>
+              let ty := p.2.1
+              match expected with
+              | some t =>
+                  if ty == t then .ok (.local sp p.1 ty, ty)
+                  else if castOK .ascribe ty t then
+                    .ok (.cast sp .ascribe t (.local sp p.1 ty), t)
+                  else .error s!"local {n} has type {reprStr ty}, expected {reprStr t}"
+              | none => .ok (.local sp p.1 ty, ty)
+          | none =>
+              match ctx.globals.find? (fun g => g.name == n) with
+              | some g =>
+                  match expected with
+                  | some t => if g.ty == t then
+                        .ok (.comptimeConst sp g.ty g.name, g.ty)
+                      else .error s!"global {n} has type {reprStr g.ty}, expected {reprStr t}"
+                  | none => .ok (.comptimeConst sp g.ty g.name, g.ty)
+              | none =>
+                  match ctx.tables.find? (fun d => d.name == n) with
+                  | some d =>
+                      match expected with
+                      | some t => if d.ty == t then
+                            .ok (.tableConst sp d.ty d.name, d.ty)
+                          else .error s!"table {n} has type {reprStr d.ty}, expected {reprStr t}"
+                      | none => .ok (.tableConst sp d.ty d.name, d.ty)
+                  | none => .error s!"unbound name {n}"
+  | .ifExpr _ cond thenE elseE =>
+      let branchTy? : Option Ty :=
+        match expected with
+        | some t => some t
+        | none =>
+            match inferEncTy ctx thenE, inferEncTy ctx elseE with
+            | some a, some b => if a == b then some a else none
+            | some a, none => some a
+            | none, some b => some b
+            | none, none => none
+      match branchTy? with
+      | none => .error "cannot infer if expression branch type"
+      | some ty =>
+          match encodeEncExpr ctx false (some .bool) cond with
+          | .error msg => .error msg
+          | .ok (ce, _) =>
+              match encodeEncExpr ctx false (some ty) thenE with
+              | .error msg => .error msg
+              | .ok (te, _) =>
+                  match encodeEncExpr ctx false (some ty) elseE with
+                  | .error msg => .error msg
+                  | .ok (ee, _) => .ok (.ifE sp ty ce te ee, ty)
+  | .bin _ op lhs rhs =>
+      match zBinOp? op with
+      | none => .error s!"unsupported binary operator in source encoding"
+      | some zop =>
+          if isCmpOp op then
+            let operandTy? :=
+              match inferEncTy ctx lhs with
+              | some t => some t
+              | none => inferEncTy ctx rhs
+            match operandTy? with
+            | none => .error "cannot infer comparison operand type"
+            | some ot =>
+                let resultTy : Ty :=
+                  match ot with
+                  | .vector n _ => .vector n .bool
+                  | _ => .bool
+                match encodeEncExpr ctx false (some ot) lhs,
+                      encodeEncExpr ctx false (some ot) rhs with
+                | .ok (a, _), .ok (b, _) =>
+                    .ok (.binop sp resultTy zop a b, resultTy)
+                | .error msg, _ => .error msg
+                | _, .error msg => .error msg
+          else if op == .andOp || op == .orOp then
+            match encodeEncExpr ctx false (some .bool) lhs,
+                  encodeEncExpr ctx false (some .bool) rhs with
+            | .ok (a, _), .ok (b, _) =>
+                .ok (.binop sp .bool zop a b, .bool)
+            | .error msg, _ => .error msg
+            | _, .error msg => .error msg
+          else
+            let ty? :=
+              match expected with
+              | some t => some t
+              | none =>
+                  match inferEncTy ctx lhs with
+                  | some t => some t
+                  | none => inferEncTy ctx rhs
+            match ty? with
+            | none => .error "cannot infer binary operand type"
+            | some ot =>
+                let isPtrAdd : Bool := op == .add && ot.ptrAddOK
+                let allowed : Bool :=
+                  isPtrAdd || ot.isUnsigned ||
+                    (match op, ot with
+                     | .bitAnd, .vector _ e => e == .bool || e.isUnsigned
+                     | .bitOr, .vector _ e => e == .bool || e.isUnsigned
+                     | _, _ => false)
+                if !allowed then
+                  .error s!"binary operator at non-unsigned type {reprStr ot}"
+                else if isPtrAdd then
+                  match encodeEncExpr ctx false (some ot) lhs,
+                        encodeEncExpr ctx false none rhs with
+                  | .ok (a, _), .ok (b, bty) =>
+                      if bty.isUnsigned then
+                        .ok (.binop sp ot .add a b, ot)
+                      else
+                        .error s!"pointer offset at non-unsigned type {reprStr bty}"
+                  | .error msg, _ => .error msg
+                  | _, .error msg => .error msg
+                else
+                  match encodeEncExpr ctx false (some ot) lhs,
+                        encodeEncExpr ctx false (some ot) rhs with
+                  | .ok (a, _), .ok (b, _) =>
+                      .ok (.binop sp ot zop a b, ot)
+                  | .error msg, _ => .error msg
+                  | _, .error msg => .error msg
+  | .index _ base idx =>
+      match encodeEncExpr ctx false none base with
+      | .error msg => .error msg
+      | .ok (be, bty) =>
+          match bty.indexElem? with
+          | none => .error s!"index of non-indexable type {reprStr bty}"
+          | some elem =>
+              let encIdx : Except String (Expr × Ty) :=
+                match encodeEncExpr ctx false none idx with
+                | .ok r => .ok r
+                | .error _ => encodeEncExpr ctx false (some Ty.usize) idx
+              match encIdx with
+              | .error msg => .error msg
+              | .ok (ie, _) =>
+                  let indexed := Expr.index sp elem be ie
+                  match expected with
+                  | none => .ok (indexed, elem)
+                  | some t =>
+                      if elem == t then .ok (indexed, elem)
+                      else if castOK .ascribe elem t then
+                        .ok (.cast sp .ascribe t indexed, t)
+                      else .error s!"index at {reprStr elem} where {reprStr t} expected"
+  | .structLit _ tyName fields =>
+      let ty? :=
+        match tyName with
+        | some n =>
+            match ctx.types.find? (fun p : String × Ty => p.1 == n) with
+            | some (_, ty) => some ty
+            | none => none
+        | none => expected
+      match ty? with
+      | none => .error "struct literal has no resolvable type"
+      | some tys =>
+          match tys with
+          | .strct sname _ fts =>
+              let rec go (acc : List (String × Expr))
+                  (fs : List Zjson.JsonSurface.Syntax.FieldInit) :
+                  Except String (List (String × Expr)) :=
+                match fs with
+                | [] => .ok acc.reverse
+                | f :: rest =>
+                    match f with
+                    | .mk fname _ fval _ =>
+                        if acc.any (fun p : String × Expr => p.1 == fname) then
+                          .error s!"duplicate field {fname}"
+                        else
+                          match fts.find? (fun p : String × Ty => p.1 == fname) with
+                          | none => .error s!"unknown field {fname}"
+                          | some (_, fty) =>
+                              match encodeEncExpr ctx false (some fty) fval with
+                              | .error msg => .error msg
+                              | .ok (fe, _) => go ((fname, fe) :: acc) rest
+              let rec complete (provided : List (String × Expr))
+                  (acc : List (String × Expr))
+                  (rest : List (String × Ty)) : Except String (List (String × Expr)) :=
+                match rest with
+                | [] => .ok acc
+                | (fname, fty) :: more =>
+                    match provided.find? (fun p : String × Expr => p.1 == fname) with
+                    | some (_, fe) => complete provided (acc ++ [(fname, fe)]) more
+                    | none =>
+                        match ctx.defaults.find?
+                            (fun p : String × List (String × Nat) => p.1 == sname) with
+                        | some (_, defs) =>
+                            match defs.find? (fun p : String × Nat => p.1 == fname) with
+                            | some (_, dv) =>
+                                match defaultFieldExpr sp fty dv with
+                                | .error msg => .error msg
+                                | .ok de => complete provided (acc ++ [(fname, de)]) more
+                            | none => .error s!"missing field {fname} and no default"
+                        | none => .error s!"missing field {fname} and no default"
+              match go [] fields.toList with
+              | .error msg => .error msg
+              | .ok fieldsZ =>
+                  match complete fieldsZ [] fts with
+                  | .error msg => .error msg
+                  | .ok fieldsC =>
+                      if fieldsC.length = fts.length then
+                        .ok (.structLit sp tys fieldsC, tys)
+                      else .error "struct literal field count mismatch"
+          | _ => .error "struct literal at non-struct type"
+  | .field _ base name =>
+      match base with
+      | .ident _ "error" =>
+          match expected with
+          | none => .error "error literal needs an expected error-union type"
+          | some ty =>
+              match ty, ctx.errorNames.find? (fun p : String × Nat => p.1 == name) with
+              | .errorUnion errs _, some (_, code) =>
+                  if errs.contains code then .ok (.errLit sp ty code, ty)
+                  else .error s!"error {name} is not in the expected error set"
+              | .errorUnion _ _, none =>
+                  .error s!"unknown error name {name}"
+              | _, _ => .error "error literal at non-error-union type"
+      | .ident _ "sink" =>
+          match ctx.globals.find? (fun g => g.name == name) with
+          | none => .error s!"unknown sink constant {name}"
+          | some g =>
+              match expected with
+              | some t =>
+                  if g.ty == t then .ok (.comptimeConst sp g.ty g.name, g.ty)
+                  else .error s!"sink constant {name} has type {reprStr g.ty}, expected {reprStr t}"
+              | none => .ok (.comptimeConst sp g.ty g.name, g.ty)
+      | _ =>
+          match encodeEncExpr ctx false none base with
+          | .error msg => .error msg
+          | .ok (be, bty) =>
+              let fieldTy? : Option Ty :=
+                match bty with
+                | .strct _ _ _ => bty.fieldType? name
+                | .ptr _ elem => elem.fieldType? name
+                | _ => none
+              match fieldTy? with
+              | none => .error s!"unknown field {name} on {reprStr bty}"
+              | some fty =>
+                  let readable : Bool := encPtrFieldOK ctx bty name fty
+                  if !readable then
+                    .error s!"pointer field read of non-scalar or unlaid-out field {name}"
+                  else
+                    let res : Expr := .field sp fty be name
+                    match expected with
+                    | none => .ok (res, fty)
+                    | some t =>
+                        if fty == t then .ok (res, fty)
+                        else if castOK .ascribe fty t then
+                          .ok (.cast sp .ascribe t res, t)
+                        else .error s!"field {name} at {reprStr fty} where {reprStr t} expected"
+  | .unary _ .not e =>
+      match encodeEncExpr ctx false (some .bool) e with
+      | .error msg => .error msg
+      | .ok (ee, _) => .ok (.unop sp .bool .not ee, .bool)
+  | .unary _ .addrOf e =>
+      match e with
+      | .ident _ n =>
+          match lookupAddrPointer ctx n with
+          | some (pid, ty) =>
+              let ptrTy : Ty := .ptr false ty
+              match expected with
+              | some t =>
+                  if t != ptrTy then
+                    .error "addrOf result type mismatch in Z0 source encoder"
+                  else .ok (.local sp pid ptrTy, ptrTy)
+              | none => .ok (.local sp pid ptrTy, ptrTy)
+          | none =>
+              match lookupLocal ctx n with
+              | none => .error s!"addrOf of unbound local {n}"
+              | some (id, ty, mt) =>
+                  if mt != .var then
+                    .error s!"addrOf of const local {n} is not encoded"
+                  else
+                    let ptrTy : Ty := .ptr false ty
+                    match expected with
+                    | some t =>
+                        if t != ptrTy then
+                          .error "addrOf result type mismatch in Z0 source encoder"
+                        else .ok (.addrOf sp ptrTy (.local sp id ty), ptrTy)
+                    | none => .ok (.addrOf sp ptrTy (.local sp id ty), ptrTy)
+      | _ => .error "addrOf requires a direct mutable local in Z0 source encoder"
+  | .unary _ .bitNot e =>
+      let ty? : Option Ty :=
+        match expected with
+        | some t => some t
+        | none => inferEncTy ctx e
+      match ty? with
+      | none => .error "cannot infer bitNot operand type"
+      | some ty =>
+          if !ty.isUnsigned then
+            .error s!"bitNot at non-unsigned type {reprStr ty}"
+          else
+            match encodeEncExpr ctx false (some ty) e with
+            | .error msg => .error msg
+            | .ok (ee, ety) =>
+                if ety == ty then .ok (.unop sp ty .bitNot ee, ty)
+                else .error s!"bitNot operand has type {reprStr ety}, expected {reprStr ty}"
+  | .deref _ e =>
+      match encodeEncExpr ctx false none e with
+      | .error msg => .error msg
+      | .ok (ee, ety) =>
+          match ety.ptrElem? with
+          | none => .error s!"deref of non-pointer type {reprStr ety}"
+          | some elem =>
+              match expected with
+              | none => .ok (.deref sp elem ee, elem)
+              | some t =>
+                  if elem == t then .ok (.deref sp elem ee, elem)
+                  else if castOK .ascribe elem t then
+                    .ok (.cast sp .ascribe t (.deref sp elem ee), t)
+                  else .error s!"deref at {reprStr elem} where {reprStr t} expected"
+  | .builtin _ .asCast (.asArg t e) =>
+      match resolveEncTy ctx.types t with
+      | .error msg => .error msg
+      | .ok ty =>
+          let inner : Except String (Expr × Ty) :=
+            match inferEncTy ctx e with
+            | some src =>
+                if src == ty then encodeEncExpr ctx false (some ty) e
+                else if castOK .ascribe src ty then
+                  encodeEncExpr ctx false (some src) e
+                else .error s!"cannot ascribe {reprStr src} to {reprStr ty}"
+            | none => encodeEncExpr ctx false (some ty) e
+          match inner with
+          | .error msg => .error msg
+          | .ok (ee, _) => .ok (.cast sp .ascribe ty ee, ty)
+  | .builtin _ .splat (.exprs args) =>
+      if args.size ≠ 1 then .error "splat arity"
+      else
+        match expected with
+        | none => .error "splat needs an expected vector or array type"
+        | some ty =>
+            match ty with
+            | .vector _ elem =>
+                match args[0]? with
+                | none => .error "splat arity"
+                | some arg =>
+                    match encodeEncExpr ctx false (some elem) arg with
+                    | .error msg => .error msg
+                    | .ok (ae, _) => .ok (.builtin sp ty .splat [ae], ty)
+            | .array _ elem =>
+                match args[0]? with
+                | none => .error "splat arity"
+                | some arg =>
+                    match encodeEncExpr ctx false (some elem) arg with
+                    | .error msg => .error msg
+                    | .ok (ae, _) => .ok (.builtin sp ty .splat [ae], ty)
+            | _ => .error "splat expects a vector or array type"
+  | .builtin _ .bitCast (.exprs args) =>
+      if args.size ≠ 1 then .error "bitCast arity"
+      else
+        match expected with
+        | none => .error "bitCast needs an expected type"
+        | some ty =>
+            match args[0]? with
+            | none => .error "bitCast arity"
+            | some arg =>
+                match encodeEncExpr ctx false none arg with
+                | .error msg => .error msg
+                | .ok (inner, srcTy) =>
+                    if castOK .bitCast srcTy ty then
+                      .ok (.cast sp .bitCast ty inner, ty)
+                    else .error "bitCast types are not compatible"
+  | .builtin _ .ptrCast (.exprs args) =>
+      if args.size ≠ 1 then .error "ptrCast arity"
+      else
+        match expected with
+        | none => .error "ptrCast needs an expected pointer type"
+        | some ty =>
+            if !ty.isPointer then .error "ptrCast target is not a pointer"
+            else
+              match args[0]? with
+              | none => .error "ptrCast arity"
+              | some arg =>
+                  match encodeEncExpr ctx false none arg with
+                  | .error msg => .error msg
+                  | .ok (ee, _) => .ok (.cast sp .ptrCast ty ee, ty)
+  | .builtin _ .intCast (.exprs args) =>
+      if args.size ≠ 1 then .error "intCast arity"
+      else
+        match expected with
+        | none => .error "intCast needs an expected type"
+        | some ty =>
+            match args[0]? with
+            | none => .error "intCast arity"
+            | some arg =>
+                match encodeEncExpr ctx false none arg with
+                | .error msg => .error msg
+                | .ok (ee, _) => .ok (.cast sp .intCast ty ee, ty)
+  | .builtin _ .truncate (.exprs args) =>
+      if args.size ≠ 1 then .error "truncate arity"
+      else
+        match expected with
+        | none => .error "truncate needs an expected type"
+        | some ty =>
+            match args[0]? with
+            | none => .error "truncate arity"
+            | some arg =>
+                match encodeEncExpr ctx false none arg with
+                | .error msg => .error msg
+                | .ok (ee, _) => .ok (.cast sp .truncate ty ee, ty)
+  | .builtin _ .ctz (.exprs args) =>
+      if args.size ≠ 1 then .error "ctz arity"
+      else
+        match args[0]? with
+        | none => .error "ctz arity"
+        | some arg =>
+            match encodeEncExpr ctx false none arg with
+            | .error msg => .error msg
+            | .ok (ae, aty) =>
+                if !aty.isUnsigned then
+                  .error s!"ctz argument at non-unsigned type {reprStr aty}"
+                else
+                  match expected with
+                  | none => .ok (.builtin sp aty .ctz [ae], aty)
+                  | some t =>
+                      if t == aty then
+                        .ok (.builtin sp aty .ctz [ae], aty)
+                      else if castOK .ascribe aty t then
+                        .ok (.cast sp .ascribe t (.builtin sp aty .ctz [ae]), t)
+                      else
+                        .error s!"ctz result {reprStr aty} where {reprStr t} expected"
+  | .builtin _ .reduceOr (.exprs args) =>
+      if args.size ≠ 1 then .error "reduce arity"
+      else
+        match args[0]? with
+        | none => .error "reduce arity"
+        | some arg =>
+            match encodeEncExpr ctx false none arg with
+            | .error msg => .error msg
+            | .ok (ae, aty) =>
+                match aty with
+                | .vector _ elem =>
+                    if !elem.isUnsigned then
+                      .error s!"reduce element at non-unsigned type {reprStr elem}"
+                    else
+                      let res : Expr := .builtin sp elem .reduceOr [ae]
+                      match expected with
+                      | none => .ok (res, elem)
+                      | some t =>
+                          if t == elem then .ok (res, elem)
+                          else if castOK .ascribe elem t then
+                            .ok (.cast sp .ascribe t res, t)
+                          else
+                            .error s!"reduce result {reprStr elem} where {reprStr t} expected"
+                | _ => .error "reduce expects a vector argument"
+  | .switchExpr _ scrut arms dflt =>
+      match inferEncTy ctx scrut with
+      | none => .error "cannot infer switch scrutinee type"
+      | some scrutTy =>
+          let resultTy? : Option Ty :=
+            match expected with
+            | some t => some t
+            | none =>
+                match arms.toList with
+                | Zjson.JsonSurface.Syntax.SwitchArm.mk _ body _ :: _ =>
+                    inferEncTy ctx body
+                | [] => inferEncTy ctx dflt
+          match resultTy? with
+          | none => .error "cannot infer switch result type"
+          | some resultTy =>
+              match encodeEncExpr ctx false (some scrutTy) scrut with
+              | .error msg => .error msg
+              | .ok (se, _) =>
+                  let rec encArms
+                      (xs : List Zjson.JsonSurface.Syntax.SwitchArm)
+                      (acc : List (Pat × Expr)) :
+                      Except String (List (Pat × Expr)) :=
+                    match xs with
+                    | [] => .ok acc.reverse
+                    | Zjson.JsonSurface.Syntax.SwitchArm.mk pat body _ :: rest =>
+                        match encSwitchPat? ctx scrutTy pat with
+                        | none => .error "unsupported switch pattern in Z0 source encoder"
+                        | some pz =>
+                            match encodeEncExpr ctx false (some resultTy) body with
+                            | .error msg => .error msg
+                            | .ok (be, _) => encArms rest ((pz, be) :: acc)
+                  match encArms arms.toList [] with
+                  | .error msg => .error msg
+                  | .ok armsZ =>
+                      match encodeEncExpr ctx false (some resultTy) dflt with
+                      | .error msg => .error msg
+                      | .ok (de, _) =>
+                          .ok (.switchE sp resultTy se armsZ (some de), resultTy)
+  | .retExpr _ _ =>
+      .error "return expression outside an if-expression initializer in Z0 source encoder"
+  | _ => .error "unsupported expression form in Z0 source encoder"
+
+private def exprHasRetIf (e : Zjson.JsonSurface.Syntax.Expr) : Bool :=
+  match e with
+  | .retExpr _ _ => true
+  | .ifExpr _ c t f => exprHasRetIf c || exprHasRetIf t || exprHasRetIf f
+  | _ => false
+
+private def resolveRetIfTy (ctx : EncCtx) (name : String)
+    (ty? : Option Zjson.JsonSurface.Syntax.Ty) : Except String Ty :=
+  match ty? with
+  | some t =>
+      match resolveEncTy ctx.types t with
+      | .ok ty => .ok ty
+      | .error _ => .error s!"cannot resolve type of local {name}"
+  | none =>
+      match ctx.comptimeLocalTypes.find? (fun p : String × Ty => p.1 == name) with
+      | some (_, ty) => .ok ty
+      | none => .error s!"return-in-if initializer for {name} needs an annotated type"
+
+private def scalarDefaultExpr (sp : Span) (ty : Ty) : Except String Expr :=
+  match ty with
+  | .int _ _ => .ok (.intLit sp ty 0)
+  | .bool => .ok (.boolLit sp false)
+  | _ => .error "return-in-if initializer requires a scalar local type"
+
+partial def encodeInitTree (ctx : EncCtx) (id : LocalId) (ty : Ty)
+    (e : Zjson.JsonSurface.Syntax.Expr) : Except String Stmt :=
+  match e with
+  | .retExpr _ value =>
+      match encodeEncExpr ctx false (some ctx.retTy) value with
+      | .error msg => .error msg
+      | .ok (ve, _) => .ok (.ret ctx.spans.stmtSpan ve)
+  | .ifExpr _ cond thenE elseE =>
+      match encodeEncExpr ctx false (some .bool) cond with
+      | .error msg => .error msg
+      | .ok (ce, _) =>
+          match encodeInitTree ctx id ty thenE with
+          | .error msg => .error msg
+          | .ok tS =>
+              match encodeInitTree ctx id ty elseE with
+              | .error msg => .error msg
+              | .ok eS => .ok (.ite ctx.spans.stmtSpan ce tS eS)
+  | _ =>
+      match encodeEncExpr ctx false (some ty) e with
+      | .error msg => .error msg
+      | .ok (ve, _) => .ok (.assign ctx.spans.stmtSpan id ve)
+
+private def encodeLocalInit (ctx : EncCtx) (name : String)
+    (ty? : Option Zjson.JsonSurface.Syntax.Ty)
+    (init : Zjson.JsonSurface.Syntax.Expr) : Except String (Ty × Expr) :=
+  match ty? with
+  | some t =>
+      match resolveEncTy ctx.types t with
+      | .ok ty =>
+          match encodeEncExpr ctx false (some ty) init with
+          | .error msg => .error msg
+          | .ok (ie, _) => .ok (ty, ie)
+      | .error _ => .error s!"cannot resolve type of local {name}"
+  | none =>
+      match inferEncTy ctx init with
+      | some ty =>
+          match encodeEncExpr ctx false (some ty) init with
+          | .error msg => .error msg
+          | .ok (ie, _) => .ok (ty, ie)
+      | none =>
+          match init with
+          | .intLit _ _ =>
+              match ctx.comptimeLocalTypes.find? (fun p : String × Ty => p.1 == name) with
+              | none => .error s!"cannot resolve type of local {name}"
+              | some (_, ty) =>
+                  match ty with
+                  | .int _ _ =>
+                      match encodeEncExpr ctx false (some ty) init with
+                      | .error msg => .error msg
+                      | .ok (ie, _) => .ok (ty, ie)
+                  | _ => .error s!"comptime local type for {name} is not an integer type"
+          | _ => .error s!"cannot resolve type of local {name}"
+
+mutual
+
+/-- Encode a control-flow branch: a block's statements, or one statement. -/
+partial def encodeEncBranch (ctx : EncCtx)
+    (b : Zjson.JsonSurface.Syntax.Branch) : Except String Stmt :=
+  match b with
+  | .block blk =>
+      match blk with
+      | .mk stmts _ => encodeEncBlockStmts ctx stmts.toList
+  | .stmt st => encodeEncBlockStmts ctx [st]
+
+partial def encodeEncBlockStmts (ctx : EncCtx)
+    (ss : List Zjson.JsonSurface.Syntax.Stmt) : Except String Stmt :=
+  match ss with
+  | [] => .ok (.skip ctx.spans.stmtSpan)
+  | s :: rest =>
+      match s with
+      | .ret _ none =>
+          let r : Stmt := .ret ctx.spans.stmtSpan (.unitLit ctx.spans.exprSpan)
+          match encodeEncBlockStmts ctx rest with
+          | .error msg => .error msg
+          | .ok restE =>
+              if rest.isEmpty then .ok r
+              else .ok (.seq ctx.spans.stmtSpan r restE)
+      | .ret _ (some e) =>
+          let enc : Except String (Expr × Ty) :=
+            match encodeEncExpr ctx true (some ctx.retTy) e with
+            | .ok r => .ok r
+            | .error msg =>
+                match ctx.retTy with
+                | .errorUnion retErrs ok =>
+                    match encodeEncExpr ctx true (some ok) e with
+                    | .ok r => .ok r
+                    | .error msgOk =>
+                        match e with
+                        | .call _ callee _ =>
+                            match callSig? ctx callee with
+                            | some (_, _, _, .errorUnion errs' .unit) =>
+                                if errs'.subset retErrs then
+                                  match encodeEncExpr ctx true none e with
+                                  | .ok r => .ok r
+                                  | .error msgCall => .error msgCall
+                                else .error msgOk
+                            | _ => .error msgOk
+                        | _ => .error msgOk
+                | _ => .error msg
+          match enc with
+          | .error msg => .error msg
+          | .ok (ee, _) =>
+              let r : Stmt := .ret ctx.spans.stmtSpan ee
+              match encodeEncBlockStmts ctx rest with
+              | .error msg => .error msg
+              | .ok restE =>
+                  if rest.isEmpty then .ok r
+                  else .ok (.seq ctx.spans.stmtSpan r restE)
+      | .letConst _ name ty? init =>
+          if exprHasRetIf init then
+            match resolveRetIfTy ctx name ty? with
+            | .error msg => .error msg
+            | .ok ty =>
+                match scalarDefaultExpr ctx.spans.exprSpan ty with
+                | .error msg => .error msg
+                | .ok defaultVal =>
+                    let id := ctx.next
+                    let ctx' := { ctx with
+                      locals := (name, id, ty, .var) :: ctx.locals
+                      addrPointers := ctx.addrPointers.filter
+                        (fun p : String × LocalId × Ty => p.1 != name)
+                      next := ctx.next + 1 }
+                    match encodeInitTree ctx' id ty init with
+                    | .error msg => .error msg
+                    | .ok tree =>
+                        match encodeEncBlockStmts ctx' rest with
+                        | .error msg => .error msg
+                        | .ok restE =>
+                            let body :=
+                              if rest.isEmpty then tree
+                              else .seq ctx.spans.stmtSpan tree restE
+                            .ok (.decl ctx.spans.stmtSpan .var id ty defaultVal body)
+          else
+            match encodeLocalInit ctx name ty? init with
+            | .error msg => .error msg
+            | .ok (ty, ie) =>
+                let id := ctx.next
+                let ctx' := { ctx with
+                  locals := (name, id, ty, .const) :: ctx.locals
+                  addrPointers := ctx.addrPointers.filter
+                    (fun p : String × LocalId × Ty => p.1 != name)
+                  next := ctx.next + 1 }
+                match encodeEncBlockStmts ctx' rest with
+                | .error msg => .error msg
+                | .ok body =>
+                    .ok (.decl ctx.spans.stmtSpan .const id ty ie body)
+      | .letVar _ name ty? init =>
+          if ctx.addrTaken.contains name then
+            if exprHasRetIf init then
+              .error s!"address-taken local {name} with return-in-if initializer is not modeled in Z0 source encoder"
+            else
+              match encodeLocalInit ctx name ty? init with
+              | .error msg => .error msg
+              | .ok (ty, ie) =>
+                  let id := ctx.next
+                  let ctx' := { ctx with
+                    addrPointers := (name, id, ty) ::
+                      ctx.addrPointers.filter
+                        (fun p : String × LocalId × Ty => p.1 != name)
+                    next := ctx.next + 1 }
+                  match encodeEncBlockStmts ctx' rest with
+                  | .error msg => .error msg
+                  | .ok bodyZ =>
+                      let sp := ctx.spans.stmtSpan
+                      .ok (.decl sp .var id (.ptr false ty)
+                        (.addrOf sp (.ptr false ty) ie) bodyZ)
+          else if exprHasRetIf init then
+            match resolveRetIfTy ctx name ty? with
+            | .error msg => .error msg
+            | .ok ty =>
+                match scalarDefaultExpr ctx.spans.exprSpan ty with
+                | .error msg => .error msg
+                | .ok defaultVal =>
+                    let id := ctx.next
+                    let ctx' := { ctx with
+                      locals := (name, id, ty, .var) :: ctx.locals
+                      addrPointers := ctx.addrPointers.filter
+                        (fun p : String × LocalId × Ty => p.1 != name)
+                      next := ctx.next + 1 }
+                    match encodeInitTree ctx' id ty init with
+                    | .error msg => .error msg
+                    | .ok tree =>
+                        match encodeEncBlockStmts ctx' rest with
+                        | .error msg => .error msg
+                        | .ok restE =>
+                            let body :=
+                              if rest.isEmpty then tree
+                              else .seq ctx.spans.stmtSpan tree restE
+                            .ok (.decl ctx.spans.stmtSpan .var id ty defaultVal body)
+          else
+            match encodeLocalInit ctx name ty? init with
+            | .error msg => .error msg
+            | .ok (ty, ie) =>
+                let id := ctx.next
+                let ctx' := { ctx with
+                  locals := (name, id, ty, .var) :: ctx.locals
+                  addrPointers := ctx.addrPointers.filter
+                    (fun p : String × LocalId × Ty => p.1 != name)
+                  next := ctx.next + 1 }
+                match encodeEncBlockStmts ctx' rest with
+                | .error msg => .error msg
+                | .ok body =>
+                    .ok (.decl ctx.spans.stmtSpan .var id ty ie body)
+      | .assign _ lhs .eq value =>
+          match lhs with
+          | .ident _ name =>
+              match lookupAddrPointer ctx name with
+              | some (pid, ty) =>
+                  let ptrTy : Ty := .ptr false ty
+                  match encodeEncExpr ctx false (some ty) value with
+                  | .error msg => .error msg
+                  | .ok (ve, _) =>
+                      let baseE := Expr.local ctx.spans.exprSpan pid ptrTy
+                      let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.store ctx.spans.stmtSpan baseE idxE ve) body)
+              | none =>
+                  match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
+                  | none => .error s!"unbound assignment target {name}"
+                  | some (_, id, ty, mt) =>
+                      if mt != .var then .error s!"assignment to const local {name}"
+                      else
+                        match encodeEncExpr ctx false (some ty) value with
+                        | .error msg => .error msg
+                        | .ok (ve, _) =>
+                            match encodeEncBlockStmts ctx rest with
+                            | .error msg => .error msg
+                            | .ok body =>
+                                .ok (.seq ctx.spans.stmtSpan
+                                  (.assign ctx.spans.stmtSpan id ve) body)
+          | .field _ base name =>
+              match base with
+              | .ident _ bname =>
+                  match pointerBase? ctx ctx.spans.exprSpan bname with
+                  | none => .error s!"unbound field assignment base {bname}"
+                  | some (baseE, bty) =>
+                      match bty with
+                      | .ptr false elem =>
+                          match elem.fieldType? name with
+                          | none => .error s!"unknown field {name}"
+                          | some fty =>
+                              match encodeEncExpr ctx false (some fty) value with
+                              | .error msg => .error msg
+                              | .ok (ve, _) =>
+                                  match encodeEncBlockStmts ctx rest with
+                                  | .error msg => .error msg
+                                  | .ok body =>
+                                      .ok (.seq ctx.spans.stmtSpan
+                                        (.storeField ctx.spans.stmtSpan baseE name ve) body)
+                      | _ => .error "field assignment base is not a mutable pointer"
+              | _ => .error "unsupported field assignment base"
+          | .deref _ (.ident _ bname) =>
+              match pointerBase? ctx ctx.spans.exprSpan bname with
+              | none => .error s!"unbound deref assignment base {bname}"
+              | some (baseE, bty) =>
+                  match bty with
+                  | .ptr false elem =>
+                      match encodeEncExpr ctx false (some elem) value with
+                      | .error msg => .error msg
+                      | .ok (ve, _) =>
+                          let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                          match encodeEncBlockStmts ctx rest with
+                          | .error msg => .error msg
+                          | .ok body =>
+                              .ok (.seq ctx.spans.stmtSpan
+                                (.store ctx.spans.stmtSpan baseE idxE ve) body)
+                  | _ => .error "deref assignment base is not a mutable pointer"
+          | _ => .error "unsupported assignment target in Z0 source encoder"
+      | .assign _ lhs .addEq value =>
+          match lhs with
+          | .ident _ name =>
+              match lookupAddrPointer ctx name with
+              | some (pid, ty) =>
+                  let ptrTy : Ty := .ptr false ty
+                  match encodeEncExpr ctx false (some ty) value with
+                  | .error msg => .error msg
+                  | .ok (ve, _) =>
+                      let ptrE := Expr.local ctx.spans.exprSpan pid ptrTy
+                      let oldE := Expr.deref ctx.spans.exprSpan ty ptrE
+                      let rhs := Expr.binop ctx.spans.exprSpan ty .add oldE ve
+                      let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.store ctx.spans.stmtSpan ptrE idxE rhs) body)
+              | none =>
+                  match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
+                  | none => .error s!"unbound assignment target {name}"
+                  | some (_, id, ty, mt) =>
+                      if mt != .var then .error s!"assignment to const local {name}"
+                      else
+                        match encodeEncExpr ctx false (some ty) value with
+                        | .error msg => .error msg
+                        | .ok (ve, _) =>
+                            let localE := Expr.local ctx.spans.exprSpan id ty
+                            let rhs := Expr.binop ctx.spans.exprSpan ty .add localE ve
+                            match encodeEncBlockStmts ctx rest with
+                            | .error msg => .error msg
+                            | .ok body =>
+                                .ok (.seq ctx.spans.stmtSpan
+                                  (.assign ctx.spans.stmtSpan id rhs) body)
+          | .field _ base name =>
+              match base with
+              | .ident _ bname =>
+                  match pointerBase? ctx ctx.spans.exprSpan bname with
+                  | none => .error s!"unbound field assignment base {bname}"
+                  | some (baseE, bty) =>
+                      match bty with
+                      | .ptr false elem =>
+                          match elem.fieldType? name with
+                          | none => .error s!"unknown field {name}"
+                          | some fty =>
+                              if !(fty.isUnsigned && fieldReadable? fty &&
+                                  encPtrFieldOK ctx bty name fty) then
+                                .error "field += target is not a modeled unsigned scalar pointer field"
+                              else
+                                match encodeEncExpr ctx false (some fty) value with
+                                | .error msg => .error msg
+                                | .ok (ve, _) =>
+                                    let readE := Expr.field ctx.spans.exprSpan fty baseE name
+                                    let rhs := Expr.binop ctx.spans.exprSpan fty .add readE ve
+                                    match encodeEncBlockStmts ctx rest with
+                                    | .error msg => .error msg
+                                    | .ok body =>
+                                        .ok (.seq ctx.spans.stmtSpan
+                                          (.storeField ctx.spans.stmtSpan baseE name rhs) body)
+                      | _ => .error "field assignment base is not a mutable pointer"
+              | _ => .error "unsupported field assignment base"
+          | _ => .error "unsupported += target in Z0 source encoder"
+      | .assign _ lhs .subEq value =>
+          match lhs with
+          | .ident _ name =>
+              match lookupAddrPointer ctx name with
+              | some (pid, ty) =>
+                  let ptrTy : Ty := .ptr false ty
+                  match encodeEncExpr ctx false (some ty) value with
+                  | .error msg => .error msg
+                  | .ok (ve, _) =>
+                      let ptrE := Expr.local ctx.spans.exprSpan pid ptrTy
+                      let oldE := Expr.deref ctx.spans.exprSpan ty ptrE
+                      let rhs := Expr.binop ctx.spans.exprSpan ty .sub oldE ve
+                      let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.store ctx.spans.stmtSpan ptrE idxE rhs) body)
+              | none =>
+                  match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
+                  | none => .error s!"unbound assignment target {name}"
+                  | some (_, id, ty, mt) =>
+                      if mt != .var then .error s!"assignment to const local {name}"
+                      else
+                        match encodeEncExpr ctx false (some ty) value with
+                        | .error msg => .error msg
+                        | .ok (ve, _) =>
+                            let localE := Expr.local ctx.spans.exprSpan id ty
+                            let rhs := Expr.binop ctx.spans.exprSpan ty .sub localE ve
+                            match encodeEncBlockStmts ctx rest with
+                            | .error msg => .error msg
+                            | .ok body =>
+                                .ok (.seq ctx.spans.stmtSpan
+                                  (.assign ctx.spans.stmtSpan id rhs) body)
+          | _ => .error "unsupported -= target in Z0 source encoder"
+      | .assign _ lhs .orEq value =>
+          match lhs with
+          | .ident _ name =>
+              match lookupAddrPointer ctx name with
+              | some (pid, ty) =>
+                  let ptrTy : Ty := .ptr false ty
+                  match encodeEncExpr ctx false (some ty) value with
+                  | .error msg => .error msg
+                  | .ok (ve, _) =>
+                      let ptrE := Expr.local ctx.spans.exprSpan pid ptrTy
+                      let oldE := Expr.deref ctx.spans.exprSpan ty ptrE
+                      let rhs := Expr.binop ctx.spans.exprSpan ty .bitOr oldE ve
+                      let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.store ctx.spans.stmtSpan ptrE idxE rhs) body)
+              | none =>
+                  match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
+                  | none => .error s!"unbound assignment target {name}"
+                  | some (_, id, ty, mt) =>
+                      if mt != .var then .error s!"assignment to const local {name}"
+                      else
+                        match encodeEncExpr ctx false (some ty) value with
+                        | .error msg => .error msg
+                        | .ok (ve, _) =>
+                            let localE := Expr.local ctx.spans.exprSpan id ty
+                            let rhs := Expr.binop ctx.spans.exprSpan ty .bitOr localE ve
+                            match encodeEncBlockStmts ctx rest with
+                            | .error msg => .error msg
+                            | .ok body =>
+                                .ok (.seq ctx.spans.stmtSpan
+                                  (.assign ctx.spans.stmtSpan id rhs) body)
+          | _ => .error "unsupported |= target in Z0 source encoder"
+      | .assign _ lhs .andEq value =>
+          match lhs with
+          | .ident _ name =>
+              match lookupAddrPointer ctx name with
+              | some (pid, ty) =>
+                  let ptrTy : Ty := .ptr false ty
+                  match encodeEncExpr ctx false (some ty) value with
+                  | .error msg => .error msg
+                  | .ok (ve, _) =>
+                      let ptrE := Expr.local ctx.spans.exprSpan pid ptrTy
+                      let oldE := Expr.deref ctx.spans.exprSpan ty ptrE
+                      let rhs := Expr.binop ctx.spans.exprSpan ty .bitAnd oldE ve
+                      let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.store ctx.spans.stmtSpan ptrE idxE rhs) body)
+              | none =>
+                  match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
+                  | none => .error s!"unbound assignment target {name}"
+                  | some (_, id, ty, mt) =>
+                      if mt != .var then .error s!"assignment to const local {name}"
+                      else
+                        match encodeEncExpr ctx false (some ty) value with
+                        | .error msg => .error msg
+                        | .ok (ve, _) =>
+                            let localE := Expr.local ctx.spans.exprSpan id ty
+                            let rhs := Expr.binop ctx.spans.exprSpan ty .bitAnd localE ve
+                            match encodeEncBlockStmts ctx rest with
+                            | .error msg => .error msg
+                            | .ok body =>
+                                .ok (.seq ctx.spans.stmtSpan
+                                  (.assign ctx.spans.stmtSpan id rhs) body)
+          | _ => .error "unsupported &= target in Z0 source encoder"
+      | .ifThen _ cond thenB elseB =>
+          match encodeEncExpr ctx false (some .bool) cond with
+          | .error msg => .error msg
+          | .ok (ce, _) =>
+              match encodeEncBranch ctx thenB with
+              | .error msg => .error msg
+              | .ok thenS =>
+                  match elseB with
+                  | none =>
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.ite ctx.spans.stmtSpan ce thenS
+                              (.skip ctx.spans.stmtSpan)) body)
+                  | some eb =>
+                      match encodeEncBranch ctx eb with
+                      | .error msg => .error msg
+                      | .ok elseS =>
+                          match encodeEncBlockStmts ctx rest with
+                          | .error msg => .error msg
+                          | .ok body =>
+                              .ok (.seq ctx.spans.stmtSpan
+                                (.ite ctx.spans.stmtSpan ce thenS elseS) body)
+      | .whileLoop _ cond body cont =>
+          match encodeEncExpr ctx false (some .bool) cond with
+          | .error msg => .error msg
+          | .ok (ce, _) =>
+              match encodeEncBranch ctx body with
+              | .error msg => .error msg
+              | .ok bodyS =>
+                  let fullBody : Except String Stmt :=
+                    match cont with
+                    | none => .ok bodyS
+                    | some cs =>
+                        match encodeEncBlockStmts ctx [cs] with
+                        | .error msg => .error msg
+                        | .ok csE =>
+                            .ok (.seq ctx.spans.stmtSpan bodyS csE)
+                  match fullBody with
+                  | .error msg => .error msg
+                  | .ok bodyFull =>
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.while ctx.spans.stmtSpan ce none bodyFull) body)
+      | .discard _ value =>
+          match encodeEncExpr ctx false none value with
+          | .error msg => .error msg
+          | .ok (ve, _) =>
+              match encodeEncBlockStmts ctx rest with
+              | .error msg => .error msg
+              | .ok body =>
+                  .ok (.seq ctx.spans.stmtSpan
+                    (.exprStmt ctx.spans.stmtSpan ve) body)
+      | .continueStmt _ =>
+          let c : Stmt := .cont ctx.spans.stmtSpan
+          match encodeEncBlockStmts ctx rest with
+          | .error msg => .error msg
+          | .ok restE =>
+              if rest.isEmpty then .ok c
+              else .ok (.seq ctx.spans.stmtSpan c restE)
+      | .breakStmt _ =>
+          let b : Stmt := .brk ctx.spans.stmtSpan
+          match encodeEncBlockStmts ctx rest with
+          | .error msg => .error msg
+          | .ok restE =>
+              if rest.isEmpty then .ok b
+              else .ok (.seq ctx.spans.stmtSpan b restE)
+      | .switchStmt _ scrut arms dflt =>
+          match inferEncTy ctx scrut with
+          | none => .error "cannot infer switch scrutinee type"
+          | some scrutTy =>
+              if !scrutTy.isInt then
+                .error s!"switch scrutinee has non-integer type {reprStr scrutTy}"
+              else
+                match encodeEncExpr ctx false (some scrutTy) scrut with
+                | .error msg => .error msg
+                | .ok (se, _) =>
+                    let rec encArms
+                        (xs : List Zjson.JsonSurface.Syntax.SwitchStmtArm)
+                        (acc : List (Pat × Stmt)) :
+                        Except String (List (Pat × Stmt)) :=
+                      match xs with
+                      | [] => .ok acc.reverse
+                      | Zjson.JsonSurface.Syntax.SwitchStmtArm.mk pat body _ :: rest =>
+                          match encSwitchPat? ctx scrutTy pat with
+                          | none => .error "unsupported switch pattern in Z0 source encoder"
+                          | some pz =>
+                              match encodeEncBranch ctx body with
+                              | .error msg => .error msg
+                              | .ok bs => encArms rest ((pz, bs) :: acc)
+                    match encArms arms.toList [] with
+                    | .error msg => .error msg
+                    | .ok armsZ =>
+                        match dflt with
+                        | none =>
+                            let sw : Stmt := .switchStmt ctx.spans.stmtSpan se armsZ none
+                            match encodeEncBlockStmts ctx rest with
+                            | .error msg => .error msg
+                            | .ok body =>
+                                if rest.isEmpty then .ok sw
+                                else .ok (.seq ctx.spans.stmtSpan sw body)
+                        | some db =>
+                            match encodeEncBranch ctx db with
+                            | .error msg => .error msg
+                            | .ok dfltZ =>
+                                let sw : Stmt := .switchStmt ctx.spans.stmtSpan se armsZ (some dfltZ)
+                                match encodeEncBlockStmts ctx rest with
+                                | .error msg => .error msg
+                                | .ok body =>
+                                    if rest.isEmpty then .ok sw
+                                    else .ok (.seq ctx.spans.stmtSpan sw body)
+      | _ => .error "unsupported statement form in Z0 source encoder"
+
+end
+
+partial def encodeEncFn (ctx : EncCtx) (fid : Nat)
+    (f : Zjson.JsonSurface.Syntax.FnDecl) : Except String Func :=
+  match f with
+  | .mk _ params retTy body _ _ isExtern callconv fspan =>
+      if isExtern then .error "extern function in Z0 source encoder"
+      else if callconv.isSome then .error "callconv in Z0 source encoder"
+      else
+        match resolveEncTy ctx.types retTy with
+        | .error msg => .error msg
+        | .ok ret =>
+            let rec encParams (i : Nat) (acc : List (String × LocalId × Ty × Mutability))
+                (ps : List Zjson.JsonSurface.Syntax.Param) :
+                Except String (List Param × List (String × LocalId × Ty × Mutability)) :=
+              match ps with
+              | [] =>
+                  let locals := acc.reverse
+                  .ok (locals.map (fun (_, id, ty, _) =>
+                    (⟨ctx.spans.paramSpan, id, ty⟩ : Param)), locals)
+              | p :: rest =>
+                  match p with
+                  | .mk pname pty _ isComptime =>
+                      if isComptime then .error "comptime parameter in Z0 source encoder"
+                      else
+                        match resolveEncTy ctx.types pty with
+                        | .error msg => .error msg
+                        | .ok ptyz =>
+                            encParams (i + 1)
+                              ((pname, i, ptyz, .const) :: acc) rest
+            match encParams 0 [] params.toList with
+            | .error msg => .error msg
+            | .ok (paramsZ, locals) =>
+                match body with
+                | none => .error "function without body in Z0 source encoder"
+                | some b =>
+                    match b with
+                    | .mk stmts _ =>
+                        let ctx' := { ctx with
+                          locals := locals
+                          addrTaken := addrTakenBlock b
+                          addrPointers := []
+                          next := params.size
+                          retTy := ret }
+                        match encodeEncBlockStmts ctx' stmts.toList with
+                        | .error msg => .error msg
+                        | .ok bodyZ =>
+                            .ok { span := ctx.spans.fnSpan
+                                  id := fid
+                                  params := paramsZ
+                                  ret := ret
+                                  body := bodyZ }
+
+private def fnDeclName (f : Zjson.JsonSurface.Syntax.FnDecl) : String :=
+  match f with
+  | .mk name _ _ _ _ _ _ _ _ => name
+
+def nextErrorCode (names : List (String × Nat)) : Nat :=
+  names.foldl (fun m p => max m (p.2 + 1)) 0
+
+def mergeErrorNames (acc : List (String × Nat))
+    (members : List (String × Nat)) : List (String × Nat) :=
+  members.foldl (fun a p =>
+    if a.any (fun q => q.1 == p.1) then a else a ++ [p]) acc
+
+def extendErrorNames (acc : List (String × Nat))
+    (names : List String) : List (String × Nat) :=
+  names.foldl (fun a nm =>
+    if a.any (fun q => q.1 == nm) then a
+    else a ++ [(nm, nextErrorCode a)]) acc
+
+/-- Resolve the `||`-separated parts of a source error-set declaration in
+declaration order: named aliases keep their members' codes, inline `error{…}`
+sets receive fresh codes after the accumulated members. -/
+def resolveErrorSetDecl (ctx : EncCtx)
+    (parts : List Zjson.JsonSurface.Syntax.ErrorSetPart) :
+    Except String (List (String × Nat)) :=
+  let rec go (resolved : List (String × Nat))
+      (ps : List Zjson.JsonSurface.Syntax.ErrorSetPart) :
+      Except String (List (String × Nat)) :=
+    match ps with
+    | [] => .ok resolved
+    | part :: more =>
+        match part with
+        | .alias _ aliasName =>
+            match ctx.errorSets.find? (fun p => p.1 == aliasName) with
+            | some (_, members) =>
+                go (mergeErrorNames resolved members) more
+            | none => .error s!"unknown error set {aliasName}"
+        | .inline _ names =>
+            go (extendErrorNames resolved names.toList) more
+  go [] parts
+
+partial def encodeEncItems (ctx : EncCtx)
+    (items : List Zjson.JsonSurface.Syntax.Item) (funcs : List Func) :
+    Except String (EncCtx × List Func) :=
+  match items with
+  | [] => .ok (ctx, funcs)
+  | it :: rest =>
+      match it with
+      | .constDecl _ _ name ty? init =>
+          match init with
+          | .anonStruct _ isExtern sItems =>
+              let rec fieldsOf (acc : List (String × Ty))
+                  (defs : List (String × Nat))
+                  (xs : List Zjson.JsonSurface.Syntax.StructItem) :
+                  Except String (List (String × Ty) × List (String × Nat)) :=
+                match xs with
+                | [] => .ok (acc.reverse, defs.reverse)
+                | .field fd :: more =>
+                    match fd with
+                    | .mk fname _ fty default _ =>
+                        match resolveEncTy ctx.types fty with
+                        | .error msg => .error msg
+                        | .ok ft =>
+                            let defs' :=
+                              match default.bind encLiteralNat? with
+                              | some v => (fname, v) :: defs
+                              | none => defs
+                            fieldsOf ((fname, ft) :: acc) defs' more
+                | .fnDecl _ :: more => fieldsOf acc defs more
+              match fieldsOf [] [] sItems.toList with
+              | .error msg => .error msg
+              | .ok (fields, defs) =>
+                  let strTy : Ty := .strct name isExtern fields
+                  let ctx1 := { ctx with
+                    types := (name, strTy) :: ctx.types
+                    defaults := (name, defs) :: ctx.defaults }
+                  let rec encStructFns (c : EncCtx) (fs : List Func)
+                      (xs : List Zjson.JsonSurface.Syntax.StructItem) :
+                      Except String (EncCtx × List Func) :=
+                    match xs with
+                    | [] => .ok (c, fs)
+                    | .fnDecl f :: more =>
+                        let fid := c.baseFuncs.length + fs.length
+                        match encodeEncFn c fid f with
+                        | .error msg => .error msg
+                        | .ok fn =>
+                            let c' := { c with
+                              funcSigs := c.funcSigs ++
+                                [(fnDeclName f, fid,
+                                  fn.params.map (fun p => p.ty), fn.ret)] }
+                            encStructFns c' (fs ++ [fn]) more
+                    | .field _ :: more => encStructFns c fs more
+                  match encStructFns ctx1 funcs sItems.toList with
+                  | .error msg => .error msg
+                  | .ok (c, fs) => encodeEncItems c rest fs
+          | _ =>
+              let ty? :=
+                match ty? with
+                | some t =>
+                    match resolveEncTy ctx.types t with
+                    | .ok tt => some tt
+                    | .error _ => none
+                | none => inferEncTy ctx init
+              match ty? with
+              | none => .error s!"cannot resolve global {name} type"
+              | some gty =>
+                  let value? : Option Nat :=
+                    match init with
+                    | .intLit _ v => some v
+                    | .boolLit _ b => some (if b then 1 else 0)
+                    | .charLit _ txt => decodeCharLit txt
+                    | _ => none
+                  match value? with
+                  | none => .error s!"unsupported general initializer for global {name}"
+                  | some v =>
+                      let g : GlobalDecl := ⟨name, gty, v⟩
+                      if !g.wf then .error s!"global {name} fails well-formedness"
+                      else encodeEncItems { ctx with globals := ctx.globals ++ [g] } rest funcs
+      | .errorSetDecl _ _ name parts =>
+          match resolveErrorSetDecl ctx parts.toList with
+          | .error msg => .error msg
+          | .ok members =>
+              let codes : ErrorSet := members.map (fun p => p.2)
+              let ty : Ty := .errorUnion codes .unit
+              let globalNames := mergeErrorNames ctx.errorNames members
+              let ctx' := { ctx with
+                types := (name, ty) :: ctx.types
+                errorSets := (name, members) :: ctx.errorSets
+                errorNames := globalNames }
+              encodeEncItems ctx' rest funcs
+      | .fnItem f =>
+          match f with
+          | .mk name params retTy body _ _ isExtern callconv _ =>
+              if isExtern then
+                if callconv.isSome then .error "callconv in Z0 source encoder"
+                else if body.isSome then .error "extern declaration with body in Z0 source encoder"
+                else
+                  let rec encExternParams (acc : List Ty)
+                      (ps : List Zjson.JsonSurface.Syntax.Param) : Except String (List Ty) :=
+                    match ps with
+                    | [] => .ok acc.reverse
+                    | p :: more =>
+                        match p with
+                        | .mk _ pty _ isComptime =>
+                            if isComptime then .error "comptime parameter in extern declaration"
+                            else
+                              match resolveEncTy ctx.types pty with
+                              | .error msg => .error msg
+                              | .ok ptyz => encExternParams (ptyz :: acc) more
+                  match encExternParams [] params.toList, resolveEncTy ctx.types retTy with
+                  | .error msg, _ => .error msg
+                  | _, .error msg => .error msg
+                  | .ok psZ, .ok retZ =>
+                      let fid := ctx.nextExtern + ctx.externs.length
+                      let decl : ExternDecl :=
+                        { id := fid, params := psZ, ret := retZ,
+                          variadic := false, cCall := true }
+                      let ctx' := { ctx with
+                        externs := ctx.externs ++ [decl]
+                        externSigs := ctx.externSigs ++ [(name, fid, psZ, retZ)] }
+                      encodeEncItems ctx' rest funcs
+              else
+                let fid := ctx.baseFuncs.length + funcs.length
+                match encodeEncFn ctx fid f with
+                | .error msg => .error msg
+                | .ok fn =>
+                    let ctx' := { ctx with
+                      funcSigs := ctx.funcSigs ++
+                        [(fnDeclName f, fid, fn.params.map (fun p => p.ty), fn.ret)] }
+                    encodeEncItems ctx' rest (funcs ++ [fn])
+      | _ => .error "unsupported top-level item in Z0 source encoder"
+
+partial def encodeJsonModule (ctx : EncCtx)
+    (m : Zjson.JsonSurface.Syntax.Module) : Except String Program :=
+  match encodeEncItems ctx m.items.toList [] with
+  | .error msg => .error msg
+  | .ok (ctx', funcs) =>
+      if funcs.isEmpty then .error "no function to encode"
+      else .ok
+        { funcs := ctx'.baseFuncs ++ funcs
+          externs := ctx'.externs
+          asserts := []
+          entry := ctx'.baseFuncs.length
+          layout := ctx'.layout
+          globals := ctx'.globals
+          tables := ctx'.tables }
+
+/-- Parse `src` and encode its declaration items into an encoder context,
+returning the new context (visible types, globals, and tables) or `none` on a
+parse/encoding error. Used to derive context facts from pinned source
+declarations without requiring a function body in the same slice. -/
+partial def encodeSourceCtx? (ctx : EncCtx) (src : String) : Option EncCtx :=
+  match Zjson.JsonSurface.Syntax.parse src with
+  | .error _ => none
+  | .ok m =>
+      match encodeEncItems ctx m.items.toList [] with
+      | .error _ => none
+      | .ok (ctx', _) => some ctx'
+
+/-- Parse `src` with the opt-in extension grammar and encode its declaration
+items into an encoder context. -/
+partial def encodeSourceExtCtx? (ctx : EncCtx) (src : String) : Option EncCtx :=
+  match Zjson.JsonSurface.Syntax.parseExt src with
+  | .error _ => none
+  | .ok m =>
+      match encodeEncItems ctx m.items.toList [] with
+      | .error _ => none
+      | .ok (ctx', _) => some ctx'
+
+/-- Parse `src` with the repository's measured Zig parser and encode the
+resulting module into a Z0 program, returning `none` on parse/encoding error. -/
+def encodeSource? (ctx : EncCtx) (src : String) : Option Program :=
+  match Zjson.JsonSurface.Syntax.parse src with
+  | .error _ => none
+  | .ok m =>
+      match encodeJsonModule ctx m with
+      | .error _ => none
+      | .ok p => some p
+
+/-- Parse `src` with the opt-in extension grammar and encode the resulting
+module into a Z0 program, returning `none` on parse/encoding error. -/
+def encodeSourceExt? (ctx : EncCtx) (src : String) : Option Program :=
+  match Zjson.JsonSurface.Syntax.parseExt src with
+  | .error _ => none
+  | .ok m =>
+      match encodeJsonModule ctx m with
+      | .error _ => none
+      | .ok p => some p
+
+end Zjson.Theory.ZigSubset.SourceClosure

@@ -1,0 +1,22 @@
+DOC	api-64k.json	arm=walk-flat	median_ns=36114	bytes=65536	count=17956	doc_s=27690.092485	mib_s=1730.630780	mword_s=497.203301
+DOC	api-64k.json	arm=walk-zig	median_ns=31938	bytes=65536	count=17956	doc_s=31310.664412	mib_s=1956.916526	mword_s=562.214290
+DOC	config-16k.json	arm=walk-flat	median_ns=8683	bytes=16384	count=4882	doc_s=115167.568813	mib_s=1799.493263	mword_s=562.248071
+DOC	config-16k.json	arm=walk-zig	median_ns=8463	bytes=16384	count=4882	doc_s=118161.408484	mib_s=1846.272008	mword_s=576.863996
+DOC	escaped-32k.json	arm=walk-flat	median_ns=14983	bytes=32768	count=3109	doc_s=66742.307949	mib_s=2085.697123	mword_s=207.501835
+DOC	escaped-32k.json	arm=walk-zig	median_ns=14822	bytes=32768	count=3109	doc_s=67467.278370	mib_s=2108.352449	mword_s=209.755768
+DOC	geo-64k.json	arm=walk-flat	median_ns=110085	bytes=65536	count=20659	doc_s=9083.889722	mib_s=567.743108	mword_s=187.664078
+DOC	geo-64k.json	arm=walk-zig	median_ns=81762	bytes=65536	count=20659	doc_s=12230.620582	mib_s=764.413786	mword_s=252.672391
+DOC	log-64k.json	arm=walk-flat	median_ns=25709	bytes=65536	count=13225	doc_s=38896.884360	mib_s=2431.055272	mword_s=514.411296
+DOC	log-64k.json	arm=walk-zig	median_ns=24678	bytes=65536	count=13225	doc_s=40521.922360	mib_s=2532.620147	mword_s=535.902423
+DOC	unicode-32k.json	arm=walk-flat	median_ns=17266	bytes=32768	count=6961	doc_s=57917.294104	mib_s=1809.915441	mword_s=403.162284
+DOC	unicode-32k.json	arm=walk-zig	median_ns=16204	bytes=32768	count=6961	doc_s=61713.157245	mib_s=1928.536164	mword_s=429.585288
+DOC	dense-1m.json	arm=walk-flat	median_ns=796125	bytes=1048576	count=456471	doc_s=1256.084158	mib_s=1256.084158	mword_s=573.365992
+DOC	dense-1m.json	arm=walk-zig	median_ns=845849	bytes=1048576	count=456471	doc_s=1182.244112	mib_s=1182.244112	mword_s=539.660152
+DOC	escaped-1m.json	arm=walk-flat	median_ns=874312	bytes=1048576	count=97973	doc_s=1143.756462	mib_s=1143.756462	mword_s=112.057252
+DOC	escaped-1m.json	arm=walk-zig	median_ns=874402	bytes=1048576	count=97973	doc_s=1143.638738	mib_s=1143.638738	mword_s=112.045718
+DOC	nested-1m.json	arm=walk-flat	median_ns=1417838	bytes=1048576	count=1048451	doc_s=705.299195	mib_s=705.299195	mword_s=739.471646
+DOC	nested-1m.json	arm=walk-zig	median_ns=1351578	bytes=1048576	count=1048451	doc_s=739.875908	mib_s=739.875908	mword_s=775.723636
+DOC	numeric-1m.json	arm=walk-flat	median_ns=1507082	bytes=1048576	count=234009	doc_s=663.533902	mib_s=663.533902	mword_s=155.272905
+DOC	numeric-1m.json	arm=walk-zig	median_ns=1152800	bytes=1048576	count=234009	doc_s=867.453158	mib_s=867.453158	mword_s=202.991846
+AGG	fast	arm=walk-flat	docs=10	sum_median_ns=4808197	sum_bytes=4472832	sum_count=1903696	doc_s=2079.781673	mib_s=887.156870	mword_s=395.927205
+AGG	fast	arm=walk-zig	docs=10	sum_median_ns=4402496	sum_bytes=4472832	sum_count=1903696	doc_s=2271.438747	mib_s=968.910591	mword_s=432.412886

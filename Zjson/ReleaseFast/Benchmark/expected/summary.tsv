@@ -1,0 +1,28 @@
+MODE	fast
+DOC	dense-1m.json	1062784	1.062784	1	1
+DOC	escaped-1m.json	999862	0.999862	1	2
+DOC	escaped-32k.json	988668	0.988668	1	3
+DOC	config-16k.json	974663	0.974663	1	4
+DOC	log-64k.json	959880	0.959880	1	5
+DOC	nested-1m.json	953463	0.953463	1	6
+DOC	unicode-32k.json	938510	0.938510	1	7
+DOC	api-64k.json	883459	0.883459	1	8
+DOC	numeric-1m.json	765840	0.765840	1	9
+DOC	geo-64k.json	742116	0.742116	1	10
+AGG	fast	median_ppm=956671	median=0.956671	worst=dense-1m.json	worst_ppm=1062784	min_ppm=742116	range_ppm=320668	within10_all=1	within10_median=1	exceptions=none
+DISP	fast	rel_mad_max_zig_ppm=4782	rel_mad_max_flat_ppm=9719	rounds=5	reps=21
+REFUSALS	fast	docs=18	identical=1
+MODE	safe
+DOC	dense-1m.json	1155046	1.155046	0	1
+DOC	log-64k.json	1039636	1.039636	1	2
+DOC	config-16k.json	1033827	1.033827	1	3
+DOC	unicode-32k.json	1024383	1.024383	1	4
+DOC	escaped-32k.json	1018687	1.018687	1	5
+DOC	escaped-1m.json	1010196	1.010196	1	6
+DOC	nested-1m.json	1005167	1.005167	1	7
+DOC	api-64k.json	965839	0.965839	1	8
+DOC	numeric-1m.json	760316	0.760316	1	9
+DOC	geo-64k.json	700307	0.700307	1	10
+AGG	safe	median_ppm=1014441	median=1.014441	worst=dense-1m.json	worst_ppm=1155046	min_ppm=700307	range_ppm=454739	within10_all=0	within10_median=1	exceptions=dense-1m.json
+DISP	safe	rel_mad_max_zig_ppm=7407	rel_mad_max_flat_ppm=10787	rounds=5	reps=21
+REFUSALS	safe	docs=18	identical=1

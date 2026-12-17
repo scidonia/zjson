@@ -1,0 +1,5 @@
+verdict passed
+load1 0.31
+builds none
+nproc 16
+stamp.utc 2026-12-06T11:58:02Z

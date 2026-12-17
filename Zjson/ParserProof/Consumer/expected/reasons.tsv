@@ -1,0 +1,11 @@
+# case	native_reason	model_reason	verdict
+empty	unexpectedByte	unexpectedByte	agree
+refuse-unclosed	expectedComma	expectedComma	agree
+refuse-trailing-comma	unexpectedByte	unexpectedByte	agree
+refuse-badtoken	badLiteral	badLiteral	agree
+refuse-float	badNumber	badNumber	agree
+refuse-escape	badEscape	badEscape	agree
+refuse-unterminated	unexpectedEnd	unexpectedEnd	agree
+refuse-colon	expectedColon	expectedColon	agree
+refuse-trailing	trailingData	trailingData	agree
+deep-limit	none	depthExceeded	not-compared

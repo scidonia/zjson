@@ -1,45 +1,45 @@
 /-
   zjson's Lean correctness check.
 
-  The implementation and its reference specification live in the pinned
-  zigolean library.  This file checks the public codec, encoder,
-  memory-safety bridge, and model-level integration laws that define the zjson
-  JSON behaviour.
+  The implementation lives in the pinned zigolean library; the proof corpus
+  lives in this repository under `Zjson/`.  This file checks the public codec,
+  encoder, memory-safety bridge, and model-level integration laws that define
+  the zjson JSON behaviour.
 -/
-import Zigolean.JsonCodec.Laws
-import Zigolean.Python.DumpsLaws
-import Zigolean.Integration.ModelEndToEnd
-import Zigolean.Integration.EndToEnd
-import Zigolean.Integration.Walls
-import Zigolean.MemoryBridge.ShippedFaultFreedom
+import Zjson.JsonCodec.Laws
+import Zjson.Python.DumpsLaws
+import Zjson.Integration.ModelEndToEnd
+import Zjson.Integration.EndToEnd
+import Zjson.Integration.Walls
+import Zjson.MemoryBridge.ShippedFaultFreedom
 
-open Zigolean.JsonCodec
+open Zjson.JsonCodec
 
-#check @Zigolean.JsonCodec.encode_valid
-#check @Zigolean.JsonCodec.decode_encode
-#check @Zigolean.JsonCodec.canonical_encode
-#check @Zigolean.JsonCodec.canonical_idem
-#check @Zigolean.Python.DumpsLaws.dumps_valid
-#check @Zigolean.Python.DumpsLaws.dumps_roundtrip
-#check @Zigolean.Python.DumpsLaws.S8.float_value_roundtrip
-#check @Zigolean.Integration.loads_dumps_value
-#check @Zigolean.Integration.loads_dumps_roundTrips_pyValue
-#check @Zigolean.Integration.dumps_loads_roundtrip
-#check @Zigolean.Integration.dumps_loads_of_entry
-#check @Zigolean.Integration.implemented_loads_dumps_value
-#check @Zigolean.Integration.implemented_loads_dumps_roundtrip
-#check @Zigolean.Integration.implemented_dumps_loads_canonical
-#check @Zigolean.MemoryBridge.fusedBoundary_fault_free
-#check @Zigolean.MemoryBridge.imageOps_fusedBoundary_fault_free
-#check @Zigolean.Integration.endToEnd_walls_nonempty
+#check @Zjson.JsonCodec.encode_valid
+#check @Zjson.JsonCodec.decode_encode
+#check @Zjson.JsonCodec.canonical_encode
+#check @Zjson.JsonCodec.canonical_idem
+#check @Zjson.Python.DumpsLaws.dumps_valid
+#check @Zjson.Python.DumpsLaws.dumps_roundtrip
+#check @Zjson.Python.DumpsLaws.S8.float_value_roundtrip
+#check @Zjson.Integration.loads_dumps_value
+#check @Zjson.Integration.loads_dumps_roundTrips_pyValue
+#check @Zjson.Integration.dumps_loads_roundtrip
+#check @Zjson.Integration.dumps_loads_of_entry
+#check @Zjson.Integration.implemented_loads_dumps_value
+#check @Zjson.Integration.implemented_loads_dumps_roundtrip
+#check @Zjson.Integration.implemented_dumps_loads_canonical
+#check @Zjson.MemoryBridge.fusedBoundary_fault_free
+#check @Zjson.MemoryBridge.imageOps_fusedBoundary_fault_free
+#check @Zjson.Integration.endToEnd_walls_nonempty
 
-#print axioms Zigolean.JsonCodec.encode_valid
-#print axioms Zigolean.JsonCodec.decode_encode
-#print axioms Zigolean.JsonCodec.canonical_encode
-#print axioms Zigolean.JsonCodec.canonical_idem
-#print axioms Zigolean.Python.DumpsLaws.dumps_valid
-#print axioms Zigolean.Python.DumpsLaws.dumps_roundtrip
-#print axioms Zigolean.Python.DumpsLaws.S8.float_value_roundtrip
-#print axioms Zigolean.Integration.loads_dumps_value
-#print axioms Zigolean.Integration.dumps_loads_roundtrip
-#print axioms Zigolean.MemoryBridge.fusedBoundary_fault_free
+#print axioms Zjson.JsonCodec.encode_valid
+#print axioms Zjson.JsonCodec.decode_encode
+#print axioms Zjson.JsonCodec.canonical_encode
+#print axioms Zjson.JsonCodec.canonical_idem
+#print axioms Zjson.Python.DumpsLaws.dumps_valid
+#print axioms Zjson.Python.DumpsLaws.dumps_roundtrip
+#print axioms Zjson.Python.DumpsLaws.S8.float_value_roundtrip
+#print axioms Zjson.Integration.loads_dumps_value
+#print axioms Zjson.Integration.dumps_loads_roundtrip
+#print axioms Zjson.MemoryBridge.fusedBoundary_fault_free

@@ -1,7 +1,8 @@
 # zjson proof closure DAG
 
-**Status:** active. The zjson proof corpus is being moved into this repository;
-the runtime implementation remains the zigolean library pinned by `flake.nix`.
+**Status:** proof corpus migrated; wall closure active. The zjson proof corpus
+lives in this repository; the runtime implementation remains the zigolean
+library pinned by `flake.nix`.
 
 ## Target
 
@@ -14,10 +15,10 @@ Mathlib and the pinned build toolchain), not another repository's proof corpus.
 
 ```mermaid
 flowchart TD
-  Z0["Z0: move proof corpus into zjson"]:::active
-  Z1["Z1: toolchain-only proof imports + exact implementation pin"]:::blocked
-  Z2["Z2: close parser source walls (27) + feature walls (50)"]:::blocked
-  Z3["Z3: close memory walls (21 builder/input + 5 raw/C3)"]:::blocked
+  Z0["Z0: move proof corpus into zjson"]:::done
+  Z1["Z1: toolchain-only proof imports + exact implementation pin"]:::done
+  Z2["Z2: close parser source walls (27) + feature walls (50)"]:::active
+  Z3["Z3: close memory walls (21 builder/input + 5 raw/C3)"]:::active
   Z4["Z4: close encoder/CPython walls (22) + float walls (6)"]:::blocked
   Z5["Z5: shipped parser/encoder refinement + materialize"]:::blocked
   Z6["Z6: unconditional memory-safety theorem"]:::blocked
@@ -41,6 +42,7 @@ flowchart TD
   X4 -.-> Z6
   X5 -.-> Z6
 
+  classDef done fill:#173d2b,stroke:#4ade80,color:#e6edf5
   classDef active fill:#3b2f12,stroke:#fbbf24,color:#e6edf5
   classDef blocked fill:#26262e,stroke:#64748b,color:#e6edf5
   classDef external fill:#2b1d3d,stroke:#c084fc,color:#e6edf5
@@ -71,8 +73,7 @@ flowchart TD
 - Raw-payload / C3 walls: **5**
 - Encoder/CPython walls: **22**
 - Float-renderer realization walls: **6**
-- `zjson` currently pins `zigolean@6d160a4`; refresh the pin after the corpus and walls are updated.
-- Existing `zjson` Lean check imports `Zigolean.*` proof modules; Z0/Z1 replace that with zjson-owned proof modules.
+- The proof corpus is now tracked under `Zjson/` and checked by `lean/ZjsonSpec.lean`; the implementation pin is `zigolean@0092d2110362f4f168e01266a33868613e96b864`.
 
 ## Release rule
 

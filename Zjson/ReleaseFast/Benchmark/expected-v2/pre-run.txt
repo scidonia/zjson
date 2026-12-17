@@ -1,0 +1,5 @@
+item V2
+stamp.utc 2026-12-06T11:58:03Z
+gates.sha256 d1b0f9b9dea38f220a4830fc981dc244d2cc9ee1c8c44eb00b5d7d8d34e6d198
+cases.sha256 b3cd7e04249f25008b81851780cb40c1f3d90fba4e135bff8ff140d16abd339a
+ordering gates-and-cases-stamped-before-first-timed-launch

@@ -1,11 +1,11 @@
 # zjson proof closure DAG
 
-`zjson` is the distribution front end. The parser, encoder, CPython
-implementation and all Lean proof modules live in the pinned `zigolean`
-library. The proof check in `lean/ZjsonSpec.lean` imports the proved model,
-encoder, memory-bridge and integration layers from that pin.
+`zjson` is the distribution front end. The parser, encoder and CPython
+implementation live in the pinned `zigolean` library; `zjson` owns the Lean
+proof corpus under `Zjson/`. The proof check in `lean/ZjsonSpec.lean` imports
+the proved model, encoder, memory-bridge and integration layers from `Zjson/`.
 
-Current proof pin: `zigolean@6d160a4b7d88f7dee2c90ca2b234519d1e7bf158`.
+Current implementation pin: `zigolean@0092d2110362f4f168e01266a33868613e96b864`.
 
 ## Remaining closure
 
@@ -61,16 +61,16 @@ flowchart TD
 
 ## Proved now (imported by the zjson Lean check)
 
-- `Zigolean.JsonCodec` — `encode_valid`, `decode_encode`, `canonical_encode`,
+- `Zjson.JsonCodec` — `encode_valid`, `decode_encode`, `canonical_encode`,
   `canonical_idem`.
-- `Zigolean.Python.DumpsLaws` — `dumps_valid`, `dumps_roundtrip`,
+- `Zjson.Python.DumpsLaws` — `dumps_valid`, `dumps_roundtrip`,
   `S8.float_value_roundtrip`.
-- `Zigolean.Integration.ModelEndToEnd` / `EndToEnd` — model-level
+- `Zjson.Integration.ModelEndToEnd` / `EndToEnd` — model-level
   `loads_dumps` / `dumps_loads` and conditional implementation theorems.
-- `Zigolean.MemoryBridge.ShippedFaultFreedom` — conditional shipped-path span
+- `Zjson.MemoryBridge.ShippedFaultFreedom` — conditional shipped-path span
   readability, one-release/discharge and fault-freedom laws over the explicit
   `InputOps.Admissible` boundary.
-- `Zigolean.Integration.Walls` — exact remaining wall package and the theorem
+- `Zjson.Integration.Walls` — exact remaining wall package and the theorem
   that the unconditional north-star theorem is not yet closed.
 
 The external boundary X3-X5 remains explicit; the closure DAG does not turn

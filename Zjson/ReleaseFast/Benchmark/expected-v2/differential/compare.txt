@@ -1,0 +1,12 @@
+coverage tag policy rows=13
+coverage tag staging rows=4
+coverage tag depth rows=4
+coverage tag limit rows=1
+coverage tag fallback rows=2
+coverage tag plain rows=21
+coverage outcome ok rows=17
+coverage outcome invalid rows=24
+coverage outcome inputTooLong rows=1
+coverage outcome depthExceeded rows=2
+coverage outcome outOfCapacity rows=1
+compare: 45 rows agree, 0 divergences

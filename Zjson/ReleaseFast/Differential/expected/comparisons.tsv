@@ -1,0 +1,52 @@
+# ReleaseFast differential comparison table: case, verdict, layer, pinned
+# observation. Every row here is captured from the same green run as
+# expected/observations.sha256 and expected/metadata.txt.
+#
+# `agree` runs the full layered comparison: the raw walk fields against the
+# native walk, and the model's exposed public pair against the native public
+# outcome. `stage-only` requires the native public outcome to equal the pin and
+# the model line to be `status=unstaged`. The verdict vocabulary is exactly
+# `agree` and `stage-only`.
+case	verdict	layer	pinned
+empty-object	agree	-	-
+empty-array	agree	-	-
+scalars	agree	-	-
+utf8-plain	agree	-	-
+whitespace	agree	-	-
+escape-simple	agree	-	-
+escape-unicode-bmp	agree	-	-
+escape-paired-surrogate	agree	-	-
+escape-in-key	agree	-	-
+escaped-control	agree	-	-
+utf8-anyhi-div	agree	-	-
+utf8-anyhi-yuml	agree	-	-
+utf8-anyhi-mixed	agree	-	-
+refuse-empty-doc	agree	-	-
+refuse-badtoken	agree	-	-
+refuse-colon	agree	-	-
+refuse-trailing	agree	-	-
+refuse-unterminated	agree	-	-
+refuse-number	agree	-	-
+refuse-escape	agree	-	-
+refuse-unpaired-high	agree	-	-
+refuse-unpaired-low	agree	-	-
+refuse-escaped-noncharacter	agree	-	-
+refuse-control-raw	agree	-	-
+refuse-pol-trailing	agree	-	-
+raw-noncharacter-syntax	agree	-	-
+depth-128-accept	agree	-	-
+depth-129-refuse	agree	-	-
+depth-520-accept	agree	-	-
+depth-521-refuse	agree	-	-
+stage-bom	stage-only	staging	native=invalid/byteOrderMark/0
+stage-raw-surrogate	stage-only	staging	native=invalid/badUtf8/5
+stage-lone-continuation	stage-only	staging	native=invalid/badUtf8/3
+stage-truncated-utf8	stage-only	staging	native=invalid/badUtf8/3
+raw-noncharacter-fffe	agree	-	-
+raw-noncharacter-fdd0	agree	-	-
+raw-noncharacter-key	agree	-	-
+raw-noncharacter-multibyte-prefix	agree	-	-
+raw-noncharacter-supplementary	agree	-	-
+raw-noncharacter-escaped	agree	-	-
+utf8-anyhi-clean	agree	-	-
+raw-noncharacter-precedence	agree	-	-

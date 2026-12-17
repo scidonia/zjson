@@ -1,0 +1,20 @@
+# Kernel consumer differential: name, document path, declared class.
+# Paths are relative to the repository root.
+name	path	class
+empty	Zigolean/ParserProof/Consumer/corpus/empty.json	reject
+object	Zigolean/ParserProof/Consumer/corpus/object.json	accept
+array	Zigolean/ParserProof/Consumer/corpus/array.json	accept
+escapes	Zigolean/ParserProof/Consumer/corpus/escapes.json	accept
+utf8	Zigolean/ParserProof/Consumer/corpus/utf8.json	accept
+nested	Zigolean/ParserProof/Consumer/corpus/nested.json	accept
+numbers	Zigolean/ParserProof/Consumer/corpus/numbers.json	accept
+whitespace	Zigolean/ParserProof/Consumer/corpus/whitespace.json	accept
+deep-limit	Zigolean/ParserProof/Consumer/corpus/deep-limit.json	limit
+refuse-unclosed	Zigolean/ParserProof/Consumer/corpus/refuse-unclosed.json	reject
+refuse-trailing-comma	Zigolean/ParserProof/Consumer/corpus/refuse-trailing-comma.json	reject
+refuse-badtoken	Zigolean/ParserProof/Consumer/corpus/refuse-badtoken.json	reject
+refuse-float	Zigolean/ParserProof/Consumer/corpus/refuse-float.json	reject
+refuse-escape	Zigolean/ParserProof/Consumer/corpus/refuse-escape.json	reject
+refuse-unterminated	Zigolean/ParserProof/Consumer/corpus/refuse-unterminated.json	reject
+refuse-colon	Zigolean/ParserProof/Consumer/corpus/refuse-colon.json	reject
+refuse-trailing	Zigolean/ParserProof/Consumer/corpus/refuse-trailing.json	reject

@@ -1,0 +1,164 @@
+metadata.version 1
+source.commit 89250da2e85080b0c4aaa4a8da87fc96863eea6c
+source.branch dag/json-perf
+source.root /tmp/llvm-json
+source.manifest.sha256 2ce7108d16223e903b5a9adc56df5f687119451220977d979c17dc99e61dcb19
+source.manifest.kernel_rows 13
+source.pin.walk 586c1711907b14525dffd7f5f7637f7f7df5a67ad7446ecab9907ea0a9416845
+source.pin.walk_matched 0f1b2283ea244415e471ab2ffc5814ac01845df243f3e2b9636c1439290b44b5
+source.pin.tape_flat e7a30db0da7edf0e0718a747b7264291dc43ea05f47dfddd8ccfc98db5cd0016
+source.pin.tape_abi 409ce2b2ee0e351ca2ab01b30260ac8899cb93bbc6e9d439b6ddf7e73f0705a5
+source.pin.c_helpers 8a347464952e60002fe9f646b64ae7a498a2bf266175b5b8880db1f8bcbe2394
+source.pin.build_sh 1f0bdf118300ba283e6398102b2f9955646f9b76a6cdc239dae012ce1d19f5ba
+source.pin.sums 2ce7108d16223e903b5a9adc56df5f687119451220977d979c17dc99e61dcb19
+source.pin.archive.recorded_sha256 64bcf1d174e0419cd3b34874e4299414baf27a4b3e4241394ea6e4dc78e238bc
+source.manifest.outside_tree LeanLLVM/JSON/TapePacked.lean,
+source.sha256 kernel/json/entry.c 91cf17437c104a52d310067afd62ffa71a28848cb2370be304e6cded6af6e2d0
+source.sha256 kernel/json/entry.h 1573bd6340be133067141ed7dc211b71be8f4001cd1d11727b766038453b0a40
+source.sha256 kernel/json/escape.c 3dda2c9f5b926681a93ca135c11b3f7f584c52a9ad69dd37b41b7793a4820834
+source.sha256 kernel/json/escape.h 5c6fe0fa1de825b5da7258b1f0e7fa5d1358dc2dd538271f9f0e442cef1a8f17
+source.sha256 kernel/json/s1_block.c 892775bd5ddd5695ad34396968487da1347ba30c03519323a3908c9c42c3ef88
+source.sha256 kernel/json/s1_block.h a4b1906ffe6e748b5d81f00592e63668164b422b5a224ce97f44459fc1506e85
+source.sha256 kernel/json/s1_block_impl.h 10ac093f7ff9c6fb40fd4c59e770403242e40067ddf43d2f3169e21e26dbfe7e
+source.sha256 kernel/json/stage2.c c598539c9e6a0b83ec4477cc1b4a8392f355fb2f6394557a8ba6ee025d6b9443
+source.sha256 kernel/json/stage2.h bf05956d5960969b03437d5cbe93f3d29d16def082235599f04f955e8f1f50cf
+source.sha256 kernel/json/tape_bodyscan.h 45576d3680a6900b61a1e61bcce4d2a1e964faea7799a8b9497dbbab10a5b0f8
+source.sha256 kernel/json/tape_flat.c e7a30db0da7edf0e0718a747b7264291dc43ea05f47dfddd8ccfc98db5cd0016
+source.sha256 kernel/json/tape_flat.h 5bd604eb146fbcee4fcec79c0554faf12c1c2f5283e548ca7b7b4b7929ea6398
+source.sha256 kernel/json/tape_native.c b27ca8229b437ad85569f39312b993c85b789efd55264a42b1cdd9318083cb8a
+source.sha256 kernel/json/tape_native.h c7211931764a6400d2e94cbb87676a730e808086cd82232de3264b550a38014f
+source.sha256 kernel/json/tape_pos.h 9ce9a07d8f2f80c986d6cf87a3e086c5e9226ae87d67b56db2c3ad4a5d2daae6
+source.sha256 kernel/json/tape_sink.h 9be4306ba1e25745800872e3bb6ee2f6f565d8a23866b7418b9c3677e9589aed
+source.sha256 kernel/json/tape_walk.c f4f00e2abd659b802cffa1c5352aec770ba51ea8e677d2a6ef445907f0abf1e6
+source.sha256 kernel/json/utf8.c 382a933422f19c36e54f24f260af6ce9a347cea8763639d95e99d75b15221793
+source.sha256 kernel/json/utf8.h 720ba6d4ffb001d6c0d8c10a6bd75b0439164c8f6ed12718c3348446efdf4ef2
+source.sha256 kernel/json/zig/walk.zig 586c1711907b14525dffd7f5f7637f7f7df5a67ad7446ecab9907ea0a9416845
+source.sha256 kernel/json/zig/walk_matched.zig 0f1b2283ea244415e471ab2ffc5814ac01845df243f3e2b9636c1439290b44b5
+source.sha256 kernel/json/zig/c_helpers.c 8a347464952e60002fe9f646b64ae7a498a2bf266175b5b8880db1f8bcbe2394
+source.sha256 Zigolean/ReleaseFast/Differential/Driver.c d2ab3d5c5c86e9235f1b9db088d3fb8fa95ae098072d4aa1ca37798e1134b08f
+source.sha256 Zigolean/ReleaseFast/Differential/ModelRunner.lean d9f532639715af82668a606605cb8b9400b9a47773646a2800d6934514beba7e
+source.sha256 Zigolean/ReleaseFast/Differential/PolicyFold.lean f2b3252cd01b0774e95dec3d4501a0e6efb418c231439610af4824acfccd9035
+source.sha256 Zigolean/ReleaseFast/Differential/cases.tsv 78c77caa8c21ca40adca6a854916c42f36832914f23254534220b02405cbbb4d
+source.sha256 Zigolean/ReleaseFast/Differential/compare.sh d46b7b2c99bdb3ae90aab3ef8303171b8c7c1df3ae86e83a91a539e94659f6e4
+source.sha256 Zigolean/ReleaseFast/Differential/run.sh 3e6f7a30b2df294bffcfe9b6d5626584b82ed46e420e7e66920b77d8bb0853d2
+source.sha256 Zigolean/ReleaseFast/Differential/checks/verify.sh 3264e6d9f172107fb4370fcd0b671c58b7c23c148a45ff49912b9824a8105889
+source.sha256 Zigolean/ReleaseFast/Differential/expected/comparisons.tsv 118a892f3b1f8838d51a7a918ddb30462a42b3612c0fcc48cc1b32ee1763db35
+tool.lean.path /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/bin/lean
+tool.lean.version Lean (version 4.35.0, Release)
+tool.lake.path /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/bin/lake
+tool.cc.kind leanc
+tool.cc.path /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/bin/leanc
+tool.cc.version gcc (GCC) 16.2.0
+tool.zig.path /nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig
+tool.zig.version 0.17.1
+build.command.walk /nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig build-obj /tmp/llvm-json/kernel/json/zig/walk_matched.zig -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast -fPIC -fcompiler-rt -I /tmp/llvm-json/kernel/json -femit-bin=/tmp/r6-differential-out/walk_matched.o
+build.walk.object_sha256 93979460fa89e1326c77fce78ad3b74408e8fbaee5b17797a95f75b42f2014c2
+build.command.cflags -O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I /tmp/llvm-json/kernel/json
+build.command.cc leanc -Wl,--no-undefined -o /tmp/r6-differential-out/r6-driver /tmp/r6-differential-out/obj/driver.o /tmp/r6-differential-out/obj/tape_flat.o /tmp/r6-differential-out/obj/entry.o /tmp/r6-differential-out/obj/escape.o /tmp/r6-differential-out/obj/utf8.o /tmp/r6-differential-out/obj/s1_block.o /tmp/r6-differential-out/obj/tape_native.o /tmp/r6-differential-out/obj/c_helpers.o /tmp/r6-differential-out/walk_matched.o
+build.command.compile leanc -O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I /tmp/llvm-json/kernel/json -c <unit> -o /tmp/r6-differential-out/obj/<object>
+build.command.tape_flat leanc -O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I /tmp/llvm-json/kernel/json -DFLAT_DUMP_IR -DFLAT_INLINE_S1=1 -DFLAT_ESCLIST_GATE=1 -DFLAT_ASCII_UTF8_SKIP=1 -DFLAT_EMIT_AUTO=1 -DFLAT_EMPTY_WALK=1 -DFLAT_WALK_NOPOL=record_walk_nopol -DFLAT_WALK_POL=record_walk_pol -DFLAT_WALK_EMPTY=record_walk_empty -c /tmp/llvm-json/kernel/json/tape_flat.c -o /tmp/r6-differential-out/obj/tape_flat.o
+build.units Driver.c tape_flat.c(FLAT_DUMP_IR,FLAT_INLINE_S1=1,FLAT_ESCLIST_GATE=1,FLAT_ASCII_UTF8_SKIP=1,FLAT_EMIT_AUTO=1,FLAT_EMPTY_WALK=1,FLAT_WALK_NOPOL=record_walk_nopol,FLAT_WALK_POL=record_walk_pol,FLAT_WALK_EMPTY=record_walk_empty) entry.c escape.c utf8.c s1_block.c tape_native.c zig/c_helpers.c walk_matched.zig
+build.driver.sha256 9e97b737de7ba69fadc2d807a408a8d2ccde55230835feec6477da0529b67cb0
+build.command.model lake build Zigolean.ReleaseFast.Differential.ModelRunner
+build.model.source.sha256 d9f532639715af82668a606605cb8b9400b9a47773646a2800d6934514beba7e
+run.command.driver /tmp/r6-differential-out/r6-driver --cases Zigolean/ReleaseFast/Differential/cases.tsv --dump /tmp/r6-differential-out/stage.dump
+run.command.model R6_CASES=Zigolean/ReleaseFast/Differential/cases.tsv R6_STAGE=/tmp/r6-differential-out/stage.dump lake env lean --run Zigolean/ReleaseFast/Differential/ModelRunner.lean
+run.command.compare R6_NATIVE=/tmp/r6-differential-out/native.obs R6_MODEL=/tmp/r6-differential-out/model.obs R6_STAGE=/tmp/r6-differential-out/stage.dump R6_COMPARE=Zigolean/ReleaseFast/Differential/expected/comparisons.tsv bash Zigolean/ReleaseFast/Differential/compare.sh
+corpus.case empty-object class=accept depth=128 bytes=2 sha256=44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
+entry.case empty-object class=accept arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=128 effective_depth=128 n=2 nep=2 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case empty-array class=accept depth=128 bytes=2 sha256=4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+entry.case empty-array class=accept arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=128 effective_depth=128 n=2 nep=2 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case scalars class=accept depth=128 bytes=49 sha256=1e92609a770f18b0b2cc0669a8852356acee8554a5f1e764517d0fb413402100
+entry.case scalars class=accept arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=128 effective_depth=128 n=49 nep=15 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case utf8-plain class=accept depth=128 bytes=28 sha256=b477dd55269f6059471f3d570e9ebd6f477f89a8856b22e975a0c736820a8f85
+entry.case utf8-plain class=accept arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=128 effective_depth=128 n=28 nep=10 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case whitespace class=accept depth=128 bytes=8 sha256=7c0cf4a6aff94883f941bae44f6b8b1d8cb620c187f8ee8ec0d2bfdc62a271cf
+entry.case whitespace class=accept arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=128 effective_depth=128 n=8 nep=2 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case escape-simple class=accept depth=128 bytes=28 sha256=26a4032298c27933214a677ddbd035bdf0ebb897192f2e7afe09a385ef5b3069
+entry.case escape-simple class=accept arm=nopol export=leanllvm_json_zig_walk_val_nopol cfg=1,0,1,1,1 runtime_policy=0 depth=128 effective_depth=128 n=28 nep=4 nxp=8 any_hi=0 has_xp=1 stage=dumped
+corpus.case escape-unicode-bmp class=accept depth=128 bytes=22 sha256=cac24b46db0ac5b23342003a8e2d110f5841adcf96cebdf5614ff39a548c5d88
+entry.case escape-unicode-bmp class=accept arm=nopol export=leanllvm_json_zig_walk_val_nopol cfg=1,0,1,1,1 runtime_policy=0 depth=128 effective_depth=128 n=22 nep=4 nxp=3 any_hi=0 has_xp=1 stage=dumped
+corpus.case escape-paired-surrogate class=accept depth=128 bytes=16 sha256=3db8b417350b78250d777491b3ec18cbdecc247757ff7af48429e43712a0cf66
+entry.case escape-paired-surrogate class=accept arm=nopol export=leanllvm_json_zig_walk_val_nopol cfg=1,0,1,1,1 runtime_policy=0 depth=128 effective_depth=128 n=16 nep=4 nxp=2 any_hi=0 has_xp=1 stage=dumped
+corpus.case escape-in-key class=accept depth=128 bytes=15 sha256=41e4382e0a2c44b3d120a6209e47ba485fce3c2c40d2c4f527ccaa2bb9f48fe4
+entry.case escape-in-key class=accept arm=nopol export=leanllvm_json_zig_walk_val_nopol cfg=1,0,1,1,1 runtime_policy=0 depth=128 effective_depth=128 n=15 nep=6 nxp=2 any_hi=0 has_xp=1 stage=dumped
+corpus.case escaped-control class=accept depth=128 bytes=16 sha256=10506ab425c038d5aa3e5ce146bbb381318f8af9db64eba830affe825c587e37
+entry.case escaped-control class=accept arm=nopol export=leanllvm_json_zig_walk_val_nopol cfg=1,0,1,1,1 runtime_policy=0 depth=128 effective_depth=128 n=16 nep=4 nxp=2 any_hi=0 has_xp=1 stage=dumped
+corpus.case utf8-anyhi-div class=accept depth=128 bytes=6 sha256=bd2916d74ec344bf95f57fef8aed2b61f36bc2cef42bdb61ad86bfe2cf5ee237
+entry.case utf8-anyhi-div class=accept arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=6 nep=4 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case utf8-anyhi-yuml class=accept depth=128 bytes=6 sha256=14eb83b4a016d4e31926cf8760b7e5210d969927891f8195306ee0499d59abb2
+entry.case utf8-anyhi-yuml class=accept arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=6 nep=4 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case utf8-anyhi-mixed class=accept depth=128 bytes=22 sha256=9346d3c7d7d5210c572b9ac4f09a682a80656eee46da95f56ccea99c70fd6141
+entry.case utf8-anyhi-mixed class=accept arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=22 nep=16 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case refuse-empty-doc class=reject depth=128 bytes=0 sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+entry.case refuse-empty-doc class=reject arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=128 effective_depth=128 n=0 nep=0 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case refuse-badtoken class=reject depth=128 bytes=4 sha256=886ad6246ed150b2930495926ba07d579307bc7fecaf4b391650dca8bae7bc66
+entry.case refuse-badtoken class=reject arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=128 effective_depth=128 n=4 nep=4 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case refuse-colon class=reject depth=128 bytes=7 sha256=767ee938616b3ef0c272d90d58a86d091f76789ba877e30c18514a88a5fdb752
+entry.case refuse-colon class=reject arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=128 effective_depth=128 n=7 nep=5 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case refuse-trailing class=reject depth=128 bytes=3 sha256=f71998fe363b9c29116c80b5eecf33a2fedca3b6159724384485804b71651029
+entry.case refuse-trailing class=reject arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=128 effective_depth=128 n=3 nep=2 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case refuse-unterminated class=reject depth=128 bytes=5 sha256=1624425d593955ba2e13664af2702d74fd6833f8f96bc7d0ba2cb76510aa8de7
+entry.case refuse-unterminated class=reject arm=nopol export=leanllvm_json_zig_walk_val_nopol cfg=1,0,1,1,1 runtime_policy=0 depth=128 effective_depth=128 n=5 nep=2 nxp=59 any_hi=0 has_xp=1 stage=dumped
+corpus.case refuse-number class=reject depth=128 bytes=4 sha256=8e955b12c5bd485a2f5ad9ec07f09bf0cd19d368b6fed043e8049f6dc17cc899
+entry.case refuse-number class=reject arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=128 effective_depth=128 n=4 nep=3 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case refuse-escape class=reject depth=128 bytes=6 sha256=adb65ea37d8b164632616cbc9c0c821d50b45b5550088741c6833a3055dfb528
+entry.case refuse-escape class=reject arm=nopol export=leanllvm_json_zig_walk_val_nopol cfg=1,0,1,1,1 runtime_policy=0 depth=128 effective_depth=128 n=6 nep=4 nxp=1 any_hi=0 has_xp=1 stage=dumped
+corpus.case refuse-unpaired-high class=reject depth=128 bytes=10 sha256=aa59cd62acb952631f6dadcbdafd4d5dd85451ef5f51d5fe9e7246787edbb870
+entry.case refuse-unpaired-high class=reject arm=nopol export=leanllvm_json_zig_walk_val_nopol cfg=1,0,1,1,1 runtime_policy=0 depth=128 effective_depth=128 n=10 nep=4 nxp=1 any_hi=0 has_xp=1 stage=dumped
+corpus.case refuse-unpaired-low class=reject depth=128 bytes=10 sha256=05dbe0ec48f5dfeda8a21f7b9881165ea194d8a0a5161434850e04e8c7d8f170
+entry.case refuse-unpaired-low class=reject arm=nopol export=leanllvm_json_zig_walk_val_nopol cfg=1,0,1,1,1 runtime_policy=0 depth=128 effective_depth=128 n=10 nep=4 nxp=1 any_hi=0 has_xp=1 stage=dumped
+corpus.case refuse-escaped-noncharacter class=reject depth=128 bytes=10 sha256=093f3d1b0f5c40df1427a3bbb8e1999df3e923f475b0a9655c1a7eafbf69ebe3
+entry.case refuse-escaped-noncharacter class=reject arm=nopol export=leanllvm_json_zig_walk_val_nopol cfg=1,0,1,1,1 runtime_policy=0 depth=128 effective_depth=128 n=10 nep=4 nxp=1 any_hi=0 has_xp=1 stage=dumped
+corpus.case refuse-control-raw class=reject depth=128 bytes=7 sha256=93b0119ff338b3ef451d6524be0804ff4effadeb82125859140adc6f87dfd6e8
+entry.case refuse-control-raw class=reject arm=nopol export=leanllvm_json_zig_walk_val_nopol cfg=1,0,1,1,1 runtime_policy=0 depth=128 effective_depth=128 n=7 nep=4 nxp=1 any_hi=0 has_xp=1 stage=dumped
+corpus.case refuse-pol-trailing class=reject depth=128 bytes=7 sha256=ac1a55bdf0babde341e80aab3b2ebf9bab71bc9c7943020975c22db7de47d8b9
+entry.case refuse-pol-trailing class=reject arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=7 nep=5 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case raw-noncharacter-syntax class=reject depth=128 bytes=5 sha256=46364515bc28926612af2b0d1f373eb2a136d2fee9fdb72506e3725a5688f6ef
+entry.case raw-noncharacter-syntax class=reject arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=5 nep=3 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case depth-128-accept class=accept depth=128 bytes=257 sha256=a87f12d34d179c4dd058f06d205b96585bd84797eab5360fe32bc414d56028ba
+entry.case depth-128-accept class=accept arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=128 effective_depth=128 n=257 nep=257 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case depth-129-refuse class=limit depth=128 bytes=259 sha256=e1b6a767efda695ed26993a0a7ddd323c19c0cc20f97685ee2a8e203e531f766
+entry.case depth-129-refuse class=limit arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=128 effective_depth=128 n=259 nep=259 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case depth-520-accept class=accept depth=600 bytes=1041 sha256=d7e8845fe2d61ec4d4b18c0971d38e5b22cb4a0806d028a0fea63c172c2ddd46
+entry.case depth-520-accept class=accept arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=600 effective_depth=520 n=1041 nep=1041 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case depth-521-refuse class=limit depth=600 bytes=1043 sha256=58c663518ef85db5b6c7874d6d1d836f30c5ead383413d1330102962e8f17d39
+entry.case depth-521-refuse class=limit arm=empty export=leanllvm_json_zig_walk_empty cfg=1,1,0,1,1 runtime_policy=0 depth=600 effective_depth=520 n=1043 nep=1043 nxp=0 any_hi=0 has_xp=1 stage=dumped
+corpus.case stage-bom class=stage depth=128 bytes=5 sha256=aa25e978046d680ef8740d837e6de5bc1e2a2dc6089dbda1012544b538d53f65
+entry.case stage-bom class=stage arm=none export=none cfg=- runtime_policy=none depth=128 effective_depth=128 n=5 nep=0 nxp=0 any_hi=0 has_xp=0 stage=refused
+corpus.case stage-raw-surrogate class=stage depth=128 bytes=5 sha256=ee4a76500d4d714ca691afe56c1fd9e0a5fbcb42d6c8f8d7178aae4ddb683cf7
+entry.case stage-raw-surrogate class=stage arm=none export=none cfg=- runtime_policy=none depth=128 effective_depth=128 n=5 nep=0 nxp=0 any_hi=0 has_xp=0 stage=refused
+corpus.case stage-lone-continuation class=stage depth=128 bytes=3 sha256=0fd123b00f85e9b35ca0addf705a2f45e2b0b4a9944fe66457daeee1d4d16ca8
+entry.case stage-lone-continuation class=stage arm=none export=none cfg=- runtime_policy=none depth=128 effective_depth=128 n=3 nep=0 nxp=0 any_hi=0 has_xp=0 stage=refused
+corpus.case stage-truncated-utf8 class=stage depth=128 bytes=3 sha256=228354b2bc70ffaf27934195ff14a6ec9f460c97d29e46c6ebe42a451eaa372c
+entry.case stage-truncated-utf8 class=stage arm=none export=none cfg=- runtime_policy=none depth=128 effective_depth=128 n=3 nep=0 nxp=0 any_hi=0 has_xp=0 stage=refused
+corpus.case raw-noncharacter-fffe class=reject depth=128 bytes=5 sha256=a967623f44b2e95aef4cc06b2e60b07738e8e582181199a497e2b4e2cecf54ca
+entry.case raw-noncharacter-fffe class=reject arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=5 nep=2 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case raw-noncharacter-fdd0 class=reject depth=128 bytes=5 sha256=f6e6f275c4eb06885c78152147d2eafe8e0802bfa40cb78efa67dc2967bd7a47
+entry.case raw-noncharacter-fdd0 class=reject arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=5 nep=2 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case raw-noncharacter-key class=reject depth=128 bytes=9 sha256=6cbbc1225641b7f60e74b68aaa072fe51d9baedc9c24f26961f937b2ad62ce81
+entry.case raw-noncharacter-key class=reject arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=9 nep=6 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case raw-noncharacter-multibyte-prefix class=reject depth=128 bytes=7 sha256=6b27056d985e6aca285461681896e77d902c4155308457d424e0c8af30ac3b9d
+entry.case raw-noncharacter-multibyte-prefix class=reject arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=7 nep=2 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case raw-noncharacter-supplementary class=reject depth=128 bytes=6 sha256=2be1e47bc91587b585fa16b9718e4dbc6b4e412f8e3cf852b72fe0675b0147be
+entry.case raw-noncharacter-supplementary class=reject arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=6 nep=2 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case raw-noncharacter-escaped class=reject depth=128 bytes=14 sha256=cfcb05b10cf936f7a4f4c0fd7cd7b3f42f5e16b3fa198933730a02689dc35f95
+entry.case raw-noncharacter-escaped class=reject arm=nopol export=leanllvm_json_zig_walk_val_nopol cfg=1,0,1,1,1 runtime_policy=0 depth=128 effective_depth=128 n=14 nep=2 nxp=2 any_hi=0 has_xp=1 stage=dumped
+corpus.case utf8-anyhi-clean class=accept depth=128 bytes=11 sha256=31f6980a0c9aa12fb8ff3347d175b1e088929531c62c8587b708921089fbad62
+entry.case utf8-anyhi-clean class=accept arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=11 nep=4 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case raw-noncharacter-precedence class=reject depth=128 bytes=8 sha256=06c7f9c1d61e3da6c9cf44ac699d561621a565ac6e37ee2b2b1c827fd999fc74
+entry.case raw-noncharacter-precedence class=reject arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=8 nep=2 nxp=1 any_hi=1 has_xp=1 stage=dumped
+observation.native.sha256 4ec009241a71263443285373e49bb57f4c67e214efff35b13cf5973bcaa01aa3
+observation.model.sha256 b1189b757251029d33e867dabbd931497194a21ac5ca2228b73dda572fb28eac
+observation.stage.dump.sha256 495373c79a8db7334ee058b0201ce1c4fc8e247082af7acce9c8029e8a9ef083
+observation.compare.sha256 b77165a30d49962d20b422de843d93b4945959d9896bfa200f8d114ac00f5b7f
+corpus.cases 42
+corpus.accept 16
+corpus.reject 20
+corpus.limit 2
+corpus.stage 4
+arm.empty 14
+arm.nopol 12
+arm.pol 12
+arm.none 4
+compare.summary compare: 38 agree, 0 divergences pinned, 4 stage-only

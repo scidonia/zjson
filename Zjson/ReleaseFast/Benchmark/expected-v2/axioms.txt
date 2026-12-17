@@ -1,0 +1,10 @@
+tool.lean Lean (version 4.35.0, Release)
+tool.lake Lake version 5.0.0-src (Lean version 4.35.0)
+build.command lake build Zigolean.ReleaseFast.Public.Bench
+axioms.command lake env lean Zigolean/ReleaseFast/Public/Bench.lean
+'Zigolean.ReleaseFast.Public.processGate_declared' does not depend on any axioms
+'Zigolean.ReleaseFast.Public.walkGate_declared' does not depend on any axioms
+'Zigolean.ReleaseFast.Public.benchNonClaims_named' does not depend on any axioms
+'Zigolean.ReleaseFast.Public.benchNonClaims_count' does not depend on any axioms
+'Zigolean.ReleaseFast.Public.processGate' depends on axioms: [propext]
+'Zigolean.ReleaseFast.Public.walkGate' depends on axioms: [propext]
