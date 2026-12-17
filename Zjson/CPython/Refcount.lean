@@ -85,14 +85,16 @@ def Invocation.acquire (s : Invocation) (o : ObjId) : Invocation :=
   { heap := s.heap.incRef o
     owned := o :: s.owned
     borrowed := List.removeId s.borrowed o
-    err := s.err }
+    err := s.err
+    buffers := s.buffers }
 
 /-- Discharge one owned reference to `o` (`Py_DecRef`). -/
 def Invocation.release (s : Invocation) (o : ObjId) : Invocation :=
   { heap := s.heap.dropEdge o
     owned := List.removeId s.owned o
     borrowed := s.borrowed
-    err := s.err }
+    err := s.err
+    buffers := s.buffers }
 
 /-- Take a non-owning reference. -/
 def Invocation.takeBorrow (s : Invocation) (o : ObjId) : Invocation :=
@@ -810,6 +812,8 @@ theorem PyObject.fst_snd_mem_children {o : PyObject} {p : ObjId × ObjId}
   | float f => simp [PyObject.dictEntries] at h
   | str s => simp [PyObject.dictEntries] at h
   | bytes b => simp [PyObject.dictEntries] at h
+  | byteArray ba => simp [PyObject.dictEntries] at h
+  | memoryView mv => simp [PyObject.dictEntries] at h
   | list xs => simp [PyObject.dictEntries] at h
   | tuple xs => simp [PyObject.dictEntries] at h
   | dict es =>

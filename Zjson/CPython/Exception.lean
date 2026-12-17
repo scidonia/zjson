@@ -113,7 +113,7 @@ theorem restore_wellFormed {S : Singletons} {s : Invocation} {e : PyErr}
 /-- Fetching the error slot and restoring it is the identity. -/
 theorem restore_self (s : Invocation) : s.restore s.err = s := by
   cases s with
-  | mk heap owned borrowed err => rfl
+  | mk heap owned borrowed err buffers => rfl
 
 /-- A release leaves the error slot untouched. -/
 private theorem release_err (s : Invocation) (o : ObjId) :

@@ -64,13 +64,13 @@ def r4cObligations : List R4bObligation :=
   , ⟨"R4c-LANE-1", "sourceClosure", "proved",
       "RefcountLane.retainCachedLane_of_lt / retainCachedLane_at_max / retainCached_lane_multiSafe / newNone_source_lane / newTrue_source_lane / newFalse_source_lane: pinned low-32-bit lane add, alias cast, conditional store and immortal saturation correspond to Invocation.retainCachedModel under MultiSafe; closedBuilderSourceWalls records the four closed rows"⟩
   , ⟨"R4c-FF-1", "inputBuffer", "proved",
-      "ShippedFaultFreedom.inputCell_not_freeable / staticEmpty_not_freeable / docView_success_span_readable / docView_release_once / fusedBoundary_span_readable / fusedBoundary_fault_free / imageOps_c3_bridge / imageOps_fusedBoundary_fault_free / releaseOneAll_no_double_release / bytesSink_cleanup_release_once: loads boundary preserves cells and non-freeability, gives only readable spans, releases each acquired buffer token once; the concrete imageOps satisfies InputOps.Admissible and its definitionally equivalent C3StrengthenedPostClauses clause list (N4-FF1/N4-FF2/N4-FF3 remain the C3 postOk strength walls)"⟩
+      "ShippedFaultFreedom.inputCell_not_freeable / staticEmpty_not_freeable / docView_success_span_readable / docView_release_once / fusedBoundary_span_readable / fusedBoundary_fault_free / imageOps_c3_bridge / imageOps_fusedBoundary_fault_free / releaseOneAll_no_double_release / bytesSink_cleanup_release_once: loads boundary preserves cells and non-freeability, gives only readable spans, releases each acquired buffer borrow once; the concrete imageOps satisfies InputOps.Admissible and its definitionally equivalent C3StrengthenedPostClauses clause list (N4-FF1/N4-FF2 retain the residual bytes/Unicode pointer wall; N4-FF3 retains the arbitraryC3Token residual because unique tokens are not required)"⟩
   , ⟨"R4c-PAYLOAD-1", "inputBuffer", "proved",
-      "RawPayloadBridge: PayloadSource, Mem.ofRawPayload, WF, bytearray query contracts, getBuffer acquisition, one-borrow release"⟩
+      "RawPayloadBridge: PayloadSource, Mem.ofRawPayload, WF, concrete bytearray query contracts, memoryview getBuffer acquisition with descriptor and fresh token, and release post moving to releaseBufferToken (unique-token active-record removal remains residual arbitraryC3Token); BufferProtocolChecks supplies the concrete bytearray/memoryview/length/refusal/release/mutability/resize/last-reference witnesses"⟩
   , ⟨"R4c-WALL-1", "dictOwnership", "proved",
       "closed by R4c-DICT-3: dictReplace, duplicate-key pair and the MultiSafe loop frame composition are proved; concrete iteration-to-frame instantiation remains caller-supplied exactly as in DictRefs Safe and is not asserted for a concrete heap-content loop"⟩
   , ⟨"R4c-WALL-2", "inputBuffer", "external",
-      "RawPayloadBridge.rawPayloadResidualWalls (5) remain exact: pyObject_payloadExtent_source_shape (no bytearray/memoryview constructor), bufferLength_nonExact_wall (BufferLength admits 0 and 7 on the same dict cell), C3Model.releaseOne_erases_cell_wall contrasted with rawPayload_release_preserves_cell, C3Walls.byteArrayAsString_raw_arbitrary / objectGetBuffer_raw_len_arbitrary and C3Walls.objectGetBuffer_release_can_target_other; rawPayload_release_contract remains a parallel conjunction with no image-to-invocation heap correspondence"⟩
+      "RawPayloadBridge.rawPayloadResidualWalls (3) remains exact: lastReferenceRelease, with C3Model.releaseOne_erases_cell_wall contrasted with rawPayload_release_preserves_cell (rawPayload_release_contract remains a parallel conjunction with no image-to-invocation heap correspondence); arbitraryC3Pointer, because C3Model.getBufferPostOk_realization returns Ptr.objPtr id while the CPython post returns d.ptr = bufferPtrRepr d.dataOwner d.offset, RawPayloadBridge.rawPayload_getBuffer_realization assumes hptr rather than deriving it, arbitraryC3Pointer_witness exhibits differing encodings for view 10 over owner 9 at offset 1, and R4bChecks.witness_c3_payload_bridge resolves that concrete descriptor; and arbitraryC3Token, because the API release contract does not require unique tokens and releaseBufferToken filters all matching ledger records while discharging only the first record's view object, so exact single-record removal and unique token provenance are not established (arbitraryC3Token_witness exhibits two matching records dropped while only the first view object's owned occurrence is discharged). The two former rows remain closed: bytearray/memoryview constructors and exact BufferLength (C3Model.Mem.ofInvocationBuffers / C3Model.payload_BufferLength / Zjson.CPython.BufferLength_exact), and exact bytearray and buffer acquisition C3 contracts (C3Walls.byteArrayAsString_raw_exact / byteArraySize_exact / objectGetBuffer_raw_len_exact)"⟩
   , ⟨"R4c-WALL-3", "sourceWalls", "wall",
       "BuilderSourceWalls.builderInputWalls reduced from 47 to 40 by the seven BuilderSourceContracts rows, to 36 by the four RefcountLane rows, to 30 by the six builder source contracts, to 21 by the nine UnicodeSourceContracts/FusedControlContracts rows (newAsciiString, newUnicodeKnown, newUnicodeFromCodes, Fused.init, Fused.cacheUsable, Fused.begin, Fused.beginArray, Fused.buildList, Fused.buildDict), to 18 by FusedCacheContracts (Fused.findKey, Fused.rememberKey, Fused.keyCache), to 12 by JsonExtSourceContracts (Py_buffer, raiseFusedFailure, isSubtype, docView, fusedLoads, zigolean_fused_materialize), and to 7 by FusedDomContracts (Fused.ensure, Fused.pushBuilt, Fused.reserve, Fused.pushCached, Fused.push); FusedExtSourceContracts records a conditional contract for zigolean_tiny_materialize without discharging its row; newUtf8String, zigolean_tiny_materialize, Fused.deinit, Fused.end, KeyCache and the other 2 rows remain among the 7-row manifest for abstracted content/transition/loop, aggregate layout or extern forms; builderInputWallZ0Features records required features for the remaining 7 rows"⟩
   , ⟨"R4c-SRC-4", "sourceClosure", "proved",
@@ -78,7 +78,7 @@ def r4cObligations : List R4bObligation :=
   , ⟨"R4c-SRC-5", "sourceClosure", "proved",
       "FusedDomContracts pins the six fused-builder method source slices and closes Fused.ensure, Fused.pushBuilt, Fused.reserve, Fused.pushCached and Fused.push with source-branch denotations, memory/reference/ownership contracts and non-vacuity witnesses over FusedDomState/FusedDomInv"⟩
   , ⟨"R4c-WALL-4", "sourceWalls", "wall",
-      "builderInputWalls retains 7 rows: newBigInt, newFloatLexeme, newUtf8String, Fused.deinit, Fused.end, KeyCache, zigolean_tiny_materialize; rawPayloadResidualWalls remains 5 exact interfaces; the shipped tiny-builder body has no residual parser-manifest row, so the extern row stays walled"⟩ ]
+      "builderInputWalls retains 7 rows: newBigInt, newFloatLexeme, newUtf8String, Fused.deinit, Fused.end, KeyCache, zigolean_tiny_materialize; rawPayloadResidualWalls remains 3 exact interfaces (lastReferenceRelease, arbitraryC3Pointer, arbitraryC3Token); the shipped tiny-builder body has no residual parser-manifest row, so the extern row stays walled"⟩ ]
 
 theorem r4cObligation_ids_distinct :
     (r4cObligations.map (fun o => o.id)).Nodup := by decide
@@ -168,7 +168,7 @@ theorem witness_builder_source_contracts :
   exact builderInputWallZ0Features_cover
 
 theorem witness_raw_payload_bridge :
-    rawPayloadResidualWalls.length = 5 ∧
+    rawPayloadResidualWalls.length = 3 ∧
       (Mem.ofRawPayload 9 witnessRawPayloadSource 1 1).WF ∧
       sampleSpanRead (Mem.ofRawPayload 9 witnessRawPayloadSource 1 1)
         (rawPayloadPtr 9) = some (rawPayloadPtr 9, 4) ∧
@@ -677,9 +677,13 @@ theorem witness_dictSourceLoop_fail_multiSafe_closed :
 #print axioms utf8Step_crossing_no_tail
 #print axioms builderInputWallZ0Features
 #print axioms builderInputWallZ0Features_cover
-#print axioms pyObject_payloadExtent_source_shape
-#print axioms bufferLength_nonExact_wall
 #print axioms rawPayload_release_preserves_cell
+#print axioms BufferInvariant
+#print axioms lookupBufferToken
+#print axioms Invocation.acquireBuffer
+#print axioms Invocation.releaseBufferToken
+#print axioms Invocation.byteArraySet
+#print axioms Invocation.byteArrayResize
 #print axioms Zjson.MemoryBridge.retainCached_lane_multiSafe
 #print axioms Zjson.MemoryBridge.newNone_source_lane
 #print axioms Zjson.MemoryBridge.newTrue_source_lane
@@ -705,6 +709,8 @@ theorem witness_dictSourceLoop_fail_multiSafe_closed :
 #print axioms rawPayload_release_contract
 #print axioms rawPayloadResidualWalls
 #print axioms rawPayloadResidualWalls_nonempty
+#print axioms arbitraryC3Pointer_witness
+#print axioms arbitraryC3Token_witness
 #print axioms witness_rawPayload_four
 
 end Zjson.MemoryBridge

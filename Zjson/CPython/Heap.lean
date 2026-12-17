@@ -120,13 +120,14 @@ structure PyErr where
   traceback : Option ObjId
 deriving Repr, DecidableEq
 
-/-- An invocation: the heap, the owned reference set, the borrowed set, and
-an optional active exception. -/
+/-- An invocation: the heap, the owned reference set, the borrowed set, the
+active exception slot, and the active buffer-export ledger. -/
 structure Invocation where
   heap : Heap
   owned : List ObjId
   borrowed : List ObjId
   err : Option PyErr
+  buffers : List BufferExport := []
 deriving Repr
 
 /-- This invocation holds an owned reference to `o`. -/

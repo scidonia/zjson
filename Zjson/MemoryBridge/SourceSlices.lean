@@ -82,57 +82,57 @@ def sourceSlices : List SourceSlice :=
   , ⟨"python/src/zigolean_json_ext.zig", "BytesSink", 4466, 4495,
       "9c16821afc1c165d695b311ca869848c7ae6058b70133ba4b34deb31493116f3",
       "a4531b12a0c49e0e0804ba6a618641e4f33cc0b3c89829d628b4ef36fbc0bb11", 4833⟩
-  , ⟨"Zjson/CPython/Api.lean", "unicodeNew", 757, 772,
+  , ⟨"Zjson/CPython/Api.lean", "unicodeNew", 778, 793,
       "64c836c31068a272a737df660928963b183cf11f3273e61f08ad90e2e6ab6361",
-      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
-  , ⟨"Zjson/CPython/Api.lean", "dictNewPresized", 774, 786,
+      "cdab1df867eb1366ca6da7cb2d2d2f301967a30dc5d8b17b78b56d7d522ba740", 2496⟩
+  , ⟨"Zjson/CPython/Api.lean", "dictNewPresized", 795, 807,
       "f7eb60c31e08a1ed90ebb0d7c705c363fe018b7efc50919095e01da752f3c56f",
-      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
-  , ⟨"Zjson/CPython/Api.lean", "dictSetItemKnownHash", 788, 806,
+      "cdab1df867eb1366ca6da7cb2d2d2f301967a30dc5d8b17b78b56d7d522ba740", 2496⟩
+  , ⟨"Zjson/CPython/Api.lean", "dictSetItemKnownHash", 809, 827,
       "03c170832e7e463f2b79a15d445ab261bffc278dd517078011da4184cd3471fd",
-      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
-  , ⟨"Zjson/CPython/Api.lean", "objectHash", 808, 822,
+      "cdab1df867eb1366ca6da7cb2d2d2f301967a30dc5d8b17b78b56d7d522ba740", 2496⟩
+  , ⟨"Zjson/CPython/Api.lean", "objectHash", 829, 843,
       "edde3b9c7f7cb3de45488030ed4d76bf53d5c1a4ddd8f6fd3a833c71b8956150",
-      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
-  , ⟨"Zjson/CPython/Api.lean", "bytesAsString", 1012, 1024,
+      "cdab1df867eb1366ca6da7cb2d2d2f301967a30dc5d8b17b78b56d7d522ba740", 2496⟩
+  , ⟨"Zjson/CPython/Api.lean", "bytesAsString", 1033, 1045,
       "4e6e72a3fcb8a802ebca53b113a5cc09e5943315a63703a69da9b8efa272ec10",
-      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
-  , ⟨"Zjson/CPython/Api.lean", "bytesAsStringAndSize", 1026, 1042,
+      "cdab1df867eb1366ca6da7cb2d2d2f301967a30dc5d8b17b78b56d7d522ba740", 2496⟩
+  , ⟨"Zjson/CPython/Api.lean", "bytesAsStringAndSize", 1047, 1063,
       "6618b34deae6811f3ed1f9332c1288416a0b16c3755315cf6f8a5e1cb035ebbb",
-      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
-  , ⟨"Zjson/CPython/Api.lean", "byteArrayAsString", 1059, 1071,
-      "4018b664ede427ddb878899bd075e4754f3919c8b5abcb9cb35c786af66dceda",
-      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
-  , ⟨"Zjson/CPython/Api.lean", "byteArraySize", 1073, 1085,
-      "69aaa0cdc901ae7e46eda533aded032a97cbff58853c649360aba2389315a24f",
-      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
-  , ⟨"Zjson/CPython/Api.lean", "unicodeAsUTF8AndSize", 1087, 1102,
+      "cdab1df867eb1366ca6da7cb2d2d2f301967a30dc5d8b17b78b56d7d522ba740", 2496⟩
+  , ⟨"Zjson/CPython/Api.lean", "byteArrayAsString", 1080, 1094,
+      "97caf2e948df08e6f99d93b947cb27e09a6e42f634f780e668829a672a62ae7a",
+      "cdab1df867eb1366ca6da7cb2d2d2f301967a30dc5d8b17b78b56d7d522ba740", 2496⟩
+  , ⟨"Zjson/CPython/Api.lean", "byteArraySize", 1104, 1118,
+      "8e2d5be0a09a758065b0c04c52bef29479fe030a0e1e8dbcabd71eb980c6322c",
+      "cdab1df867eb1366ca6da7cb2d2d2f301967a30dc5d8b17b78b56d7d522ba740", 2496⟩
+  , ⟨"Zjson/CPython/Api.lean", "unicodeAsUTF8AndSize", 1128, 1143,
       "65c3eb421411c9aaa08dcbb1540b0eebcf6caa17017f09ad079d2fcc8b96cd96",
-      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
-  , ⟨"Zjson/CPython/Api.lean", "objectGetBuffer", 1104, 1121,
-      "3b736cf2e42be6590be90dde21786ad87b27563bbd8bcd688ae455c53b13573a",
-      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
-  , ⟨"Zjson/CPython/Api.lean", "bufferRelease", 1123, 1134,
-      "df7b219c36aa865f9a039ec00a9c80eaa2b188be38c624d3d87b67ce3d895789",
-      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
-  , ⟨"Zjson/CPython/Api.lean", "bytesResize", 1179, 1201,
+      "cdab1df867eb1366ca6da7cb2d2d2f301967a30dc5d8b17b78b56d7d522ba740", 2496⟩
+  , ⟨"Zjson/CPython/Api.lean", "objectGetBuffer", 1145, 1171,
+      "5d9bd32bfcb72e4cfb21e3f7c14c3134264c58e09d742d6766219f041aeab7e4",
+      "cdab1df867eb1366ca6da7cb2d2d2f301967a30dc5d8b17b78b56d7d522ba740", 2496⟩
+  , ⟨"Zjson/CPython/Api.lean", "bufferRelease", 1195, 1211,
+      "834112e66ba7308b0c77e7b54902e88cce6eb0c8901d4b4a71d2a52095129252",
+      "cdab1df867eb1366ca6da7cb2d2d2f301967a30dc5d8b17b78b56d7d522ba740", 2496⟩
+  , ⟨"Zjson/CPython/Api.lean", "bytesResize", 1272, 1294,
       "657b3d5dc96c08fdbed8890286d48c3d35e9ddc96191b4c35fe63de92c8f5020",
-      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
+      "cdab1df867eb1366ca6da7cb2d2d2f301967a30dc5d8b17b78b56d7d522ba740", 2496⟩
   , ⟨"Zjson/CPython/Layout.lean", "PyUnicodeLayout", 99, 124,
       "ad148d79c7de26133454ba6cbf425500a924bf005816be29447a1c57b13ce855",
-      "9e0f27bd457c1c91cd8ad15e7a3269627f32dd7e615d2cd933210c97c93af7c7", 254⟩
+      "57e5616fb7be388f6c8be4f54d71f65f185628193037d0777d2d546aef8d88c9", 254⟩
   , ⟨"Zjson/CPython/Layout.lean", "StrKind.ofMaxChar", 126, 131,
       "92da2fa1c6d509772a8ff9d342e5b210cbbf0d7f69035837a4c4bd119daf1f9b",
-      "9e0f27bd457c1c91cd8ad15e7a3269627f32dd7e615d2cd933210c97c93af7c7", 254⟩
+      "57e5616fb7be388f6c8be4f54d71f65f185628193037d0777d2d546aef8d88c9", 254⟩
   , ⟨"Zjson/CPython/Private.lean", "PrivateBytesPre", 271, 310,
       "a89e83d5945ab2e13481d3ebb5c6a247001eee5f6acc4fa05c19e8025619c43c",
-      "563a5f3a112f0bed7a6bf139b42a7da42a020040c0792ce238254eb7f778744e", 805⟩
+      "c397b1c214f3d770e9563828a7550167f6368e8f12be2806cf9d272c17a19dc1", 805⟩
   , ⟨"Zjson/CPython/Private.lean", "knownHash_pre_of_model", 462, 511,
       "43364fecb3b12fba7d8b297ced7aa66dda2b8584b12c5c4db26eb87249382432",
-      "563a5f3a112f0bed7a6bf139b42a7da42a020040c0792ce238254eb7f778744e", 805⟩
+      "c397b1c214f3d770e9563828a7550167f6368e8f12be2806cf9d272c17a19dc1", 805⟩
   , ⟨"Zjson/CPython/Private.lean", "PyHashT/hashScalar", 515, 536,
       "f90382cf462a116a0ee325835c2b11e1cef5faf3e1f123066971507f817fc22f",
-      "563a5f3a112f0bed7a6bf139b42a7da42a020040c0792ce238254eb7f778744e", 805⟩
+      "c397b1c214f3d770e9563828a7550167f6368e8f12be2806cf9d272c17a19dc1", 805⟩
   , ⟨"python/src/zigolean_dom.zig", "retainCached", 92, 96,
       "7f5f0d28aac478b02387988327275f705ec2167f7ef72cf981527b01cc856876",
       "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩

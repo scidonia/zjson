@@ -300,41 +300,138 @@ theorem witness_release_no_dangling :
       ∀ x, x ∈ (restoreInvocation.release 3).owned → x ≠ 3 :=
   release_no_dangling witness_restoreInvocation_safe (o := 3) (by decide) (by decide)
 
+@[reducible] def bufferWitnessHeap : Heap :=
+  sampleHeap ++ [(11, { obj := .byteArray ⟨[0x61, 0x62, 0x63, 0x64]⟩, refcnt := 1, immortal := false })]
+
+@[reducible] def bufferWitnessInvocation : Invocation :=
+  { heap := bufferWitnessHeap, owned := [3], borrowed := [], err := none, buffers := [] }
+
+theorem witness_bufferWitnessHeap :
+    Heap.WellFormed sampleSingletons bufferWitnessHeap := by
+  unfold bufferWitnessHeap sampleHeap
+  decide
+
+theorem witness_bufferWitnessInvocation :
+    Invocation.WellFormed sampleSingletons bufferWitnessInvocation := by
+  unfold bufferWitnessInvocation bufferWitnessHeap sampleHeap
+  decide
+
+theorem witness_bufferWitnessInvocation_safe :
+    Invocation.Safe sampleSingletons bufferWitnessInvocation := by
+  unfold bufferWitnessInvocation bufferWitnessHeap sampleHeap
+  decide
+
+@[reducible] def bufferWitnessDescriptor : BufferDescriptor :=
+  { dataOwner := 11, offset := 0, ptr := bufferPtrRepr 11 0, len := 4,
+    readonly := false, contiguous := true }
+
+theorem witness_bufferWitnessDescriptor :
+    bufferWitnessInvocation.bufferDescriptor? 11 = some bufferWitnessDescriptor := by
+  have hl : bufferWitnessInvocation.heap.lookup 11 =
+      some { obj := .byteArray ⟨[0x61, 0x62, 0x63, 0x64]⟩,
+             refcnt := 1, immortal := false } := by
+    rfl
+  have hd := bufferDescriptor?_byteArray (s := bufferWitnessInvocation)
+    (o := 11)
+    (c := { obj := .byteArray ⟨[0x61, 0x62, 0x63, 0x64]⟩,
+            refcnt := 1, immortal := false })
+    (ba := ⟨[0x61, 0x62, 0x63, 0x64]⟩) hl rfl
+  simpa [bufferWitnessDescriptor] using hd
+
+theorem witness_bufferWitnessInvariant :
+    BufferInvariant bufferWitnessInvocation := by
+  constructor
+  · simp [bufferWitnessInvocation]
+  · intro b hb
+    simp [bufferWitnessInvocation] at hb
+
+theorem witness_acquired_token_lookup :
+    lookupBufferToken
+        (bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor) 7 =
+      some { token := 7, viewObj := 11, descriptor := bufferWitnessDescriptor,
+             flags := 8 } := by
+  simp [lookupBufferToken, Invocation.acquireBuffer, Invocation.acquire,
+    bufferWitnessInvocation, lookupBufferTokenList]
+
+theorem witness_acquired_owned :
+    (11 : ObjId) ∈
+      (bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor).owned := by
+  unfold Invocation.acquireBuffer Invocation.acquire
+  simp [bufferWitnessInvocation]
+
+theorem witness_acquired_err :
+    (11 : ObjId) ∉
+      (bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor).errRefs := by
+  unfold Invocation.acquireBuffer Invocation.acquire Invocation.errRefs
+  simp [bufferWitnessInvocation]
+
 theorem witness_getBuffer_pre :
-    (objectGetBuffer pinnedEnv).pre apiInvocation [.obj (some 4), .num 0, .num 0] := by
+    (objectGetBuffer pinnedEnv).pre bufferWitnessInvocation
+      [.obj (some 11), .num 7, .num 8] := by
   unfold objectGetBuffer
-  exact ⟨by decide, by decide⟩
+  refine ⟨by decide, rfl, by simp [bufferWitnessInvocation], rfl, ?_⟩
+  simp [lookupBufferToken, lookupBufferTokenList, bufferWitnessInvocation]
 
 theorem witness_getBuffer_post :
-    (objectGetBuffer pinnedEnv).postOk apiInvocation
-      [.obj (some 4), .num 0, .num 0] (.int 0) [.num 0, .num 0]
-      (apiInvocation.acquire 4) := by
-  refine ⟨0, 0, ?_, rfl, rfl, rfl⟩
-  unfold BufferLength
-  rw [show apiInvocation.heap.lookup 4 =
-      some ⟨.str { kind := .ascii, codePoints := [0x61] }, 1, false⟩ from rfl]
-  simp
+    (objectGetBuffer pinnedEnv).postOk bufferWitnessInvocation
+      [.obj (some 11), .num 7, .num 8] (.int 0)
+      [.num (bufferWitnessDescriptor.ptr : Int), .num bufferWitnessDescriptor.len]
+      (bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor) := by
+  unfold objectGetBuffer
+  refine ⟨by decide, by decide, bufferWitnessDescriptor, witness_bufferWitnessDescriptor, ?_, rfl, rfl, ?_⟩
+  · decide
+  · have h7 : Int.toNat 7 = 7 := by decide
+    have h8 : Int.toNat 8 = 8 := by decide
+    rw [h7, h8]
 
 theorem witness_getBuffer_acquires :
-    apiInvocation.acquire 4 = apiInvocation.acquire 4 ∧ (4 : ObjId) ∉ apiInvocation.owned ∧
-      (apiInvocation.acquire 4).owned = 4 :: apiInvocation.owned ∧
-      (apiInvocation.acquire 4).borrowed = List.removeId apiInvocation.borrowed 4 :=
+    ∃ d, bufferWitnessInvocation.bufferDescriptor? 11 = some d ∧ d.contiguous = true ∧
+      bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor =
+        bufferWitnessInvocation.acquireBuffer 11 7 8 d ∧
+      (11 : ObjId) ∉ bufferWitnessInvocation.owned ∧
+      (bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor).owned =
+        11 :: bufferWitnessInvocation.owned ∧
+      (bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor).borrowed =
+        List.removeId bufferWitnessInvocation.borrowed 11 :=
   getBuffer_acquires witness_getBuffer_pre witness_getBuffer_post
 
 theorem witness_bufferRelease_pre :
-    (bufferRelease pinnedEnv).pre (apiInvocation.acquire 4) [.num 0] := by
+    (bufferRelease pinnedEnv).pre
+      (bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor) [.num 7] := by
   unfold bufferRelease
-  trivial
+  exact ⟨by decide, { token := 7, viewObj := 11, descriptor := bufferWitnessDescriptor, flags := 8 },
+    witness_acquired_token_lookup, witness_acquired_owned, witness_acquired_err⟩
 
 theorem witness_bufferRelease_post :
-    (bufferRelease pinnedEnv).postOk (apiInvocation.acquire 4) [.num 0]
-      .null [] ((apiInvocation.acquire 4).release 4) := by
-  refine ⟨4, by decide, by decide, rfl, rfl⟩
+    (bufferRelease pinnedEnv).postOk
+      (bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor) [.num 7]
+      .null []
+      ((bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor).releaseBufferToken 7) := by
+  unfold bufferRelease
+  refine ⟨by decide, { token := 7, viewObj := 11, descriptor := bufferWitnessDescriptor, flags := 8 },
+    witness_acquired_token_lookup, witness_acquired_owned, witness_acquired_err,
+    rfl, rfl, ?_⟩
+  have h7 : Int.toNat 7 = 7 := by decide
+  rw [h7]
+
+theorem witness_bufferReleaseCompatible :
+    BufferReleaseCompatible
+      (bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor) 7 := by
+  refine ⟨{ token := 7, viewObj := 11, descriptor := bufferWitnessDescriptor, flags := 8 },
+    witness_acquired_token_lookup, ?_⟩
+  intro b' hb' htne
+  simp [Invocation.acquireBuffer, Invocation.acquire, bufferWitnessInvocation] at hb'
+  subst hb'
+  exact absurd rfl htne
 
 theorem witness_getBuffer_release_safe :
-    Invocation.Safe sampleSingletons ((apiInvocation.acquire 4).release 4) :=
-  getBuffer_release_safe witness_apiInvocation_safe witness_getBuffer_pre
-    witness_getBuffer_post witness_bufferRelease_pre witness_bufferRelease_post
+    Invocation.Safe sampleSingletons
+      ((bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor).releaseBufferToken 7) ∧
+    BufferInvariant
+      ((bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor).releaseBufferToken 7) :=
+  getBuffer_release_safe witness_bufferWitnessInvocation_safe
+    witness_bufferWitnessInvariant witness_getBuffer_pre witness_getBuffer_post
+    witness_bufferRelease_pre witness_bufferRelease_post witness_bufferReleaseCompatible
 
 /-! ### Axiom census -/
 

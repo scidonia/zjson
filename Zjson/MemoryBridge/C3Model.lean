@@ -9,16 +9,21 @@ ledger.  The module records the exact model gap for a last-reference release:
 `releaseOne` erases the heap cell while the source `releaseBuffer` decrements
 only the cell's borrow count.
 
-`Zjson.CPython.PyObject` has no bytearray or memoryview payload constructor
-or kind, so bytearray and memoryview realizations use a live object with
-`BufferLength`; that remaining model payload wall is also recorded in
-`R4bChecks`.
+`Mem.ofInvocationBuffers` extends the image to concrete `.byteArray` payloads
+and heap-resolved `.memoryView` slices with active-export borrows;
+`byteArrayPostOk_realization`, `getBufferPostOk_realization` and
+`releaseBufferOnePostOk_realization` state the concrete C3 post realizations,
+and `releaseOne_erases_cell_wall` keeps the residual last-reference gap.  The
+memoryview realization returns `Ptr.objPtr id` while the CPython post returns
+`d.ptr = bufferPtrRepr d.dataOwner d.offset`; no faithful pointer equality is
+claimed for view slices (the residual `arbitraryC3Pointer` wall).
 -/
 import Zjson.MemoryBridge.InputBuffer
 import Zjson.MemoryBridge.C3Interface
 import Zjson.CPython.Multiplicity
 import Zjson.CPython.MultiRelease
 import Zjson.CPython.Api
+import Zjson.CPython.BufferProtocol
 import Zjson.Theory.ZigSubset.MemoryModel
 
 set_option autoImplicit false
@@ -73,17 +78,54 @@ theorem PyStr.utf8ByteList_length (s : PyStr) :
 def PyObject.payloadExtent : PyObject → Nat
   | .bytes b => b.size
   | .str s => s.utf8Length
+  | .byteArray ba => ba.data.length
+  | .memoryView mv => mv.length
   | _ => 0
 
-/-- Payload byte lookup of a Python object. -/
+/-- Payload byte lookup of a Python object.  A memoryview's heap-resolved
+slice is read by `Invocation.payloadByteOf`; this object-level lookup is its
+zero stand-in. -/
 def PyObject.payloadByte : PyObject → Nat → UInt8
   | .bytes b, i => (b[i]?).getD 0
   | .str s, i => (s.utf8ByteList[i]?).getD 0
+  | .byteArray ba, i => (ba.data[i]?).getD 0
   | _, _ => 0
 
 /-- Payload initialization map of a Python object. -/
 def PyObject.payloadInit (o : PyObject) (i : Nat) : Bool :=
   decide (i < o.payloadExtent)
+
+/-- Heap-aware payload extent of a heap cell: bytes, str, bytearray and
+memoryview sizes. -/
+def Invocation.payloadExtentOf (s : Invocation) (id : ObjId) (e : HeapObject) : Nat :=
+  match e.obj with
+  | .bytes b => b.size
+  | .str st => st.utf8Length
+  | .byteArray ba => ba.data.length
+  | .memoryView mv => mv.length
+  | _ => 0
+
+/-- Heap-aware payload byte lookup: a memoryview reads the resolved
+descriptor's backing-owner bytes at the accumulated offset. -/
+def Invocation.payloadByteOf (s : Invocation) (id : ObjId) (e : HeapObject)
+    (i : Nat) : UInt8 :=
+  match e.obj with
+  | .bytes b => (b[i]?).getD 0
+  | .str st => (st.utf8ByteList[i]?).getD 0
+  | .byteArray ba => (ba.data[i]?).getD 0
+  | .memoryView _ =>
+      match s.bufferDescriptor? id with
+      | some d =>
+          match s.heap.lookup d.dataOwner with
+          | some owner => owner.obj.payloadByte (d.offset + i)
+          | none => 0
+      | none => 0
+  | _ => 0
+
+/-- Heap-aware payload initialization: the extent determines initialized bytes. -/
+def Invocation.payloadInitOf (s : Invocation) (id : ObjId) (e : HeapObject)
+    (i : Nat) : Bool :=
+  decide (i < s.payloadExtentOf id e)
 
 end Zjson.CPython
 
@@ -172,6 +214,203 @@ theorem ofInvocationPayload_refs_matches_ofInvocation_of_nodup
       simp only [hl, Option.map_some]
       simp [List.occurs, hrc]
 
+/-- The faithful M1 image of an invocation with payload extents and bytes for
+`bytes`, `str`, `bytearray`, and heap-resolved `memoryview` slices, a
+multiplicity-aware reference count, and active-export borrows. -/
+def Mem.ofInvocationBuffers (s : Invocation) (views : List ObjId) : Mem :=
+  { cells := fun id =>
+      (s.heap.lookup id).map (fun e =>
+        { gen := 0
+          extent := s.payloadExtentOf id e
+          bytes := s.payloadByteOf id e
+          init := s.payloadInitOf id e
+          refs := s.referenceCountMulti id - views.occurs id
+          borrows := views.occurs id
+          owner := .cpython })
+    gens := fun _ => 0
+    nextId := heapNextId s.heap
+    freeList := [] }
+
+theorem ofInvocationBuffers_WF (s : Invocation) (views : List ObjId) :
+    (Mem.ofInvocationBuffers s views).WF := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [Mem.ofInvocationBuffers]
+  · intro id hid
+    simp [Mem.ofInvocationBuffers] at hid
+  · intro id c hc
+    unfold Mem.ofInvocationBuffers at hc
+    cases hl : s.heap.lookup id with
+    | none => simp [hl] at hc
+    | some e =>
+        simp only [hl, Option.map_some] at hc
+        injection hc with hc'
+        rw [← hc']
+        rfl
+  · intro id hid
+    simp [Mem.ofInvocationBuffers] at hid
+  · intro id hne
+    have hl : ∃ e, s.heap.lookup id = some e := by
+      cases h : s.heap.lookup id with
+      | none =>
+          exfalso
+          apply hne
+          simp [Mem.ofInvocationBuffers, h]
+      | some e => exact ⟨e, rfl⟩
+    obtain ⟨e, he⟩ := hl
+    have hlt := heap_lookup_lt_heapNextId 0 he
+    show id < heapNextId s.heap
+    exact Nat.lt_of_succ_le hlt
+  · intro id hid
+    cases h : s.heap.lookup id with
+    | none => simp [Mem.ofInvocationBuffers, h]
+    | some e =>
+        exfalso
+        have hle : id + 1 ≤ heapNextId s.heap := heap_lookup_lt_heapNextId 0 h
+        have hid' : heapNextId s.heap ≤ id := hid
+        omega
+
+theorem ofInvocationBuffers_cells_some {s : Invocation} {views : List ObjId}
+    {id : AllocId} {e : HeapObject} (hl : s.heap.lookup id = some e) :
+    (Mem.ofInvocationBuffers s views).cells id =
+      some { gen := 0, extent := s.payloadExtentOf id e, bytes := s.payloadByteOf id e,
+             init := s.payloadInitOf id e,
+             refs := s.referenceCountMulti id - views.occurs id,
+             borrows := views.occurs id, owner := .cpython } := by
+  unfold Mem.ofInvocationBuffers
+  dsimp only
+  rw [hl]
+  rfl
+
+private theorem heap_length_modify (h : Heap) (o : ObjId)
+    (f : HeapObject → HeapObject) : (h.modify o f).length = h.length := by
+  induction h with
+  | nil => rfl
+  | cons c rest ih =>
+      obtain ⟨i, e⟩ := c
+      by_cases hio : i = o <;> simp [Heap.modify, hio, ih]
+
+private theorem heap_length_incRef (h : Heap) (o : ObjId) :
+    (h.incRef o).length = h.length := by
+  unfold Heap.incRef
+  exact heap_length_modify h o _
+
+private theorem acquire_lookup_map (s : Invocation) (o x : ObjId) :
+    ((s.acquire o).heap.lookup x).map (fun e => e.obj) =
+      (s.heap.lookup x).map (fun e => e.obj) := by
+  change (((s.heap.incRef o).lookup x).map (fun e => e.obj)) =
+    (s.heap.lookup x).map (fun e => e.obj)
+  rw [Heap.lookup_incRef_map s.heap o x]
+  cases h : s.heap.lookup x with
+  | none => rfl
+  | some e =>
+      by_cases hx : x = o <;> simp [hx]
+
+private theorem option_map_obj_none_iff {o1 o2 : Option HeapObject}
+    (h : o1.map (fun e => e.obj) = o2.map (fun e => e.obj)) :
+    o1 = none ↔ o2 = none := by
+  cases o1 <;> cases o2 <;> simp_all
+
+private theorem option_map_obj_some_obj {o1 o2 : Option HeapObject}
+    {e1 e2 : HeapObject}
+    (h : o1.map (fun e => e.obj) = o2.map (fun e => e.obj))
+    (h1 : o1 = some e1) (h2 : o2 = some e2) : e2.obj = e1.obj := by
+  rw [h1, h2] at h
+  injection h with hh
+  exact hh.symm
+
+private theorem bufferDescriptorAux_sameObjs {s1 s2 : Invocation}
+    (hso : ∀ x, (s1.heap.lookup x).map (fun e => e.obj) =
+                (s2.heap.lookup x).map (fun e => e.obj)) :
+    ∀ (fuel : Nat) (x : ObjId),
+      s1.bufferDescriptorAux fuel x = s2.bufferDescriptorAux fuel x := by
+  intro fuel
+  induction fuel with
+  | zero => intro x; rfl
+  | succ f ih =>
+      intro x
+      unfold Invocation.bufferDescriptorAux
+      have hnone_iff := option_map_obj_none_iff (hso x)
+      cases h1 : s1.heap.lookup x with
+      | none =>
+          have h2 : s2.heap.lookup x = none := hnone_iff.mp h1
+          simp only [h1, h2]
+      | some e1 =>
+          have h2ne : s2.heap.lookup x ≠ none := by
+            intro h2n
+            have h1n : s1.heap.lookup x = none := hnone_iff.mpr h2n
+            rw [h1] at h1n
+            cases h1n
+          cases h2 : s2.heap.lookup x with
+          | none => exact absurd h2 h2ne
+          | some e2 =>
+              have hobj : e2.obj = e1.obj :=
+                option_map_obj_some_obj (hso x) h1 h2
+              cases hc : e1.obj with
+              | memoryView mv =>
+                  have hc2 : e2.obj = .memoryView mv := by rw [hobj, hc]
+                  simp only [h1, h2, hc, hc2, ih mv.exporter]
+              | _ =>
+                  simp only [h1, h2, hc, hobj]
+
+private theorem acquire_bufferDescriptor (s : Invocation) (o id : ObjId) :
+    (s.acquire o).bufferDescriptor? id = s.bufferDescriptor? id := by
+  unfold Invocation.bufferDescriptor?
+  have hlen : (s.acquire o).heap.length = s.heap.length := by
+    change (s.heap.incRef o).length = s.heap.length
+    exact heap_length_incRef s.heap o
+  rw [hlen]
+  exact bufferDescriptorAux_sameObjs (s1 := s.acquire o) (s2 := s)
+    (fun x => acquire_lookup_map s o x) (s.heap.length + 1) id
+
+private theorem acquire_payloadExtentOf (s : Invocation) (o id : ObjId) (e : HeapObject) :
+    (s.acquire o).payloadExtentOf id e = s.payloadExtentOf id e := rfl
+
+private theorem acquire_lookup_none {s : Invocation} {o x : ObjId}
+    (h : s.heap.lookup x = none) :
+    (s.acquire o).heap.lookup x = none := by
+  have hm := acquire_lookup_map s o x
+  rw [h] at hm
+  cases h2 : (s.acquire o).heap.lookup x with
+  | none => rfl
+  | some e2 => simp [h2] at hm
+
+private theorem acquire_lookup_some {s : Invocation} {o x : ObjId} {e : HeapObject}
+    (h : s.heap.lookup x = some e) :
+    ∃ e2, (s.acquire o).heap.lookup x = some e2 ∧ e2.obj = e.obj := by
+  have hm := acquire_lookup_map s o x
+  rw [h] at hm
+  cases h2 : (s.acquire o).heap.lookup x with
+  | none => simp [h2] at hm
+  | some e2 =>
+      simp only [h2, Option.map_some, Option.some.injEq] at hm
+      exact ⟨e2, rfl, hm⟩
+
+private theorem acquire_payloadByteOf (s : Invocation) (o id : ObjId) (e : HeapObject) :
+    (s.acquire o).payloadByteOf id e = s.payloadByteOf id e := by
+  funext i
+  unfold Invocation.payloadByteOf
+  cases e.obj with
+  | memoryView mv =>
+      rw [acquire_bufferDescriptor]
+      cases hd : s.bufferDescriptor? id with
+      | none => simp [hd]
+      | some d =>
+          simp only [hd]
+          cases hl : s.heap.lookup d.dataOwner with
+          | none =>
+              have hnone := acquire_lookup_none (s := s) (o := o) hl
+              simp [hl, hnone]
+          | some owner =>
+              obtain ⟨owner2, h2, hobj⟩ := acquire_lookup_some (s := s) (o := o) hl
+              simp [hl, h2, hobj]
+  | _ => simp
+
+private theorem acquire_payloadInitOf (s : Invocation) (o id : ObjId) (e : HeapObject) :
+    (s.acquire o).payloadInitOf id e = s.payloadInitOf id e := by
+  funext i
+  unfold Invocation.payloadInitOf
+  rw [acquire_payloadExtentOf]
+
 /-- A concrete C3 pointer to a heap id at offset zero, width one, const. -/
 def Ptr.objPtr (id : ObjId) : Ptr :=
   ⟨⟨id, 0⟩, 0, 1, true, false⟩
@@ -222,25 +461,33 @@ theorem payload_str_init {st : PyStr} {i : Nat} (hi : i < st.utf8Length) :
 theorem payload_str_byte {st : PyStr} {i : Nat} (hi : i < st.utf8Length) :
     (PyObject.str st).payloadByte i = (st.utf8ByteList[i]?).getD 0 := rfl
 
-/-- The payload extent of a live heap object satisfies the C3 `BufferLength`
-relation. -/
+/-- The payload extent of a live heap object is its exact `BufferLength` for
+every buffer-capable kind (`bytes`, `bytearray`, `memoryview`), and the
+relation is vacuous for non-buffer objects. -/
 theorem payload_BufferLength {s : Invocation} {id : ObjId} {e : HeapObject}
     (hl : s.heap.lookup id = some e) :
-    BufferLength s id (e.obj.payloadExtent : Int) := by
-  unfold BufferLength
-  rw [hl]
+    (match e.obj with
+     | .bytes b => BufferLength s id (b.size : Int)
+     | .byteArray ba => BufferLength s id (ba.data.length : Int)
+     | .memoryView mv => BufferLength s id (mv.length : Int)
+     | _ => True) := by
   cases hobj : e.obj with
   | bytes b =>
-      simp [PyObject.payloadExtent, hobj]
-  | none => simp [PyObject.payloadExtent, hobj]
-  | bool b => simp [PyObject.payloadExtent, hobj]
-  | int n => simp [PyObject.payloadExtent, hobj]
-  | float f => simp [PyObject.payloadExtent, hobj]
-  | str st => simp [PyObject.payloadExtent, hobj]
-  | list xs => simp [PyObject.payloadExtent, hobj]
-  | tuple xs => simp [PyObject.payloadExtent, hobj]
-  | dict es => simp [PyObject.payloadExtent, hobj]
-  | other name => simp [PyObject.payloadExtent, hobj]
+      unfold BufferLength
+      simp only [hl]
+      rw [hobj]
+      rfl
+  | byteArray ba =>
+      unfold BufferLength
+      simp only [hl]
+      rw [hobj]
+      rfl
+  | memoryView mv =>
+      unfold BufferLength
+      simp only [hl]
+      rw [hobj]
+      rfl
+  | _ => trivial
 
 /-- The input boundary built from the payload image: subtype dispatch by id,
 concrete span readers gated by kind, concrete buffer acquisition and release. -/
@@ -502,6 +749,160 @@ private theorem ofInvocationPayload_acquire_eq (s : Invocation) (views : List Ob
     exact (heapNextId_incRef s.heap id).symm
   · rfl
 
+private theorem ofInvocationBuffers_acquire_eq (s : Invocation) (views : List ObjId)
+    (id : ObjId) (e : HeapObject) (hcell : s.heap.lookup id = some e) :
+    (Mem.ofInvocationBuffers s views).setCell id
+        (addBorrow ({ gen := 0, extent := s.payloadExtentOf id e,
+                      bytes := s.payloadByteOf id e,
+                      init := s.payloadInitOf id e,
+                      refs := s.referenceCountMulti id - views.occurs id,
+                      borrows := views.occurs id, owner := .cpython } : Cell)) =
+      Mem.ofInvocationBuffers (s.acquire id) (id :: views) := by
+  let cellOld : Cell :=
+    { gen := 0, extent := s.payloadExtentOf id e, bytes := s.payloadByteOf id e,
+      init := s.payloadInitOf id e,
+      refs := s.referenceCountMulti id - views.occurs id,
+      borrows := views.occurs id, owner := .cpython }
+  let e' : HeapObject := { e with refcnt := e.refcnt + 1 }
+  let s' : Invocation := s.acquire id
+  have hlook' : s'.heap.lookup id = some e' := by
+    change (s.heap.incRef id).lookup id = some e'
+    unfold Heap.incRef
+    rw [Heap.lookup_modify_self, hcell]
+    rfl
+  have hoccCons : (id :: views).occurs id = 1 + views.occurs id := by
+    rw [List.occurs_cons]
+    rw [if_pos rfl]
+  have hmult' : s'.multiplicity id = s.multiplicity id + 1 := by
+    have hm := Invocation.multiplicity_acquire s id id
+    rw [if_pos rfl] at hm
+    simpa [s'] using hm
+  have hedge' : s'.heap.edgeCount id = s.heap.edgeCount id := by
+    change (s.heap.incRef id).edgeCount id = s.heap.edgeCount id
+    exact Heap.edgeCount_incRef s.heap id id
+  have hrc' : s'.referenceCountMulti id = s.referenceCountMulti id + 1 := by
+    unfold Invocation.referenceCountMulti
+    rw [hedge', hmult']
+    omega
+  have hext' : s'.payloadExtentOf id e' = s.payloadExtentOf id e := by
+    have h1 : s'.payloadExtentOf id e' = s'.payloadExtentOf id e := by
+      simp [s', e', Invocation.payloadExtentOf]
+    rw [h1]
+    simpa [s'] using acquire_payloadExtentOf s id id e
+  have hbyte' : s'.payloadByteOf id e' = s.payloadByteOf id e := by
+    have h1 : s'.payloadByteOf id e' = s'.payloadByteOf id e := by
+      funext i
+      simp [s', e', Invocation.payloadByteOf]
+    rw [h1]
+    simpa [s'] using acquire_payloadByteOf s id id e
+  have hinit' : s'.payloadInitOf id e' = s.payloadInitOf id e := by
+    have h1 : s'.payloadInitOf id e' = s'.payloadInitOf id e := by
+      funext i
+      rfl
+    rw [h1]
+    simpa [s'] using acquire_payloadInitOf s id id e
+  have hnewcell_eq : addBorrow cellOld =
+      { gen := 0, extent := s'.payloadExtentOf id e', bytes := s'.payloadByteOf id e',
+        init := s'.payloadInitOf id e',
+        refs := s'.referenceCountMulti id - (id :: views).occurs id,
+        borrows := (id :: views).occurs id, owner := .cpython } := by
+    unfold addBorrow
+    dsimp only [cellOld, e']
+    rw [Cell.mk.injEq]
+    refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, rfl⟩
+    · exact hext'.symm
+    · exact hbyte'.symm
+    · exact hinit'.symm
+    · rw [hrc', hoccCons]
+      omega
+    · rw [hoccCons]
+      omega
+  rw [Mem.mk.injEq]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · funext j
+    by_cases hji : j = id
+    · subst hji
+      have hleft : ((Mem.ofInvocationBuffers s views).setCell j (addBorrow cellOld)).cells j =
+          some (addBorrow cellOld) := by simp [Mem.setCell]
+      rw [hleft]
+      have hright : (Mem.ofInvocationBuffers s' (j :: views)).cells j =
+          some { gen := 0, extent := s'.payloadExtentOf j e', bytes := s'.payloadByteOf j e',
+                 init := s'.payloadInitOf j e',
+                 refs := s'.referenceCountMulti j - (j :: views).occurs j,
+                 borrows := (j :: views).occurs j, owner := .cpython } :=
+        ofInvocationBuffers_cells_some (s := s') (views := j :: views)
+          (id := j) (e := e') hlook'
+      rw [hright]
+      simp only [Option.some.injEq]
+      exact hnewcell_eq
+    · have hset : ((Mem.ofInvocationBuffers s views).setCell id (addBorrow cellOld)).cells j =
+          (Mem.ofInvocationBuffers s views).cells j := by simp [Mem.setCell, hji]
+      rw [hset]
+      have hlookEq : s'.heap.lookup j = s.heap.lookup j := by
+        change (s.heap.incRef id).lookup j = s.heap.lookup j
+        unfold Heap.incRef
+        exact Heap.lookup_modify_of_ne s.heap id
+          (fun e => { e with refcnt := e.refcnt + 1 }) (o' := j) hji
+      have hrcj : s'.referenceCountMulti j = s.referenceCountMulti j := by
+        have hmultj : s'.multiplicity j = s.multiplicity j := by
+          have hm := Invocation.multiplicity_acquire s id j
+          have hif : (if j = id then (1 : Nat) else 0) = 0 := by rw [if_neg hji]
+          simpa [s', hif] using hm
+        have hedgej : s'.heap.edgeCount j = s.heap.edgeCount j := by
+          change (s.heap.incRef id).edgeCount j = s.heap.edgeCount j
+          exact Heap.edgeCount_incRef s.heap id j
+        unfold Invocation.referenceCountMulti
+        rw [hedgej, hmultj]
+      have hoccj : (id :: views).occurs j = views.occurs j := by
+        rw [List.occurs_cons]
+        have hidj : ¬ id = j := fun h => hji h.symm
+        rw [if_neg hidj, Nat.zero_add]
+      cases hlj : s.heap.lookup j with
+      | none =>
+          have hright : (Mem.ofInvocationBuffers s' (id :: views)).cells j = none := by
+            unfold Mem.ofInvocationBuffers
+            dsimp only
+            rw [hlookEq, hlj]
+            rfl
+          rw [hright]
+          unfold Mem.ofInvocationBuffers
+          dsimp only
+          rw [hlj]
+          rfl
+      | some ej =>
+          have hright_look : s'.heap.lookup j = some ej := by rw [hlookEq, hlj]
+          have hleft_cells : (Mem.ofInvocationBuffers s views).cells j =
+              some { gen := 0, extent := s.payloadExtentOf j ej,
+                     bytes := s.payloadByteOf j ej, init := s.payloadInitOf j ej,
+                     refs := s.referenceCountMulti j - views.occurs j,
+                     borrows := views.occurs j, owner := .cpython } :=
+            ofInvocationBuffers_cells_some (s := s) (views := views)
+              (id := j) (e := ej) hlj
+          have hright_cells : (Mem.ofInvocationBuffers s' (id :: views)).cells j =
+              some { gen := 0, extent := s'.payloadExtentOf j ej,
+                     bytes := s'.payloadByteOf j ej, init := s'.payloadInitOf j ej,
+                     refs := s'.referenceCountMulti j - (id :: views).occurs j,
+                     borrows := (id :: views).occurs j, owner := .cpython } :=
+            ofInvocationBuffers_cells_some (s := s') (views := id :: views)
+              (id := j) (e := ej) hright_look
+          rw [hleft_cells, hright_cells]
+          simp only [Option.some.injEq]
+          rw [Cell.mk.injEq]
+          refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, rfl⟩
+          · have h := acquire_payloadExtentOf s id j ej
+            simpa [s'] using h.symm
+          · have h := acquire_payloadByteOf s id j ej
+            simpa [s'] using h.symm
+          · have h := acquire_payloadInitOf s id j ej
+            simpa [s'] using h.symm
+          · rw [hrcj, hoccj]
+          · rw [hoccj]
+  · funext j
+    rfl
+  · simp only [Mem.setCell, Mem.ofInvocationBuffers, Invocation.acquire]
+    exact (heapNextId_incRef s.heap id).symm
+  · rfl
+
 theorem imageOps_admissible (kindOf : ObjId → InputKind) :
     (imageOps kindOf).Admissible := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -644,94 +1045,105 @@ theorem bytesPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
     exact ⟨bt, Ptr.rawRepr (Ptr.objPtr id), ⟨e, hcell, hbytes⟩, rfl, rfl, rfl⟩
 
 theorem byteArrayPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
-    {views : List ObjId} {id : ObjId} {e : HeapObject}
+    {views : List ObjId} {id : ObjId} {e : HeapObject} {ba : PyByteArray}
     (kindOf : ObjId → InputKind)
     (hinv : ImageInvariant S s views)
     (hcell : s.heap.lookup id = some e)
+    (hba : e.obj = .byteArray ba)
     (hkind : kindOf id = .byteArray) :
-    let m := Mem.ofInvocationPayload s views
+    let m := Mem.ofInvocationBuffers s views
     let p := Ptr.objPtr id
-    let n := e.obj.payloadExtent
-    (imageOps kindOf).byteArrayAsStringAndSize m p = some (p, (n : Int)) ∧
+    (imageOps kindOf).byteArrayAsStringAndSize m p = some (p, (ba.data.length : Int)) ∧
       (byteArrayAsString E).pre s [.obj (some id)] ∧
-      (byteArrayAsString E).postOk s [.obj (some id)] (.raw (Ptr.rawRepr p)) [] s ∧
+      (byteArrayAsString E).postOk s [.obj (some id)]
+        (.raw (bufferPtrRepr id 0)) [] s ∧
       (byteArraySize E).pre s [.obj (some id)] ∧
-      (byteArraySize E).postOk s [.obj (some id)] (.int (n : Int)) [] s := by
+      (byteArraySize E).postOk s [.obj (some id)] (.int (ba.data.length : Int)) [] s := by
   dsimp only
   let cell : Cell :=
-    { gen := 0, extent := e.obj.payloadExtent, bytes := e.obj.payloadByte,
-      init := e.obj.payloadInit,
+    { gen := 0, extent := s.payloadExtentOf id e, bytes := s.payloadByteOf id e,
+      init := s.payloadInitOf id e,
       refs := s.referenceCountMulti id - views.occurs id,
       borrows := views.occurs id, owner := .cpython }
-  have hcellm : (Mem.ofInvocationPayload s views).cells id = some cell :=
-    ofInvocationPayload_cells_some hcell
-  have hinit : ∀ k, k < cell.extent → cell.init k = true := by
-    intro k hk
-    simp [cell, PyObject.payloadInit, hk]
+  have hcellm : (Mem.ofInvocationBuffers s views).cells id = some cell :=
+    ofInvocationBuffers_cells_some hcell
+  have hext : cell.extent = ba.data.length := by
+    simp [cell, hba, Invocation.payloadExtentOf]
   have hall : allInitB cell 0 cell.extent = true := by
     apply allInitB_of_forall
     intro k hk
-    simpa using hinit k hk
-  have hspan : sampleSpanRead (Mem.ofInvocationPayload s views) (Ptr.objPtr id) =
-      some (Ptr.objPtr id, (cell.extent : Int)) :=
-    sampleSpanRead_objPtr hcellm rfl hall
-  have hlive : s.heap.live id = true := by
-    unfold Heap.live
-    rw [hcell]
-    rfl
-  have hblen : BufferLength s id (e.obj.payloadExtent : Int) := payload_BufferLength hcell
+    simp [cell, Invocation.payloadInitOf, hk]
+  have hspan : sampleSpanRead (Mem.ofInvocationBuffers s views) (Ptr.objPtr id) =
+      some (Ptr.objPtr id, (ba.data.length : Int)) := by
+    have h := sampleSpanRead_objPtr hcellm rfl hall
+    simpa [hext] using h
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · have hop : (imageOps kindOf).byteArrayAsStringAndSize
-        (Mem.ofInvocationPayload s views) (Ptr.objPtr id) =
-        sampleSpanRead (Mem.ofInvocationPayload s views) (Ptr.objPtr id) := by
+        (Mem.ofInvocationBuffers s views) (Ptr.objPtr id) =
+        sampleSpanRead (Mem.ofInvocationBuffers s views) (Ptr.objPtr id) := by
       simp [imageOps, Ptr.objPtr, hkind]
-    rw [hop]
-    simpa [cell] using hspan
+    rw [hop, hspan]
   · unfold byteArrayAsString
-    exact ⟨hlive, e.obj.payloadExtent, hblen⟩
+    exact ⟨ba, ⟨e, hcell, hba⟩⟩
   · unfold byteArrayAsString
-    exact ⟨Ptr.rawRepr (Ptr.objPtr id), rfl, rfl⟩
+    exact ⟨ba, ⟨e, hcell, hba⟩, rfl, rfl, rfl⟩
   · unfold byteArraySize
-    exact ⟨hlive, e.obj.payloadExtent, hblen⟩
+    exact ⟨ba, ⟨e, hcell, hba⟩⟩
   · unfold byteArraySize
-    exact ⟨(e.obj.payloadExtent : Int), hblen, rfl, rfl⟩
+    exact ⟨ba, ⟨e, hcell, hba⟩, rfl, rfl, rfl⟩
 
+/-- The memoryview `PyObject_GetBuffer` post realization over the payload
+image.  The image acquisition pointer is `Ptr.objPtr id` while the CPython post
+returns `d.ptr = bufferPtrRepr d.dataOwner d.offset`; for a memoryview slice
+the two encodings need not agree and no equality between them is claimed (the
+residual `arbitraryC3Pointer` wall in `RawPayloadBridge`). -/
 theorem getBufferPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
-    {views : List ObjId} {id : ObjId} {e : HeapObject}
+    {views : List ObjId} {id : ObjId} {e : HeapObject} {mv : PyMemoryView}
+    {d : BufferDescriptor} {tok : Nat}
     (kindOf : ObjId → InputKind)
     (hinv : ImageInvariant S s views)
     (hcell : s.heap.lookup id = some e)
+    (hmv : e.obj = .memoryView mv)
+    (hd : s.bufferDescriptor? id = some d)
+    (hcontig : d.contiguous = true)
     (hkind : kindOf id = .memoryView)
-    (hnotown : id ∉ s.owned) :
-    let m := Mem.ofInvocationPayload s views
+    (hnotown : id ∉ s.owned)
+    (htok : lookupBufferToken s tok = none) :
+    let m := Mem.ofInvocationBuffers s views
     let p := Ptr.objPtr id
-    let n := e.obj.payloadExtent
     ∃ acq : BufferAcquire,
       (imageOps kindOf).getBuffer m p = .ok acq ∧
-        acq.ptr = p ∧ acq.len = (n : Int) ∧
-        acq.after = Mem.ofInvocationPayload (s.acquire id) (id :: views) ∧
+        acq.ptr = p ∧ acq.len = (mv.length : Int) ∧
+        acq.after = Mem.ofInvocationBuffers (s.acquire id) (id :: views) ∧
         ImageInvariant S (s.acquire id) (id :: views) ∧
-        (objectGetBuffer E).postOk s [.obj (some id), .num 0, .num 0] (.int 0)
-          [.num (Ptr.rawRepr p), .num (n : Int)] (s.acquire id) := by
+        (objectGetBuffer E).postOk s
+          [.obj (some id), .num (tok : Int), .num (PyBUF_CONTIG_RO : Int)]
+          (.int 0) [.num (d.ptr : Int), .num d.len]
+          (s.acquireBuffer id tok PyBUF_CONTIG_RO d) ∧
+        d.len = (mv.length : Int) ∧
+        d.ptr = bufferPtrRepr d.dataOwner d.offset := by
   dsimp only
   let cell : Cell :=
-    { gen := 0, extent := e.obj.payloadExtent, bytes := e.obj.payloadByte,
-      init := e.obj.payloadInit,
+    { gen := 0, extent := s.payloadExtentOf id e, bytes := s.payloadByteOf id e,
+      init := s.payloadInitOf id e,
       refs := s.referenceCountMulti id - views.occurs id,
       borrows := views.occurs id, owner := .cpython }
-  have hcellm : (Mem.ofInvocationPayload s views).cells id = some cell :=
-    ofInvocationPayload_cells_some hcell
-  have hinit : ∀ k, k < cell.extent → cell.init k = true := by
-    intro k hk
-    simp [cell, PyObject.payloadInit, hk]
+  have hcellm : (Mem.ofInvocationBuffers s views).cells id = some cell :=
+    ofInvocationBuffers_cells_some hcell
+  have hext : cell.extent = mv.length := by
+    simp [cell, hmv, Invocation.payloadExtentOf]
   have hall : allInitB cell 0 cell.extent = true := by
     apply allInitB_of_forall
     intro k hk
-    simpa using hinit k hk
-  have hspan := sampleGetBuffer_objPtr hcellm rfl hall
-  have hafter : (Mem.ofInvocationPayload s views).setCell id (addBorrow cell) =
-      Mem.ofInvocationPayload (s.acquire id) (id :: views) :=
-    ofInvocationPayload_acquire_eq s views id e hcell
+    simp [cell, Invocation.payloadInitOf, hk]
+  have hspan : sampleGetBuffer (Mem.ofInvocationBuffers s views) (Ptr.objPtr id) =
+      .ok ⟨Ptr.objPtr id, (mv.length : Int),
+        (Mem.ofInvocationBuffers s views).setCell id (addBorrow cell)⟩ := by
+    have h := sampleGetBuffer_objPtr hcellm rfl hall
+    simpa [hext] using h
+  have hafter : (Mem.ofInvocationBuffers s views).setCell id (addBorrow cell) =
+      Mem.ofInvocationBuffers (s.acquire id) (id :: views) :=
+    ofInvocationBuffers_acquire_eq s views id e hcell
   have hlive : s.heap.live id = true := by
     unfold Heap.live
     rw [hcell]
@@ -764,15 +1176,43 @@ theorem getBufferPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
         rw [if_neg hidj, Nat.zero_add]
       rw [hviewCons, hownCons]
       exact hinv.2 j
-  have hblen : BufferLength s id (e.obj.payloadExtent : Int) := payload_BufferLength hcell
-  refine ⟨⟨Ptr.objPtr id, (e.obj.payloadExtent : Int),
-      Mem.ofInvocationPayload (s.acquire id) (id :: views)⟩, ?_, rfl, rfl, rfl, himg', ?_⟩
-  · have hop : (imageOps kindOf).getBuffer (Mem.ofInvocationPayload s views)
-        (Ptr.objPtr id) = sampleGetBuffer (Mem.ofInvocationPayload s views) (Ptr.objPtr id) := by
+  have hd' : s.bufferDescriptorAux (s.heap.length + 1) id = some d := hd
+  obtain ⟨base, hbase, hb, hdEq⟩ :=
+    Invocation.bufferDescriptorAux_memoryView_some (fuel := s.heap.length) hcell hmv hd'
+  have hlen : d.len = (mv.length : Int) := by rw [hdEq]
+  have hptr : d.ptr = bufferPtrRepr d.dataOwner d.offset := by rw [hdEq]
+  have htokNat : ((tok : Int)).toNat = tok := by simp
+  have hflagsNat : ((PyBUF_CONTIG_RO : Int)).toNat = PyBUF_CONTIG_RO := by decide
+  refine ⟨⟨Ptr.objPtr id, (mv.length : Int),
+      Mem.ofInvocationBuffers (s.acquire id) (id :: views)⟩,
+    ?_, rfl, rfl, rfl, himg', ?_, hlen, hptr⟩
+  · have hop : (imageOps kindOf).getBuffer (Mem.ofInvocationBuffers s views)
+        (Ptr.objPtr id) =
+        sampleGetBuffer (Mem.ofInvocationBuffers s views) (Ptr.objPtr id) := by
       simp [imageOps, Ptr.objPtr, hkind]
     rw [hop, hspan, hafter]
   · unfold objectGetBuffer
-    exact ⟨(e.obj.payloadExtent : Int), Ptr.rawRepr (Ptr.objPtr id), hblen, rfl, rfl, rfl⟩
+    refine ⟨Int.natCast_nonneg tok, rfl, d, hd, hcontig, rfl, rfl, ?_⟩
+    show s.acquireBuffer id ((tok : Int)).toNat ((PyBUF_CONTIG_RO : Int)).toNat d =
+      s.acquireBuffer id tok PyBUF_CONTIG_RO d
+    rw [htokNat, hflagsNat]
+
+/-- A non-contiguous memoryview is refused with the exact `BufferError` class
+and a state change confined to the error slot. -/
+theorem getBufferPostErr_realization {E : Env} {s : Invocation}
+    {id : ObjId} {e : HeapObject} {mv : PyMemoryView} {d : BufferDescriptor}
+    (hcell : s.heap.lookup id = some e)
+    (hmv : e.obj = .memoryView mv)
+    (hd : s.bufferDescriptor? id = some d)
+    (hnc : mv.contiguous = false) :
+    ∃ e : PyErr, e.cls = .buffer ∧
+      (objectGetBuffer E).postErr s
+        [.obj (some id), .num (0 : Int), .num (PyBUF_CONTIG_RO : Int)]
+        (.int (-1)) [] e (s.raise e) := by
+  refine ⟨⟨.buffer, "buffer is not contiguous", none, none⟩, rfl, ?_⟩
+  unfold objectGetBuffer
+  refine ⟨rfl, rfl, rfl, rfl, ?_⟩
+  rw [bufferRefusalClass_memoryView_noncontiguous hcell hmv hnc]
 
 private theorem ofInvocationPayload_release_eq {s : Invocation} {views : List ObjId}
     {id : ObjId} {e : HeapObject}
@@ -967,60 +1407,100 @@ private theorem releaseBuffer_realization_core {S : Singletons}
       sampleReleaseBuffer (Mem.ofInvocationPayload s views) (Ptr.objPtr id) := rfl
   rw [hop, hsample, himgEq]
 
-theorem releaseBufferPostOk_realization_unique {S : Singletons} {E : Env}
+theorem releaseBufferPostOk_realization_oneView {S : Singletons} {E : Env}
     {s : Invocation} {views : List ObjId} {id : ObjId} {e : HeapObject}
+    {tok : Int} {b : BufferExport}
     (kindOf : ObjId → InputKind)
     (hinv : ImageInvariant S s views)
     (hcell : s.heap.lookup id = some e)
     (hviews : views.occurs id = 1)
     (howned : s.owned.occurs id = 1)
-    (herr : id ∉ s.errRefs)
+    (herr : id ∉ s.errRefs) (hnonneg : 0 ≤ tok)
+    (htok : lookupBufferToken s tok.toNat = some b)
+    (hview : b.viewObj = id)
     (hsurv : e.immortal = true ∨ 2 ≤ e.refcnt) :
     let m := Mem.ofInvocationPayload s views
     let p := Ptr.objPtr id
     ∃ m' : Mem,
       (imageOps kindOf).releaseBuffer m p = some m' ∧
-        m' = Mem.ofInvocationPayload (s.releaseOne id) (views.removeFirstOwned id) ∧
-        ImageInvariant S (s.releaseOne id) (views.removeFirstOwned id) ∧
-        (bufferRelease E).postOk s [.num 0] .null [] (s.releaseOne id) := by
+        m' = Mem.ofInvocationPayload (s.releaseBufferToken tok.toNat)
+          (views.removeFirstOwned id) ∧
+        ImageInvariant S (s.releaseBufferToken tok.toNat)
+          (views.removeFirstOwned id) ∧
+        (bufferRelease E).postOk s [.num tok] .null []
+          (s.releaseBufferToken tok.toNat) := by
   dsimp only
   obtain ⟨m', hrel, hm', himg⟩ :=
     releaseBuffer_realization_core kindOf hinv hcell (by omega) herr hsurv
-  refine ⟨m', hrel, hm', himg, ?_⟩
   have hmemOwn : id ∈ s.owned := by
     apply list_mem_of_occurs_pos_c3
     omega
-  have hrelEq : s.releaseOne id = s.release id := by
-    unfold Invocation.releaseOne Invocation.release
-    rw [Zjson.CPython.List.removeFirstOwned_eq_removeId_of_occurs_le_one
-      (l := s.owned) (o := id) (by omega)]
-  unfold bufferRelease
-  exact ⟨id, hmemOwn, herr, rfl, hrelEq⟩
+  have hownB : b.viewObj ∈ s.owned := by rw [hview]; exact hmemOwn
+  have herrB : b.viewObj ∉ s.errRefs := by rw [hview]; exact herr
+  have hmemRel : Mem.ofInvocationPayload (s.releaseBufferToken tok.toNat)
+        (views.removeFirstOwned id) =
+      Mem.ofInvocationPayload (s.releaseOne id) (views.removeFirstOwned id) := by
+    unfold Mem.ofInvocationPayload Invocation.referenceCountMulti Invocation.multiplicity
+      Invocation.releaseOne
+    simp only [releaseBufferToken_heap htok, releaseBufferToken_owned htok, hview]
+  have himgTok : ImageInvariant S (s.releaseBufferToken tok.toNat)
+      (views.removeFirstOwned id) := by
+    refine ⟨releaseBufferToken_multiSafe hinv.1 htok hownB herrB, ?_⟩
+    intro j
+    have hvc := himg.2 j
+    rw [releaseBufferToken_owned htok, hview]
+    exact hvc
+  refine ⟨m', hrel, ?_, himgTok, ?_⟩
+  · rw [hm', hmemRel]
+  · unfold bufferRelease
+    exact ⟨hnonneg, b, htok, hownB, herrB, rfl, rfl, rfl⟩
 
 theorem releaseBufferOnePostOk_realization {S : Singletons} {E : Env}
     {s : Invocation} {views : List ObjId} {id : ObjId} {e : HeapObject}
+    {tok : Int} {b : BufferExport}
     (kindOf : ObjId → InputKind)
     (hinv : ImageInvariant S s views)
     (hcell : s.heap.lookup id = some e)
     (hviews : 1 ≤ views.occurs id)
-    (herr : id ∉ s.errRefs)
+    (herr : id ∉ s.errRefs) (hnonneg : 0 ≤ tok)
+    (htok : lookupBufferToken s tok.toNat = some b)
+    (hview : b.viewObj = id)
     (hsurv : e.immortal = true ∨ 2 ≤ e.refcnt) :
     let m := Mem.ofInvocationPayload s views
     let p := Ptr.objPtr id
     ∃ m' : Mem,
       (imageOps kindOf).releaseBuffer m p = some m' ∧
-        m' = Mem.ofInvocationPayload (s.releaseOne id) (views.removeFirstOwned id) ∧
-        ImageInvariant S (s.releaseOne id) (views.removeFirstOwned id) ∧
-        (bufferReleaseOne E).postOk s [.num 0] .null [] (s.releaseOne id) := by
+        m' = Mem.ofInvocationPayload (s.releaseBufferToken tok.toNat)
+          (views.removeFirstOwned id) ∧
+        ImageInvariant S (s.releaseBufferToken tok.toNat)
+          (views.removeFirstOwned id) ∧
+        (bufferReleaseOne E).postOk s [.num tok] .null []
+          (s.releaseBufferToken tok.toNat) := by
   dsimp only
   obtain ⟨m', hrel, hm', himg⟩ :=
     releaseBuffer_realization_core kindOf hinv hcell hviews herr hsurv
-  refine ⟨m', hrel, hm', himg, ?_⟩
   have hcorr : views.occurs id ≤ s.owned.occurs id := hinv.2 id
   have hownedPos : 0 < s.owned.occurs id := by omega
   have hmemOwn : id ∈ s.owned := list_mem_of_occurs_pos_c3 hownedPos
-  unfold bufferReleaseOne
-  exact ⟨id, hmemOwn, herr, rfl, rfl⟩
+  have hownB : b.viewObj ∈ s.owned := by rw [hview]; exact hmemOwn
+  have herrB : b.viewObj ∉ s.errRefs := by rw [hview]; exact herr
+  have hmemRel : Mem.ofInvocationPayload (s.releaseBufferToken tok.toNat)
+        (views.removeFirstOwned id) =
+      Mem.ofInvocationPayload (s.releaseOne id) (views.removeFirstOwned id) := by
+    unfold Mem.ofInvocationPayload Invocation.referenceCountMulti Invocation.multiplicity
+      Invocation.releaseOne
+    simp only [releaseBufferToken_heap htok, releaseBufferToken_owned htok, hview]
+  have himgTok : ImageInvariant S (s.releaseBufferToken tok.toNat)
+      (views.removeFirstOwned id) := by
+    refine ⟨releaseBufferToken_multiSafe hinv.1 htok hownB herrB, ?_⟩
+    intro j
+    have hvc := himg.2 j
+    rw [releaseBufferToken_owned htok, hview]
+    exact hvc
+  refine ⟨m', hrel, ?_, himgTok, ?_⟩
+  · rw [hm', hmemRel]
+  · unfold bufferReleaseOne
+    exact ⟨hnonneg, b, htok, hownB, herrB, rfl, rfl, rfl⟩
 
 /-- Exact wall: a last-reference `releaseOne` erases the heap cell, while the
 source `releaseBuffer` preserves the cell and only decrements its borrow count. -/

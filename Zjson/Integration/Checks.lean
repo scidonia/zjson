@@ -15,6 +15,7 @@ exercise the parser round-trip and canonicalisation consequences.
 import Zjson.Integration.EndToEnd
 import Zjson.Integration.Performance
 import Zjson.CPython.PyJsonChecks
+import Zjson.CPython.BufferProtocolChecks
 
 set_option autoImplicit false
 
@@ -90,7 +91,7 @@ theorem witness_canonical_roundtrip_bool :
 theorem witness_wall_counts :
     wallCounts =
       { parserSource := 21, z0Source := 31, builderInput := 7,
-        encoderSource := 5, rawPayload := 5, floatGaps := 4 } :=
+        encoderSource := 5, rawPayload := 3, floatGaps := 4 } :=
   wallCounts_exact
 
 /-! ## Axiom census -/

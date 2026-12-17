@@ -5,7 +5,7 @@
 # SourceSlices manifest contains the same path, symbol and hashes.
 set -u
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
-manifest="$root/Zigolean/MemoryBridge/checks/slices.tsv"
+manifest="$root/Zjson/MemoryBridge/checks/slices.tsv"
 fail=0
 count=0
 while IFS=$'\t' read -r path start end sym slice_sha file_sha file_lines; do
@@ -44,10 +44,10 @@ while IFS=$'\t' read -r path start end sym slice_sha file_sha file_lines; do
     echo "FAIL:$count:$path:$start-$end: symbol needle $needle not found" >&2
     fail=1
   fi
-  if ! grep -Fq "\"$path\"" "$root/Zigolean/MemoryBridge/SourceSlices.lean" ||
-     ! grep -Fq "\"$sym\"" "$root/Zigolean/MemoryBridge/SourceSlices.lean" ||
-     ! grep -Fq "\"$slice_sha\"" "$root/Zigolean/MemoryBridge/SourceSlices.lean" ||
-     ! grep -Fq "\"$file_sha\"" "$root/Zigolean/MemoryBridge/SourceSlices.lean"; then
+  if ! grep -Fq "\"$path\"" "$root/Zjson/MemoryBridge/SourceSlices.lean" ||
+     ! grep -Fq "\"$sym\"" "$root/Zjson/MemoryBridge/SourceSlices.lean" ||
+     ! grep -Fq "\"$slice_sha\"" "$root/Zjson/MemoryBridge/SourceSlices.lean" ||
+     ! grep -Fq "\"$file_sha\"" "$root/Zjson/MemoryBridge/SourceSlices.lean"; then
     echo "FAIL:$count:$path: SourceSlices.lean manifest out of sync" >&2
     fail=1
   fi

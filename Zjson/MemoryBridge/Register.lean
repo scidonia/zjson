@@ -9,9 +9,14 @@ caller or external obligations stay `conditional`, `open`, `wall`, or
 `external`.  In particular the C2 ownership set is a single-owner identity set,
 while the shipped fused builder can hold two independent owned references to a
 cached key or singleton; the counterexample below is kernel-checked.  C3's
-borrowed-span and buffer-release contracts also return no extent/provenance or
-token identity, so their source-level strengthening is explicit in
-`InputBuffer`/`BytesSink` rather than silently assumed.
+bytes and Unicode borrowed-span contracts still leave pointer provenance and
+readable-span slack;
+the bytearray and buffer-acquisition contracts are exact, while the release
+post moves to `releaseBufferToken` without requiring unique tokens; the
+memoryview pointer correspondence remains the `arbitraryC3Pointer` residual
+wall and token-provenance exactness remains the `arbitraryC3Token` residual
+wall, both recorded under N4-FF4.  Their source-level strengthening remains
+explicit in `InputBuffer`/`BytesSink` rather than silently assumed.
 -/
 import Zjson.CPython.Private
 import Zjson.CPython.Multiplicity
@@ -150,15 +155,15 @@ def obligations : List Obligation :=
   , ⟨"N4-EX2", .exceptions, .conditional,
       "DictRefs.dictSource_pair_failure (error-slot hypothesis)"⟩
   , ⟨"N4-FF1", .ffiBoundary, .wall,
-      "statement wall (not proved): BoundaryWalls.inputOps_admissible_wall / bytesAsStringAndSize_raw_arbitrary / unicodeAsUTF8AndSize_raw_arbitrary and C3Walls.byteArrayAsString_raw_arbitrary / objectGetBuffer_raw_len_arbitrary / objectGetBuffer_release_can_target_other exhibit the missing span and token clauses; C3Interface.C3StrengthenedPostClauses only names the seven clauses of InputOps.Admissible (definitionally equivalent; sampleOps_c3_clauses witnesses satisfiability, not a C3 contract instance). A non-vacuous C3 postOk bridge is a separate model-construction item: the existing Mem.ofInvocation image gives every cell extent 1 and sets M1 borrows from Invocation.borrowed (objectGetBuffer acquires into owned, not borrowed), so it does not satisfy the buffer span/borrow clauses, and C2 owned is an untagged list"⟩
+      "statement wall (not proved): BoundaryWalls.inputOps_admissible_wall / bytesAsStringAndSize_raw_arbitrary / unicodeAsUTF8AndSize_raw_arbitrary retain the bytes/Unicode span slack; C3Walls.byteArrayAsString_raw_exact / byteArraySize_exact / objectGetBuffer_raw_len_exact close the bytearray and buffer-acquisition clauses; C3Walls.bufferRelease_token_post_eq only gives the post-state equality for the named token, leaving unique-token active-record removal as the residual arbitraryC3Token wall; C3Interface.C3StrengthenedPostClauses names the seven clauses of InputOps.Admissible (definitionally equivalent; sampleOps_c3_clauses witnesses satisfiability, not a C3 contract instance). C3Model.Mem.ofInvocationBuffers / byteArrayPostOk_realization / getBufferPostOk_realization / releaseBufferOnePostOk_realization realize the concrete bytearray, memoryview and token-addressed release posts over the payload image, with memoryview image-pointer versus descriptor-pointer correspondence left as the residual arbitraryC3Pointer wall; N4-FF2 retains the bytes/Unicode pointer gap and N4-FF3 retains the arbitraryC3Token wall"⟩
   , ⟨"N4-FF2", .ffiBoundary, .wall,
-      "Register.bytesAsString_raw_not_tied and C3Walls.byteArrayAsString_raw_arbitrary / objectGetBuffer_raw_len_arbitrary"⟩
+      "Register.bytesAsString_raw_not_tied and BoundaryWalls.bytesAsStringAndSize_raw_arbitrary / unicodeAsUTF8AndSize_raw_arbitrary (bytearray queries are exact by C3Walls.byteArrayAsString_raw_exact / byteArraySize_exact)"⟩
   , ⟨"N4-FF3", .ffiBoundary, .wall,
-      "Register.bufferRelease_token_not_functional and C3Walls.objectGetBuffer_release_can_target_other"⟩
+      "residual arbitraryC3Token: Register.bufferRelease_token_post_eq_register / C3Walls.bufferRelease_token_post_eq / objectGetBuffer_release_targets_token / MultiRelease.bufferRelease_token_oneOccurrence move every successful release post to releaseBufferToken and discharge one owned occurrence of the first matching record's view object, but the API contract does not require unique tokens and releaseBufferToken filters all matching ledger records, so exact single-record removal and unique token provenance are not established"⟩
   , ⟨"N4-FF4", .ffiBoundary, .proved,
-      "RawPayloadBridge: PayloadSource image, sampleSpanRead/sampleGetBuffer, bytearray query contracts, one-borrow release and witness_rawPayload_four; residual raw-payload walls are listed in rawPayloadResidualWalls"⟩
+      "RawPayloadBridge: PayloadSource image, sampleSpanRead/sampleGetBuffer, exact bytearray query and buffer-acquisition contracts, and witness_rawPayload_four; residual raw-payload walls are listed in rawPayloadResidualWalls (lastReferenceRelease, arbitraryC3Pointer, arbitraryC3Token)"⟩
   , ⟨"N4-FF5", .ffiBoundary, .proved,
-      "ShippedFaultFreedom.imageOps_c3_bridge: model-level restatement that the concrete payload-image operations satisfy InputOps.Admissible and the definitionally equivalent C3StrengthenedPostClauses; C3Model realization theorems connect each C3 postOk result to the image span, while N4-FF1/N4-FF2/N4-FF3 retain the exact residual weakness of the old arbitrary-pointer/arbitrary-token C3 posts"⟩
+      "ShippedFaultFreedom.imageOps_c3_bridge: model-level restatement that the concrete payload-image operations satisfy InputOps.Admissible and the definitionally equivalent C3StrengthenedPostClauses; C3Model realization theorems expose the concrete C3 postOk results over the image, while N4-FF1/N4-FF2 retain the residual bytes/Unicode arbitrary-pointer weakness, N4-FF3 retains the arbitraryC3Token residual, and N4-FF4 retains lastReferenceRelease, arbitraryC3Pointer and arbitraryC3Token"⟩
   , ⟨"N4-CB1", .compilerBoundary, .external,
       "X3 stock Zig compiler / LLVM not formalized"⟩ ]
 
@@ -230,21 +235,27 @@ theorem bytesAsString_raw_not_tied {E : Env} {s : Invocation} {o : ObjId} {p : N
   unfold bytesAsString
   exact ⟨p, rfl, rfl⟩
 
-/-- C3's `PyBuffer_Release` success post names *some* owned, non-exception
-object; it does not require the released object to be the one the view token
-acquired.  The same view argument can therefore justify two different release
-states.  `InputBuffer`'s `releaseBuffer` contract strengthens this with token
-provenance and generation. -/
-theorem bufferRelease_token_not_functional {E : Env} {s : Invocation}
-    {o₁ o₂ : ObjId} (h₁ : o₁ ∈ s.owned) (h₁e : o₁ ∉ s.errRefs)
-    (h₂ : o₂ ∈ s.owned) (h₂e : o₂ ∉ s.errRefs) :
-    (bufferRelease E).postOk s [.num 0] .null [] (s.release o₁) ∧
-      (bufferRelease E).postOk s [.num 0] .null [] (s.release o₂) := by
-  constructor
-  · unfold bufferRelease
-    exact ⟨o₁, h₁, h₁e, rfl, rfl⟩
-  · unfold bufferRelease
-    exact ⟨o₂, h₂, h₂e, rfl, rfl⟩
+/-- Every successful `PyBuffer_Release` post moves to `releaseBufferToken` for
+the named token, which discharges one owned occurrence of the first matching
+record's view object and leaves every other owned id's occurrence count
+unchanged.  The ledger filter drops every record carrying the token, so this
+does not establish unique token provenance (the residual `arbitraryC3Token`
+wall). -/
+theorem bufferRelease_token_post_eq_register {E : Env} {s : Invocation}
+    {tok : Int} {r : ApiResult} {out : List Arg} {t : Invocation}
+    (hpost : (bufferRelease E).postOk s [.num tok] r out t) :
+    ∃ b, lookupBufferToken s tok.toNat = some b ∧
+      t = s.releaseBufferToken tok.toNat ∧
+      (t.owned.occurs b.viewObj = s.owned.occurs b.viewObj - 1) ∧
+      ∀ o, o ≠ b.viewObj → t.owned.occurs o = s.owned.occurs o := by
+  rw [bufferRelease_post_exact] at hpost
+  obtain ⟨-, b, htok, hown, -, -, -, ht⟩ := hpost
+  refine ⟨b, htok, ht, ?_, ?_⟩
+  · rw [ht, releaseBufferToken_owned htok]
+    exact List.occurs_removeFirstOwned hown
+  · intro o ho
+    rw [ht, releaseBufferToken_owned htok]
+    exact List.occurs_removeFirstOwned_of_ne (l := s.owned) (o := b.viewObj) (x := o) ho
 
 /-- C4's private resize post is only available under the caller-side
 `PrivateBytesPre`: the interface also carries `Invocation.Unshared` and

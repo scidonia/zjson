@@ -28,6 +28,7 @@ import Zjson.CPython.Contract
 import Zjson.CPython.Layout
 import Zjson.CPython.Exception
 import Zjson.CPython.Ownership
+import Zjson.CPython.BufferProtocol
 
 set_option autoImplicit false
 
@@ -85,7 +86,8 @@ def Contract.Admits (c : Contract) (s : Invocation) (a : Args) : Prop :=
 /-- Append a fresh cell with observed count one and take the owned reference. -/
 def Invocation.alloc (s : Invocation) (o : ObjId) (obj : PyObject) : Invocation :=
   { heap := s.heap ++ [(o, { obj := obj, refcnt := 1, immortal := false })]
-    owned := o :: s.owned, borrowed := s.borrowed, err := s.err }
+    owned := o :: s.owned, borrowed := s.borrowed, err := s.err,
+    buffers := s.buffers }
 
 /-- The successful allocation post: a fresh id absent from the heap and both
 reference sets, related to the new state by `alloc`. -/
@@ -542,12 +544,29 @@ def TupleOfBytes (s : Invocation) (tup b : ObjId) : Prop :=
   ∃ c cb bt, s.heap.lookup tup = some c ∧ c.obj = .tuple [b] ∧
     s.heap.lookup b = some cb ∧ cb.obj = .bytes bt
 
-/-- The buffer-length relation: exact for a bytes cell, merely non-negative for
-anything else. -/
+/-- The buffer-length relation: exact for supported buffer objects (`bytes`,
+`bytearray`, `memoryview`), false elsewhere. -/
 def BufferLength (s : Invocation) (o : ObjId) (n : Int) : Prop :=
   match s.heap.lookup o with
-  | some c => (match c.obj with | .bytes b => n = (b.size : Int) | _ => 0 ≤ n)
+  | some c => c.obj.bufferLength? = some n
   | none => False
+
+theorem BufferLength_iff {s : Invocation} {o : ObjId} {n : Int} :
+    BufferLength s o n ↔
+      ∃ c, s.heap.lookup o = some c ∧ c.obj.bufferLength? = some n := by
+  unfold BufferLength
+  cases hl : s.heap.lookup o with
+  | none => simp [hl]
+  | some c => simp [hl]
+
+theorem BufferLength_exact {s : Invocation} {o : ObjId} {n m : Int}
+    (hn : BufferLength s o n) (hm : BufferLength s o m) : n = m := by
+  unfold BufferLength at hn hm
+  cases hl : s.heap.lookup o with
+  | none => simp [hl] at hn
+  | some c =>
+      simp only [hl] at hn hm
+      exact PyObject.bufferLength?_exact hn hm
 
 /-! ### Additional invocation operations -/
 
@@ -559,12 +578,13 @@ def Heap.incRefAll (h : Heap) (ids : List ObjId) : Heap :=
 def Invocation.allocWithChildren (s : Invocation) (o : ObjId) (obj : PyObject)
     (ch : List ObjId) : Invocation :=
   { heap := (s.heap ++ [(o, ({ obj := obj, refcnt := 1, immortal := false } : HeapObject))]).incRefAll ch
-    owned := o :: s.owned, borrowed := s.borrowed, err := s.err }
+    owned := o :: s.owned, borrowed := s.borrowed, err := s.err,
+    buffers := s.buffers }
 
 /-- Take the error slot's references into the owned set and clear the slot. -/
 def Invocation.fetch (s : Invocation) : Invocation :=
   { heap := s.heap, owned := s.errRefs ++ s.owned
-    borrowed := s.borrowed, err := none }
+    borrowed := s.borrowed, err := none, buffers := s.buffers }
 
 /-- Install an error, consuming the stolen type, value and traceback references
 from the owned set. -/
@@ -574,12 +594,13 @@ def Invocation.restoreFetched (s : Invocation) (ty : Option ObjId) (e : PyErr) :
     owned := s.owned.filter (fun o =>
       decide (ty ≠ some o ∧ e.value ≠ some o ∧ e.traceback ≠ some o))
     borrowed := s.borrowed
-    err := some e }
+    err := some e
+    buffers := s.buffers }
 
 /-- The failed-resize effect: the cell and the owned reference are gone. -/
 def Invocation.resizeDiscard (s : Invocation) (o : ObjId) : Invocation :=
   { heap := s.heap.eraseId o, owned := List.removeId s.owned o
-    borrowed := s.borrowed, err := s.err }
+    borrowed := s.borrowed, err := s.err, buffers := s.buffers }
 
 /-- The first entry key whose denotation equals `k`, if any. -/
 def Heap.findKeyEqualB : Heap → List (ObjId × ObjId) → ObjId → Option ObjId
@@ -1061,28 +1082,48 @@ def byteArrayAsString (E : Env) : Contract where
     { name := "PyByteArray_AsString", params := [param "o" .borrowed], returns := .borrowed }
   hyp := True
   pre := fun s a => match a with
-      | [.obj (some o)] => s.heap.live o = true ∧ ∃ n, BufferLength s o n
+      | [.obj (some o)] => ∃ ba, CellIs s o (.byteArray ba)
       | _ => False
   postOk := fun s a r out t => match a with
-      | [.obj (some _)] => ∃ p, r = .raw p ∧ t = s
+      | [.obj (some o)] =>
+          ∃ ba, CellIs s o (.byteArray ba) ∧
+            r = .raw (bufferPtrRepr o 0) ∧ out = [] ∧ t = s
       | _ => False
   postErr := fun s a r out e t => r = .null ∧ out = [] ∧ match a with
       | [.obj (some _)] => e = ⟨.type, "not bytearray", none, none⟩ ∧ t = s.raise ⟨.type, "not bytearray", none, none⟩
       | _ => False
+
+theorem byteArrayAsString_post_exact {E : Env} {s : Invocation}
+    {o : ObjId} {r : ApiResult} {out : List Arg} {t : Invocation} :
+    (byteArrayAsString E).postOk s [.obj (some o)] r out t ↔
+      ∃ ba, CellIs s o (.byteArray ba) ∧
+        r = .raw (bufferPtrRepr o 0) ∧ out = [] ∧ t = s := by
+  unfold byteArrayAsString
+  rfl
 
 def byteArraySize (E : Env) : Contract where
   shape :=
     { name := "PyByteArray_Size", params := [param "o" .borrowed], returns := .scalar }
   hyp := True
   pre := fun s a => match a with
-      | [.obj (some o)] => s.heap.live o = true ∧ ∃ n, BufferLength s o n
+      | [.obj (some o)] => ∃ ba, CellIs s o (.byteArray ba)
       | _ => False
   postOk := fun s a r out t => match a with
-      | [.obj (some o)] => ∃ n, BufferLength s o n ∧ r = .int n ∧ t = s
+      | [.obj (some o)] =>
+          ∃ ba, CellIs s o (.byteArray ba) ∧
+            r = .int (ba.data.length : Int) ∧ out = [] ∧ t = s
       | _ => False
   postErr := fun s a r out e t => r = .int (-1) ∧ out = [] ∧ match a with
       | [.obj (some _)] => e = ⟨.type, "not bytearray", none, none⟩ ∧ t = s.raise ⟨.type, "not bytearray", none, none⟩
       | _ => False
+
+theorem byteArraySize_post_exact {E : Env} {s : Invocation}
+    {o : ObjId} {r : ApiResult} {out : List Arg} {t : Invocation} :
+    (byteArraySize E).postOk s [.obj (some o)] r out t ↔
+      ∃ ba, CellIs s o (.byteArray ba) ∧
+        r = .int (ba.data.length : Int) ∧ out = [] ∧ t = s := by
+  unfold byteArraySize
+  rfl
 
 def unicodeAsUTF8AndSize (E : Env) : Contract where
   shape :=
@@ -1108,30 +1149,82 @@ def objectGetBuffer (E : Env) : Contract where
       returns := .scalar }
   hyp := True
   pre := fun s a => match a with
-    | [.obj (some o), .num _, .num _] => s.heap.live o = true ∧ o ∉ s.owned
+    | [.obj (some o), .num tokI, .num flagsI] =>
+        0 ≤ tokI ∧ s.heap.live o = true ∧ o ∉ s.owned ∧
+        flagsI = (PyBUF_CONTIG_RO : Int) ∧
+        lookupBufferToken s tokI.toNat = none
     | _ => False
   postOk := fun s a r out t => match a with
-    | [.obj (some o), .num _, .num _] =>
-        ∃ n p, BufferLength s o n ∧ r = .int 0 ∧ out = [.num (p : Int), .num n] ∧
-          t = s.acquire o
+    | [.obj (some o), .num tokI, .num flagsI] =>
+        0 ≤ tokI ∧ flagsI = (PyBUF_CONTIG_RO : Int) ∧
+        ∃ d, s.bufferDescriptor? o = some d ∧ d.contiguous = true ∧
+          r = .int 0 ∧ out = [.num (d.ptr : Int), .num d.len] ∧
+          t = s.acquireBuffer o tokI.toNat flagsI.toNat d
     | _ => False
-  postErr := fun s a r out e t => r = .int (-1) ∧ out = [] ∧ match a with
-    | [.obj (some _), .num _, .num _] =>
-        t = s.raise e ∧ (e.cls = .buffer ∨ e.cls = .type)
+  postErr := fun s a r out e t => match a with
+    | [.obj (some o), .num _, .num flagsI] =>
+        flagsI = (PyBUF_CONTIG_RO : Int) ∧ r = .int (-1) ∧ out = [] ∧
+        t = s.raise e ∧
+        (match s.bufferRefusalClass o with
+         | some cls => e.cls = cls
+         | none => False)
     | _ => False
+
+theorem objectGetBuffer_post_exact {E : Env} {s : Invocation}
+    {o : ObjId} {tok flags : Int} {r : ApiResult} {out : List Arg} {t : Invocation} :
+    (objectGetBuffer E).postOk s [.obj (some o), .num tok, .num flags] r out t ↔
+      0 ≤ tok ∧ flags = (PyBUF_CONTIG_RO : Int) ∧
+      ∃ d, s.bufferDescriptor? o = some d ∧ d.contiguous = true ∧
+        r = .int 0 ∧ out = [.num (d.ptr : Int), .num d.len] ∧
+        t = s.acquireBuffer o tok.toNat flags.toNat d := by
+  unfold objectGetBuffer
+  rfl
+
+theorem objectGetBuffer_postErr_exact {E : Env} {s : Invocation}
+    {o : ObjId} {tok flags : Int} {r : ApiResult} {out : List Arg}
+    {e : PyErr} {t : Invocation} :
+    (objectGetBuffer E).postErr s [.obj (some o), .num tok, .num flags] r out e t ↔
+      flags = (PyBUF_CONTIG_RO : Int) ∧ r = .int (-1) ∧ out = [] ∧
+      t = s.raise e ∧
+      (match s.bufferRefusalClass o with
+       | some cls => e.cls = cls
+       | none => False) := by
+  unfold objectGetBuffer
+  rfl
 
 def bufferRelease (E : Env) : Contract where
   shape :=
     { name := "PyBuffer_Release", params := [param "view" .scalar], returns := .void,
       mayRaise := false, runsPython := true }
   hyp := True
-  pre := fun _ a => match a with
-    | [.num _] => True
+  pre := fun s a => match a with
+    | [.num tokI] =>
+        0 ≤ tokI ∧ ∃ b, lookupBufferToken s tokI.toNat = some b ∧
+          b.viewObj ∈ s.owned ∧ b.viewObj ∉ s.errRefs
     | _ => False
   postOk := fun s a r out t => match a with
-    | [.num _] => ∃ o, o ∈ s.owned ∧ o ∉ s.errRefs ∧ r = .null ∧ t = s.release o
+    | [.num tokI] =>
+        0 ≤ tokI ∧ ∃ b, lookupBufferToken s tokI.toNat = some b ∧
+          b.viewObj ∈ s.owned ∧ b.viewObj ∉ s.errRefs ∧
+          r = .null ∧ out = [] ∧ t = s.releaseBufferToken tokI.toNat
     | _ => False
   postErr := fun _ _ _ _ _ _ => False
+
+theorem bufferRelease_pre_exact {E : Env} {s : Invocation} {tok : Int} :
+    (bufferRelease E).pre s [.num tok] ↔
+      0 ≤ tok ∧ ∃ b, lookupBufferToken s tok.toNat = some b ∧
+        b.viewObj ∈ s.owned ∧ b.viewObj ∉ s.errRefs := by
+  unfold bufferRelease
+  rfl
+
+theorem bufferRelease_post_exact {E : Env} {s : Invocation}
+    {tok : Int} {r : ApiResult} {out : List Arg} {t : Invocation} :
+    (bufferRelease E).postOk s [.num tok] r out t ↔
+      0 ≤ tok ∧ ∃ b, lookupBufferToken s tok.toNat = some b ∧
+        b.viewObj ∈ s.owned ∧ b.viewObj ∉ s.errRefs ∧
+        r = .null ∧ out = [] ∧ t = s.releaseBufferToken tok.toNat := by
+  unfold bufferRelease
+  rfl
 
 def typeIsSubtype (E : Env) : Contract where
   shape :=
@@ -1984,26 +2077,49 @@ theorem bytesResize_ok_owned {E : Env} {s t : Invocation} {a : Args}
   exact hown
 
 theorem getBuffer_contract_safe {S : Singletons} {E : Env} {s t : Invocation}
-    {a : Args} {r : ApiResult} {out : List Arg} {o : ObjId}
+    {o : ObjId} {tok flags : Int} {r : ApiResult} {out : List Arg}
     (hsafe : Invocation.Safe S s)
-    (hpre : (objectGetBuffer E).pre s [.obj (some o), .num 0, .num 0])
-    (hpost : (objectGetBuffer E).postOk s [.obj (some o), .num 0, .num 0] r out t) :
-    Invocation.Safe S t := by
+    (hinv : BufferInvariant s)
+    (hpre : (objectGetBuffer E).pre s [.obj (some o), .num tok, .num flags])
+    (hpost : (objectGetBuffer E).postOk s [.obj (some o), .num tok, .num flags]
+      r out t) :
+    Invocation.Safe S t ∧ BufferInvariant t := by
   dsimp [objectGetBuffer] at hpre hpost
-  obtain ⟨hlive, hown⟩ := hpre
-  obtain ⟨-, -, -, -, -, ht⟩ := hpost
+  obtain ⟨-, hlive, hown, -, htok⟩ := hpre
+  obtain ⟨-, -, d, hd, hcontig, -, -, ht⟩ := hpost
   subst ht
-  exact acquire_wellFormed hsafe hlive hown
+  refine ⟨?_, ?_⟩
+  · unfold Invocation.acquireBuffer
+    exact acquire_wellFormed hsafe hlive hown
+  · exact acquireBuffer_preserves_invariant (s := s) (o := o) (tok := tok.toNat)
+      (flags := flags.toNat) (d := d) hinv hlive htok hd hcontig
+
+/-- The active-export records compatible with releasing `tok`: the token is
+active and no other export shares the released view as view or data owner. -/
+def BufferReleaseCompatible (s : Invocation) (tok : Nat) : Prop :=
+  ∃ b, lookupBufferToken s tok = some b ∧
+    (∀ b' ∈ s.buffers, b'.token ≠ tok →
+      b'.viewObj ≠ b.viewObj ∧ b'.descriptor.dataOwner ≠ b.viewObj)
 
 theorem bufferRelease_contract_safe {S : Singletons} {E : Env} {s t : Invocation}
-    {a : Args} {r : ApiResult} {out : List Arg} {vp : Int}
+    {r : ApiResult} {out : List Arg} {vp : Int}
     (hsafe : Invocation.Safe S s)
+    (hinv : BufferInvariant s)
+    (hcomp : BufferReleaseCompatible s vp.toNat)
     (hpre : (bufferRelease E).pre s [.num vp])
-    (hpost : (bufferRelease E).postOk s [.num vp] r out t) : Invocation.Safe S t := by
+    (hpost : (bufferRelease E).postOk s [.num vp] r out t) :
+    Invocation.Safe S t ∧ BufferInvariant t := by
   dsimp [bufferRelease] at hpost
-  obtain ⟨o, hown, herr, -, ht⟩ := hpost
+  obtain ⟨-, b, htok, hown, herr, -, -, ht⟩ := hpost
   subst ht
-  exact release_wellFormed hsafe hown herr
+  refine ⟨?_, ?_⟩
+  · exact releaseBufferToken_safe hsafe htok hown herr
+  · obtain ⟨b2, htok2, hdisj⟩ := hcomp
+    have hbEq : b2 = b := lookupBufferToken_unique hinv.1 htok2 htok
+    rw [hbEq] at hdisj
+    exact releaseBufferToken_preserves_invariant hinv htok
+      (fun b' hb' htne => (hdisj b' hb' htne).1)
+      (fun b' hb' htne => (hdisj b' hb' htne).2)
 
 theorem buffer_roundtrip_owned {s : Invocation} {o : ObjId} (hfresh : o ∉ s.owned) :
     ((s.acquire o).release o).owned = s.owned := by
@@ -2176,13 +2292,11 @@ theorem fetch_restore_roundtrip {s : Invocation} {e : PyErr}
     (herr : s.err = some e) (hdisj : ∀ o, o ∈ s.errRefs → o ∉ s.owned) :
     (s.fetch).restoreFetched none e = s := by
   cases s with
-  | mk heap owned borrowed err =>
+  | mk heap owned borrowed err buffers =>
     simp only [Invocation.fetch, Invocation.restoreFetched, Invocation.errRefs]
     have herr' : err = some e := by simpa using herr
     rw [herr']
     simp only
-    congr 1
-    -- owned: filter the fetched error references out of `errRefs ++ owned`
     rw [List.filter_append]
     have h1 : (e.value.toList ++ e.traceback.toList).filter
         (fun o => decide (none ≠ some o ∧ e.value ≠ some o ∧ e.traceback ≠ some o)) = [] := by
@@ -2194,20 +2308,24 @@ theorem fetch_restore_roundtrip {s : Invocation} {e : PyErr}
       · exact h.2.1 (Option.mem_toList.mp hv)
       · exact h.2.2 (Option.mem_toList.mp ht)
     rw [h1, List.nil_append]
-    rw [List.filter_eq_self]
-    intro a ha
-    simp only [decide_eq_true_eq]
-    refine ⟨?_, ?_, ?_⟩
-    · intro h
-      exact absurd h (by simp)
-    · intro hv
-      exact hdisj a (by
-        simp only [Invocation.errRefs, herr', List.mem_append]
-        exact Or.inl (Option.mem_toList.mpr hv)) ha
-    · intro ht
-      exact hdisj a (by
-        simp only [Invocation.errRefs, herr', List.mem_append]
-        exact Or.inr (Option.mem_toList.mpr ht)) ha
+    have hownEq : owned.filter
+        (fun o => decide (none ≠ some o ∧ e.value ≠ some o ∧ e.traceback ≠ some o)) =
+        owned := by
+      rw [List.filter_eq_self]
+      intro a ha
+      simp only [decide_eq_true_eq]
+      refine ⟨?_, ?_, ?_⟩
+      · intro h
+        exact absurd h (by simp)
+      · intro hv
+        exact hdisj a (by
+          simp only [Invocation.errRefs, herr', List.mem_append]
+          exact Or.inl (Option.mem_toList.mpr hv)) ha
+      · intro ht
+        exact hdisj a (by
+          simp only [Invocation.errRefs, herr', List.mem_append]
+          exact Or.inr (Option.mem_toList.mpr ht)) ha
+    rw [hownEq]
 
 theorem asUTF8_readMode (E : Env) :
     (E.unicodeProbe.asciiDetected = true ∧ E.unicodeProbe.unitsDetected = true →

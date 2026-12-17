@@ -812,35 +812,38 @@ theorem release_no_dangling {S : Singletons} {s : Invocation} {o : ObjId}
 
 /-! ### Buffer contracts -/
 
-/-- A successful `PyObject_GetBuffer` acquires the object: the post-state is
-`s.acquire o`, so the owned set gains `o` and the borrow of `o` ends. -/
+/-- A successful `PyObject_GetBuffer` installs the exact resolved descriptor,
+acquires the object through its token export, and ends any borrow of it. -/
 theorem getBuffer_acquires {E : Env} {s t : Invocation} {o : ObjId}
-    {r : ApiResult} {out : List Arg}
-    (hpre : (objectGetBuffer E).pre s [.obj (some o), .num 0, .num 0])
-    (hpost : (objectGetBuffer E).postOk s [.obj (some o), .num 0, .num 0] r out t) :
-    t = s.acquire o ∧ o ∉ s.owned ∧ t.owned = o :: s.owned ∧
-      t.borrowed = List.removeId s.borrowed o := by
+    {tok flags : Int} {r : ApiResult} {out : List Arg}
+    (hpre : (objectGetBuffer E).pre s [.obj (some o), .num tok, .num flags])
+    (hpost : (objectGetBuffer E).postOk s [.obj (some o), .num tok, .num flags]
+      r out t) :
+    ∃ d, s.bufferDescriptor? o = some d ∧ d.contiguous = true ∧
+      t = s.acquireBuffer o tok.toNat flags.toNat d ∧ o ∉ s.owned ∧
+      t.owned = o :: s.owned ∧ t.borrowed = List.removeId s.borrowed o := by
   unfold objectGetBuffer at hpre hpost
-  obtain ⟨-, hown⟩ := hpre
-  obtain ⟨n, p, hlen, hr, hout, ht⟩ := hpost
-  refine ⟨ht, hown, ?_, ?_⟩
+  obtain ⟨-, -, hown, -, -⟩ := hpre
+  obtain ⟨-, -, d, hd, hcontig, -, -, ht⟩ := hpost
+  refine ⟨d, hd, hcontig, ht, hown, ?_, ?_⟩
   · rw [ht]; rfl
   · rw [ht]; rfl
 
-/-- The buffer pair preserves the reference discipline, composing C3's two
-contract-level safety theorems. -/
+/-- The token-bound buffer pair preserves the reference discipline and the
+active-export invariant, composing the two contract-level safety theorems. -/
 theorem getBuffer_release_safe {S : Singletons} {E : Env} {s t u : Invocation}
-    {o : ObjId} {r : ApiResult} {out : List Arg} {vp : Int}
+    {o : ObjId} {tok flags : Int} {r : ApiResult} {out : List Arg} {vp : Int}
     {r' : ApiResult} {out' : List Arg}
     (hsafe : Invocation.Safe S s)
-    (hpreG : (objectGetBuffer E).pre s [.obj (some o), .num 0, .num 0])
-    (hpostG : (objectGetBuffer E).postOk s [.obj (some o), .num 0, .num 0] r out t)
+    (hinv : BufferInvariant s)
+    (hpreG : (objectGetBuffer E).pre s [.obj (some o), .num tok, .num flags])
+    (hpostG : (objectGetBuffer E).postOk s [.obj (some o), .num tok, .num flags]
+      r out t)
     (hpreR : (bufferRelease E).pre t [.num vp])
-    (hpostR : (bufferRelease E).postOk t [.num vp] r' out' u) :
-    Invocation.Safe S u :=
-  bufferRelease_contract_safe (S := S) (E := E)
-    (getBuffer_contract_safe (S := S) (E := E)
-      (a := [.obj (some o), .num 0, .num 0]) hsafe hpreG hpostG)
-    (a := [.num vp]) hpreR hpostR
+    (hpostR : (bufferRelease E).postOk t [.num vp] r' out' u)
+    (hcomp : BufferReleaseCompatible t vp.toNat) :
+    Invocation.Safe S u ∧ BufferInvariant u := by
+  obtain ⟨hsafeT, hinvT⟩ := getBuffer_contract_safe hsafe hinv hpreG hpostG
+  exact bufferRelease_contract_safe hsafeT hinvT hcomp hpreR hpostR
 
 end Zjson.CPython
