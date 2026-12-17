@@ -1,13 +1,24 @@
-flowchart LR
-  Z0["Z0: proof corpus moved into zjson"]:::done
+flowchart TD
+  Z0["Z0: proof corpus in zjson"]:::done
   Z1["Z1: tooling-only Lean imports + implementation pin"]:::done
-  Z2["Z2: parser walls 27 + Z0 feature walls 50"]:::active
-  Z3["Z3: memory walls 21 builder/input + 5 raw/C3"]:::active
-  Z4["Z4: encoder/CPython walls 22 + float walls 6"]:::active
+  Z2["Z2: parser walls 27 / feature walls 49"]:::active
+  Z3["Z3: builder/input walls 18 + raw/C3 walls 5"]:::active
+  Z4["Z4: encoder/CPython walls 19 + float walls 5"]:::active
+
+  Z0F1["Z0-F1: SourceForms + StdPointer feature walls"]:::active
+  Z0F2["Z0-F2: JsonSurface + ExternBuiltins + LayoutAbi"]:::active
+  P2A1["P2-A1: FusedEntry + SinkEntry walls"]:::active
+  P2A2["P2-A2: SinkWalk + ParserMethods walls"]:::queued
+  M2A1["M2-A1: JsonExt + FusedExt walls"]:::active
+  M2A2["M2-A2: DomConstructors + DomFused walls"]:::queued
+  M2A3["M2-A3: C3Walls + BoundaryWalls"]:::queued
+  E2A["E2-A: Encoder/float boundary walls"]:::active
+
   Z5["Z5: shipped parser/encoder refinement + materialize"]:::blocked
   Z6["Z6: unconditional memory-safety theorem"]:::blocked
-  Z7["Z7: end-to-end loads_dumps / dumps_loads + options/adapters"]:::blocked
-  Z8["Z8: release wheel/Lean/audit/pin verification"]:::blocked
+  Z7["Z7: loads_dumps / dumps_loads + options/adapters"]:::blocked
+  Z8["Z8: final release verification"]:::blocked
+
   X3["X3: Zig compiler / LLVM"]:::external
   X4["X4: CPython interpreter / private ABI"]:::external
   X5["X5: libc / allocator / machine"]:::external
@@ -16,6 +27,14 @@ flowchart LR
   Z1 --> Z2
   Z1 --> Z3
   Z1 --> Z4
+  Z2 --> Z0F1
+  Z2 --> Z0F2
+  Z2 --> P2A1
+  Z2 --> P2A2
+  Z3 --> M2A1
+  Z3 --> M2A2
+  Z3 --> M2A3
+  Z4 --> E2A
   Z2 --> Z5
   Z3 --> Z5
   Z4 --> Z5
@@ -26,7 +45,8 @@ flowchart LR
   X4 -.-> Z6
   X5 -.-> Z6
 
-  classDef done fill:#143524,stroke:#4ade80,color:#e6edf5
-  classDef active fill:#3a2d10,stroke:#fbbf24,color:#e6edf5
-  classDef blocked fill:#25252d,stroke:#64748b,color:#e6edf5
-  classDef external fill:#2a1d3b,stroke:#c084fc,color:#e6edf5
+  classDef done fill:#173d2b,stroke:#4ade80,color:#e6edf5
+  classDef active fill:#3b2f12,stroke:#fbbf24,color:#e6edf5
+  classDef queued fill:#2a2618,stroke:#a3a3a3,color:#e6edf5
+  classDef blocked fill:#26262e,stroke:#64748b,color:#e6edf5
+  classDef external fill:#2b1d3d,stroke:#c084fc,color:#e6edf5
