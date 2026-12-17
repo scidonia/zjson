@@ -50,6 +50,10 @@ import Zjson.Theory.ZigSubset.Encoder.EncoderSlotsSource
 import Zjson.Theory.ZigSubset.Encoder.EncoderDictSnapshotSource
 import Zjson.Theory.ZigSubset.Encoder.EncoderWriteItemHotSource
 import Zjson.Theory.ZigSubset.Encoder.EncoderSortedUnicodeSource
+import Zjson.Theory.ZigSubset.Encoder.EncoderSlotResolverSource
+import Zjson.Theory.ZigSubset.Encoder.EncoderSortedItemsSource
+import Zjson.Theory.ZigSubset.Encoder.EncoderSortedPairsSource
+import Zjson.Theory.ZigSubset.Encoder.EncoderSortedDictSource
 
 open Zjson.Theory.ZigSubset.Encoder
 open Zjson.CPython
@@ -312,7 +316,11 @@ def adapterAnchors : List String :=
     typeMroHasAttrSourceText,
     encodeSlotsDataclassAtSourceText,
     DictPairSnapshotSourceText,
-    encodeSortedUnicodeOrderedSourceText ]
+    encodeSortedUnicodeOrderedSourceText,
+    resolveSlotOffsetSourceText,
+    encodeSortedItemsSourceText,
+    encodeDictPairsWithOptionsSourceText,
+    encodeSortedDictSourceText ]
 
 def anchorsPresent (source : String) (anchors : List String) : Bool :=
   anchors.all (fun (a : String) => a.length > 0 && (source.splitOn a).length > 1)
@@ -373,7 +381,9 @@ def encoderSliceDigests : List String :=
     writeIndentedListSha256, encodeDictPairsSha256, sliceLessThanSha256,
     typeCacheSchemaValidSha256, typeMroHasAttrSha256,
     encodeSlotsDataclassAtSha256, DictPairSnapshotSha256,
-    encodeSortedUnicodeOrderedSha256 ]
+    encodeSortedUnicodeOrderedSha256,
+    resolveSlotOffsetSha256, encodeSortedItemsSha256,
+    encodeDictPairsWithOptionsSha256, encodeSortedDictSha256 ]
 
 def digestShapeOk (s : String) : Bool :=
   s.length == 64 && s.all (fun c => ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f'))

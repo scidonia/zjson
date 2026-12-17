@@ -70,11 +70,15 @@ pinned and denoted over abstract CPython observations in
 `Zjson.CPython.AdapterTraversalSource` and
 `Zjson.CPython.ContainerCapabilitySource`; the CPython 3.12 x86-64 ABI,
 interpreter call semantics and Zig compiler lowering remain the external
-X3/X4 boundary stated in those modules, not a source-form row.  The remaining
-encoder branch rows in `r8Walls` are the member-descriptor resolver
-`resolveSlotOffset` and the sorted/pair emitters `encodeSortedItems`,
-`encodeDictPairsWithOptions` and `encodeSortedDict`, whose `std.mem.sort`
-boundary is still outside the source models.  Schema revalidation, the MRO
+X3/X4 boundary stated in those modules, not a source-form row.  The
+member-descriptor resolver `resolveSlotOffset`, the sorted-item emitter
+`encodeSortedItems`, the pair-snapshot options/sort/indent emitter
+`encodeDictPairsWithOptions` and the sorted-dict collection/emission dispatch
+`encodeSortedDict` are now pinned and proved in `EncoderSlotResolverSource`,
+`EncoderSortedItemsSource`, `EncoderSortedPairsSource` and
+`EncoderSortedDictSource`; the `std.mem.sort` call is modeled by the proved
+stable insertion sort `sortItemsSpec` over the pinned comparator, with
+permutation, sortedness, and stability theorems.  Schema revalidation, the MRO
 attribute probe, the slots-dataclass encoder and its leading dispatch,
 `DictPairSnapshot` with the full `encodeDictAt` pair-snapshot and indent-only
 branches, the `writeItemCursor` hot-type branch and the ordered-unicode fast
@@ -82,9 +86,9 @@ path are pinned and proved in `EncoderSchemaSource`, `EncoderSlotsSource`,
 `EncoderDictSnapshotSource`, `EncoderWriteItemHotSource` and
 `EncoderSortedUnicodeSource` respectively.  Legacy comments in
 `Zjson.CPython.AdapterTraversalSource` and
-`Zjson.CPython.ContainerCapabilitySource` still describe those branches as R8
-walls; those CPython files are left unchanged in this change, and the comments
-are superseded by this manifest and the new proof modules.  The volatile
+`Zjson.CPython.ContainerCapabilitySource` still describe some removed branches
+as R8 walls; this manifest and the new proof modules supersede those comments.
+The volatile
 `writeSpaces` slice, the `incRefFast`/`decRefFast` word steps, the
 compact/indented entry writers, the indented array-item loop, the pair-snapshot
 dictionary loop and the unaligned/`@ctz` `sliceLessThan` helper are now pinned
@@ -97,6 +101,10 @@ import Zjson.Theory.ZigSubset.SourceClosure.Walls
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRealization
 import Zjson.Theory.ZigSubset.Encoder.EncoderEntrySource
 import Zjson.Theory.ZigSubset.Encoder.SliceLessThanSource
+import Zjson.Theory.ZigSubset.Encoder.EncoderSlotResolverSource
+import Zjson.Theory.ZigSubset.Encoder.EncoderSortedItemsSource
+import Zjson.Theory.ZigSubset.Encoder.EncoderSortedPairsSource
+import Zjson.Theory.ZigSubset.Encoder.EncoderSortedDictSource
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -114,28 +122,7 @@ def r8Walls : List WallRow :=
       lineAnchor := "try self.appendBytes(text);"
       status := "wall"
       reason := "statement wall (not proved): EncoderFloatBoundary.FloatRendererWall/FloatPrimitiveWall and floatRealizationGaps, refined by EncoderFloatRealization.ZigFloatRealizationWall and floatRealizationResidualGaps. Proved in EncoderFloatRealization: pinned float.zig slices, exact formatScientific grammar and 0e0/-0e0/special/zero forms, default-precision scientific spelling, buffer fit, positive-vm Step-4 shortest/trailing-zero/tie control, the concrete roundToInteger realization over the Lean primitive record, and the Float/Model IEEE exponent-field absence of 2047. Remaining named gaps: pinned Ryu 64-bit table data lines 765-1176, interval containment/DecimalModel/shortest roundtrip, trailing-loop vm-positive invariant at lines 476-486, X3 f64 literal/operation lowering to IEEE binary64 matching Float.Model, Lean Float.round opacity at Float.lean line 525, the Step-3/Step-4 decimal-exponent non-special bound, and the concrete integer-conversion short-form observation bridge. Source control flow and bytes remain pinned and denoted in EncoderFloatKeySource, EncoderFloatSearchSource and EncoderFloatSource"
-    },
-
-    { kind := .pointerFieldWrite
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn resolveSlotOffset(ty: *PyTypeObject, name: *PyObject) ?usize {"
-      status := "wall"
-      reason := "wall: T_OBJECT_EX member descriptor layout resolution (exact PyMemberDescr_Type, d_type compatibility, member offset/flags at raw CPython 3.12 offsets) is outside the abstract slot/traversal model." },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn encodeSortedItems("
-      status := "wall"
-      reason := "wall: sorted-item emission loop over collected key/value pairs is outside the abstract DictAt/body observations." },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn encodeDictPairsWithOptions("
-      status := "wall"
-      reason := "wall: pair-snapshot options/sort/indent dict emitter is outside the abstract DictAt body-selection model." },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn encodeSortedDict(ctx: *EncodeCtx, obj: *PyObject, c: *json_encode.Cursor) EncodeFailure!void {"
-      status := "wall"
-      reason := "wall: sorted-dict collection, comparator and emission dispatch is outside the abstract DictAt body model." }
+    }
   ]
 
 /-- Every row has a nonempty source, anchor, status and reason. -/
@@ -143,11 +130,11 @@ theorem r8Walls_fields :
     r8Walls.all (fun r => !r.source.isEmpty && !r.lineAnchor.isEmpty &&
       !r.status.isEmpty && !r.reason.isEmpty) = true := by decide +kernel
 
-/-- The manifest carries the float-renderer wall and the exact remaining encoder/branch walls. -/
-theorem r8Walls_length : r8Walls.length = 5 := by decide
+/-- The manifest carries only the exact remaining float-renderer wall. -/
+theorem r8Walls_length : r8Walls.length = 1 := by decide
 
 def r8WallSources : List String :=
-  ["python/src/zigolean_dumps.zig", "python/src/zigolean_json_ext.zig"]
+  ["python/src/zigolean_dumps.zig"]
 
 def r8AnchorsPresent (dumps ext : String) : Bool :=
   r8Walls.all (fun r =>
