@@ -82,6 +82,8 @@ structure EncCtx where
   /-- Callable signatures of the base and already encoded functions: name,
   function id, parameter types, and result type. -/
   funcSigs : List (String × Nat × List Ty × Ty) := []
+  /-- Comptime assertions collected from encoded `comptime` blocks. -/
+  asserts : List ComptimeAssertion := []
   /-- Extern declarations already in scope, and their callable signatures. -/
   externs : List ExternDecl := []
   externSigs : List (String × Nat × List Ty × Ty) := []
@@ -135,12 +137,14 @@ partial def resolveEncTy (types : List (String × Ty))
       | "u32" => .ok Ty.u32
       | "u64" => .ok Ty.u64
       | "usize" => .ok Ty.usize
+      | "isize" => .ok Ty.isize
       | "i8" => .ok Ty.i8
       | "i16" => .ok Ty.i16
       | "i32" => .ok Ty.i32
       | "i64" => .ok Ty.i64
       | "c_int" => .ok Ty.cInt
       | "c_uint" => .ok Ty.cUint
+      | "anyopaque" => .ok .opaque
       | "void" => .ok .unit
       | _ =>
           match types.find? (fun p => p.1 == n) with
@@ -1087,6 +1091,21 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                           .ok (.cast sp .ascribe t res, t)
                         else
                           .error s!"clz result {reprStr rty} where {reprStr t} expected"
+  | .builtin _ .intFromBool (.exprs args) =>
+      if args.size ≠ 1 then .error "intFromBool arity"
+      else
+        match args[0]? with
+        | none => .error "intFromBool arity"
+        | some arg =>
+            match expected with
+            | none => .error "intFromBool needs an expected type"
+            | some ty =>
+                if !ty.isUnsigned then
+                  .error s!"intFromBool result at non-unsigned type {reprStr ty}"
+                else
+                  match encodeEncExpr ctx false (some .bool) arg with
+                  | .error msg => .error msg
+                  | .ok (ae, _) => .ok (.builtin sp ty .intFromBool [ae], ty)
   | .builtin _ .reduceOr (.exprs args) =>
       if args.size ≠ 1 then .error "reduce arity"
       else
@@ -1856,9 +1875,17 @@ partial def encodeEncItems (ctx : EncCtx)
               | .error msg => .error msg
               | .ok (fields, defs) =>
                   let strTy : Ty := .strct name isExtern fields
+                  let layout :=
+                    if isExtern then
+                      match externLayoutEntry? fields with
+                      | some entry =>
+                          ctx.layout.filter (fun p => p.1 != name) ++ [(name, entry)]
+                      | none => ctx.layout
+                    else ctx.layout
                   let ctx1 := { ctx with
                     types := (name, strTy) :: ctx.types
-                    defaults := (name, defs) :: ctx.defaults }
+                    defaults := (name, defs) :: ctx.defaults
+                    layout := layout }
                   let rec encStructFns (c : EncCtx) (fs : List Func)
                       (xs : List Zjson.JsonSurface.Syntax.StructItem) :
                       Except String (EncCtx × List Func) :=
@@ -1953,6 +1980,46 @@ partial def encodeEncItems (ctx : EncCtx)
                       funcSigs := ctx.funcSigs ++
                         [(fnDeclName f, fid, fn.params.map (fun p => p.ty), fn.ret)] }
                     encodeEncItems ctx' rest (funcs ++ [fn])
+      | .comptimeBlock _ blk =>
+          let rec encAssertionCond (cond : Zjson.JsonSurface.Syntax.Expr) :
+              Except String (List ComptimeAssertion) :=
+            match cond with
+            | .bin _ .orOp a b =>
+                match encAssertionCond a, encAssertionCond b with
+                | .ok as, .ok bs => .ok (as ++ bs)
+                | .error msg, _ => .error msg
+                | _, .error msg => .error msg
+            | .bin _ .ne (.builtin _ .sizeOf (.sizeOf ty)) (.intLit _ n) =>
+                match resolveEncTy ctx.types ty with
+                | .error msg => .error msg
+                | .ok tyZ => .ok [.sizeOfEq tyZ n]
+            | .bin _ .ne (.builtin _ .offsetOf (.offsetOf ty field)) (.intLit _ n) =>
+                match resolveEncTy ctx.types ty with
+                | .error msg => .error msg
+                | .ok tyZ => .ok [.offsetOfEq tyZ field n]
+            | _ => .error "unsupported comptime assertion in Z0 source encoder"
+          let rec encAssertions (acc : List ComptimeAssertion)
+              (ss : List Zjson.JsonSurface.Syntax.Stmt) :
+              Except String (List ComptimeAssertion) :=
+            match ss with
+            | [] => .ok acc
+            | s :: rest =>
+                match s with
+                | .ifThen _ cond (.stmt (.exprStmt _ (.builtin _ .compileError _))) none =>
+                    match encAssertionCond cond with
+                    | .error msg => .error msg
+                    | .ok new => encAssertions (acc ++ new) rest
+                | .nestedBlock (.mk inner _) =>
+                    match encAssertions acc inner.toList with
+                    | .error msg => .error msg
+                    | .ok acc' => encAssertions acc' rest
+                | _ => .error "unsupported comptime statement in Z0 source encoder"
+          match blk with
+          | .mk stmts _ =>
+              match encAssertions [] stmts.toList with
+              | .error msg => .error msg
+              | .ok newAssertions =>
+                  encodeEncItems { ctx with asserts := ctx.asserts ++ newAssertions } rest funcs
       | _ => .error "unsupported top-level item in Z0 source encoder"
 
 partial def encodeJsonModule (ctx : EncCtx)
@@ -1964,7 +2031,7 @@ partial def encodeJsonModule (ctx : EncCtx)
       else .ok
         { funcs := ctx'.baseFuncs ++ funcs
           externs := ctx'.externs
-          asserts := []
+          asserts := ctx'.asserts
           entry := ctx'.baseFuncs.length
           layout := ctx'.layout
           globals := ctx'.globals

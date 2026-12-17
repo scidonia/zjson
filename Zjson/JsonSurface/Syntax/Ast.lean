@@ -33,7 +33,8 @@ def isFloatShapeName (n : String) : Bool :=
 /-- A builtin the fragment admits. `@Vector` is a type constructor and is
 reached through the type parser, not this set. -/
 inductive Builtin where
-  | asCast | intCast | truncate | bitCast | ptrCast | splat | ctz | clz | reduceOr
+  | asCast | intCast | truncate | bitCast | ptrCast | splat | ctz | clz | intFromBool
+  | reduceOr
   | sizeOf | offsetOf | compileError | importModule | exportSymbol
   deriving Repr, BEq, DecidableEq
 

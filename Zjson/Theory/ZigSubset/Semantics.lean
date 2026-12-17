@@ -1018,6 +1018,16 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                       else .ev (.fault .typeMismatch)
                     else .ev (.fault .typeMismatch)
                 | _, _, _ => .ev (.fault .typeMismatch))
+          | .intFromBool, [a] =>
+              evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+                match ty, va.asBool? with
+                | .int false w, some b =>
+                    if decide (0 < w ∧ w ≤ 64) then
+                      match Val.ofIntAt? (.int false w) (if b then 1 else 0) with
+                      | some v => .ev (.ok v st')
+                      | none => .ev (.fault .typeMismatch)
+                    else .ev (.fault .typeMismatch)
+                | _, _ => .ev (.fault .typeMismatch))
           | .memcpy, _ => .ev (.fault .unsupported)
           | _, _ => .ev (.fault .unsupported)
       | .typeRef _ _ => .ev (.fault (.unmodeledComptime "type reference"))

@@ -830,6 +830,9 @@ mutual
     | "splat" => parseBuiltinOneArg t .splat
     | "ctz" => parseBuiltinOneArg t .ctz
     | "clz" => parseBuiltinOneArg t .clz
+    | "intFromBool" =>
+        if ← isExtended then parseBuiltinOneArg t .intFromBool
+        else failWith t.span (.unsupportedBuiltin "@intFromBool")
     | "reduce" => do
         if ← isExtended then do
           let _ ← expectTok .lparen "'('"

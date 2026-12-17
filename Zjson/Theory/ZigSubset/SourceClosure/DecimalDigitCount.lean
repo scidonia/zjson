@@ -164,6 +164,12 @@ private theorem ddcBase_le18 (v : Nat) : ddcBase v ≤ 18 := by
     Nat.div_lt_of_lt_mul hlt
   omega
 
+/-- The decimal digit count of a `u64` is at most 20. -/
+theorem decimalDigitCountModel_le20 (v : Nat) : decimalDigitCountModel v ≤ 20 := by
+  unfold decimalDigitCountModel
+  have h := ddcBase_le18 v
+  split <;> omega
+
 private theorem ddcBase_lt_two32 (v : Nat) : ddcBase v < 2 ^ 32 := by
   unfold ddcBase
   have hle := ddcLog2v_le63 v
@@ -397,12 +403,21 @@ private theorem log2v_le63 (v : Nat) : ddcLog2v v ≤ 63 := ddcLog2v_le63 v
 theorem decimalDigitCount_program_wf : decimalDigitCountProgram.wf = true := by
   decide
 
-theorem decimalDigitCount_program_denotation (v : Nat) (hv : v < 2 ^ 64) :
-    runRaw decimalDigitCountProgram ExternOracle.never 59
-      [Val.scalar (.int false 64 v)] =
-    (.ok (.scalar (.int false 64 (decimalDigitCountModel v))) initialState :
-      Zjson.Theory.ZigSubset.RunRes) := by
-  let p := decimalDigitCountProgram
+/-- The body of `decimalDigitCount` evaluates, under any program whose `pow10`
+table is the shipped table, to the model value and returns from the block with
+the entry state's heap and next-allocation unchanged. -/
+theorem decimalDigitCount_body_eval (p : Program) (v : Nat) (hv : v < 2 ^ 64)
+    (hpow : p.tables.find? (fun d => d.name == "pow10") = some pow10Table) :
+    ∃ st', runTask p ExternOracle.never 58
+        (.stmt { initialState with
+            env := Env.ofParams decimalDigitCountFunc.params
+              [Val.scalar (.int false 64 v)],
+            defers := [] }
+          (Stmt.block decimalDigitCountFunc.span decimalDigitCountFunc.body)) =
+        .ex (.returned
+          (.scalar (.int false 64 (decimalDigitCountModel v))) st') ∧
+      st'.heap = initialState.heap ∧ st'.nextAlloc = initialState.nextAlloc ∧
+      st'.defers = [] := by
   let o := ExternOracle.never
   let f := decimalDigitCountFunc
   let arg : Val := .scalar (.int false 64 v)
@@ -428,9 +443,6 @@ theorem decimalDigitCount_program_denotation (v : Nat) (hv : v < 2 ^ 64) :
     { st1 with env := ⟨2, d0Val, .var⟩ :: st1.env }
   let stBumped : State :=
     { st2 with env := ⟨2, .scalar (.int false 64 (d0 + 1)), .var⟩ :: st1.env }
-  have hfunc : p.func? 0 = some f := by
-    simp [p, decimalDigitCountProgram, f, decimalDigitCountFunc,
-      Program.func?]
   have hlook0 : Env.lookup st0.env 0 = some ⟨0, arg, .const⟩ := by
     simp [st0, f, decimalDigitCountFunc, Env.ofParams, Env.lookup, arg]
   have hlook0_st1 :
@@ -565,9 +577,6 @@ theorem decimalDigitCount_program_denotation (v : Nat) (hv : v < 2 ^ 64) :
   have hTableConst_51 : runTask p o 51 (.expr st2 ddcTableExpr) =
       .ev (.ok (.array Ty.u64
         (pow10Values.map fun n => Val.scalar (.int false 64 n))) st2) := by
-    have hfind : p.tables.find? (fun d => d.name == "pow10") =
-        some pow10Table := by
-      simp [p, decimalDigitCountProgram, pow10Table]
     have hty : (pow10Table.ty == .array 20 Ty.u64) = true := by
       simp [pow10Table, ty_beq_self]
     have hval : pow10Table.value.toVal? (.array 20 Ty.u64) =
@@ -575,7 +584,7 @@ theorem decimalDigitCount_program_denotation (v : Nat) (hv : v < 2 ^ 64) :
           (pow10Values.map fun n => Val.scalar (.int false 64 n))) := by
       simpa [pow10Table] using pow10Value_toVal
     have h := runTask_expr_tableConst p o 50 st2 ddcSpan
-      (.array 20 Ty.u64) "pow10" pow10Table _ hfind hty hval
+      (.array 20 Ty.u64) "pow10" pow10Table _ hpow hty hval
     simpa [ddcTableExpr] using h
   have hLocal2_50 : runTask p o 50 (.expr st2 ddcLocal2) =
       .ev (.ok d0Val st2) :=
@@ -749,32 +758,13 @@ theorem decimalDigitCount_program_denotation (v : Nat) (hv : v < 2 ^ 64) :
         rw [hst]; exact hBody
       exact runTask_stmt_block_returned p o 56 st0 f.span f.body
         (.scalar (.int false 64 (d0 + 2))) stBumped hb rfl
-    have hty : (.scalar (.int false 64 (d0 + 2)) : Val).hasTy f.ret = true := by
-      simp [f, decimalDigitCountFunc, Val.hasTy, Val.ty?, ty_beq_self]
-    have hcall := runTask_call_returned p o 58 0 [arg] initialState f
-      (.scalar (.int false 64 (d0 + 2)))
-      { stBumped with defers := st0.defers } hfunc rfl hBlock hty
-    have hcall' : runTask p o 59 (.call 0 [arg] initialState) =
-        .run (.ok (.scalar (.int false 64 (d0 + 2))) initialState) := by
-      have hst : { { stBumped with defers := st0.defers } with
-            env := initialState.env,
-            defers := initialState.defers } = initialState := by
-        simp [stBumped, st2, st1, st0, initialState]
-      simpa [hst] using hcall
-    have hres : call p o 59 p.entry [arg] initialState =
-        .ok (.scalar (.int false 64 (d0 + 2))) initialState := by
-      change (runTask p o 59 (.call p.entry [arg] initialState)).asRun =
-        .ok (.scalar (.int false 64 (d0 + 2))) initialState
-      rw [show p.entry = 0 from rfl, hcall']
-      rfl
     have hmodel' : decimalDigitCountModel v = d0 + 2 := by
       rw [hmodel]; simp [hpow]
-    have hres' : runRaw decimalDigitCountProgram ExternOracle.never 59
-        [Val.scalar (.int false 64 v)] =
-        (.ok (.scalar (.int false 64 (d0 + 2))) initialState :
-          Zjson.Theory.ZigSubset.RunRes) := by
-      simpa [runRaw, p, decimalDigitCountProgram] using hres
-    simpa [hmodel'] using hres'
+    refine ⟨{ stBumped with defers := st0.defers }, ?_, ?_, ?_, ?_⟩
+    · simpa [hmodel', f, decimalDigitCountFunc, st0, arg] using hBlock
+    · simp [stBumped, st2, st1, st0, initialState]
+    · simp [stBumped, st2, st1, st0, initialState]
+    · simp [stBumped, st2, st1, st0, initialState]
   · have hCondFalse : runTask p o 53 (.expr st2 ddcCond) =
         .ev (.ok (.scalar (.bool false)) st2) := by
       have hnot : decide (pow ≤ v) = false := decide_eq_false hpow
@@ -857,32 +847,50 @@ theorem decimalDigitCount_program_denotation (v : Nat) (hv : v < 2 ^ 64) :
         rw [hst]; exact hBody
       exact runTask_stmt_block_returned p o 56 st0 f.span f.body
         (.scalar (.int false 64 (d0 + 1))) st2 hb rfl
-    have hty : (.scalar (.int false 64 (d0 + 1)) : Val).hasTy f.ret = true := by
-      simp [f, decimalDigitCountFunc, Val.hasTy, Val.ty?, ty_beq_self]
-    have hcall := runTask_call_returned p o 58 0 [arg] initialState f
-      (.scalar (.int false 64 (d0 + 1)))
-      { st2 with defers := st0.defers } hfunc rfl hBlock hty
-    have hcall' : runTask p o 59 (.call 0 [arg] initialState) =
-        .run (.ok (.scalar (.int false 64 (d0 + 1))) initialState) := by
-      have hst : { { st2 with defers := st0.defers } with
-            env := initialState.env,
-            defers := initialState.defers } = initialState := by
-        simp [st2, st1, st0, initialState]
-      simpa [hst] using hcall
-    have hres : call p o 59 p.entry [arg] initialState =
-        .ok (.scalar (.int false 64 (d0 + 1))) initialState := by
-      change (runTask p o 59 (.call p.entry [arg] initialState)).asRun =
-        .ok (.scalar (.int false 64 (d0 + 1))) initialState
-      rw [show p.entry = 0 from rfl, hcall']
-      rfl
     have hmodel' : decimalDigitCountModel v = d0 + 1 := by
       rw [hmodel]; simp [hpow]
-    have hres' : runRaw decimalDigitCountProgram ExternOracle.never 59
-        [Val.scalar (.int false 64 v)] =
-        (.ok (.scalar (.int false 64 (d0 + 1))) initialState :
-          Zjson.Theory.ZigSubset.RunRes) := by
-      simpa [runRaw, p, decimalDigitCountProgram] using hres
-    simpa [hmodel'] using hres'
+    refine ⟨{ st2 with defers := st0.defers }, ?_, ?_, ?_, ?_⟩
+    · simpa [hmodel', f, decimalDigitCountFunc, st0, arg] using hBlock
+    · simp [st2, st1, st0, initialState]
+    · simp [st2, st1, st0, initialState]
+    · simp [st2, st1, st0, initialState]
+
+theorem decimalDigitCount_program_denotation (v : Nat) (hv : v < 2 ^ 64) :
+    runRaw decimalDigitCountProgram ExternOracle.never 59
+      [Val.scalar (.int false 64 v)] =
+    (.ok (.scalar (.int false 64 (decimalDigitCountModel v))) initialState :
+      Zjson.Theory.ZigSubset.RunRes) := by
+  let p := decimalDigitCountProgram
+  let o := ExternOracle.never
+  let f := decimalDigitCountFunc
+  let arg : Val := .scalar (.int false 64 v)
+  let result : Val := .scalar (.int false 64 (decimalDigitCountModel v))
+  have hpow : p.tables.find? (fun d => d.name == "pow10") = some pow10Table := by
+    simp [p, decimalDigitCountProgram, pow10Table]
+  obtain ⟨st', hbody, hheap, hnext, hdef⟩ :=
+    decimalDigitCount_body_eval p v hv hpow
+  have hfunc : p.func? 0 = some f := by
+    simp [p, decimalDigitCountProgram, f, decimalDigitCountFunc, Program.func?]
+  have hty : result.hasTy f.ret = true := by
+    simp [result, f, decimalDigitCountFunc, Val.hasTy, Val.ty?, ty_beq_self]
+  have hcall := runTask_call_returned p o 58 0 [arg] initialState f result st'
+    hfunc rfl (by simpa [f, decimalDigitCountFunc, arg, result] using hbody) hty
+  have hstate : { st' with env := initialState.env, defers := initialState.defers } =
+      initialState := by
+    cases st' with
+    | mk env heap defers nextAlloc =>
+        simp only at hheap hnext hdef
+        simp [hheap, hnext, hdef]
+  have hcall' : runTask p o 59 (.call 0 [arg] initialState) =
+      .run (.ok result initialState) := by
+    simpa [hstate] using hcall
+  have hres : call p o 59 p.entry [arg] initialState =
+      .ok result initialState := by
+    change (runTask p o 59 (.call p.entry [arg] initialState)).asRun =
+      .ok result initialState
+    rw [show p.entry = 0 from rfl, hcall']
+    rfl
+  simpa [runRaw, p, o, result] using hres
 
 /-! ## Concrete witnesses -/
 
@@ -899,7 +907,9 @@ theorem witness_decimalDigitCount_u64max :
     decimalDigitCountModel (2 ^ 64 - 1) = 20 := by decide
 
 #print axioms decimalDigitCount_program_wf
+#print axioms decimalDigitCount_body_eval
 #print axioms decimalDigitCount_program_denotation
+#print axioms decimalDigitCountModel_le20
 #print axioms witness_decimalDigitCount_zero
 #print axioms witness_decimalDigitCount_nine
 #print axioms witness_decimalDigitCount_ten

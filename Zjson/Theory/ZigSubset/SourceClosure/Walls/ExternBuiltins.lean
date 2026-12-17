@@ -29,11 +29,6 @@ def wallRowsExternBuiltins : List WallRow :=
       status := "wall"
       reason := "declaration source-encoded as ExternDecl; CPython object-boundary call semantics remain the explicit ExternOracle boundary" },
     -- G12: missing builtins and unsupported forms.
-    { kind := .intFromBool
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "@intFromBool(key)"
-      status := "wall"
-      reason := "@intFromBool is not modeled (not needed by the currently encoded predicate and options targets)" },
     { kind := .builtinUnsupported
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "@memset(raw[0..before], 0);"

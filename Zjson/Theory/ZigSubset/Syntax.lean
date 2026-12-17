@@ -25,7 +25,8 @@ Fixed-array `@splat`, scalar pointer-field reads/writes, optional pointers,
 one-level plain-struct field reads/writes, and representable pointer-valued
 field reads/writes through a layout-table offset are admitted. The runtime
 field helpers use the supplied `Program.layout` for that one-level plain-struct
-field access; layouts are not derived from source declarations. Unsupported
+field access; an `extern struct` declaration's layout with modeled leaf fields
+is derived from source fields by `externLayoutEntry?`. Unsupported
 and named here rather than approximated: Zig
 `union(enum)`, SIMD forms outside the admitted lane-wise vector subset
 (indexed vector-pointer loads, vector memory stores, vector reductions other
@@ -36,8 +37,8 @@ floating-point arithmetic and formatting
 semantics, `@import`, `@export`, `@extern`, raw address conversions,
 `anytype`/comptime type generics and reflection, volatile/atomic access,
 threads, async, inline assembly, `unreachable`/`@panic`, and the in-memory
-layout of nested or extern aggregate values beyond the one-level plain-struct
-field helpers. The fast path's `union(enum)` count is
+layout of nested aggregates or extern aggregates with fields lacking modeled
+sizes/alignments. The fast path's `union(enum)` count is
 zero; its tagged nodes are a `struct` with an `enum` tag field, which this
 syntax admits.
 
@@ -551,8 +552,9 @@ theorem Ty.vector_eq_iff (n1 n2 : Nat) (e1 e2 : Ty) :
 /-! ## Layout facts -/
 
 /-- The externally supplied layout of one aggregate: its byte size and the
-byte offset of each field. This is the extern/C ABI boundary; the subset does
-not re-derive it. -/
+byte offset of each field. For plain structs this is the extern/C ABI
+boundary; an `extern struct` whose leaf fields all have modeled sizes and
+alignments is derived from its source declaration by `externLayoutEntry?`. -/
 structure LayoutEntry where
   size : Nat
   offsets : List (String × Nat)
@@ -567,6 +569,29 @@ def lookup (lt : LayoutTable) (name : String) : Option LayoutEntry :=
   lookupPair? lt name
 
 end LayoutTable
+
+/-- The C layout of an `extern struct` declaration from its field list: each
+field starts at the next multiple of its natural alignment, the aggregate
+alignment is the largest field alignment, and the total size is rounded up to
+that alignment. Fields without a modeled size or alignment (nested aggregates
+and `opaque`) have no derived layout. -/
+def externLayoutEntry? (fields : List (String × Ty)) : Option LayoutEntry :=
+  let rec go (offset maxAlign : Nat) (offsets : List (String × Nat)) :
+      List (String × Ty) → Option (Nat × Nat × List (String × Nat))
+    | [] => some (offset, maxAlign, offsets)
+    | (name, ty) :: rest =>
+        match ty.byteSize?, ty.alignOf? with
+        | some sz, some al =>
+            if al = 0 then none
+            else
+              let off := ((offset + al - 1) / al) * al
+              go (off + sz) (max maxAlign al) (offsets ++ [(name, off)]) rest
+        | _, _ => none
+  match go 0 1 [] fields with
+  | some (size, maxAlign, offsets) =>
+      let final := ((size + maxAlign - 1) / maxAlign) * maxAlign
+      some ⟨final, offsets⟩
+  | none => none
 
 /-! ## Comptime checks -/
 
@@ -633,10 +658,12 @@ deriving Repr, BEq, DecidableEq
 
 /-- The builtins the fast path uses: the comptime layout builtins (`@sizeOf`,
 `@offsetOf`, `@max`, `@min`), `memcpy` (`std.mem`), `splat`, the
-trailing-zero count `ctz` (`@ctz`), the leading-zero count `clz` (`@clz`), and
-the lane-wise vector OR reduction `@reduce(.Or, …)`. -/
+trailing-zero count `ctz` (`@ctz`), the leading-zero count `clz` (`@clz`),
+boolean-to-integer `intFromBool` (`@intFromBool`), and the lane-wise vector
+OR reduction `@reduce(.Or, …)`. -/
 inductive Builtin where
-  | sizeOf | offsetOf | memcpy | max | min | splat | ctz | clz | reduceOr
+  | sizeOf | offsetOf | memcpy | max | min | splat | ctz | clz | intFromBool
+  | reduceOr
 deriving Repr, BEq, DecidableEq
 
 /-- A `switch` pattern. `intExact`/`intRange` match integer values,
@@ -1282,6 +1309,8 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
                (match a.ty.clzResult? with
                 | some rt => rt == tt
                 | none => false)
+         | .intFromBool, [a], tt =>
+             a.ty == .bool && tt.isUnsigned && tt.wf
          | .reduceOr, [a], tt =>
              tt.isUnsigned && tt.wf &&
                (match a.ty with

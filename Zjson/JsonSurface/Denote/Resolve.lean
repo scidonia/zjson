@@ -314,6 +314,8 @@ mutual
         | .splat, _ => throw (⟨sp, .unsupportedBuiltin "@splat"⟩ : DenoteError)
         | .ctz, _ => throw (⟨sp, .unsupportedBuiltin "@ctz"⟩ : DenoteError)
         | .clz, _ => throw (⟨sp, .unsupportedBuiltin "@clz"⟩ : DenoteError)
+        | .intFromBool, _ =>
+            throw (⟨sp, .unsupportedBuiltin "@intFromBool"⟩ : DenoteError)
         | .reduceOr, _ => throw (⟨sp, .unsupportedBuiltin "@reduce"⟩ : DenoteError)
         | .compileError, _ =>
             throw (⟨sp, .unsupportedBuiltin "@compileError"⟩ : DenoteError)
@@ -714,6 +716,7 @@ mutual
         | .splat => .error ⟨sp, .unsupportedBuiltin "@splat"⟩
         | .ctz => .error ⟨sp, .unsupportedBuiltin "@ctz"⟩
         | .clz => .error ⟨sp, .unsupportedBuiltin "@clz"⟩
+        | .intFromBool => .error ⟨sp, .unsupportedBuiltin "@intFromBool"⟩
         | .reduceOr => .error ⟨sp, .unsupportedBuiltin "@reduce"⟩
         | .asCast =>
             match args with
