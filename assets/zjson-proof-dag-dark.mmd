@@ -6,20 +6,20 @@ flowchart TD
   Z3["Z3: builder walls 5 / raw-C3 walls 3"]:::active
   Z4["Z4: encoder walls 1 / float gaps 4"]:::active
 
-  subgraph W3["Wave 3 completed / landing"]
+  subgraph W3["Wave 3: merged"]
     PL["W3-ParserLiteral: 2 closed"]:::done
     ER["W3-EncoderRest: 4 closed"]:::done
     MD["W3-MemoryDom: 2 closed"]:::done
     ZP["W3-Z0Pointer: 1 closed"]:::done
-    BP["W3-RawC3/BufferProtocol: 2 closed, 3 residual"]:::active
+    BP["W3-RawC3/BufferProtocol: 2 closed, 3 residual"]:::done
   end
 
-  subgraph W4["Wave 4 next"]
-    W4P["Parser: remaining ParserMethods rows"]:::active
-    W4Z["Z0: remaining feature rows"]:::active
-    W4M["Builder: KeyCache + DomConstructors + tiny materialize"]:::active
-    W4F["Float: 4 realization gaps + 1 encoder row"]:::active
-    W4T["Raw/C3: lastReferenceRelease, arbitraryC3Pointer, arbitraryC3Token"]:::active
+  subgraph W4["Wave 4: running"]
+    W4P["W4-Parser: remaining ParserMethods rows"]:::active
+    W4ZA["W4-Z0A: JsonSurface + SourceForms (17)"]:::active
+    W4ZB["W4-Z0B: StdPointer + LayoutAbi + ExternBuiltins (13)"]:::active
+    W4M["W4-Builder: 5 remaining builder rows"]:::active
+    W4F["W4-Float: 4 float gaps + 1 encoder row"]:::active
   end
 
   Z5["Z5: shipped parser/encoder refinement + materialize"]:::blocked
@@ -37,8 +37,8 @@ flowchart TD
   Z1 --> Z4
   Z2 --> PL
   Z2 --> W4P
-  Z2 --> W4Z
-  Z2 --> W4T
+  Z2 --> W4ZA
+  Z2 --> W4ZB
   Z3 --> MD
   Z3 --> W4M
   Z4 --> ER
