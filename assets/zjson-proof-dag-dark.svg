@@ -54,7 +54,7 @@
 <title>Z3</title>
 <path fill="#3b2f12" stroke="#fbbf24" stroke-width="1.3" d="M822,-391C822,-391 746,-391 746,-391 740,-391 734,-385 734,-379 734,-379 734,-352 734,-352 734,-346 740,-340 746,-340 746,-340 822,-340 822,-340 828,-340 834,-346 834,-352 834,-352 834,-379 834,-379 834,-385 828,-391 822,-391"/>
 <text text-anchor="middle" x="784" y="-375.4" font-family="Inter" font-size="12.00" fill="#e6edf5">Z3</text>
-<text text-anchor="middle" x="784" y="-362.4" font-family="Inter" font-size="12.00" fill="#e6edf5">builder/input 7</text>
+<text text-anchor="middle" x="784" y="-362.4" font-family="Inter" font-size="12.00" fill="#e6edf5">builder/input 5</text>
 <text text-anchor="middle" x="784" y="-349.4" font-family="Inter" font-size="12.00" fill="#e6edf5">raw/C3 5</text>
 </g>
 <!-- Z1&#45;&gt;Z3 -->

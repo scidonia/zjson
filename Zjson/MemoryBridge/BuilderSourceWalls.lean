@@ -41,14 +41,14 @@ over `TinyMaterializeOps.Admissible`; that extern row remains in
 builder body has no residual source row in the parser wall manifest. The
 shipped `materializeInner` body remains in the parser wall manifest, and these
 contracts do not supply an unconditional M1 source-semantics theorem for it.
-`newUtf8String` is among the remaining 7 rows that stay walls
-because their models do not relate the returned string's contents or
-transition/loop behavior to the pinned body.  The rows below name the remaining missing source features; the
-`builderInputWallZ0Features`
-census lists only the features those remaining rows still require, excluding
-bare-identifier direct calls, optional/error-union values, value `orelse`,
-pointer-valued field access and plain-struct field reads already admitted by
-the C1d feature forms (method/qualified call targets remain missing).
+`Fused.end` and `Fused.deinit` are closed by exact pins and source-level contracts
+and witnesses in `FusedDomEndContracts` and `FusedDomDeinitContracts`; `newUtf8String`,
+`KeyCache`, `newBigInt`, `newFloatLexeme` and `zigolean_tiny_materialize` are the
+remaining 5 wall rows.  `KeyCache` stays an exact wall because its
+array-of-optional-struct aggregate layout and pointer fields have no
+source-derived layout or pointer-field semantics.  The rows below name the
+remaining missing source features; the `builderInputWallZ0Features` census lists
+only the features those rows require (same exclusions as the C1d feature forms).
 -/
 import Zjson.MemoryBridge.BuilderSourceWalls.Types
 import Zjson.MemoryBridge.BuilderSourceWalls.DomConstructors
@@ -117,12 +117,12 @@ theorem closedBuilderJsonExtWalls_count :
 theorem builderInputWalls_nonempty : builderInputWalls.length > 0 := by
   decide
 
-theorem builderInputWalls_count : builderInputWalls.length = 7 := by
+theorem builderInputWalls_count : builderInputWalls.length = 5 := by
   decide
 
 /-- Exact Z0 source-model features still required by each remaining
 builder/input/parser wall row.  This is the residual feature census reported to
-the parser/source closure lane for the 7 anchored rows still in
+the parser/source closure lane for the 5 anchored rows still in
 `builderInputWalls`, aggregated in exact base order across the per-family
 modules. -/
 def builderInputWallZ0Features : List (String × List String) :=
@@ -136,16 +136,16 @@ theorem builderInputWallZ0Features_cover :
       builderInputWalls.map (fun w => w.symbol) := by decide
 
 theorem builderInputWallZ0Features_count :
-    builderInputWallZ0Features.length = 7 := by decide
+    builderInputWallZ0Features.length = 5 := by decide
 
-/-- The five fused-builder method rows closed by the source contracts in
-`FusedDomContracts`. -/
+/-- The seven fused-builder method rows closed by the source contracts in
+`FusedDomContracts`, `FusedDomEndContracts` and `FusedDomDeinitContracts`. -/
 def closedBuilderDomFusedWalls : List String :=
   ["Fused.ensure", "Fused.pushBuilt", "Fused.reserve", "Fused.pushCached",
-    "Fused.push"]
+    "Fused.push", "Fused.end", "Fused.deinit"]
 
 theorem closedBuilderDomFusedWalls_count :
-    closedBuilderDomFusedWalls.length = 5 := by decide
+    closedBuilderDomFusedWalls.length = 7 := by decide
 
 /-- Find the first 1-indexed line of `src` containing `anchor`, or `none`. -/
 private def findAnchorLine? (src anchor : String) : Option Nat :=
