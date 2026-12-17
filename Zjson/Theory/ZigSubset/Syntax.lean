@@ -1222,6 +1222,35 @@ def fieldSliceElem? (p : Program) (baseTy : Ty) (field : String) :
       | _, _ => none
   | _ => none
 
+/-- The descriptor element type for an addressable plain-struct field: modeled
+scalar/pointer/optional fields map through `Ty.toCoreTy?`; a byte array
+`[N]u8` uses the byte descriptor `Core.Ty.u8`. -/
+def addrOfFieldCore? (fty : Ty) : Option Zjson.Core.Ty :=
+  match fty with
+  | .array _ (.int false 8) => some .u8
+  | _ => fty.toCoreTy?
+
+/-- Whether `t` is a mutable single-item pointer to a field `name` of a plain
+struct through a mutable pointer receiver `base`, with the field's declared type
+matching the carried `Expr.field` type and its modeled byte slot contained in the
+supplied layout entry. The field is addressed in place; its value is not read. -/
+def addrOfFieldOK (p : Program) (t : Ty) (e : Expr) : Bool :=
+  match t, e with
+  | .ptr false fty, .field _ ety base name =>
+      (match base.ty with
+       | .ptr false (.strct sn false fts) =>
+           (lookupPair? fts name == some ety) &&
+             (ety == fty) &&
+             (addrOfFieldCore? ety).isSome &&
+             (match ety.byteSize?, p.layout.lookup sn with
+              | some sz, some entry =>
+                  match lookupPair? entry.offsets name with
+                  | some off => decide (off + sz ≤ entry.size)
+                  | none => false
+              | _, _ => false)
+       | _ => false)
+  | _, _ => false
+
 /-- Conservative expression well-formedness at a function return type and a
 local context. The carried type must be the rule's result type. -/
 def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
@@ -1402,11 +1431,16 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
          | .array n elem => decide (elems.length = n) && elems.all (fun e => e.wf p ret Γ fuel && e.ty == elem)
          | _ => false)
   | fuel + 1, .addrOf s t e =>
-      s.wf && e.wf p ret Γ fuel &&
-        (match t with
-         | .ptr _ elem => elem == e.ty
-         | .manyPtr _ elem => elem == e.ty
-         | _ => false)
+      s.wf &&
+        (match e with
+         | .field _ _ base _ =>
+             t.wf && addrOfFieldOK p t e && base.wf p ret Γ fuel
+         | _ =>
+             e.wf p ret Γ fuel &&
+               (match t with
+                | .ptr _ elem => elem == e.ty
+                | .manyPtr _ elem => elem == e.ty
+                | _ => false))
   | fuel + 1, .deref s t e =>
       s.wf && e.wf p ret Γ fuel && (e.ty.ptrElem? == some t)
   | fuel + 1, .comptimeConst s t name =>

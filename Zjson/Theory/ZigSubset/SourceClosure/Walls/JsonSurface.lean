@@ -1,7 +1,9 @@
 /-
-JsonSurface extension-surface source-closure walls.
+JsonSurface extension-surface source-closure walls. The `Buffer.base` slice is
+now source-encoded and denoted in `BufferBaseClosure.lean`.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
+import Zjson.Theory.ZigSubset.SourceClosure.BufferBaseClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -57,11 +59,7 @@ def wallRowsJsonSurface : List WallRow :=
       lineAnchor := "const obj: ?*PyObject = built catch null;"
       status := "extension-surface-not-denoted"
       reason := "Z0 core admits catch with nullable fallback; JsonSurface rejects optionals/catch and the fused valueAtToken source slice is not encoded" },
-    { kind := .jsonSurfaceErrorFlow
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "return self.heap orelse @as([*]u8, @ptrCast(&self.storage));"
-      status := "extension-surface-not-denoted"
-      reason := "Z0 core admits orelse on optionals; JsonSurface DenoteExt rejects orelse and the Buffer.base source slice is not encoded" },
+
     { kind := .jsonSurfaceErrorFlow
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "if (heap) |p|"
