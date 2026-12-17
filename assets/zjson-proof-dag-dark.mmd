@@ -1,56 +1,59 @@
 flowchart TD
-  Z0["Z0: proof corpus in zjson"]:::done
-  Z1["Z1: tooling-only Lean imports + implementation pin"]:::done
-
-  Z2["Z2: parser walls 19 / Z0 feature walls 30"]:::active
-  Z3["Z3: builder walls 5 / raw-C3 walls 3"]:::active
-  Z4["Z4: encoder walls 1 / float gaps 4"]:::active
-
-  subgraph W3["Wave 3: merged"]
-    PL["W3-ParserLiteral: 2 closed"]:::done
-    ER["W3-EncoderRest: 4 closed"]:::done
-    MD["W3-MemoryDom: 2 closed"]:::done
-    ZP["W3-Z0Pointer: 1 closed"]:::done
-    BP["W3-RawC3/BufferProtocol: 2 closed, 3 residual"]:::done
+  subgraph done["Complete"]
+    P0["Proof corpus in zjson"]:::done
+    P1["Lean tooling pin + theorem check"]:::done
+    W3PL["Parser literal + literal-run closures (2)"]:::done
+    W3ER["Encoder slot/sorted/dict closures (4)"]:::done
+    W3MD["Fused end + deinit closures (2)"]:::done
+    W3ZP["std.mem.order closure (1)"]:::done
+    W3BP["Buffer/C3 model (2 closed, 3 residual)"]:::done
   end
 
-  subgraph W4["Wave 4: running"]
-    W4P["W4-Parser: remaining ParserMethods rows"]:::active
-    W4ZA["W4-Z0A: JsonSurface + SourceForms (17)"]:::active
-    W4ZB["W4-Z0B: StdPointer + LayoutAbi + ExternBuiltins (13)"]:::active
-    W4M["W4-Builder: 5 remaining builder rows"]:::active
-    W4F["W4-Float: 4 float gaps + 1 encoder row"]:::active
+  subgraph active["Wave 4 active"]
+    A1["Parser remaining ParserMethods rows (6)"]:::active
+    A2["Z0 JsonSurface + SourceForms (17)"]:::active
+    A3["Z0 StdPointer + LayoutAbi + ExternBuiltins (13)"]:::active
+    A4["Builder remaining rows (5)"]:::active
+    A5["Float gaps (4) + encoder float row (1)"]:::active
   end
 
-  Z5["Z5: shipped parser/encoder refinement + materialize"]:::blocked
-  Z6["Z6: unconditional memory-safety theorem"]:::blocked
-  Z7["Z7: loads_dumps / dumps_loads + options/adapters"]:::blocked
-  Z8["Z8: final release verification"]:::blocked
+  subgraph open["Blocked / open"]
+    R1["Raw/C3 residual walls (3): faithful buffer/release model"]:::blocked
+    R2["Shipped parser/encoder refinement + materialize"]:::blocked
+    R3["Unconditional memory-safety theorem"]:::blocked
+    R4["End-to-end loads_dumps / dumps_loads"]:::blocked
+    R5["Final release verification"]:::blocked
+  end
 
-  X3["X3: Zig compiler / LLVM"]:::external
-  X4["X4: CPython interpreter / private ABI"]:::external
-  X5["X5: libc / allocator / machine"]:::external
+  subgraph ext["External tasks"]
+    X1["Verify Zig compiler / LLVM"]:::external
+    X2["Model CPython interpreter / private ABI"]:::external
+    X3["Model libc / allocator / machine"]:::external
+  end
 
-  Z0 --> Z1
-  Z1 --> Z2
-  Z1 --> Z3
-  Z1 --> Z4
-  Z2 --> PL
-  Z2 --> W4P
-  Z2 --> W4ZA
-  Z2 --> W4ZB
-  Z3 --> MD
-  Z3 --> W4M
-  Z4 --> ER
-  Z4 --> W4F
-  W3 --> Z5
-  W4 --> Z5
-  Z5 --> Z6
-  Z6 --> Z7
-  Z7 --> Z8
-  X3 -.-> Z6
-  X4 -.-> Z6
-  X5 -.-> Z6
+  P0 --> P1
+  P1 --> W3PL
+  P1 --> W3ER
+  P1 --> W3MD
+  P1 --> W3ZP
+  P1 --> W3BP
+  P1 --> A1
+  P1 --> A2
+  P1 --> A3
+  P1 --> A4
+  P1 --> A5
+  A1 --> R2
+  A2 --> R2
+  A3 --> R2
+  A4 --> R2
+  A5 --> R2
+  R1 --> R3
+  R2 --> R3
+  R3 --> R4
+  R4 --> R5
+  X1 -.-> R3
+  X2 -.-> R3
+  X3 -.-> R3
 
   classDef done fill:#173d2b,stroke:#4ade80,color:#e6edf5
   classDef active fill:#3b2f12,stroke:#fbbf24,color:#e6edf5
