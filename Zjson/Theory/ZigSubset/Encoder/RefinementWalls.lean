@@ -70,11 +70,21 @@ pinned and denoted over abstract CPython observations in
 `Zjson.CPython.AdapterTraversalSource` and
 `Zjson.CPython.ContainerCapabilitySource`; the CPython 3.12 x86-64 ABI,
 interpreter call semantics and Zig compiler lowering remain the external
-X3/X4 boundary stated in those modules, not a source-form row.  The new
-encoder helpers and branches outside those abstract observations are explicit
-rows in `r8Walls`: schema revalidation, slot resolver/`encodeSlotsDataclassAt`,
-`DictPairSnapshot` and its branch, the sorted/pair emitters that remain, the
-indent-only dict fast path, and the hot-type cursor path.  The volatile
+X3/X4 boundary stated in those modules, not a source-form row.  The remaining
+encoder branch rows in `r8Walls` are the member-descriptor resolver
+`resolveSlotOffset` and the sorted/pair emitters `encodeSortedItems`,
+`encodeDictPairsWithOptions` and `encodeSortedDict`, whose `std.mem.sort`
+boundary is still outside the source models.  Schema revalidation, the MRO
+attribute probe, the slots-dataclass encoder and its leading dispatch,
+`DictPairSnapshot` with the full `encodeDictAt` pair-snapshot and indent-only
+branches, the `writeItemCursor` hot-type branch and the ordered-unicode fast
+path are pinned and proved in `EncoderSchemaSource`, `EncoderSlotsSource`,
+`EncoderDictSnapshotSource`, `EncoderWriteItemHotSource` and
+`EncoderSortedUnicodeSource` respectively.  Legacy comments in
+`Zjson.CPython.AdapterTraversalSource` and
+`Zjson.CPython.ContainerCapabilitySource` still describe those branches as R8
+walls; those CPython files are left unchanged in this change, and the comments
+are superseded by this manifest and the new proof modules.  The volatile
 `writeSpaces` slice, the `incRefFast`/`decRefFast` word steps, the
 compact/indented entry writers, the indented array-item loop, the pair-snapshot
 dictionary loop and the unaligned/`@ctz` `sliceLessThan` helper are now pinned
@@ -106,37 +116,11 @@ def r8Walls : List WallRow :=
       reason := "statement wall (not proved): EncoderFloatBoundary.FloatRendererWall/FloatPrimitiveWall and floatRealizationGaps, refined by EncoderFloatRealization.ZigFloatRealizationWall and floatRealizationResidualGaps. Proved in EncoderFloatRealization: pinned float.zig slices, exact formatScientific grammar and 0e0/-0e0/special/zero forms, default-precision scientific spelling, buffer fit, positive-vm Step-4 shortest/trailing-zero/tie control, the concrete roundToInteger realization over the Lean primitive record, and the Float/Model IEEE exponent-field absence of 2047. Remaining named gaps: pinned Ryu 64-bit table data lines 765-1176, interval containment/DecimalModel/shortest roundtrip, trailing-loop vm-positive invariant at lines 476-486, X3 f64 literal/operation lowering to IEEE binary64 matching Float.Model, Lean Float.round opacity at Float.lean line 525, the Step-3/Step-4 decimal-exponent non-special bound, and the concrete integer-conversion short-form observation bridge. Source control flow and bytes remain pinned and denoted in EncoderFloatKeySource, EncoderFloatSearchSource and EncoderFloatSource"
     },
 
-    { kind := .builtinUnsupported
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "inline fn typeCacheSchemaValid(cache: *TypeCache, ty: *PyTypeObject) bool {"
-      status := "wall"
-      reason := "wall: conditional schema revalidation over CPython type/field/MRO dict versions and PyType_IsSubtype is outside the abstract AdapterTraversal/ContainerCapability observations; the source branch is pinned but not modeled." },
     { kind := .pointerFieldWrite
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn resolveSlotOffset(ty: *PyTypeObject, name: *PyObject) ?usize {"
       status := "wall"
       reason := "wall: T_OBJECT_EX member descriptor layout resolution (exact PyMemberDescr_Type, d_type compatibility, member offset/flags at raw CPython 3.12 offsets) is outside the abstract slot/traversal model." },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn typeMroHasAttr(ty: *PyTypeObject, name: [*:0]const u8) bool {"
-      status := "wall"
-      reason := "wall: MRO/type-dict attribute probe used by dataclass classification is outside the abstract adapter observations." },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn encodeSlotsDataclassAt("
-      status := "wall"
-      reason := "wall: slots-dataclass capture/canonical-order encoder (direct slot reads, Py_IncRef/Py_DecRef pair ownership, indent/sort variants) is not represented in DataclassAtObs, which denotes the __dict__/temporary-dict fallback." },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "return encodeSlotsDataclassAt(mode, ctx, c, obj);"
-      status := "wall"
-      reason := "wall: the leading ctx.type_cache.dataclass_slots branch in encodeDataclassAt is pinned in sourceText but outside DataclassAtObs and encodeDataclassAtSource." },
-
-    { kind := .methodReceiver
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "const DictPairSnapshot = struct {"
-      status := "wall"
-      reason := "wall: DictPairSnapshot stack/heap pair capture, key-name ownership and finalizer-capable decrement behavior is outside the DictAtObs snapshot abstraction (which models PyDict_Copy)." },
     { kind := .methodReceiver
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn encodeSortedItems("
@@ -147,26 +131,6 @@ def r8Walls : List WallRow :=
       lineAnchor := "fn encodeDictPairsWithOptions("
       status := "wall"
       reason := "wall: pair-snapshot options/sort/indent dict emitter is outside the abstract DictAt body-selection model." },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "var pair_snap: DictPairSnapshot = undefined;"
-      status := "wall"
-      reason := "wall: the DictPairSnapshot branch in encodeDictAt (lazy pair capture, collection fallback and decrement) is pinned in encodeDictAtSourceText but not represented in encodeDictAtSource's PyDict_Copy abstraction." },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "if (ctx.enc.opts.indent_2 and !ctx.enc.opts.sort_keys and !ctx.enc.opts.non_str_keys) {"
-      status := "wall"
-      reason := "wall: the indent-only fast path in encodeDictAt is outside the abstract dictAtBody options/plain selection." },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "if (t_addr == ctx.hot_ty_addr and t != null) {"
-      status := "wall"
-      reason := "wall: the hot-type/schema-validation path in writeItemCursor is pinned in writeItemCursorSourceText but omitted from WriteItemObs and writeItemCursorSource." },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn encodeSortedUnicodeOrdered("
-      status := "wall"
-      reason := "wall: ordered-unicode sorted-dict pre-scan/emission fast path is outside the abstract DictAt options/plain body model." },
     { kind := .methodReceiver
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn encodeSortedDict(ctx: *EncodeCtx, obj: *PyObject, c: *json_encode.Cursor) EncodeFailure!void {"
@@ -180,7 +144,7 @@ theorem r8Walls_fields :
       !r.status.isEmpty && !r.reason.isEmpty) = true := by decide +kernel
 
 /-- The manifest carries the float-renderer wall and the exact remaining encoder/branch walls. -/
-theorem r8Walls_length : r8Walls.length = 14 := by decide
+theorem r8Walls_length : r8Walls.length = 5 := by decide
 
 def r8WallSources : List String :=
   ["python/src/zigolean_dumps.zig", "python/src/zigolean_json_ext.zig"]

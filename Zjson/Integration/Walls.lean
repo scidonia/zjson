@@ -18,8 +18,8 @@ The package records four independent groups:
   residual list (5 rows, `Zjson/MemoryBridge/RawPayloadBridge.lean:257,261`),
   and the named memory/input counterexample walls in
   `Zjson/MemoryBridge/{BoundaryWalls,C3Walls,ParserFrameWall}.lean`;
-* encoder closure: `r8Walls` (14 rows,
-  `Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean:100,183`) and
+* encoder closure: `r8Walls` (5 rows,
+  `Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean:110,147`) and
   `floatRealizationGaps` (4 rows,
   `Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean:301,342`);
 * external boundary: the five `Zjson.MemoryBridge.externalAssumptions`
@@ -139,11 +139,11 @@ def wallLines : List WallLine :=
       "Zjson/ParserProof/FusedRefinement/Witnesses.lean", 113,
       "all-fuel relation false at fuel zero"⟩,
     ⟨"encoder-source", "r8Walls",
-      "Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean", 100,
-      "14 remaining encoder source/branch walls"⟩,
+      "Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean", 110,
+      "5 remaining encoder source/branch walls"⟩,
     ⟨"encoder-source", "r8Walls_length",
-      "Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean", 183,
-      "encoder wall manifest cardinality 14"⟩,
+      "Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean", 147,
+      "encoder wall manifest cardinality 5"⟩,
     ⟨"encoder-source", "floatRealizationGaps",
       "Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean", 301,
       "4 float renderer realization/primitive gaps"⟩,
@@ -192,7 +192,7 @@ def wallCounts : WallCounts :=
 theorem wallCounts_exact :
     wallCounts =
       { parserSource := 24, z0Source := 39, builderInput := 12,
-        encoderSource := 14, rawPayload := 5, floatGaps := 4 } := by
+        encoderSource := 5, rawPayload := 5, floatGaps := 4 } := by
   unfold wallCounts
   rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
     Zjson.Theory.ZigSubset.SourceClosure.wallRows_length,
@@ -235,7 +235,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
     { parserSource := 24, z0Source := 39, builderInput := 12,
-      encoderSource := 14, rawPayload := 5, floatGaps := 4 }
+      encoderSource := 5, rawPayload := 5, floatGaps := 4 }
   lines_length : wallLines.length = 33
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
   memory_has_unproved_obligation :
