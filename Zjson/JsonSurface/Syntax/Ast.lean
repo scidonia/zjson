@@ -140,6 +140,7 @@ mutual
     | ident (span : Span) (name : String)
     | field (span : Span) (base : LValue) (name : String)
     | deref (span : Span) (base : LValue)
+    | derefExpr (span : Span) (ptr : Expr)
     | index (span : Span) (base : LValue) (idx : Expr)
 
   /-- A function parameter. -/
@@ -295,6 +296,7 @@ def span : LValue → Span
   | .ident s _ => s
   | .field s _ _ => s
   | .deref s _ => s
+  | .derefExpr s _ => s
   | .index s _ _ => s
 
 end LValue
