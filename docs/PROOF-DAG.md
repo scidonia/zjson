@@ -17,9 +17,9 @@ Mathlib and the pinned build toolchain), not another repository's proof corpus.
 flowchart TD
   Z0["Z0: move proof corpus into zjson"]:::done
   Z1["Z1: toolchain-only proof imports + exact implementation pin"]:::done
-  Z2["Z2: close parser source walls (27) + feature walls (50)"]:::active
+  Z2["Z2: close parser source walls (27) + feature walls (49)"]:::active
   Z3["Z3: close memory walls (18 builder/input + 5 raw/C3)"]:::active
-  Z4["Z4: close encoder/CPython walls (22) + float walls (6)"]:::active
+  Z4["Z4: close encoder/CPython walls (19) + float walls (5)"]:::active
   Z5["Z5: shipped parser/encoder refinement + materialize"]:::blocked
   Z6["Z6: unconditional memory-safety theorem"]:::blocked
   Z7["Z7: end-to-end loads_dumps / dumps_loads + options/adapters"]:::blocked
@@ -54,7 +54,7 @@ flowchart TD
 |---|---|---|
 | **Z0** | Move the Lean proof corpus into `zjson` (currently under `zigolean/Zigolean/`), including its proof modules, source-slice metadata, checks, and theorem specifications. | Every proof module referenced by `lean/ZjsonSpec.lean` is a tracked file in `zjson`; no zjson Lean import resolves to a `Zigolean` proof module. |
 | **Z1** | Import only proof tooling. Pin Lean 4.35, Zig 0.17.1, LeanLLVM `dcfcb07`, and the pinned Mathlib/lake dependency closure in `zjson`; keep zigolean only as the implementation/library dependency. | `scripts/check-lean.sh` builds zjson-owned modules with tooling-only imports; `flake.lock` records all inputs; source/wheel pins are exact. |
-| **Z2** | Close remaining parser source walls: 27 parser walls and 49 Z0 feature walls, including `findClose`, pointer/local-binding cases, and unsupported Zig forms where tractable. | Wall lists shrink with exact proofs or named, non-vacuous walls; no removed row without a theorem. |
+| **Z2** | Close remaining parser source walls: 27 parser source walls and 49 Z0 feature walls, including `findClose`, pointer/local-binding cases, and unsupported Zig forms where tractable. | Wall lists shrink with exact proofs or named, non-vacuous walls; no removed row without a theorem. |
 | **Z3** | Close memory obligations: 18 builder/input source walls and 5 raw-payload/C3 walls; complete `MultiSafe`, `InputOps.Admissible`, `ParserAdmissible`, and shipped fault-freedom interfaces. | Memory theorem covers every shipped `loads`/`dumps` path; no UAF, double-free, OOB, or invalid-free path under the stated model. |
 | **Z4** | Close encoder/CPython source walls: 19 encoder/CPython walls and 5 float-renderer realization walls. | Encoder source semantics/float realization are proved or recorded as exact remaining walls. |
 | **Z5** | Instantiate shipped parser/encoder refinement (`RefinesSource`, `materialize`) and remove the source-transcription-only caveat. | Shipped implementation refines the JSON/CPython models, with exact source hashes in the proof record. |
@@ -80,3 +80,31 @@ flowchart TD
 No claim of complete correctness or memory safety is made until Z2-Z7 are
 closed and Z8 passes on the exact released wheel. X3-X5 remain external unless
 separately verified.
+
+
+## Parallel wave 2 — disjoint wall-family lanes
+
+The remaining walls are independent proof obligations but share aggregate
+counts and, for some rows, shared Z0 semantic/encoding support.  The first
+parallel wave therefore gives each lane exclusive ownership of its listed
+wall module(s) and forbids lane edits to `Integration/Walls.lean`,
+`SourceClosure/Walls.lean`, or any other lane's module.  The conductor
+integrates removed rows, aggregate counts, and the final whole build.
+
+| Lane | Owned wall module(s) | Upstream dependency |
+|---|---|---|
+| **Z0-F1** | `SourceClosure/Walls/SourceForms.lean`, `StdPointer.lean` | shared Z0 feature support as needed; report exact shared change |
+| **Z0-F2** | `SourceClosure/Walls/JsonSurface.lean`, `ExternBuiltins.lean`, `LayoutAbi.lean` | shared Z0 feature support as needed |
+| **P2-A1** | `FusedRefinement/SourceWalls/FusedEntry.lean`, `SinkEntry.lean` | Z0 feature closure |
+| **P2-A2** | `FusedRefinement/SourceWalls/SinkWalk.lean`, `ParserMethods.lean` | Z0 feature closure |
+| **M2-A1** | `MemoryBridge/BuilderSourceWalls/JsonExt.lean`, `FusedExt.lean` | Z0 feature closure |
+| **M2-A2** | `MemoryBridge/BuilderSourceWalls/DomConstructors.lean`, `DomFused.lean` | Z0 feature closure |
+| **M2-A3** | `MemoryBridge/C3Walls.lean`, `BoundaryWalls.lean` | C3/CPython boundary contracts |
+| **E2-A** | `Theory/ZigSubset/Encoder/RefinementWalls.lean`, `EncoderFloatBoundary.lean`, `EncoderFloatRealization.lean` | float/Ryu boundary |
+
+The DAG transition is: Z0-F1 and Z0-F2 run concurrently with the parser,
+memory, and encoder lanes; each lane reports either closed rows with exact
+proofs or an exact shared dependency/wall.  Only after the conductor merges
+the closed rows and updates the aggregate counts does a lane's reduction count
+as landed.  Z5 is enabled when both Z2 and Z4 have no open rows; Z6 requires
+Z3 as well.
