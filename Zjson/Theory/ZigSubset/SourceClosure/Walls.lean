@@ -12,8 +12,8 @@ unsigned vectors and array `@splat` are modeled (`ReduceOr.lean`,
 `Features.lean`), and scalar pointer-field reads with compound field
 assignment are modeled and witnessed (`Features.lean`). Array `@splat` is
 closed through the comptime table-initializer model (`ComptimeTables.lean`);
-the compound field-assignment row remains walled because its containing
-shipped slices still use other unmodeled forms; no `.simdVector` row remains,
+the two pinned compound-assignment statements are closed by
+`CompoundAssignClosure`; the containing shipped slices still use other unmodeled forms; no `.simdVector` row remains,
 and vector `@ctz`/`@clz` remain unmodeled.
 -/
 import Zjson.Theory.ZigSubset.Semantics
@@ -43,7 +43,7 @@ model (`ComptimeTables.lean`), so the G3 comptime-block rows, the array
 `@splat` row and the labelled-block row are no longer walls. The shipped
 `Hex4`/`hex4At` slice is now source-encoded and denoted (`Hex4.lean`), so its
 `@as(*align(1) const u32, @ptrCast(p)).*` load is no longer a wall row; the scalar `@clz` builtin and `decimalDigitCount`
-slice are encoded and denoted (`DecimalDigitCount.lean`); `StdPointerClosure` closes `@intFromPtr` and `@alignCast` with `Cursor.room` and `longDigits`, `StdMemOrderClosure` closes `std.mem.order` with `decimalWithin53` and `decimalWithin64`, `StdAlignStoreClosure` closes the aligned pointer store `storeWord`, `StdMathClosure` closes `std.math.maxInt`, and the sink `anytype`/`Ctx` rows are closed by `SinkEntryClosures`; aggregator order across `Walls/` is exact. -/
+slice are encoded and denoted (`DecimalDigitCount.lean`); `StdPointerClosure` closes `@intFromPtr` and `@alignCast` with `Cursor.room` and `longDigits`, `StdMemOrderClosure` closes `std.mem.order` with `decimalWithin53` and `decimalWithin64`, `StdAlignStoreClosure` closes the aligned pointer store `storeWord`, `StdMathClosure` closes `std.math.maxInt`, and the sink `anytype`/`Ctx` rows are closed by `SinkEntryClosures`; `CompoundAssignClosure` closes the two pinned compound-assignment statements; aggregator order across `Walls/` is exact. -/
 def wallRows : List WallRow :=
   wallRowsSourceForms ++
     wallRowsStdPointer ++
@@ -69,7 +69,7 @@ def remainingUnsupported : List String :=
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 27 rows after the G1/G2 closures, the encoded
+/-- The wall manifest has 25 rows after the G1/G2 closures, the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte`,
 `sink.numGrammar`, `decimalDigitCount`, and `digitCount` source slices, the
 comptime table initializers `token_end`, `hex_nibble`, `escape_table`, and
@@ -81,10 +81,10 @@ as `ExternDecl`s in `ExternDecls` while their boundary semantics remain the
 explicit `ExternOracle` wall; `SinkEntryClosures` closes the sink `anytype`/`Ctx`
 rows, `StdPointerClosure` closes pointer/alignment rows, `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; array `@splat` and
 scalar pointer-field reads with compound field assignment are modeled and
-witnessed, while containing shipped slices remain walled by other unmodeled forms.
+witnessed; `CompoundAssignClosure` closes the two pinned wall-row compound-assignment statements, while containing shipped slices remain walled by other unmodeled forms.
 `ExternBuiltinsClosure` closes the pinned wall-row `@memset`/`@memcpy` call sites; `BufferBaseClosure`
-source-encodes and denotes `Buffer.base`; `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; the three extern/CPython boundary rows remain. -/
-theorem wallRows_length : wallRows.length = 27 := by
+source-encodes and denotes `Buffer.base`; the three extern/CPython boundary rows remain. -/
+theorem wallRows_length : wallRows.length = 25 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by

@@ -44,6 +44,7 @@ import Zjson.Theory.ZigSubset.SourceClosure.StdMemOrderClosure
 import Zjson.Theory.ZigSubset.SourceClosure.BufferBaseClosure
 import Zjson.Theory.ZigSubset.SourceClosure.StdAlignStoreClosure
 import Zjson.Theory.ZigSubset.SourceClosure.StdMathClosure
+import Zjson.Theory.ZigSubset.SourceClosure.CompoundAssignClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -121,7 +122,8 @@ private def fusedInventoryAnchors : List String :=
       throw (IO.userError s!"SourceClosure wall anchor missing: {r.source} :: {r.lineAnchor}")
   IO.println s!"SourceClosure wall rows: {wallRows.length} rows, all anchors present"
   for p in sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++
-      bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins do
+      bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins ++
+      compoundAssignPins do
     let src ← IO.FS.readFile p.path
     if p.sourceText.length == 0 || (src.splitOn p.sourceText).length ≤ 1 then
       throw (IO.userError s!"SourceClosure source pin missing: {p.symbol} in {p.path}")
@@ -131,7 +133,7 @@ private def fusedInventoryAnchors : List String :=
     if p.startLine = 0 || p.endLine < p.startLine ||
         nlBefore + 1 ≠ p.startLine || p.startLine + nlIn - 1 ≠ p.endLine then
       throw (IO.userError s!"SourceClosure source pin line mismatch: {p.symbol} in {p.path}: expected {p.startLine}-{p.endLine}")
-  IO.println s!"SourceClosure source pins: {(sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++ bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins).length} slices, all occur verbatim at their recorded line ranges"
+  IO.println s!"SourceClosure source pins: {(sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++ bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins ++ compoundAssignPins).length} slices, all occur verbatim at their recorded line ranges"
   for p in fusedBoundaryPins do
     let src ← IO.FS.readFile p.path
     if p.sourceText.length == 0 || (src.splitOn p.sourceText).length ≤ 1 then
@@ -661,5 +663,17 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms sinkMaxInt_stmt_denotation
 #print axioms witness_maxInt_i64_coerces_u64
 #print axioms witness_sinkMaxInt_guard_false_zero
+#print axioms compoundAssignPins_count
+#print axioms compoundAssignPins_digests
+#print axioms bufferLenAdd_program_wf
+#print axioms parserInc_program_wf
+#print axioms bufferLenAdd_program_denotation
+#print axioms bufferLenAdd_program_overflow
+#print axioms parserInc_program_denotation
+#print axioms parserInc_program_overflow
+#print axioms witness_bufferLenAdd_success
+#print axioms witness_bufferLenAdd_overflow
+#print axioms witness_parserInc_success
+#print axioms witness_parserInc_overflow
 
 end Zjson.Theory.ZigSubset.SourceClosure
