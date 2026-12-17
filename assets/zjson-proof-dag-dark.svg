@@ -17,23 +17,23 @@
 <!-- Z0 -->
 <g id="node1" class="node">
 <title>Z0</title>
-<path fill="#173d2b" stroke="#4ade80" stroke-width="1.3" d="M841,-552C841,-552 725,-552 725,-552 719,-552 713,-546 713,-540 713,-540 713,-526 713,-526 713,-520 719,-514 725,-514 725,-514 841,-514 841,-514 847,-514 853,-520 853,-526 853,-526 853,-540 853,-540 853,-546 847,-552 841,-552"/>
-<text text-anchor="middle" x="783" y="-536.4" font-family="Inter" font-size="12.00" fill="#e6edf5">Z0</text>
-<text text-anchor="middle" x="783" y="-523.4" font-family="Inter" font-size="12.00" fill="#e6edf5">proof corpus in zjson</text>
+<path fill="#173d2b" stroke="#4ade80" stroke-width="1.3" d="M842,-552C842,-552 726,-552 726,-552 720,-552 714,-546 714,-540 714,-540 714,-526 714,-526 714,-520 720,-514 726,-514 726,-514 842,-514 842,-514 848,-514 854,-520 854,-526 854,-526 854,-540 854,-540 854,-546 848,-552 842,-552"/>
+<text text-anchor="middle" x="784" y="-536.4" font-family="Inter" font-size="12.00" fill="#e6edf5">Z0</text>
+<text text-anchor="middle" x="784" y="-523.4" font-family="Inter" font-size="12.00" fill="#e6edf5">proof corpus in zjson</text>
 </g>
 <!-- Z1 -->
 <g id="node2" class="node">
 <title>Z1</title>
-<path fill="#173d2b" stroke="#4ade80" stroke-width="1.3" d="M853,-478C853,-478 713,-478 713,-478 707,-478 701,-472 701,-466 701,-466 701,-439 701,-439 701,-433 707,-427 713,-427 713,-427 853,-427 853,-427 859,-427 865,-433 865,-439 865,-439 865,-466 865,-466 865,-472 859,-478 853,-478"/>
-<text text-anchor="middle" x="783" y="-462.4" font-family="Inter" font-size="12.00" fill="#e6edf5">Z1</text>
-<text text-anchor="middle" x="783" y="-449.4" font-family="Inter" font-size="12.00" fill="#e6edf5">tooling&#45;only Lean imports</text>
-<text text-anchor="middle" x="783" y="-436.4" font-family="Inter" font-size="12.00" fill="#e6edf5">+ implementation pin</text>
+<path fill="#173d2b" stroke="#4ade80" stroke-width="1.3" d="M854,-478C854,-478 714,-478 714,-478 708,-478 702,-472 702,-466 702,-466 702,-439 702,-439 702,-433 708,-427 714,-427 714,-427 854,-427 854,-427 860,-427 866,-433 866,-439 866,-439 866,-466 866,-466 866,-472 860,-478 854,-478"/>
+<text text-anchor="middle" x="784" y="-462.4" font-family="Inter" font-size="12.00" fill="#e6edf5">Z1</text>
+<text text-anchor="middle" x="784" y="-449.4" font-family="Inter" font-size="12.00" fill="#e6edf5">tooling&#45;only Lean imports</text>
+<text text-anchor="middle" x="784" y="-436.4" font-family="Inter" font-size="12.00" fill="#e6edf5">+ implementation pin</text>
 </g>
 <!-- Z0&#45;&gt;Z1 -->
 <g id="edge1" class="edge">
 <title>Z0&#45;&gt;Z1</title>
-<path fill="none" stroke="#64748b" stroke-width="1.2" d="M783,-513.79C783,-505.35 783,-495.06 783,-485.38"/>
-<polygon fill="#64748b" stroke="#64748b" stroke-width="1.2" points="785.45,-485.15 783,-478.15 780.55,-485.15 785.45,-485.15"/>
+<path fill="none" stroke="#64748b" stroke-width="1.2" d="M784,-513.79C784,-505.35 784,-495.06 784,-485.38"/>
+<polygon fill="#64748b" stroke="#64748b" stroke-width="1.2" points="786.45,-485.15 784,-478.15 781.55,-485.15 786.45,-485.15"/>
 </g>
 <!-- Z2 -->
 <g id="node3" class="node">
@@ -46,36 +46,36 @@
 <!-- Z1&#45;&gt;Z2 -->
 <g id="edge2" class="edge">
 <title>Z1&#45;&gt;Z2</title>
-<path fill="none" stroke="#64748b" stroke-width="1.2" d="M718.79,-426.91C687.95,-415.11 651.22,-401.04 620.96,-389.46"/>
-<polygon fill="#64748b" stroke="#64748b" stroke-width="1.2" points="621.63,-387.09 614.21,-386.87 619.87,-391.67 621.63,-387.09"/>
+<path fill="none" stroke="#64748b" stroke-width="1.2" d="M719.5,-426.91C688.41,-415.06 651.34,-400.94 620.88,-389.32"/>
+<polygon fill="#64748b" stroke="#64748b" stroke-width="1.2" points="621.5,-386.94 614.09,-386.73 619.75,-391.52 621.5,-386.94"/>
 </g>
 <!-- Z3 -->
 <g id="node4" class="node">
 <title>Z3</title>
-<path fill="#3b2f12" stroke="#fbbf24" stroke-width="1.3" d="M821,-391C821,-391 745,-391 745,-391 739,-391 733,-385 733,-379 733,-379 733,-352 733,-352 733,-346 739,-340 745,-340 745,-340 821,-340 821,-340 827,-340 833,-346 833,-352 833,-352 833,-379 833,-379 833,-385 827,-391 821,-391"/>
-<text text-anchor="middle" x="783" y="-375.4" font-family="Inter" font-size="12.00" fill="#e6edf5">Z3</text>
-<text text-anchor="middle" x="783" y="-362.4" font-family="Inter" font-size="12.00" fill="#e6edf5">builder/input 7</text>
-<text text-anchor="middle" x="783" y="-349.4" font-family="Inter" font-size="12.00" fill="#e6edf5">raw/C3 5</text>
+<path fill="#3b2f12" stroke="#fbbf24" stroke-width="1.3" d="M822,-391C822,-391 746,-391 746,-391 740,-391 734,-385 734,-379 734,-379 734,-352 734,-352 734,-346 740,-340 746,-340 746,-340 822,-340 822,-340 828,-340 834,-346 834,-352 834,-352 834,-379 834,-379 834,-385 828,-391 822,-391"/>
+<text text-anchor="middle" x="784" y="-375.4" font-family="Inter" font-size="12.00" fill="#e6edf5">Z3</text>
+<text text-anchor="middle" x="784" y="-362.4" font-family="Inter" font-size="12.00" fill="#e6edf5">builder/input 7</text>
+<text text-anchor="middle" x="784" y="-349.4" font-family="Inter" font-size="12.00" fill="#e6edf5">raw/C3 5</text>
 </g>
 <!-- Z1&#45;&gt;Z3 -->
 <g id="edge3" class="edge">
 <title>Z1&#45;&gt;Z3</title>
-<path fill="none" stroke="#64748b" stroke-width="1.2" d="M783,-426.91C783,-417.93 783,-407.63 783,-398.12"/>
-<polygon fill="#64748b" stroke="#64748b" stroke-width="1.2" points="785.45,-398.03 783,-391.03 780.55,-398.03 785.45,-398.03"/>
+<path fill="none" stroke="#64748b" stroke-width="1.2" d="M784,-426.91C784,-417.93 784,-407.63 784,-398.12"/>
+<polygon fill="#64748b" stroke="#64748b" stroke-width="1.2" points="786.45,-398.03 784,-391.03 781.55,-398.03 786.45,-398.03"/>
 </g>
 <!-- Z4 -->
 <g id="node5" class="node">
 <title>Z4</title>
-<path fill="#3b2f12" stroke="#fbbf24" stroke-width="1.3" d="M974,-391C974,-391 870,-391 870,-391 864,-391 858,-385 858,-379 858,-379 858,-352 858,-352 858,-346 864,-340 870,-340 870,-340 974,-340 974,-340 980,-340 986,-346 986,-352 986,-352 986,-379 986,-379 986,-385 980,-391 974,-391"/>
+<path fill="#3b2f12" stroke="#fbbf24" stroke-width="1.3" d="M973,-391C973,-391 871,-391 871,-391 865,-391 859,-385 859,-379 859,-379 859,-352 859,-352 859,-346 865,-340 871,-340 871,-340 973,-340 973,-340 979,-340 985,-346 985,-352 985,-352 985,-379 985,-379 985,-385 979,-391 973,-391"/>
 <text text-anchor="middle" x="922" y="-375.4" font-family="Inter" font-size="12.00" fill="#e6edf5">Z4</text>
-<text text-anchor="middle" x="922" y="-362.4" font-family="Inter" font-size="12.00" fill="#e6edf5">encoder/CPython 5</text>
+<text text-anchor="middle" x="922" y="-362.4" font-family="Inter" font-size="12.00" fill="#e6edf5">encoder/CPython 1</text>
 <text text-anchor="middle" x="922" y="-349.4" font-family="Inter" font-size="12.00" fill="#e6edf5">float 4</text>
 </g>
 <!-- Z1&#45;&gt;Z4 -->
 <g id="edge4" class="edge">
 <title>Z1&#45;&gt;Z4</title>
-<path fill="none" stroke="#64748b" stroke-width="1.2" d="M823.2,-426.91C839.63,-416.87 858.72,-405.19 875.73,-394.8"/>
-<polygon fill="#64748b" stroke="#64748b" stroke-width="1.2" points="877.19,-396.77 881.89,-391.03 874.64,-392.59 877.19,-396.77"/>
+<path fill="none" stroke="#64748b" stroke-width="1.2" d="M823.92,-426.91C840.22,-416.87 859.18,-405.19 876.06,-394.8"/>
+<polygon fill="#64748b" stroke="#64748b" stroke-width="1.2" points="877.5,-396.79 882.17,-391.03 874.93,-392.62 877.5,-396.79"/>
 </g>
 <!-- P2A -->
 <g id="node6" class="node">
@@ -159,14 +159,14 @@
 <!-- Z2&#45;&gt;Z5 -->
 <g id="edge10" class="edge">
 <title>Z2&#45;&gt;Z5</title>
-<path fill="none" stroke="#64748b" stroke-width="1.2" d="M614.23,-355.6C645.31,-350.6 685.31,-344.47 721,-340 757.33,-335.45 767.97,-342.66 803,-332 829.77,-323.86 857.43,-309.41 879.34,-296.29"/>
-<polygon fill="#64748b" stroke="#64748b" stroke-width="1.2" points="880.65,-298.37 885.36,-292.64 878.1,-294.18 880.65,-298.37"/>
+<path fill="none" stroke="#64748b" stroke-width="1.2" d="M614.2,-355.69C645.53,-350.68 685.95,-344.52 722,-340 757.89,-335.5 768.4,-342.55 803,-332 829.77,-323.84 857.42,-309.39 879.33,-296.28"/>
+<polygon fill="#64748b" stroke="#64748b" stroke-width="1.2" points="880.64,-298.35 885.35,-292.63 878.1,-294.16 880.64,-298.35"/>
 </g>
 <!-- Z3&#45;&gt;Z5 -->
 <g id="edge11" class="edge">
 <title>Z3&#45;&gt;Z5</title>
-<path fill="none" stroke="#64748b" stroke-width="1.2" d="M818.44,-339.9C837.47,-326.69 861.03,-310.33 880.87,-296.55"/>
-<polygon fill="#64748b" stroke="#64748b" stroke-width="1.2" points="882.28,-298.56 886.63,-292.56 879.48,-294.54 882.28,-298.56"/>
+<path fill="none" stroke="#64748b" stroke-width="1.2" d="M819.18,-339.9C838,-326.74 861.27,-310.47 880.91,-296.73"/>
+<polygon fill="#64748b" stroke="#64748b" stroke-width="1.2" points="882.55,-298.58 886.88,-292.56 879.74,-294.56 882.55,-298.58"/>
 </g>
 <!-- Z4&#45;&gt;Z5 -->
 <g id="edge12" class="edge">
