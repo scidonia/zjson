@@ -169,3 +169,13 @@ set_option autoImplicit false
 #print axioms Zjson.ParserProof.FusedRefinement.tailCloseSourceRefinement
 #print axioms Zjson.ParserProof.FusedRefinement.tinySkipWsSourceRefinement
 #print axioms Zjson.ParserProof.FusedRefinement.walkLeafSourceRefinement
+
+#print axioms Zjson.Theory.ZigSubset.SourceClosure.parseLiteralSource_contract
+#print axioms Zjson.Theory.ZigSubset.SourceClosure.parseLiteralRunSource_contract
+#print axioms Zjson.Theory.ZigSubset.SourceClosure.parseLiteralRunSource_characteristic
+#print axioms Zjson.Theory.ZigSubset.SourceClosure.witness_parseLiteral_root
+#print axioms Zjson.Theory.ZigSubset.SourceClosure.witness_parseLiteral_bad
+#print axioms Zjson.Theory.ZigSubset.SourceClosure.witness_parseLiteral_push_noMemory
+#print axioms Zjson.Theory.ZigSubset.SourceClosure.witness_parseLiteralRun_two
+#print axioms Zjson.Theory.ZigSubset.SourceClosure.witness_parseLiteralRun_refusal
+#print axioms Zjson.Theory.ZigSubset.SourceClosure.witness_parseLiteralRun_noMemory
