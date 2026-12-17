@@ -221,9 +221,15 @@ partial def exprToLValue (e : Expr) : P LValue :=
           let base ← exprToLValue recv
           pure (.deref sp base)
       | _ => pure (.derefExpr sp recv)
-  | .index sp base idx => do
-      let b ← exprToLValue base
-      pure (.index sp b idx)
+  | .index sp base idx =>
+      match base with
+      | .ident .. | .field .. | .index .. | .deref .. => do
+          let b ← exprToLValue base
+          pure (.index sp b idx)
+      | _ => do
+          let ext ← isExtended
+          if ext then pure (.indexExpr sp base idx)
+          else failWith e.span (.invalidAssignmentTarget "expression")
   | _ => failWith e.span (.invalidAssignmentTarget "expression")
 
 /-! ## The mutually recursive grammar -/
@@ -236,9 +242,8 @@ mutual
     | some t => if t.kind == .colon then do advance; let ty ← parseTy; pure (some ty) else pure none
     | none => pure none
 
-  /-- Parse a type, admitting optional types and error unions only in the
-  extension grammar. `f<digits>` is rejected because floats are outside the
-  fragment. -/
+  /-- Parse a type, admitting optional types, error unions and `f64` only in
+  the extension grammar. -/
   partial def parseTy : P Ty := do
     let base ← parseTyBase
     match ← peek? with
@@ -270,10 +275,38 @@ mutual
               | [] => false
             pure (.int t.span signed (widthBits n))
           else if isFloatShapeName n then
-            failWith t.span (.unsupportedType n)
+            if ← isExtended then
+              if n == "f64" then do
+                advance
+                pure (.prim t.span "f64")
+              else failWith t.span (.unsupportedType n)
+            else failWith t.span (.unsupportedType n)
           else do
             advance
-            pure (.prim t.span n)
+            if ← isExtended then do
+              let rec collect (name : String) (sp : Span) : P (String × Span) := do
+                match ← peek? with
+                | some dot =>
+                  match dot.kind with
+                  | .dot =>
+                      match ← peekAt? 1 with
+                      | some nm =>
+                          match nm.kind with
+                          | .ident seg =>
+                              match forbiddenOf seg with
+                              | some _ => pure (name, sp)
+                              | none => do
+                                  advance
+                                  advance
+                                  collect (name ++ "." ++ seg)
+                                    (Span.of sp.start nm.span.stop)
+                          | _ => pure (name, sp)
+                      | none => pure (name, sp)
+                  | _ => pure (name, sp)
+                | none => pure (name, sp)
+              let (full, fsp) ← collect n t.span
+              pure (.prim fsp full)
+            else pure (.prim t.span n)
       | .lbracket => parseBracketTy
       | .star => parsePtrTy
       | .question =>
@@ -359,10 +392,36 @@ mutual
           let e ← parseExpr
           pure (.comptimeExpr (Span.of kw.start e.span.stop) e)
       | .ident "switch" => do
-          if ← isExtended then parseSwitchExpr else parseOrelse
+          if ← isExtended then parseSwitchExpr else parseCatch
       | .kwReturn => do
-          if ← isExtended then parseRetExpr else parseOrelse
-      | _ => parseOrelse
+          if ← isExtended then parseRetExpr else parseCatch
+      | _ => parseCatch
+
+  /-- Parse the extension `catch |e| { … }` infix. The handler must be a block;
+  strict `parse` leaves the word for its forbidden-form rejection. -/
+  partial def parseCatch : P Expr := do
+    let lhs ← parseOrelse
+    match ← peek? with
+    | none => pure lhs
+    | some t =>
+        match t.kind with
+        | .ident "catch" => do
+            let ext ← isExtended
+            if ext then do
+              advance
+              let _ ← expectTok .pipe "'|'"
+              let (errName, _) ← expectIdent
+              let _ ← expectTok .pipe "'|'"
+              match ← peek? with
+              | some lb =>
+                if lb.kind == .lbrace then do
+                  let body ← parseBlock
+                  pure (.catchBlock (Span.of lhs.span.start body.span.stop)
+                    lhs errName body)
+                else failWith lb.span (.unsupportedForm "catch handler block")
+              | none => failEnd "catch handler block"
+            else pure lhs
+        | _ => pure lhs
 
   /-- Parse the extension `orelse` infix, right associative and looser than
   `or`. Strict `parse` leaves the word for its forbidden-form rejection. -/
@@ -403,11 +462,29 @@ mutual
             advance
             pure (.charLit t.span txt)
         | .ident n =>
-            match forbiddenOf n with
-            | some f => failWith t.span (.forbidden f)
-            | none => do
-                advance
-                pure (.ident t.span n)
+            let plain : P SwitchPat := do
+              match forbiddenOf n with
+              | some f => failWith t.span (.forbidden f)
+              | none => do
+                  advance
+                  pure (.ident t.span n)
+            if n == "error" then do
+              let ext ← isExtended
+              if ext then
+                match ← peekAt? 1, ← peekAt? 2 with
+                | some t1, some t2 =>
+                    if t1.kind == .dot then
+                      match t2.kind with
+                      | .ident nm => do
+                          advance
+                          advance
+                          advance
+                          pure (.errorName (Span.of t.span.start t2.span.stop) nm)
+                      | _ => plain
+                    else plain
+                | _, _ => plain
+              else plain
+            else plain
         | k => failWith t.span (.unexpectedToken "switch pattern" k.text)
 
   /-- Parse an extended switch pattern: one atom, or `lo...hi` over two atoms. -/
@@ -464,14 +541,8 @@ mutual
         let _ ← expectTok .rparen "')'"
         let _ ← expectTok .lbrace "'{'"
         let (arms, dflt?) ← parseSwitchArms #[]
-        match dflt? with
-        | some dflt =>
-            let rb ← expectTok .rbrace "'}'"
-            pure (.switchExpr (Span.of sw.span.start rb.stop) scrut arms dflt)
-        | none =>
-            match ← peek? with
-            | some t => failWith t.span (.unexpectedToken "else arm" t.kind.text)
-            | none => failEnd "else arm"
+        let rb ← expectTok .rbrace "'}'"
+        pure (.switchExpr (Span.of sw.span.start rb.stop) scrut arms dflt?)
 
   /-- Parse `if (c) e else e` in expression position. -/
   partial def parseIfExpr : P Expr := do
@@ -625,6 +696,13 @@ mutual
     | none => failEnd "expression"
     | some t =>
       match t.kind with
+      | .ident "try" => do
+          let ext ← isExtended
+          if ext then do
+            advance
+            let e ← parseUnary
+            pure (.tryExpr (Span.of t.span.start e.span.stop) e)
+          else parsePostfix
       | .amp => do
           advance
           let e ← parseUnary
@@ -953,6 +1031,7 @@ mutual
               if n = "continue" then parseContinueStmt
               else if n = "break" then parseBreakStmt
               else if n = "switch" then parseSwitchStmt
+              else if n = "try" then parseExprOrAssign
               else failWith t.span (.forbidden f)
             else failWith t.span (.forbidden f)
         | none => parseExprOrAssign

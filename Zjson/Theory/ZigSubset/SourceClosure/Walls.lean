@@ -83,8 +83,8 @@ rows, `StdPointerClosure` closes pointer/alignment rows, `StdAlignStoreClosure`/
 scalar pointer-field reads with compound field assignment are modeled and
 witnessed; `CompoundAssignClosure` closes the two pinned wall-row compound-assignment statements, while containing shipped slices remain walled by other unmodeled forms.
 `ExternBuiltinsClosure` closes the pinned wall-row `@memset`/`@memcpy` call sites; `BufferBaseClosure`
-source-encodes and denotes `Buffer.base`; the three extern/CPython boundary rows remain. -/
-theorem wallRows_length : wallRows.length = 25 := by
+source-encodes and denotes `Buffer.base`; `CompoundAssignClosure` closes the pointer-field compound-assignment rows; `BufferShortFloatClosure` closes `Buffer.appendShortFloat` and `MaterializeClosure` closes the fused `materialize` adapter; `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; the three extern/CPython boundary rows remain. -/
+theorem wallRows_length : wallRows.length = 23 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by

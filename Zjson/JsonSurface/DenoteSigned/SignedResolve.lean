@@ -366,6 +366,10 @@ def signedExpr (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Nat
           .error ⟨sp, .unsupportedExpr "return expression"⟩
       | .orelseExpr sp _ _ =>
           .error ⟨sp, .unsupportedExpr "orelse"⟩
+      | .tryExpr sp _ =>
+          .error ⟨sp, .unsupportedExpr "try"⟩
+      | .catchBlock sp _ _ _ =>
+          .error ⟨sp, .unsupportedExpr "catch"⟩
 
 def signedExprs (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Nat)
     (es : Array Syntax.Expr) : Except Zjson.JsonSurface.Denote.DenoteError (Array Syntax.Expr) :=

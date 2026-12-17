@@ -63,6 +63,7 @@ inductive SwitchPat where
   | intLit (span : Span) (value : Nat)
   | charLit (span : Span) (text : String)
   | ident (span : Span) (name : String)
+  | errorName (span : Span) (name : String)
   | range (span : Span) (lo hi : SwitchPat)
   deriving Repr, BEq, DecidableEq
 
@@ -73,6 +74,7 @@ def span : SwitchPat → Span
   | .intLit s _ => s
   | .charLit s _ => s
   | .ident s _ => s
+  | .errorName s _ => s
   | .range s _ _ => s
 
 end SwitchPat
@@ -122,9 +124,11 @@ mutual
     | ifExpr (span : Span) (cond thenE elseE : Expr)
     | comptimeExpr (span : Span) (e : Expr)
     | switchExpr (span : Span) (scrut : Expr) (arms : Array SwitchArm)
-        (dflt : Expr)
+        (dflt : Option Expr)
     | retExpr (span : Span) (value : Expr)
     | orelseExpr (span : Span) (e d : Expr)
+    | tryExpr (span : Span) (e : Expr)
+    | catchBlock (span : Span) (e : Expr) (errName : String) (handler : Block)
 
   /-- One arm of an extended `switch` expression: pattern, body, span. -/
   inductive SwitchArm where
@@ -142,6 +146,7 @@ mutual
     | deref (span : Span) (base : LValue)
     | derefExpr (span : Span) (ptr : Expr)
     | index (span : Span) (base : LValue) (idx : Expr)
+    | indexExpr (span : Span) (base : Expr) (idx : Expr)
 
   /-- A function parameter. -/
   inductive Param where
@@ -262,6 +267,8 @@ def span : Expr → Span
   | .switchExpr s _ _ _ => s
   | .retExpr s _ => s
   | .orelseExpr s _ _ => s
+  | .tryExpr s _ => s
+  | .catchBlock s _ _ _ => s
 
 end Expr
 
@@ -298,6 +305,7 @@ def span : LValue → Span
   | .deref s _ => s
   | .derefExpr s _ => s
   | .index s _ _ => s
+  | .indexExpr s _ _ => s
 
 end LValue
 
