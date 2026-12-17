@@ -25,7 +25,8 @@ Explicit boundaries and non-claims:
   lines 55-80, `formatScientific` lines 195-259 and `binaryToDecimal` lines
   361-496, and the concrete IEEE-754 f64 primitives behind `roundToInteger`
   and `writeShortFloat` (Lean `Float.round` is opaque, `Float.Model` has no
-  operation lemmas, and `FloatGlue` supplies only its five facts).  No wall
+  operation lemmas, and the concrete `roundToInteger` source realization over
+  the Lean primitive record is proved in `EncoderFloatRealization`).  No wall
   fact is added as a field of `ShippedEncoderSourceClosure`, and
   `shippedEncoder_source_closure` does not assume any of them.
 * This is not a `RefinesSource` instance for the whole recursive walk or the

@@ -18,9 +18,9 @@ and refusal (`CursorStep` / `ActionOutcome` / `CloseOutcome`): a refused
 bytes, and a guard pop in `close` or a container open in the bracket writers
 remains visible after a later `noMemory` refusal. `putNewlineIndentM` models the
 shipped one-refill writer; the standalone volatile `writeSpaces` overrun is
-pinned and proved in `EncoderSpacesSource`, while the `sliceLessThan`
-unaligned/ctz lowering remains an exact R8 wall row in
-`Encoder.RefinementWalls`. `floatValue` is refined over D1's supplied
+pinned and proved in `EncoderSpacesSource`, and the `sliceLessThan`
+unaligned/ctz lowering is pinned and proved as bytewise lexicographic order
+in `SliceLessThanSource`. `floatValue` is refined over D1's supplied
 `FloatRenderers` in `EncoderFloatSource`.
 -/
 import Zjson.Theory.ZigSubset.Encoder.EncoderMethodsSource

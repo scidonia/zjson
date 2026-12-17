@@ -43,6 +43,8 @@ import Zjson.CPython.ContainerCapabilitySource
 import Zjson.CPython.ShippedEncoderClosure
 import Zjson.Theory.ZigSubset.Encoder.EncoderSpacesSource
 import Zjson.CPython.EncoderRefcountSource
+import Zjson.Theory.ZigSubset.Encoder.EncoderEntrySource
+import Zjson.Theory.ZigSubset.Encoder.SliceLessThanSource
 
 open Zjson.Theory.ZigSubset.Encoder
 open Zjson.CPython
@@ -224,7 +226,7 @@ def encoderDumpsAnchors : List String :=
     storeWord32SourceText, storeWordSourceText,
     specialMask32SourceText, specialMask8SourceText, specialMask4SourceText,
     cleanWordSourceText, copyCleanPrefixSourceText, specialMaskSourceText,
-    writeSpacesSourceText ]
+    writeSpacesSourceText, sliceLessThanSourceText ]
 
 /-- Anchors in `python/src/zigolean_json_ext.zig` for the dumps option adapter
 and snapshot/refcount obligations that remain outside this slice. -/
@@ -296,7 +298,11 @@ def adapterAnchors : List String :=
     typeNameSourceText,
     pyDumpsSourceText,
     incRefFastSourceText,
-    decRefFastSourceText ]
+    decRefFastSourceText,
+    encodeEntryTextCompactSourceText,
+    encodeEntryTextIndentedSourceText,
+    writeIndentedListSourceText,
+    encodeDictPairsSourceText ]
 
 def anchorsPresent (source : String) (anchors : List String) : Bool :=
   anchors.all (fun (a : String) => a.length > 0 && (source.splitOn a).length > 1)
@@ -352,7 +358,9 @@ def encoderSliceDigests : List String :=
     encodeDictNestedSha256, writeValueCursorSha256, writeItemCursorSha256,
     encodeValueSha256, uuidKeyBodySha256, enumKeyBodySha256,
     zigFloatSourceSha256, formatScientificSha256,
-    writeSpacesSha256, incRefFastSha256, decRefFastSha256 ]
+    writeSpacesSha256, incRefFastSha256, decRefFastSha256,
+    encodeEntryTextCompactSha256, encodeEntryTextIndentedSha256,
+    writeIndentedListSha256, encodeDictPairsSha256, sliceLessThanSha256 ]
 
 def digestShapeOk (s : String) : Bool :=
   s.length == 64 && s.all (fun c => ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f'))

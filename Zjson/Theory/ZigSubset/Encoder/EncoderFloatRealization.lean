@@ -32,9 +32,13 @@ formatting fact:
 `ZigFloatRealizationWall` carries the still-open facts (alongside the supplied
 renderer identities and policies): the pinned Ryu backend table/interval
 correctness and DecimalModel round trip, the trailing-loop positive-`vm`
-invariant, the finite bit-field decode, the short-form observation bridge, the
-X3 compiler lowering between Zig f64 operations/literals and Lean's
-`Float.Model`, and Lean `Float.round`'s opacity.  Existing statements in
+invariant, the Step-3/Step-4 decimal-exponent non-special bound, the
+short-form observation bridge, the X3 compiler lowering between Zig f64
+operations/literals and Lean's `Float.Model`, and Lean `Float.round`'s
+opacity.  The concrete `roundToInteger` source is realized over the Lean
+primitive record (`zigRoundToIntegerFromOps_lean_realization`) and the
+finite Float/Model bit-field absence of exponent 2047 is proved
+(`float_ofBits_ieeeExponent_ne_2047`).  Existing statements in
 `EncoderFloatBoundary`, `EncoderFloatSource`, `EncoderFloatKeySource` and
 `EncoderFloatSearchSource` are unchanged.
 -/
@@ -52,6 +56,8 @@ namespace Zjson.Theory.ZigSubset.Encoder
 open Zjson.Python.Dumps
 open LeanLLVM.JSON
 open LeanLLVM.JSON.ByteString
+open Float.Model
+open Float.Model.UnpackedFloat
 
 /-! ## Pinned Zig 0.17.1 float.zig slices -/
 
@@ -1071,6 +1077,53 @@ theorem zigBinaryToDecimalF64_negZero :
   simp [zigBinaryToDecimalF64, zigIeeeSign, zigIeeeMantissa,
     zigIeeeExponent, hbits]
 
+/-! ## Finite bit-field decode -/
+
+/-- The source `zigIeeeExponent` extraction agrees with the model's
+`UnpackedFloat.unpackExponent` field on the binary64 bit pattern. -/
+theorem zigIeeeExponent_eq_unpackExponent_toNat (bits : UInt64) :
+    zigIeeeExponent bits =
+      (UnpackedFloat.unpackExponent (spec := Format.binary64) bits.toBitVec).toNat := by
+  unfold zigIeeeExponent UnpackedFloat.unpackExponent
+  rw [BitVec.extractLsb'_toNat]
+  simp only [Format.binary64, UInt64.toNat_toBitVec, Nat.shiftRight_eq_div_pow]
+
+/-- `Float.ofBits` has the model unpacking of the given binary64 bit pattern. -/
+theorem unpack_float_ofBits (bits : UInt64) :
+    (Float.ofBits bits).toModel.unpack =
+      UnpackedFloat.unpack Format.binary64 bits.toBitVec := by
+  unfold Float.ofBits Float.Model.ofBits
+  rw [Zjson.Python.FloatGlue.model_unpack_pack_apply]
+  exact Zjson.Python.FloatGlue.unpack_pack_of_canonical
+    (Zjson.Python.FloatGlue.canonical_unpack bits.toBitVec)
+
+/-- A finite `Float.ofBits` has no all-ones binary64 exponent field. -/
+theorem float_ofBits_ieeeExponent_ne_2047 (bits : UInt64)
+    (hfin : Float.isFinite (Float.ofBits bits) = true) :
+    zigIeeeExponent bits ≠ 2047 := by
+  intro he
+  have hfin' :
+      (UnpackedFloat.unpack Format.binary64 bits.toBitVec).isFinite = true := by
+    rw [← unpack_float_ofBits bits]
+    simpa [Float.isFinite, Float.Model.isFinite] using hfin
+  have hexpVec :
+      UnpackedFloat.unpackExponent (spec := Format.binary64) bits.toBitVec =
+        (-1#11) := by
+    apply BitVec.toNat_inj.mp
+    rw [← zigIeeeExponent_eq_unpackExponent_toNat bits, he]
+    decide
+  have hbad :
+      (UnpackedFloat.unpack Format.binary64 bits.toBitVec).isFinite = false := by
+    unfold UnpackedFloat.unpack
+    dsimp only
+    rw [hexpVec]
+    rw [if_pos rfl]
+    by_cases hm :
+        UnpackedFloat.unpackMantissa (spec := Format.binary64) bits.toBitVec =
+          (0#52) <;> simp [UnpackedFloat.isFinite, hm]
+  rw [hbad] at hfin'
+  cases hfin'
+
 /-- The shortest-loop relation holds for the total function. -/
 theorem zigShortestLoopFn_run (s : ZigStep4State) :
     ZigShortestLoop s (zigShortestLoopFn s) := by
@@ -1623,6 +1676,27 @@ theorem zigRoundToIntegerFromOps_realization {ops : FloatPrimitiveOps}
   unfold zigRoundToIntegerFromOps roundToIntegerSource roundToIntegerObs
   simp only [hw.lt_eq, hw.add_eq, hw.sub_eq, hw.beq_eq, hw.round_eq]
 
+/-- Lean's own primitive record satisfies the total machine wall by definition. -/
+theorem leanFloatOps_machineWall : FloatPrimitiveMachineWall leanFloatOps := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    intros <;> rfl
+
+/-- The concrete source `roundToInteger` over the Lean primitive record equals
+the pinned branch observation, without any extra premise. -/
+theorem zigRoundToIntegerFromOps_lean_eq_obs (value : Float) :
+    zigRoundToIntegerFromOps leanFloatOps value =
+      roundToIntegerSource (roundToIntegerObs value) := by
+  unfold zigRoundToIntegerFromOps roundToIntegerSource roundToIntegerObs
+    leanFloatOps
+  rfl
+
+/-- The pinned `roundToInteger` source is realized on the Lean f64 primitive
+record; only the X3 lowering from Zig f64 operations/literals to those
+primitives remains external. -/
+theorem zigRoundToIntegerFromOps_lean_realization :
+    RoundToIntegerRealization (zigRoundToIntegerFromOps leanFloatOps) :=
+  zigRoundToIntegerFromOps_realization leanFloatOps_machineWall
+
 /-- The pinned `pow10_f64` entry used by `writeShortFloat`. -/
 def zigPow10F64 (k : Nat) : Float := pow10F64Source.getD k 0
 
@@ -1909,7 +1983,7 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       lineStart := 525
       lineEnd := 525
       lineAnchor := "opaque Float.round : Float → Float"
-      missing := "Lean Float.round is opaque and Float.Model has no round operation, so no model-level equation for the source @round fallback is available" },
+      missing := "Lean Float.round is opaque and Float.Model has no round operation, so no model-level equation for the source @round fallback is available (the source branch-model equality over Float.round is proved in zigRoundToIntegerFromOps_lean_eq_obs)" },
     { gap := "zig-f64-int-conversion-short-obs"
       source := "python/src/zigolean_dumps.zig"
       sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
@@ -1924,13 +1998,13 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       lineEnd := 486
       lineAnchor := "    if (vm_is_trailing_zeros) {"
       missing := "the invariant that after the shortest loop, vm > 0 whenever vm_is_trailing_zeros is set (the pinned source's while (vm % 10 == 0) has no zero guard and diverges at vm = 0); the terminating trailing-zero relation and its control are proved under this side condition" },
-    { gap := "zig-finite-bit-decode"
+    { gap := "zig-step4-exponent-non-special"
       source := zigFloatSourcePath
       sourceSha256 := zigFloatSourceSha256
       lineStart := 55
       lineEnd := 80
       lineAnchor := "pub fn render(buf: []u8, value: anytype, options: Options) Error![]const u8 {"
-      missing := "the Float.toBits/Model.unpack bit-field correspondence showing a finite Float has exponent field 2047 absent, so binaryToDecimal does not take the copySpecialStr branch" } ]
+      missing := "the Step-3/Step-4 decimal exponent e10 + removed stays away from special_exponent for the concrete table backend (the Float.toBits/Model.unpack exponent-field absence of 2047 and its agreement with zigIeeeExponent are proved by float_ofBits_ieeeExponent_ne_2047 and zigIeeeExponent_eq_unpackExponent_toNat)" } ]
 
 theorem floatRealizationResidualGaps_shape :
     floatRealizationResidualGaps.length = 7 ∧
@@ -2126,6 +2200,9 @@ theorem witness_zigStep4_odd_tie_rounds_up :
 #print axioms zigFormatScientificPlain_eq_spelling
 #print axioms zigBinaryToDecimalF64_zero
 #print axioms zigBinaryToDecimalF64_negZero
+#print axioms zigIeeeExponent_eq_unpackExponent_toNat
+#print axioms unpack_float_ofBits
+#print axioms float_ofBits_ieeeExponent_ne_2047
 #print axioms zigShortestLoopFn_run
 #print axioms zigTrailingLoopFn_run
 #print axioms zigStep4RunFn
@@ -2150,6 +2227,9 @@ theorem witness_zigStep4_odd_tie_rounds_up :
 #print axioms zigFormatScientific_special_bytes
 #print axioms floatPrimitiveWall_of_machineWall
 #print axioms zigRoundToIntegerFromOps_realization
+#print axioms leanFloatOps_machineWall
+#print axioms zigRoundToIntegerFromOps_lean_eq_obs
+#print axioms zigRoundToIntegerFromOps_lean_realization
 #print axioms zigShortSearchFromOps_eq_aux
 #print axioms zigWriteShortFloatFromOps_eq_source
 #print axioms zigFloat_ofBits_toBits

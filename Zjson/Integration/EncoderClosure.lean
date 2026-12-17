@@ -18,8 +18,8 @@ Proved components exposed here:
 * the source option-bit reader refinement `shippedEncoder_option_fromBits_refinement`;
 * `guardPush_contract` from the encoder obligation register.
 
-The encoder source walls (`r8Walls`, 19 rows) and float realization gaps
-(`floatRealizationGaps`, 5 rows) remain recorded in `Zjson.Integration.Walls`.
+The encoder source walls (`r8Walls`, 14 rows) and float realization gaps
+(`floatRealizationGaps`, 4 rows) remain recorded in `Zjson.Integration.Walls`.
 -/
 import Zjson.CPython.ShippedEncoderClosure
 import Zjson.CPython.AdapterRefinement

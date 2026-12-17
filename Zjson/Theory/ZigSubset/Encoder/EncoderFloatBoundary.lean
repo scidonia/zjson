@@ -11,10 +11,10 @@ imported from here assumes these facts, and no existing policy is weakened.
 `render` lines 55-80, `formatScientific` lines 195-259, `binaryToDecimal`
 lines 361-496 (with `copySpecialStr` line 91, `writeDecimal` line 104, `round`
 line 137 and `decimalLength` line 498).  The `formatScientific` slice is now
-pinned exactly and its scientific grammar, zero forms, special bytes and
-default-precision spelling are proved in `EncoderFloatRealization`; exact
-byte conformance for finite f64 remains missing for the shortest decimal
-digits, the tie/trailing-zero rule, and the 64-byte buffer fit.
+pinned exactly and its scientific grammar, zero forms, special bytes,
+default-precision spelling, 64-byte buffer fit and Step-4 tie/trailing-zero
+control are proved in `EncoderFloatRealization`; exact byte conformance for
+finite f64 remains missing only for the Ryu-selected shortest decimal digits.
 
 (b) Concrete Zig f64 primitives behind `roundToInteger`
 (`python/src/zigolean_dumps.zig:470-478`) and `writeShortFloat` (`:485-535`):
@@ -23,9 +23,13 @@ digits, the tie/trailing-zero rule, and the 64-byte buffer fit.
 4.35.0 `Init/Data/Float/Float.lean` (sha256
 `f2f8ac59421cbe52453ef4962101d81db27cb6fa805a782d9a83032d20ae4983`) has
 `Float.round` opaque at line 525, and `Float.Model` has no operation lemmas;
-`Zjson.Python.FloatGlue` supplies only `abs_isFinite`, `abs_of_nonneg`,
-`neg_abs_of_neg`, `ofNat_eq_ofScientific` and `abs_eq_zero`.  X3 compiler
-lowering is external, and Z0 models f64 only as a 64-bit payload.
+`Zjson.Python.FloatGlue` supplies the Float/Model bridges used by the encoder.
+`EncoderFloatRealization` proves the concrete `roundToInteger` source over the
+Lean f64 primitive record (`zigRoundToIntegerFromOps_lean_realization`), so the
+remaining boundary is the X3 lowering of Zig f64 operations/literals to that
+record (`zig-f64-literal-operation-lowering`) and the opaque `Float.round`
+model equation (`lean-float-round-opaque`).  Z0 models f64 only as a 64-bit
+payload.
 
 The unproved statement wall is `FloatRendererWall` over `ZigFloatSourceFunctions`
 and `FloatPrimitiveWall` over `FloatPrimitiveOps`; the missing source slices
@@ -293,7 +297,7 @@ structure FloatRealizationGapRow where
   missing : String
 deriving Repr, DecidableEq
 
-/-- The five missing float-realization facts. -/
+/-- The four missing float-realization facts. -/
 def floatRealizationGaps : List FloatRealizationGapRow :=
   [ { gap := "std-scientific-render"
       source := zigFloatSourcePath
@@ -301,28 +305,21 @@ def floatRealizationGaps : List FloatRealizationGapRow :=
       lineStart := 55
       lineEnd := 80
       lineAnchor := "pub fn render(buf: []u8, value: anytype, options: Options) Error![]const u8 {"
-      missing := "exact byte conformance for finite f64: shortest decimal digits, tie/trailing-zero rule, 0e0/-0e0, no plus or padding in the exponent, and 64-byte buffer fit" },
+      missing := "exact byte conformance for finite f64 remains only for the shortest decimal digits selected by binaryToDecimal; default-precision spelling, 0e0/-0e0, no exponent plus/padding, 64-byte buffer fit and Step-4 tie/trailing-zero control are proved in EncoderFloatRealization" },
     { gap := "std-shortest-decimal"
       source := zigFloatSourcePath
       sourceSha256 := zigFloatSourceSha256
       lineStart := 361
       lineEnd := 496
       lineAnchor := "pub fn binaryToDecimal(comptime T: type, bits: T, mantissa_bits: std.math.Log2Int(T), exponent_bits: u5, explicit_leading_bit: bool, comptime tables: anytype) FloatDecimal(T) {"
-      missing := "Ryu interval selection and tie/trailing-zero rule at lines 462-495 and the DecimalModel roundtrip" },
-    { gap := "f64-round-to-integer"
-      source := "python/src/zigolean_dumps.zig"
-      sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
-      lineStart := 470
-      lineEnd := 478
-      lineAnchor := "inline fn roundToInteger(value: f64) f64 {"
-      missing := "concrete shift/tie/@round realization and Lean opaque Float.round, Float.Model with no operation lemmas, and FloatGlue's five facts" },
+      missing := "Ryu table interval selection and containment at lines 462-495, the DecimalModel roundtrip of the selected decimal and the shortest-digit clause; the Step-4 shortest-loop/tie/trailing-zero control is proved in EncoderFloatRealization under its terminating positive-vm side condition" },
     { gap := "f64-short-form"
       source := "python/src/zigolean_dumps.zig"
       sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
       lineStart := 485
       lineEnd := 535
       lineAnchor := "fn writeShortFloat(p: [*]u8, value: f64) ?usize {"
-      missing := "concrete signbit/abs/comparisons/arithmetic/conversions/pow10 observations matching ShortObsMatches and ShortFormPolicy/ShortFormBound" },
+      missing := "concrete roundToInteger/@intFromFloat/@floatFromInt//pow10_f64 observations for the integral and candidate-search branches matching ShortObsMatches and ShortFormPolicy/ShortFormBound; the zero/below/at-max branches and zero Form boundary bridge are proved in EncoderFloatBoundary" },
     { gap := "zig-primitive-lowering"
       source := "python/src/zigolean_dumps.zig"
       sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
@@ -341,8 +338,8 @@ theorem floatRealizationGaps_fields :
         decide (r.lineStart ≤ r.lineEnd)) = true := by
   decide
 
-/-- The gap manifest carries exactly five rows. -/
-theorem floatRealizationGaps_length : floatRealizationGaps.length = 5 := by
+/-- The gap manifest carries exactly four rows. -/
+theorem floatRealizationGaps_length : floatRealizationGaps.length = 4 := by
   decide
 
 #eval do
