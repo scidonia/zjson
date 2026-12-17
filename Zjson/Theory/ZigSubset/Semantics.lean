@@ -819,6 +819,49 @@ def clzNatAux (n : Nat) : Nat → Nat
   | 0 => 0
   | w + 1 => if n < 2 ^ w then 1 + clzNatAux n w else 0
 
+/-- The bytes of a string literal, before any decoding the source parser has
+already performed on its escapes. -/
+def stringLitBytes (s : String) : List UInt8 :=
+  s.toList.map (fun c => UInt8.ofNat c.toNat)
+
+/-- A fully initialized read-only allocation holding a string literal's bytes. -/
+def stringLitAlloc (s : String) : Alloc :=
+  let bs := stringLitBytes s
+  { extent := bs.length
+    bytes := fun j => bs.getD j 0
+    init := fun j => decide (j < bs.length) }
+
+/-- Read the first `k` bytes of a slice in order, checking bounds and
+initialization through the model's slice read. -/
+def sliceBytesAux (d : SliceDesc) (h : Heap) :
+    Nat → Except AccessFault (List UInt8)
+  | 0 => .ok []
+  | k + 1 =>
+      match sliceBytesAux d h k with
+      | .error f => .error f
+      | .ok bs =>
+          match SliceOps.byteAt? d h k with
+          | .error f => .error f
+          | .ok b => .ok (bs ++ [b])
+
+/-- The complete byte list of a slice, in index order. -/
+def sliceBytes? (d : SliceDesc) (h : Heap) : Except AccessFault (List UInt8) :=
+  sliceBytesAux d h d.length
+
+/-- Unsigned byte-lexicographic order as a small code: `0` for less, `1` for
+equal, `2` for greater. A shorter prefix sorts before its proper extension. -/
+def byteOrderCode : List UInt8 → List UInt8 → Nat
+  | [], [] => 1
+  | [], _ :: _ => 0
+  | _ :: _, [] => 2
+  | x :: xs, y :: ys =>
+      if x < y then 0 else if y < x then 2 else byteOrderCode xs ys
+
+/-- Whether two byte slices have the source `std.mem.order(u8, a, b) != .gt`
+result: `byteOrderCode a b` is not `2`. -/
+def memOrderLe (a b : List UInt8) : Bool :=
+  byteOrderCode a b != 2
+
 /-! ## The machine -/
 
 /-- The fuel-indexed machine. Every recursive call passes the predecessor of
@@ -834,7 +877,14 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
           | some v' => .ev (.ok v' st)
           | none => .ev (.fault .typeMismatch)
       | .f64Lit _ bits => .ev (.ok (.scalar (.f64 bits)) st)
-      | .strLit _ _ => .ev (.fault (.unmodeledComptime "string literal"))
+      | .strLit _ str =>
+          let id := st.nextAlloc
+          let bs := stringLitBytes str
+          let h' := st.heap.setAlloc id (stringLitAlloc str)
+          let d : SliceDesc :=
+            ⟨id, 0, bs.length, Zjson.Core.AccessMode.readOnly⟩
+          .ev (.ok (.slice d Ty.u8)
+            { st with heap := h', nextAlloc := id + 1 })
       | .errLit _ t name => .ev (.ok (.err t name) st)
       | .nullLit _ t =>
           match t with
@@ -1097,6 +1147,24 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                         match liftAccessExcept (SliceOps.memcpy? dd ds de st''.heap) with
                         | .ok h' => .ev (.ok (.scalar .unit) { st'' with heap := h' })
                         | .error f => .ev (.fault f)
+                      else .ev (.fault .typeMismatch)
+                  | _, _ => .ev (.fault .typeMismatch)))
+          | .memOrder, [a, b] =>
+              evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+                evalThen (runTask p o fuel (.expr st' b)) (fun vb st'' =>
+                  match va, vb with
+                  | .slice da ea, .slice db eb =>
+                      if ea == Ty.u8 && eb == Ty.u8 then
+                        match sliceBytes? da st''.heap with
+                        | .error f => .ev (.fault (liftAccess f))
+                        | .ok la =>
+                            match sliceBytes? db st''.heap with
+                            | .error f => .ev (.fault (liftAccess f))
+                            | .ok lb =>
+                                match Val.ofIntAt? Ty.u8
+                                    (byteOrderCode la lb) with
+                                | some v => .ev (.ok v st'')
+                                | none => .ev (.fault .typeMismatch)
                       else .ev (.fault .typeMismatch)
                   | _, _ => .ev (.fault .typeMismatch)))
           | .sliceToEnd, [base, lo] =>

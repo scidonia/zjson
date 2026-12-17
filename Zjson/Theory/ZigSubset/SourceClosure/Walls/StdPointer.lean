@@ -2,6 +2,7 @@
 Std-library, pointer/alignment and control-form source-closure walls.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
+import Zjson.Theory.ZigSubset.SourceClosure.StdMemOrderClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -10,11 +11,6 @@ namespace Zjson.Theory.ZigSubset.SourceClosure
 
 def wallRowsStdPointer : List WallRow :=
   [ -- G7: std.* library semantics and module imports.
-    { kind := .stdLibrary
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "std.mem.order(u8, body, limit) != .gt;"
-      status := "wall"
-      reason := "std.mem semantics are not modeled" },
     { kind := .stdLibrary
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "std.math.maxInt(u64)"
