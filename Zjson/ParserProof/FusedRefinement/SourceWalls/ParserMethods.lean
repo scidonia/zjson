@@ -3,6 +3,7 @@ Parser entry and method source walls from `python/src/zigolean_fused_ext.zig`.
 -/
 import Zjson.ParserProof.FusedRefinement.SourceWalls.Types
 import Zjson.Theory.ZigSubset.SourceClosure.ParserLiteralClosures
+import Zjson.Theory.ZigSubset.SourceClosure.ParserCodeBufClosure
 
 set_option autoImplicit false
 
@@ -11,7 +12,8 @@ namespace Zjson.ParserProof.FusedRefinement
 /-- The remaining parser entry and method slices outside Z0 denotation, each
 with the exact source anchor and the source or semantic blocker. The shipped
 `Parser.literalAt` dispatch and `Parser.literalWord` literal check are closed by
-`SourceClosure.ParserLiteralClosures`. -/
+`SourceClosure.ParserLiteralClosures`, and `Parser.codeBuf` by
+`SourceClosure.ParserCodeBufClosure`. -/
 def parserSourceWallsParserMethods : List ParserSourceWall :=
   [ ⟨"Parser.run", "python/src/zigolean_fused_ext.zig",
       "fn run(self: *Parser) ScanError!void {", "errorSetUnionSource",
@@ -25,9 +27,6 @@ def parserSourceWallsParserMethods : List ParserSourceWall :=
     ⟨"Parser.parseObject", "python/src/zigolean_fused_ext.zig",
       "fn parseObject(self: *Parser, depth: u64) ScanError!void {", "methodReceiver",
       "try, recursive parser/sink method calls, optional pointer captures, and key-cache calls are not modeled"⟩,
-    ⟨"Parser.codeBuf", "python/src/zigolean_fused_ext.zig",
-      "fn codeBuf(self: *Parser, need: usize) Fail![]u32 {", "errorSetUnionSource",
-      "the Scratch.ensure method call, @sizeOf, @alignCast and slice return are not modeled"⟩,
     ⟨"Parser.parseString", "python/src/zigolean_fused_ext.zig",
       "inline fn parseString(self: *Parser, comptime cache_keys: bool) ScanError!void {", "comptimeType",
       "comptime value parameter, catch, slice values and optional-pointer captures are not modeled"⟩,
