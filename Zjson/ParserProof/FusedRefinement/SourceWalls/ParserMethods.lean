@@ -2,13 +2,16 @@
 Parser entry and method source walls from `python/src/zigolean_fused_ext.zig`.
 -/
 import Zjson.ParserProof.FusedRefinement.SourceWalls.Types
+import Zjson.Theory.ZigSubset.SourceClosure.ParserLiteralClosures
 
 set_option autoImplicit false
 
 namespace Zjson.ParserProof.FusedRefinement
 
-/-- The parser entry and method slices outside Z0 denotation, each with the
-exact source anchor and the source or semantic blocker. -/
+/-- The remaining parser entry and method slices outside Z0 denotation, each
+with the exact source anchor and the source or semantic blocker. The shipped
+`Parser.literalAt` dispatch and `Parser.literalWord` literal check are closed by
+`SourceClosure.ParserLiteralClosures`. -/
 def parserSourceWallsParserMethods : List ParserSourceWall :=
   [ ⟨"Parser.run", "python/src/zigolean_fused_ext.zig",
       "fn run(self: *Parser) ScanError!void {", "errorSetUnionSource",
@@ -31,12 +34,6 @@ def parserSourceWallsParserMethods : List ParserSourceWall :=
     ⟨"Parser.parseLiteral", "python/src/zigolean_fused_ext.zig",
       "inline fn parseLiteral(self: *Parser) ScanError!void {", "methodReceiver",
       "try, local record return, and the unencoded sink pushCached method are not modeled"⟩,
-    ⟨"Parser.literalAt", "python/src/zigolean_fused_ext.zig",
-      "inline fn literalAt(", "simdVector",
-      "string-literal bytes, comptime literal tables, and unencoded literalWord/dom singleton references are not modeled"⟩,
-    ⟨"Parser.literalWord", "python/src/zigolean_fused_ext.zig",
-      "inline fn literalWord(", "comptimeType",
-      "comptime slice/u64 parameters, inline for, and struct-valued Literal returns are not modeled"⟩,
     ⟨"Parser.parseLiteralRun", "python/src/zigolean_fused_ext.zig",
       "fn parseLiteralRun(self: *Parser) ScanError!void {", "methodReceiver",
       "errdefer, try, pointer/slice stack stores, and unencoded sink reserve/stack methods are not modeled"⟩,
