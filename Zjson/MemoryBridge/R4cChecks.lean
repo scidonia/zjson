@@ -5,16 +5,17 @@ The item reduces the builder/input/parser source wall manifest by
 source-encoding and denoting three builder scalar slices, corrects the six
 adapter-parity-shifted `zigolean_json_ext.zig` wall ranges, and advances the
 multiplicity-aware dict and raw-payload/release bridge.  The manifest has
-closed forty pinned builder rows: seven whose source-level contracts
+closed forty-two pinned builder rows: seven whose source-level contracts
 live in `BuilderSourceContracts`, four refcount-lane rows whose contracts live
 in `RefcountLane`, six source contracts in `Utf8Strict`, `ListOwnership`,
 `DictOwnership`, `ReleaseInline` and `FusedSourceContracts`, nine rows in
 `UnicodeSourceContracts` and `FusedControlContracts`, the three Fused key-cache
 rows in `FusedCacheContracts`, six `zigolean_json_ext.zig` rows in
-`JsonExtSourceContracts`, and five fused-builder method rows in
-`FusedDomContracts`; `FusedExtSourceContracts` records a conditional
-ABI/call contract for `zigolean_tiny_materialize`, whose external row remains.
-The manifest records the remaining 7 source walls, including
+`JsonExtSourceContracts`, five fused-builder method rows in
+`FusedDomContracts`, and the two fused-builder teardown rows in
+`FusedDomEndContracts` and `FusedDomDeinitContracts`; `FusedExtSourceContracts`
+records a conditional ABI/call contract for `zigolean_tiny_materialize`, whose
+external row remains.  The manifest records the remaining 5 source walls, including
 `newUtf8String` (whose model abstracts string contents), `zigolean_tiny_materialize`
 (whose shipped builder body has no residual parser-manifest row), and the
 unresolved transition/loop, aggregate and extern rows.  Residual walls are
@@ -35,6 +36,8 @@ import Zjson.MemoryBridge.FusedControlContracts
 import Zjson.MemoryBridge.FusedCacheContracts
 import Zjson.MemoryBridge.JsonExtSourceContracts
 import Zjson.MemoryBridge.FusedDomContracts
+import Zjson.MemoryBridge.FusedDomEndContracts
+import Zjson.MemoryBridge.FusedDomDeinitContracts
 import Zjson.MemoryBridge.FusedExtSourceContracts
 import Zjson.MemoryBridge.ShippedFaultFreedom
 import Zjson.CPython.ApiChecks
@@ -60,7 +63,7 @@ def r4cObligations : List R4bObligation :=
   , ⟨"R4c-DICT-3", "dictOwnership", "proved",
       "DictMultiplicity.dictReplace_multiSafe / knownHashSetItem_replace_multiSafe / dictSource_pair_replace_multiSafe / DictMultiPairSuccess / DictMultiPairFailure / dictSourceLoop_ok_multiSafe / dictSourceLoop_fail_multiSafe: duplicate-key replace and frame-based pair-loop composition under Invocation.MultiSafe"⟩
   , ⟨"R4c-SRC-3", "sourceClosure", "proved",
-      "BuilderSourceContracts holds 36 exact source pins (20 historical plus 16 Unicode writers, Fused control rows and their capacity/entry facts); UnicodeSourceContracts and FusedControlContracts close newAsciiString, newUnicodeKnown, newUnicodeFromCodes, Fused.init, Fused.cacheUsable, Fused.begin, Fused.beginArray, Fused.buildList and Fused.buildDict; FusedCacheContracts pins six key-cache source slices and closes Fused.findKey, Fused.rememberKey and Fused.keyCache over KeyCacheState and the local allocator; FusedDomContracts pins six method source slices and closes Fused.ensure, Fused.pushBuilt, Fused.reserve, Fused.pushCached and Fused.push; JsonExtSourceContracts pins twelve source slices, checks the SourceSlices docView/fusedLoads hashes, derives the Py_buffer layout, and closes Py_buffer, raiseFusedFailure, isSubtype, docView, fusedLoads and zigolean_fused_materialize; FusedExtSourceContracts pins six slices and records the conditional ABI/call contract for zigolean_tiny_materialize, which remains a wall because TinyMaterializeOps.Admissible is not discharged for the shipped builder body; newUtf8String remains a wall because its model abstracts string contents; builderInputWallZ0Features records the exact residual features for the remaining 7 wall rows"⟩
+      "BuilderSourceContracts holds 36 exact source pins (20 historical plus 16 Unicode writers, Fused control rows and their capacity/entry facts); UnicodeSourceContracts and FusedControlContracts close newAsciiString, newUnicodeKnown, newUnicodeFromCodes, Fused.init, Fused.cacheUsable, Fused.begin, Fused.beginArray, Fused.buildList and Fused.buildDict; FusedCacheContracts pins six key-cache source slices and closes Fused.findKey, Fused.rememberKey and Fused.keyCache over KeyCacheState and the local allocator; FusedDomContracts pins six method source slices and closes Fused.ensure, Fused.pushBuilt, Fused.reserve, Fused.pushCached and Fused.push; FusedDomEndContracts pins the Fused.end and soft-build slices and closes Fused.end; FusedDomDeinitContracts pins Fused.deinit, freeSlice and Scratch.deinit and closes Fused.deinit; JsonExtSourceContracts pins twelve source slices, checks the SourceSlices docView/fusedLoads hashes, derives the Py_buffer layout, and closes Py_buffer, raiseFusedFailure, isSubtype, docView, fusedLoads and zigolean_fused_materialize; FusedExtSourceContracts pins six slices and records the conditional ABI/call contract for zigolean_tiny_materialize, which remains a wall because TinyMaterializeOps.Admissible is not discharged for the shipped builder body; newUtf8String remains a wall because its model abstracts string contents; KeyCache remains a wall because its plain-struct aggregate layout and pointer fields are not source-derived; builderInputWallZ0Features records the exact residual features for the remaining 5 wall rows"⟩
   , ⟨"R4c-LANE-1", "sourceClosure", "proved",
       "RefcountLane.retainCachedLane_of_lt / retainCachedLane_at_max / retainCached_lane_multiSafe / newNone_source_lane / newTrue_source_lane / newFalse_source_lane: pinned low-32-bit lane add, alias cast, conditional store and immortal saturation correspond to Invocation.retainCachedModel under MultiSafe; closedBuilderSourceWalls records the four closed rows"⟩
   , ⟨"R4c-FF-1", "inputBuffer", "proved",
@@ -72,32 +75,34 @@ def r4cObligations : List R4bObligation :=
   , ⟨"R4c-WALL-2", "inputBuffer", "external",
       "RawPayloadBridge.rawPayloadResidualWalls (5) remain exact: pyObject_payloadExtent_source_shape (no bytearray/memoryview constructor), bufferLength_nonExact_wall (BufferLength admits 0 and 7 on the same dict cell), C3Model.releaseOne_erases_cell_wall contrasted with rawPayload_release_preserves_cell, C3Walls.byteArrayAsString_raw_arbitrary / objectGetBuffer_raw_len_arbitrary and C3Walls.objectGetBuffer_release_can_target_other; rawPayload_release_contract remains a parallel conjunction with no image-to-invocation heap correspondence"⟩
   , ⟨"R4c-WALL-3", "sourceWalls", "wall",
-      "BuilderSourceWalls.builderInputWalls reduced from 47 to 40 by the seven BuilderSourceContracts rows, to 36 by the four RefcountLane rows, to 30 by the six builder source contracts, to 21 by the nine UnicodeSourceContracts/FusedControlContracts rows (newAsciiString, newUnicodeKnown, newUnicodeFromCodes, Fused.init, Fused.cacheUsable, Fused.begin, Fused.beginArray, Fused.buildList, Fused.buildDict), to 18 by FusedCacheContracts (Fused.findKey, Fused.rememberKey, Fused.keyCache), to 12 by JsonExtSourceContracts (Py_buffer, raiseFusedFailure, isSubtype, docView, fusedLoads, zigolean_fused_materialize), and to 7 by FusedDomContracts (Fused.ensure, Fused.pushBuilt, Fused.reserve, Fused.pushCached, Fused.push); FusedExtSourceContracts records a conditional contract for zigolean_tiny_materialize without discharging its row; newUtf8String, zigolean_tiny_materialize, Fused.deinit, Fused.end, KeyCache and the other 2 rows remain among the 7-row manifest for abstracted content/transition/loop, aggregate layout or extern forms; builderInputWallZ0Features records required features for the remaining 7 rows"⟩
+      "BuilderSourceWalls.builderInputWalls reduced from 47 to 40 by the seven BuilderSourceContracts rows, to 36 by the four RefcountLane rows, to 30 by the six builder source contracts, to 21 by the nine UnicodeSourceContracts/FusedControlContracts rows (newAsciiString, newUnicodeKnown, newUnicodeFromCodes, Fused.init, Fused.cacheUsable, Fused.begin, Fused.beginArray, Fused.buildList, Fused.buildDict), to 18 by FusedCacheContracts (Fused.findKey, Fused.rememberKey, Fused.keyCache), to 12 by JsonExtSourceContracts (Py_buffer, raiseFusedFailure, isSubtype, docView, fusedLoads, zigolean_fused_materialize), to 7 by FusedDomContracts (Fused.ensure, Fused.pushBuilt, Fused.reserve, Fused.pushCached, Fused.push), and to 5 by FusedDomEndContracts and FusedDomDeinitContracts (Fused.end, Fused.deinit); FusedExtSourceContracts records a conditional contract for zigolean_tiny_materialize without discharging its row; newBigInt, newFloatLexeme, newUtf8String, KeyCache and zigolean_tiny_materialize remain among the 5-row manifest for abstracted content/transition/loop, aggregate layout or extern forms; builderInputWallZ0Features records required features for the remaining 5 rows"⟩
   , ⟨"R4c-SRC-4", "sourceClosure", "proved",
       "Utf8Strict.utf8StepStrict_contract / utf8StepStrict_read_contract / scanUtf8Body_contract / scanUtf8Body_read_contract, ListOwnership.newListFromRefs_contract, DictOwnership.newDictFromRefs_contract, ReleaseInline.release_inline_contract, FusedSourceContracts.Fused_releaseRange_contract / Fused_finishValue_contract, UnicodeSourceContracts.newAsciiString_contract / newUnicodeKnown_contract / newUnicodeFromCodes_contract, FusedControlContracts.Fused_init_contract / Fused_cacheUsable_contract / Fused_begin_contract / Fused_beginArray_contract / Fused_buildList_contract / Fused_buildDict_contract, FusedCacheContracts.Fused_findKey_contract / Fused_keyCache_contract / Fused_rememberKey_contract, JsonExtSourceContracts.py_buffer_layout_contract / Py_buffer_contract / raiseFusedFailure_contract / isSubtype_contract / docView_source_contract / docView_source_span_readable / docView_source_release_once / fusedLoads_contract / fused_materialize_abi_match / zigolean_fused_materialize_contract, FusedExtSourceContracts.zigolean_tiny_materialize_contract: exact source pins and conditional ABI/call contract over the explicit TinyMaterializeOps.Admissible boundary; the zigolean_tiny_materialize row remains in builderInputWalls because the shipped tiny-builder body has no residual parser-manifest row"⟩
   , ⟨"R4c-SRC-5", "sourceClosure", "proved",
       "FusedDomContracts pins the six fused-builder method source slices and closes Fused.ensure, Fused.pushBuilt, Fused.reserve, Fused.pushCached and Fused.push with source-branch denotations, memory/reference/ownership contracts and non-vacuity witnesses over FusedDomState/FusedDomInv"⟩
+  , ⟨"R4c-SRC-6", "sourceClosure", "proved",
+      "FusedDomEndContracts.Fused_end_contract and FusedDomDeinitContracts.Fused_deinit_contract pin the Fused.end, soft-build, deinit, freeSlice and Scratch.deinit slices and close Fused.end and Fused.deinit with source-branch denotations, ownership/lifetime contracts and non-vacuity witnesses; KeyCache remains an exact wall because its plain-struct aggregate layout and pointer fields are not source-derived"⟩
   , ⟨"R4c-WALL-4", "sourceWalls", "wall",
-      "builderInputWalls retains 7 rows: newBigInt, newFloatLexeme, newUtf8String, Fused.deinit, Fused.end, KeyCache, zigolean_tiny_materialize; rawPayloadResidualWalls remains 5 exact interfaces; the shipped tiny-builder body has no residual parser-manifest row, so the extern row stays walled"⟩ ]
+      "builderInputWalls retains 5 rows: newBigInt, newFloatLexeme, newUtf8String, KeyCache, zigolean_tiny_materialize; rawPayloadResidualWalls remains 5 exact interfaces; the shipped tiny-builder body has no residual parser-manifest row, so the extern row stays walled"⟩ ]
 
 theorem r4cObligation_ids_distinct :
     (r4cObligations.map (fun o => o.id)).Nodup := by decide
 
 theorem witness_source_wall_count_12 :
-    builderInputWalls.length = 7 ∧
+    builderInputWalls.length = 5 ∧
       builderInputWalls.all (fun w => w.startLine ≤ w.endLine) = true := by
   refine ⟨builderInputWalls_count, ?_⟩
   decide
 
 theorem witness_builder_source_contracts_closed :
-    builderInputWalls.length = 7 ∧
+    builderInputWalls.length = 5 ∧
       builderSourceSliceTexts.length = 36 ∧
       closedBuilderOwnershipWalls.length = 6 ∧
       closedBuilderUnicodeControlWalls.length = 9 ∧
       closedBuilderCacheWalls.length = 3 ∧
       closedBuilderJsonExtWalls.length = 6 ∧
-      closedBuilderDomFusedWalls.length = 5 ∧
-      builderInputWallZ0Features.length = 7 ∧
+      closedBuilderDomFusedWalls.length = 7 ∧
+      builderInputWallZ0Features.length = 5 ∧
       closedBuilderOwnershipWalls.all
         (fun s => builderInputWalls.all (fun w => w.symbol ≠ s)) = true ∧
       closedBuilderUnicodeControlWalls.all
@@ -161,7 +166,7 @@ theorem witness_dict_replace_multiSafe :
 
 theorem witness_builder_source_contracts :
     builderSourceSliceTexts.length = 36 ∧
-      builderInputWallZ0Features.length = 7 ∧
+      builderInputWallZ0Features.length = 5 ∧
       (builderInputWallZ0Features.map Prod.fst) =
         builderInputWalls.map (fun w => w.symbol) := by
   refine ⟨by decide, builderInputWallZ0Features_count, ?_⟩

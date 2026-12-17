@@ -12,9 +12,9 @@ of `BuilderSourceWalls`:
 This module pins the six method source slices and the local helper slices they
 call, builds `FusedDomState`/`FusedDomInv` with the heap stack and key-cache
 allocation cells, and states the source-branch denotations and
-memory/reference/ownership contracts for the five closed rows.  Three rows
-remain exact walls in `BuilderSourceWalls/DomFused.lean`: `Fused.deinit`,
-`Fused.end`, and the `KeyCache` aggregate layout.
+memory/reference/ownership contracts for the five closed rows.  One row remains an exact wall in `BuilderSourceWalls/DomFused.lean`:
+the `KeyCache` aggregate layout.  `Fused.end` and `Fused.deinit` are closed
+by `FusedDomEndContracts` and `FusedDomDeinitContracts`.
 -/
 import Zjson.MemoryBridge.FusedCacheContracts
 import Zjson.MemoryBridge.FusedSourceContracts
