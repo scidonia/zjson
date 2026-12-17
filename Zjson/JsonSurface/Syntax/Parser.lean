@@ -786,12 +786,14 @@ mutual
           pure e
       | k => failWith t.span (.unexpectedToken "expression" k.text)
 
-  /-- Parse a builtin call. `@alignCast` and `@Vector` are rejected here;
-  `@Vector` is admitted only in type position. -/
+  /-- Parse a builtin call. `@alignCast` is admitted only by the extension
+  grammar; `@Vector` is admitted only in type position. -/
   partial def parseBuiltinExpr (t : Tok) (name : String) : P Expr := do
     advance
     match name with
-    | "alignCast" => failWith t.span (.forbidden .alignCastBuiltin)
+    | "alignCast" =>
+        if ← isExtended then parseBuiltinOneArg t .alignCast
+        else failWith t.span (.forbidden .alignCastBuiltin)
     | "sizeOf" => do
         let _ ← expectTok .lparen "'('"
         let ty ← parseTy
@@ -833,6 +835,9 @@ mutual
     | "intFromBool" =>
         if ← isExtended then parseBuiltinOneArg t .intFromBool
         else failWith t.span (.unsupportedBuiltin "@intFromBool")
+    | "intFromPtr" =>
+        if ← isExtended then parseBuiltinOneArg t .intFromPtr
+        else failWith t.span (.unsupportedBuiltin "@intFromPtr")
     | "reduce" => do
         if ← isExtended then do
           let _ ← expectTok .lparen "'('"

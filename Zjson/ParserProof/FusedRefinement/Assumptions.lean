@@ -68,7 +68,8 @@ def gapImportDirective : GapEvidence :=
 def gapExportDirective : GapEvidence :=
   ⟨.exportDirective, externAnchor, "export blocks are outside Z0 Programs"⟩
 def gapIntFromPtr : GapEvidence :=
-  ⟨.intFromPtr, intFromPtrAnchor, "Z0 has no @intFromPtr conversion"⟩
+  ⟨.intFromPtr, intFromPtrAnchor,
+    "Z0 core models pointer-to-usize @intFromPtr casts for source witnesses; this fused parser slice is not source-encoded"⟩
 def gapPtrFromInt : GapEvidence :=
   ⟨.ptrFromInt, intFromPtrAnchor, "Z0 has no @ptrFromInt conversion"⟩
 def gapAtomics : GapEvidence :=

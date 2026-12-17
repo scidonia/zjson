@@ -457,6 +457,15 @@ partial def inferEncTy (ctx : EncCtx)
   | .retExpr _ _ => none
   | .builtin _ .asCast (.asArg t _) =>
       (resolveEncTy ctx.types t).toOption
+  | .builtin _ .sizeOf (.sizeOf _) => some Ty.usize
+  | .builtin _ .alignCast (.exprs args) =>
+      if args.size == 1 then
+        match args[0]? with
+        | some arg => inferEncTy ctx arg
+        | none => none
+      else none
+  | .builtin _ .intFromPtr (.exprs args) =>
+      if args.size == 1 then some Ty.usize else none
   | _ => none
 
 private def zBinOp? : Zjson.JsonSurface.Syntax.BinOp → Option BinOp
@@ -1005,6 +1014,58 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
           match inner with
           | .error msg => .error msg
           | .ok (ee, _) => .ok (.cast sp .ascribe ty ee, ty)
+  | .builtin _ .sizeOf (.sizeOf ty) =>
+      match resolveEncTy ctx.types ty with
+      | .error msg => .error msg
+      | .ok tyZ =>
+          let res : Expr := .builtin sp Ty.usize .sizeOf [.typeRef sp tyZ]
+          match expected with
+          | none => .ok (res, Ty.usize)
+          | some t =>
+              if t == Ty.usize then .ok (res, Ty.usize)
+              else if castOK .ascribe Ty.usize t then
+                .ok (.cast sp .ascribe t res, t)
+              else .error s!"sizeOf result {reprStr Ty.usize} where {reprStr t} expected"
+  | .builtin _ .alignCast (.exprs args) =>
+      if args.size ≠ 1 then .error "alignCast arity"
+      else
+        match args[0]? with
+        | none => .error "alignCast arity"
+        | some arg =>
+            match encodeEncExpr ctx false none arg with
+            | .error msg => .error msg
+            | .ok (ae, aty) =>
+                if !aty.isPointer then
+                  .error s!"alignCast of non-pointer {reprStr aty}"
+                else
+                  let res : Expr := .cast sp .alignCast aty ae
+                  match expected with
+                  | none => .ok (res, aty)
+                  | some t =>
+                      if t == aty then .ok (res, aty)
+                      else if castOK .ascribe aty t then
+                        .ok (.cast sp .ascribe t res, t)
+                      else .error s!"alignCast result {reprStr aty} where {reprStr t} expected"
+  | .builtin _ .intFromPtr (.exprs args) =>
+      if args.size ≠ 1 then .error "intFromPtr arity"
+      else
+        match args[0]? with
+        | none => .error "intFromPtr arity"
+        | some arg =>
+            match encodeEncExpr ctx false none arg with
+            | .error msg => .error msg
+            | .ok (ae, aty) =>
+                if !aty.isPointer then
+                  .error s!"intFromPtr argument is not a pointer: {reprStr aty}"
+                else
+                  let res : Expr := .cast sp .intFromPtr Ty.usize ae
+                  match expected with
+                  | none => .ok (res, Ty.usize)
+                  | some t =>
+                      if t == Ty.usize then .ok (res, Ty.usize)
+                      else if castOK .ascribe Ty.usize t then
+                        .ok (.cast sp .ascribe t res, t)
+                      else .error s!"intFromPtr result {reprStr Ty.usize} where {reprStr t} expected"
   | .builtin _ .splat (.exprs args) =>
       if args.size ≠ 1 then .error "splat arity"
       else

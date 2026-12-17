@@ -311,11 +311,15 @@ mutual
         | .truncate, _ => throw (⟨sp, .unsupportedBuiltin "@truncate"⟩ : DenoteError)
         | .bitCast, _ => throw (⟨sp, .unsupportedBuiltin "@bitCast"⟩ : DenoteError)
         | .ptrCast, _ => throw (⟨sp, .unsupportedBuiltin "@ptrCast"⟩ : DenoteError)
+        | .alignCast, _ =>
+            throw (⟨sp, .unsupportedBuiltin "@alignCast"⟩ : DenoteError)
         | .splat, _ => throw (⟨sp, .unsupportedBuiltin "@splat"⟩ : DenoteError)
         | .ctz, _ => throw (⟨sp, .unsupportedBuiltin "@ctz"⟩ : DenoteError)
         | .clz, _ => throw (⟨sp, .unsupportedBuiltin "@clz"⟩ : DenoteError)
         | .intFromBool, _ =>
             throw (⟨sp, .unsupportedBuiltin "@intFromBool"⟩ : DenoteError)
+        | .intFromPtr, _ =>
+            throw (⟨sp, .unsupportedBuiltin "@intFromPtr"⟩ : DenoteError)
         | .reduceOr, _ => throw (⟨sp, .unsupportedBuiltin "@reduce"⟩ : DenoteError)
         | .compileError, _ =>
             throw (⟨sp, .unsupportedBuiltin "@compileError"⟩ : DenoteError)
@@ -713,10 +717,12 @@ mutual
         | .truncate => .error ⟨sp, .unsupportedBuiltin "@truncate"⟩
         | .bitCast => .error ⟨sp, .unsupportedBuiltin "@bitCast"⟩
         | .ptrCast => .error ⟨sp, .unsupportedBuiltin "@ptrCast"⟩
+        | .alignCast => .error ⟨sp, .unsupportedBuiltin "@alignCast"⟩
         | .splat => .error ⟨sp, .unsupportedBuiltin "@splat"⟩
         | .ctz => .error ⟨sp, .unsupportedBuiltin "@ctz"⟩
         | .clz => .error ⟨sp, .unsupportedBuiltin "@clz"⟩
         | .intFromBool => .error ⟨sp, .unsupportedBuiltin "@intFromBool"⟩
+        | .intFromPtr => .error ⟨sp, .unsupportedBuiltin "@intFromPtr"⟩
         | .reduceOr => .error ⟨sp, .unsupportedBuiltin "@reduce"⟩
         | .asCast =>
             match args with
