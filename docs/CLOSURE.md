@@ -13,7 +13,7 @@ Current implementation pin: `zigolean@0092d2110362f4f168e01266a33868613e96b864`.
 flowchart TD
   Z0["Z0: zjson proof pin + Lean check up to date"]:::done
   Z1["Z1 / M1d: parser source walls (27 parser, 39 feature)"]:::active
-  Z2["Z2 / M2d: memory source walls (18 builder/input, 5 raw-payload)"]:::active
+  Z2["Z2 / M2d: memory source walls (12 builder/input, 5 raw-payload)"]:::active
   Z3["Z3 / C2c: encoder source/CPython walls (14) and float gaps (4)"]:::open
   Z4["Z4 / C4-C5: shipped parser/encoder refinement + end-to-end theorems"]:::blocked
   Z5["Z5: unconditional shipped memory-safety theorem"]:::blocked
@@ -49,7 +49,7 @@ flowchart TD
 |---|---|---|
 | **Z0** | Pin zigolean proof revision and check the proved codec/encoder/memory/integration laws in `zjson` | Done in the current change |
 | **Z1 / M1d** | Close parser source walls: **27 parser**, **39 Z0 feature**; next target `Parser.findClose` denotation | Active |
-| **Z2 / M2d** | Close memory source walls: **18 builder/input**, **5 raw-payload/C3** | Active |
+| **Z2 / M2d** | Close memory source walls: **12 builder/input**, **5 raw-payload/C3** | Active |
 | **Z3 / C2c** | Encoder source and float-renderer realization: **14 encoder/CPython walls**, **4 float gaps**; Ryu table/interval/rounding and X3 float lowering boundary | Open |
 | **Z4 / C4-C5** | Instantiate shipped parser/builder refinement and assemble `loads_dumps` / `dumps_loads` | Blocked by Z1-Z3 |
 | **Z5** | Unconditional memory-safety theorem for shipped `loads`/`dumps`, including no UAF/double-free/OOB/invalid-free | Blocked by Z4; conditional on X3-X5 |

@@ -13,8 +13,8 @@ The package records four independent groups:
   `Zjson/ParserProof/FusedRefinement/SourceParser.lean:412,422`) and the
   Z0 source-closure `wallRows` (39 rows,
   `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:47,84`);
-* builder/input and memory boundary: `builderInputWalls` (18 rows,
-  `Zjson/MemoryBridge/BuilderSourceWalls.lean:54,99`), the raw-payload
+* builder/input and memory boundary: `builderInputWalls` (12 rows,
+  `Zjson/MemoryBridge/BuilderSourceWalls.lean:66,120`), the raw-payload
   residual list (5 rows, `Zjson/MemoryBridge/RawPayloadBridge.lean:257,261`),
   and the named memory/input counterexample walls in
   `Zjson/MemoryBridge/{BoundaryWalls,C3Walls,ParserFrameWall}.lean`;
@@ -35,6 +35,8 @@ import Zjson.ParserProof.FusedRefinement.Completion
 import Zjson.ParserProof.FusedRefinement.Witnesses
 import Zjson.Theory.ZigSubset.SourceClosure.Walls
 import Zjson.MemoryBridge.BuilderSourceWalls
+import Zjson.MemoryBridge.JsonExtSourceContracts
+import Zjson.MemoryBridge.FusedExtSourceContracts
 import Zjson.MemoryBridge.BoundaryWalls
 import Zjson.MemoryBridge.C3Walls
 import Zjson.MemoryBridge.ParserFrameWall
@@ -77,11 +79,11 @@ def wallLines : List WallLine :=
       "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 84,
       "Z0 wall manifest cardinality 39"⟩,
     ⟨"builder-input", "builderInputWalls",
-      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 54,
-      "18 shipped builder/input/parser source wall rows"⟩,
+      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 66,
+      "12 shipped builder/input/parser source wall rows"⟩,
     ⟨"builder-input", "builderInputWalls_count",
-      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 99,
-      "builder/input wall manifest cardinality 18"⟩,
+      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 120,
+      "builder/input wall manifest cardinality 12"⟩,
     ⟨"raw-payload", "rawPayloadResidualWalls",
       "Zjson/MemoryBridge/RawPayloadBridge.lean", 257,
       "5 residual raw-payload CPython boundary walls"⟩,
@@ -189,7 +191,7 @@ def wallCounts : WallCounts :=
 
 theorem wallCounts_exact :
     wallCounts =
-      { parserSource := 27, z0Source := 39, builderInput := 18,
+      { parserSource := 27, z0Source := 39, builderInput := 12,
         encoderSource := 14, rawPayload := 5, floatGaps := 4 } := by
   unfold wallCounts
   rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
@@ -232,7 +234,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 /-- The kernel-checked wall package carried by the integration layer. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
-    { parserSource := 27, z0Source := 39, builderInput := 18,
+    { parserSource := 27, z0Source := 39, builderInput := 12,
       encoderSource := 14, rawPayload := 5, floatGaps := 4 }
   lines_length : wallLines.length = 33
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
@@ -272,5 +274,16 @@ theorem memoryBridge_externalAssumptions_shape :
 theorem memoryBridge_sourceSlices_count :
     Zjson.MemoryBridge.sourceSlices.length = 66 :=
   Zjson.MemoryBridge.sourceSlices_nonempty
+
+/-- The JSON-extension closures and the conditional tiny-materialize ABI/call
+contract are present in the integration closure, while the tiny-materialize
+row remains in the 12-row builder/input manifest. -/
+theorem memoryBridge_jsonExt_fusedExt_contracts :
+    Zjson.MemoryBridge.fusedMaterializeAbiMatch ∧
+      Zjson.MemoryBridge.tinyMaterializeAbiMatch ∧
+      Zjson.MemoryBridge.builderInputWalls.length = 12 :=
+  ⟨Zjson.MemoryBridge.fused_materialize_abi_match,
+    Zjson.MemoryBridge.tiny_materialize_abi_match,
+    Zjson.MemoryBridge.builderInputWalls_count⟩
 
 end Zjson.Integration
