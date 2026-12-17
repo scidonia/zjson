@@ -924,7 +924,7 @@ def longFromString (E : Env) : Contract where
     | _ => False
   postOk := fun s a r out t => match a with
     | [.num _, .num _, .num _] =>
-        ∃ o n, r = .newRef o ∧ n.wellFormed ∧ t = s.alloc o (.int n)
+        ∃ o n, r = .newRef o ∧ n.wellFormed ∧ o ∉ s.heap.objects ∧ o ∉ s.owned ∧ o ∉ s.borrowed ∧ t = s.alloc o (.int n)
     | _ => False
   postErr := fun s a r out e t => r = .null ∧ out = [] ∧ match a with
     | [.num _, .num _, .num _] => e = ⟨.value, "digit limit", none, none⟩ ∧ t = s.raise ⟨.value, "digit limit", none, none⟩
