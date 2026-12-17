@@ -4,6 +4,7 @@ Parser entry and method source walls from `python/src/zigolean_fused_ext.zig`.
 import Zjson.ParserProof.FusedRefinement.SourceWalls.Types
 import Zjson.Theory.ZigSubset.SourceClosure.ParserLiteralClosures
 import Zjson.Theory.ZigSubset.SourceClosure.ParserCodeBufClosure
+import Zjson.Theory.ZigSubset.SourceClosure.ParserMethodClosures
 
 set_option autoImplicit false
 
@@ -12,8 +13,9 @@ namespace Zjson.ParserProof.FusedRefinement
 /-- The remaining parser entry and method slices outside Z0 denotation, each
 with the exact source anchor and the source or semantic blocker. The shipped
 `Parser.literalAt` dispatch and `Parser.literalWord` literal check are closed by
-`SourceClosure.ParserLiteralClosures`, and `Parser.codeBuf` by
-`SourceClosure.ParserCodeBufClosure`. -/
+`SourceClosure.ParserLiteralClosures`, `Parser.codeBuf` by
+`SourceClosure.ParserCodeBufClosure`, and `Parser.parseLiteral`/`Parser.parseLiteralRun`
+by `SourceClosure.ParserMethodClosures`. -/
 def parserSourceWallsParserMethods : List ParserSourceWall :=
   [ ⟨"Parser.run", "python/src/zigolean_fused_ext.zig",
       "fn run(self: *Parser) ScanError!void {", "errorSetUnionSource",
@@ -30,12 +32,6 @@ def parserSourceWallsParserMethods : List ParserSourceWall :=
     ⟨"Parser.parseString", "python/src/zigolean_fused_ext.zig",
       "inline fn parseString(self: *Parser, comptime cache_keys: bool) ScanError!void {", "comptimeType",
       "comptime value parameter, catch, slice values and optional-pointer captures are not modeled"⟩,
-    ⟨"Parser.parseLiteral", "python/src/zigolean_fused_ext.zig",
-      "inline fn parseLiteral(self: *Parser) ScanError!void {", "methodReceiver",
-      "try, local record return, and the unencoded sink pushCached method are not modeled"⟩,
-    ⟨"Parser.parseLiteralRun", "python/src/zigolean_fused_ext.zig",
-      "fn parseLiteralRun(self: *Parser) ScanError!void {", "methodReceiver",
-      "errdefer, try, pointer/slice stack stores, and unencoded sink reserve/stack methods are not modeled"⟩,
     ⟨"Parser.parseNumber", "python/src/zigolean_fused_ext.zig",
       "inline fn parseNumber(self: *Parser) ScanError!void {", "floatFormat",
       "try, std.math, @floatFromInt, f64 arithmetic and f64/table literals are not modeled"⟩ ]

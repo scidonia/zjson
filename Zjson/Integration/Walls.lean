@@ -9,7 +9,7 @@ kernel-checked figures those modules prove.
 
 The package records four independent groups:
 
-* parser source closure: `parserSourceWalls` (21 remaining shipped parser-path slices,
+* parser source closure: `parserSourceWalls` (19 remaining shipped parser-path slices,
   `Zjson/ParserProof/FusedRefinement/SourceParser.lean:415,425`) and the
   Z0 source-closure `wallRows` (31 rows,
   `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:47,87`);
@@ -68,10 +68,10 @@ declaration line of the named theorem or definition. -/
 def wallLines : List WallLine :=
   [ ⟨"parser-source", "parserSourceWalls",
       "Zjson/ParserProof/FusedRefinement/SourceParser.lean", 415,
-      "21 shipped parser-path slices outside Z0 denotation"⟩,
+      "19 shipped parser-path slices outside Z0 denotation"⟩,
     ⟨"parser-source", "parserSourceWalls_count",
       "Zjson/ParserProof/FusedRefinement/SourceParser.lean", 425,
-      "parser wall manifest cardinality 21"⟩,
+      "parser wall manifest cardinality 19"⟩,
     ⟨"z0-source", "wallRows",
       "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 47,
       "31 Z0 feature/source wall rows"⟩,
@@ -191,7 +191,7 @@ def wallCounts : WallCounts :=
 
 theorem wallCounts_exact :
     wallCounts =
-      { parserSource := 21, z0Source := 31, builderInput := 7,
+      { parserSource := 19, z0Source := 31, builderInput := 7,
         encoderSource := 5, rawPayload := 5, floatGaps := 4 } := by
   unfold wallCounts
   rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
@@ -234,7 +234,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 /-- The kernel-checked wall package carried by the integration layer. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
-    { parserSource := 21, z0Source := 31, builderInput := 7,
+    { parserSource := 19, z0Source := 31, builderInput := 7,
       encoderSource := 5, rawPayload := 5, floatGaps := 4 }
   lines_length : wallLines.length = 33
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
