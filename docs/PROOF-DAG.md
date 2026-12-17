@@ -19,7 +19,7 @@ flowchart TD
   Z1["Z1: toolchain-only proof imports + exact implementation pin"]:::done
   Z2["Z2: close parser source walls (27) + feature walls (50)"]:::active
   Z3["Z3: close memory walls (21 builder/input + 5 raw/C3)"]:::active
-  Z4["Z4: close encoder/CPython walls (22) + float walls (6)"]:::blocked
+  Z4["Z4: close encoder/CPython walls (22) + float walls (6)"]:::active
   Z5["Z5: shipped parser/encoder refinement + materialize"]:::blocked
   Z6["Z6: unconditional memory-safety theorem"]:::blocked
   Z7["Z7: end-to-end loads_dumps / dumps_loads + options/adapters"]:::blocked

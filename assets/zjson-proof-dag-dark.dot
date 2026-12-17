@@ -1,0 +1,39 @@
+digraph ZJsonProofDAG {
+  rankdir=LR;
+  bgcolor="#0b0e13";
+  fontname="Inter";
+  fontcolor="#e6edf5";
+  fontsize=15;
+  pad=0.45;
+  nodesep=0.38;
+  ranksep=0.55;
+  node [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, color="#2b313c", fontcolor="#e6edf5", penwidth=1.2, margin="0.17,0.10"];
+  edge [color="#7c8798", arrowsize=0.65, penwidth=1.1];
+
+  Z0 [label="Z0: proof corpus moved into zjson", fillcolor="#143524", color="#4ade80"];
+  Z1 [label="Z1: tooling-only Lean imports + implementation pin", fillcolor="#143524", color="#4ade80"];
+  Z2 [label="Z2: parser walls (27) + Z0 feature walls (50)", fillcolor="#3a2d10", color="#fbbf24"];
+  Z3 [label="Z3: memory walls (21 builder/input + 5 raw/C3)", fillcolor="#3a2d10", color="#fbbf24"];
+  Z4 [label="Z4: encoder/CPython walls (22) + float walls (6)", fillcolor="#3a2d10", color="#fbbf24"];
+  Z5 [label="Z5: shipped parser/encoder refinement + materialize", fillcolor="#25252d", color="#64748b"];
+  Z6 [label="Z6: unconditional memory-safety theorem", fillcolor="#25252d", color="#64748b"];
+  Z7 [label="Z7: end-to-end loads_dumps / dumps_loads + options/adapters", fillcolor="#25252d", color="#64748b"];
+  Z8 [label="Z8: release wheel / Lean / audit / pin verification", fillcolor="#25252d", color="#64748b"];
+  X3 [label="X3: Zig compiler / LLVM", fillcolor="#2a1d3b", color="#c084fc"];
+  X4 [label="X4: CPython interpreter / private ABI", fillcolor="#2a1d3b", color="#c084fc"];
+  X5 [label="X5: libc / allocator / machine", fillcolor="#2a1d3b", color="#c084fc"];
+
+  Z0 -> Z1;
+  Z1 -> Z2;
+  Z1 -> Z3;
+  Z1 -> Z4;
+  Z2 -> Z5;
+  Z3 -> Z5;
+  Z4 -> Z5;
+  Z5 -> Z6;
+  Z6 -> Z7;
+  Z7 -> Z8;
+  X3 -> Z6 [style=dashed];
+  X4 -> Z6 [style=dashed];
+  X5 -> Z6 [style=dashed];
+}
