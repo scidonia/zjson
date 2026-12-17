@@ -5,6 +5,7 @@ import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
 import Zjson.Theory.ZigSubset.SourceClosure.StdMemOrderClosure
 import Zjson.Theory.ZigSubset.SourceClosure.StdAlignStoreClosure
 import Zjson.Theory.ZigSubset.SourceClosure.StdMathClosure
+import Zjson.Theory.ZigSubset.SourceClosure.CompoundAssignClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -12,18 +13,7 @@ set_option linter.unusedVariables false
 namespace Zjson.Theory.ZigSubset.SourceClosure
 
 def wallRowsStdPointer : List WallRow :=
-  [ -- G9: compound assignment, labelled blocks, slice for, while/switch
-    -- control flow.
-    { kind := .compoundAssignment
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "self.len += len;"
-      status := "wall"
-      reason := "scalar pointer-field compound assignment is modeled and witnessed, but the containing Buffer method slice is not source-encoded" },
-    { kind := .compoundAssignment
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "self.i += 1;"
-      status := "wall"
-      reason := "scalar pointer-field compound assignment is modeled and lowered, but the containing parser method slice is not source-encoded" },
+  [ -- G9: slice for, while/switch control flow.
     { kind := .sliceFor
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "for (sci[i..e_pos]) |ch| {"
