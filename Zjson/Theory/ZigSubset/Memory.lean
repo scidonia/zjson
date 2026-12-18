@@ -71,6 +71,14 @@ def writeNat? (s : Slice) (h : Heap) (base v n : Nat) : Except AccessFault Heap 
   if base + n ≤ s.length then writeNatAux s h base v n 0
   else .error (.mem .outOfBounds)
 
+/-- The number of elements a slice descriptor holds at `elem`, or `none` for a
+zero-byte or unmodeled element type. -/
+def elemCount? (d : SliceDesc) (elem : Ty) : Option Nat :=
+  match elem.byteSize? with
+  | some 0 => none
+  | some sz => some (d.length / sz)
+  | none => none
+
 /-- Read element `i` at `elem`. The slice's `length` is a byte length; the
 element count is `length / elem.byteSize`. -/
 def readElem? (s : Slice) (elem : Ty) (h : Heap) (i : Nat) : Except AccessFault Val :=

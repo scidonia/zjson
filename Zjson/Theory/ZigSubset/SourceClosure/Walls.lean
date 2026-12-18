@@ -43,7 +43,7 @@ model (`ComptimeTables.lean`), so the G3 comptime-block rows, the array
 `@splat` row and the labelled-block row are no longer walls. The shipped
 `Hex4`/`hex4At` slice is now source-encoded and denoted (`Hex4.lean`), so its
 `@as(*align(1) const u32, @ptrCast(p)).*` load is no longer a wall row; the scalar `@clz` builtin and `decimalDigitCount`
-slice are encoded and denoted (`DecimalDigitCount.lean`); `StdPointerClosure` closes `@intFromPtr` and `@alignCast` with `Cursor.room` and `longDigits`, `StdMemOrderClosure` closes `std.mem.order` with `decimalWithin53` and `decimalWithin64`, `StdAlignStoreClosure` closes the aligned pointer store `storeWord`, `StdMathClosure` closes `std.math.maxInt`, and the sink `anytype`/`Ctx` rows are closed by `SinkEntryClosures`; `CompoundAssignClosure` closes the two pinned compound-assignment statements; aggregator order across `Walls/` is exact. -/
+slice are encoded and denoted (`DecimalDigitCount.lean`); `StdPointerClosure` closes `@intFromPtr` and `@alignCast` with `Cursor.room` and `longDigits`, `StdMemOrderClosure` closes `std.mem.order` with `decimalWithin53` and `decimalWithin64`, `StdAlignStoreClosure` closes the aligned pointer store `storeWord`, `StdMathClosure` closes `std.math.maxInt`, and the sink `anytype`/`Ctx` rows are closed by `SinkEntryClosures`; `CompoundAssignClosure` closes the two pinned compound-assignment statements; `SliceForClosure` closes the shipped slice-for loop; aggregator order across `Walls/` is exact. -/
 def wallRows : List WallRow :=
   wallRowsSourceForms ++
     wallRowsStdPointer ++
@@ -62,7 +62,7 @@ def remainingUnsupported : List String :=
     "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned arithmetic and scalar-pointer addition subset",
     "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, vector reductions other than @reduce(.Or, …) on unsigned vectors, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), vector @ctz/@clz",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
-    "function-pointer owner method calls and method dispatch beyond supplied-signature receiver-first lowering, nested-aggregate or non-core pointer field reads/writes and layouts, general labelled blocks, slice for-loops and runtime aggregate layout",
+    "function-pointer owner method calls and method dispatch beyond supplied-signature receiver-first lowering, nested-aggregate or non-core pointer field reads/writes and layouts, general labelled blocks and runtime aggregate layout",
     "atomics/volatile access, anytype/comptime type generics, and computed table initializers outside the admitted table-initializer subset" ]
 
 /-- The wall manifest is non-empty. -/
@@ -82,9 +82,8 @@ explicit `ExternOracle` wall; `SinkEntryClosures` closes the sink `anytype`/`Ctx
 rows, `StdPointerClosure` closes pointer/alignment rows, `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; array `@splat` and
 scalar pointer-field reads with compound field assignment are modeled and
 witnessed; `CompoundAssignClosure` closes the two pinned wall-row compound-assignment statements, while containing shipped slices remain walled by other unmodeled forms.
-`ExternBuiltinsClosure` closes the pinned wall-row `@memset`/`@memcpy` call sites; `BufferBaseClosure`
-source-encodes and denotes `Buffer.base`; `BufferAppendClosure` closes the `Buffer.appendByte` room and ensure paths including heap-backed receivers and raw extern error results; `CompoundAssignClosure` closes the pointer-field compound-assignment rows; `BufferShortFloatClosure` closes `Buffer.appendShortFloat` and `MaterializeClosure` closes the fused `materialize` adapter; `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; the three extern/CPython boundary rows remain. -/
-theorem wallRows_length : wallRows.length = 22 := by
+`SliceForClosure` closes the shipped slice-for loop, so `wallRowsStdPointer` is empty; `ExternBuiltinsClosure` closes the pinned wall-row `@memset`/`@memcpy` call sites; `BufferBaseClosure` source-encodes and denotes `Buffer.base`; `BufferAppendClosure` closes the `Buffer.appendByte` room and ensure paths including heap-backed receivers and raw extern error results; `CompoundAssignClosure` closes the pointer-field compound-assignment rows; `BufferShortFloatClosure` closes `Buffer.appendShortFloat` and `MaterializeClosure` closes the fused `materialize` adapter; `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; the three extern/CPython boundary rows remain. -/
+theorem wallRows_length : wallRows.length = 21 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by
