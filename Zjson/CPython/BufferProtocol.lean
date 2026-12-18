@@ -110,6 +110,10 @@ def HeapDescriptorWellFormed (h : Heap) (d : BufferDescriptor) : Prop :=
 @[reducible] def DescriptorWellFormed (s : Invocation) (d : BufferDescriptor) : Prop :=
   HeapDescriptorWellFormed s.heap d
 
+/-- The active export ledger carries a unique token per record. -/
+@[reducible] def Invocation.tokensNodup (s : Invocation) : Prop :=
+  (s.buffers.map (fun b => b.token)).Nodup
+
 /-- The active-export invariant: unique tokens, every view object owned and
 live, every descriptor contiguous and well-formed over a live backing cell. -/
 @[reducible] def BufferInvariant (s : Invocation) : Prop :=
@@ -119,6 +123,9 @@ live, every descriptor contiguous and well-formed over a live backing cell. -/
     s.heap.live b.viewObj = true ∧
     b.descriptor.contiguous = true ∧
     DescriptorWellFormed s b.descriptor
+
+theorem BufferInvariant.tokensNodup {s : Invocation} (h : BufferInvariant s) :
+    s.tokensNodup := h.1
 
 /-- Resolving a descriptor produces a well-formed descriptor over the heap. -/
 theorem Invocation.bufferDescriptorAux_wf {s : Invocation} :
@@ -592,9 +599,10 @@ theorem releaseBufferToken_absent {s : Invocation} {tok : Nat}
 
 /-- Token release removes every ledger record with token `tok`, removes one
 owned occurrence of the first matching record's view object, and leaves every
-other owned id's occurrence count unchanged.  Under duplicate tokens this can
-remove more than one record without discharging the other records' view
-objects (the residual `arbitraryC3Token` wall). -/
+other owned id's occurrence count unchanged.  Under the unique-token contract
+precondition this removes exactly the one matching record; without it,
+duplicate tokens can remove more than one record without discharging the other
+records' view objects. -/
 theorem releaseBufferToken_removes_matching {s : Invocation} {tok : Nat}
     {b : BufferExport}
     (htok : lookupBufferToken s tok = some b) (hown : b.viewObj ∈ s.owned) :

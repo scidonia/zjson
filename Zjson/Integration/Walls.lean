@@ -15,13 +15,13 @@ The package records four independent groups:
   `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:48,88`);
 * builder/input and memory boundary: `builderInputWalls` (2 rows,
   `Zjson/MemoryBridge/BuilderSourceWalls.lean:69,131`), the raw-payload
-  residual list (3 rows, `Zjson/MemoryBridge/RawPayloadBridge.lean:310,313`),
+  residual list (2 rows, `Zjson/MemoryBridge/RawPayloadBridge.lean:329,332`),
   the named memory/input counterexample walls in
   `Zjson/MemoryBridge/{BoundaryWalls,ParserFrameWall}.lean` and
   `C3Model.releaseOne_erases_cell_wall` (the C3 bytearray and buffer-acquisition
-  clauses are exact in `C3Walls`, while the release post only gives the token
-  post-state; the residual raw/C3 list keeps `lastReferenceRelease`,
-  `arbitraryC3Pointer` and `arbitraryC3Token`);
+  clauses are exact in `C3Walls`, the release contract requires a unique-token
+  ledger and removes exactly one record, and the residual raw/C3 list keeps
+  `lastReferenceRelease` and `arbitraryC3Pointer`);
 * encoder closure: `r8Walls` (1 row,
   `Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean:118,134`) and
   `floatRealizationGaps` (4 rows,
@@ -89,10 +89,10 @@ def wallLines : List WallLine :=
       "Zjson/MemoryBridge/BuilderSourceWalls.lean", 131,
       "builder/input wall manifest cardinality 2"⟩,
     ⟨"raw-payload", "rawPayloadResidualWalls",
-      "Zjson/MemoryBridge/RawPayloadBridge.lean", 310,
-      "3 residual raw-payload CPython boundary walls (lastReferenceRelease, arbitraryC3Pointer, arbitraryC3Token)"⟩,
+      "Zjson/MemoryBridge/RawPayloadBridge.lean", 329,
+      "2 residual raw-payload CPython boundary walls (lastReferenceRelease, arbitraryC3Pointer)"⟩,
     ⟨"raw-payload", "rawPayload_release_preserves_cell",
-      "Zjson/MemoryBridge/RawPayloadBridge.lean", 358,
+      "Zjson/MemoryBridge/RawPayloadBridge.lean", 377,
       "raw-payload release preserves the cell while C3 releaseOne erases it"⟩,
     ⟨"memory-input", "parserAdmissible_not_automatic",
       "Zjson/MemoryBridge/BoundaryWalls.lean", 30,
@@ -107,7 +107,7 @@ def wallLines : List WallLine :=
       "Zjson/MemoryBridge/BoundaryWalls.lean", 69,
       "InputOps.Admissible is not entailed by the C3/C7 posts"⟩,
     ⟨"memory-input", "releaseOne_erases_cell_wall",
-      "Zjson/MemoryBridge/C3Model.lean", 1507,
+      "Zjson/MemoryBridge/C3Model.lean", 1543,
       "the C3 last-reference release erases the invocation cell"⟩,
     ⟨"memory-input", "inputOps_admissible_not_entail_parserAdmissible",
       "Zjson/MemoryBridge/ParserFrameWall.lean", 32,
@@ -140,10 +140,10 @@ def wallLines : List WallLine :=
       "Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean", 342,
       "float realization gap cardinality 4"⟩,
     ⟨"memory-register", "obligations_not_all_unproved",
-      "Zjson/MemoryBridge/Register.lean", 177,
+      "Zjson/MemoryBridge/Register.lean", 176,
       "memory bridge obligation register is not all proved"⟩,
     ⟨"memory-register", "northStar_not_complete",
-      "Zjson/MemoryBridge/Register.lean", 287,
+      "Zjson/MemoryBridge/Register.lean", 286,
       "M2/M3/M4 are not closed in the bridge register"⟩,
     ⟨"external", "externalBoundary",
       "Zjson/CPython/Private.lean", 784,
@@ -181,7 +181,7 @@ def wallCounts : WallCounts :=
 theorem wallCounts_exact :
     wallCounts =
       { parserSource := 19, z0Source := 15, builderInput := 2,
-        encoderSource := 1, rawPayload := 3, floatGaps := 4 } := by
+        encoderSource := 1, rawPayload := 2, floatGaps := 4 } := by
   unfold wallCounts
   rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
     Zjson.Theory.ZigSubset.SourceClosure.wallRows_length,
@@ -224,7 +224,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
     { parserSource := 19, z0Source := 15, builderInput := 2,
-      encoderSource := 1, rawPayload := 3, floatGaps := 4 }
+      encoderSource := 1, rawPayload := 2, floatGaps := 4 }
   lines_length : wallLines.length = 28
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
   memory_has_unproved_obligation :

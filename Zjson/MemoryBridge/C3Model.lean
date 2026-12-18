@@ -19,6 +19,7 @@ memoryview realization returns `Ptr.objPtr id` while the CPython post returns
 claimed for view slices (the residual `arbitraryC3Pointer` wall).
 -/
 import Zjson.MemoryBridge.InputBuffer
+import Zjson.MemoryBridge.BufferTokenProvenance
 import Zjson.MemoryBridge.C3Interface
 import Zjson.CPython.Multiplicity
 import Zjson.CPython.MultiRelease
@@ -434,10 +435,10 @@ id never exceeds its owned occurrences. -/
 def ViewCorrespondence (s : Invocation) (views : List ObjId) : Prop :=
   ∀ id, views.occurs id ≤ s.owned.occurs id
 
-/-- The payload image invariant over a multiplicity-safe invocation and its
-active-view borrow ledger. -/
+/-- The payload image invariant over a multiplicity-safe invocation, its
+active-view borrow ledger, and a unique-token export ledger. -/
 def ImageInvariant (S : Singletons) (s : Invocation) (views : List ObjId) : Prop :=
-  Invocation.MultiSafe S s ∧ ViewCorrespondence s views
+  Invocation.MultiSafe S s ∧ ViewCorrespondence s views ∧ s.tokensNodup
 
 /-- Payload extent lemmas for `bytes` objects. -/
 theorem payload_bytes_extent (bt : Bytes) :
@@ -1121,7 +1122,10 @@ theorem getBufferPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
           (.int 0) [.num (d.ptr : Int), .num d.len]
           (s.acquireBuffer id tok PyBUF_CONTIG_RO d) ∧
         d.len = (mv.length : Int) ∧
-        d.ptr = bufferPtrRepr d.dataOwner d.offset := by
+        d.ptr = bufferPtrRepr d.dataOwner d.offset ∧
+        (objectGetBuffer E).pre s
+          [.obj (some id), .num (tok : Int), .num (PyBUF_CONTIG_RO : Int)] ∧
+        (s.acquireBuffer id tok PyBUF_CONTIG_RO d).tokensNodup := by
   dsimp only
   let cell : Cell :=
     { gen := 0, extent := s.payloadExtentOf id e, bytes := s.payloadByteOf id e,
@@ -1149,33 +1153,34 @@ theorem getBufferPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
     rw [hcell]
     rfl
   have himg' : ImageInvariant S (s.acquire id) (id :: views) := by
-    refine ⟨Invocation.acquire_multiSafe hinv.1 hlive, ?_⟩
-    intro j
-    change (id :: views).occurs j ≤ (id :: s.owned).occurs j
-    by_cases hji : j = id
-    · subst hji
-      have hown0 : s.owned.occurs j = 0 := List.occurs_eq_zero_of_not_mem hnotown
-      have hview0 : views.occurs j = 0 := by
-        have hle := hinv.2 j
+    refine ⟨Invocation.acquire_multiSafe hinv.1 hlive, ?_, ?_⟩
+    · intro j
+      change (id :: views).occurs j ≤ (id :: s.owned).occurs j
+      by_cases hji : j = id
+      · subst hji
+        have hown0 : s.owned.occurs j = 0 := List.occurs_eq_zero_of_not_mem hnotown
+        have hview0 : views.occurs j = 0 := by
+          have hle := hinv.2.1 j
+          omega
+        have hviewCons : (j :: views).occurs j = 1 + views.occurs j := by
+          rw [List.occurs_cons]
+          rw [if_pos rfl]
+        have hownCons : (j :: s.owned).occurs j = 1 + s.owned.occurs j := by
+          rw [List.occurs_cons]
+          rw [if_pos rfl]
+        rw [hviewCons, hownCons, hview0, hown0]
         omega
-      have hviewCons : (j :: views).occurs j = 1 + views.occurs j := by
-        rw [List.occurs_cons]
-        rw [if_pos rfl]
-      have hownCons : (j :: s.owned).occurs j = 1 + s.owned.occurs j := by
-        rw [List.occurs_cons]
-        rw [if_pos rfl]
-      rw [hviewCons, hownCons, hview0, hown0]
-      omega
-    · have hviewCons : (id :: views).occurs j = views.occurs j := by
-        rw [List.occurs_cons]
-        have hidj : ¬ id = j := fun h => hji h.symm
-        rw [if_neg hidj, Nat.zero_add]
-      have hownCons : (id :: s.owned).occurs j = s.owned.occurs j := by
-        rw [List.occurs_cons]
-        have hidj : ¬ id = j := fun h => hji h.symm
-        rw [if_neg hidj, Nat.zero_add]
-      rw [hviewCons, hownCons]
-      exact hinv.2 j
+      · have hviewCons : (id :: views).occurs j = views.occurs j := by
+          rw [List.occurs_cons]
+          have hidj : ¬ id = j := fun h => hji h.symm
+          rw [if_neg hidj, Nat.zero_add]
+        have hownCons : (id :: s.owned).occurs j = s.owned.occurs j := by
+          rw [List.occurs_cons]
+          have hidj : ¬ id = j := fun h => hji h.symm
+          rw [if_neg hidj, Nat.zero_add]
+        rw [hviewCons, hownCons]
+        exact hinv.2.1 j
+    · simpa [Invocation.acquire] using hinv.2.2
   have hd' : s.bufferDescriptorAux (s.heap.length + 1) id = some d := hd
   obtain ⟨base, hbase, hb, hdEq⟩ :=
     Invocation.bufferDescriptorAux_memoryView_some (fuel := s.heap.length) hcell hmv hd'
@@ -1185,7 +1190,7 @@ theorem getBufferPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
   have hflagsNat : ((PyBUF_CONTIG_RO : Int)).toNat = PyBUF_CONTIG_RO := by decide
   refine ⟨⟨Ptr.objPtr id, (mv.length : Int),
       Mem.ofInvocationBuffers (s.acquire id) (id :: views)⟩,
-    ?_, rfl, rfl, rfl, himg', ?_, hlen, hptr⟩
+    ?_, rfl, rfl, rfl, himg', ?_, hlen, hptr, ?_, ?_⟩
   · have hop : (imageOps kindOf).getBuffer (Mem.ofInvocationBuffers s views)
         (Ptr.objPtr id) =
         sampleGetBuffer (Mem.ofInvocationBuffers s views) (Ptr.objPtr id) := by
@@ -1196,6 +1201,12 @@ theorem getBufferPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
     show s.acquireBuffer id ((tok : Int)).toNat ((PyBUF_CONTIG_RO : Int)).toNat d =
       s.acquireBuffer id tok PyBUF_CONTIG_RO d
     rw [htokNat, hflagsNat]
+  · unfold objectGetBuffer
+    refine ⟨Int.natCast_nonneg tok, hinv.2.2, hlive, hnotown, rfl, ?_⟩
+    rw [htokNat]
+    exact htok
+  · exact acquireBuffer_preserves_tokensNodup (s := s) (o := id) (tok := tok)
+      (flags := PyBUF_CONTIG_RO) (d := d) hinv.2.2 htok
 
 /-- A non-contiguous memoryview is refused with the exact `BufferError` class
 and a state change confined to the error slot. -/
@@ -1374,7 +1385,7 @@ private theorem releaseBuffer_realization_core {S : Singletons}
     ofInvocationPayload_cells_some hcell
   have hviewsPos : 0 < views.occurs id := by omega
   have hmemViews : id ∈ views := list_mem_of_occurs_pos_c3 hviewsPos
-  have hcorr : views.occurs id ≤ s.owned.occurs id := hinv.2 id
+  have hcorr : views.occurs id ≤ s.owned.occurs id := hinv.2.1 id
   have hownedPos : 0 < s.owned.occurs id := by omega
   have hmemOwn : id ∈ s.owned := list_mem_of_occurs_pos_c3 hownedPos
   have hbor : cell.borrows ≠ 0 := by
@@ -1395,17 +1406,18 @@ private theorem releaseBuffer_realization_core {S : Singletons}
     by_cases hji : j = id
     · subst hji
       rw [List.occurs_removeFirstOwned hmemViews, List.occurs_removeFirstOwned hmemOwn]
-      have hle := hinv.2 j
+      have hle := hinv.2.1 j
       omega
     · rw [List.occurs_removeFirstOwned_of_ne (l := views) (o := id) (x := j) hji,
         List.occurs_removeFirstOwned_of_ne (l := s.owned) (o := id) (x := j) hji]
-      exact hinv.2 j
+      exact hinv.2.1 j
   refine ⟨Mem.ofInvocationPayload (s.releaseOne id) (views.removeFirstOwned id),
-    ?_, rfl, ⟨hmultiRel, hcorr'⟩⟩
-  have hop : (imageOps kindOf).releaseBuffer (Mem.ofInvocationPayload s views)
-      (Ptr.objPtr id) =
-      sampleReleaseBuffer (Mem.ofInvocationPayload s views) (Ptr.objPtr id) := rfl
-  rw [hop, hsample, himgEq]
+    ?_, rfl, ⟨hmultiRel, hcorr', ?_⟩⟩
+  · have hop : (imageOps kindOf).releaseBuffer (Mem.ofInvocationPayload s views)
+        (Ptr.objPtr id) =
+        sampleReleaseBuffer (Mem.ofInvocationPayload s views) (Ptr.objPtr id) := rfl
+    rw [hop, hsample, himgEq]
+  · simpa [Invocation.releaseOne] using hinv.2.2
 
 theorem releaseBufferPostOk_realization_oneView {S : Singletons} {E : Env}
     {s : Invocation} {views : List ObjId} {id : ObjId} {e : HeapObject}
@@ -1428,7 +1440,13 @@ theorem releaseBufferPostOk_realization_oneView {S : Singletons} {E : Env}
         ImageInvariant S (s.releaseBufferToken tok.toNat)
           (views.removeFirstOwned id) ∧
         (bufferRelease E).postOk s [.num tok] .null []
-          (s.releaseBufferToken tok.toNat) := by
+          (s.releaseBufferToken tok.toNat) ∧
+        (bufferRelease E).pre s [.num tok] ∧
+        (s.releaseBufferToken tok.toNat).tokensNodup ∧
+        (∀ b' ∈ s.buffers, b'.token = tok.toNat → b' = b) ∧
+        b ∉ (s.releaseBufferToken tok.toNat).buffers ∧
+        (s.releaseBufferToken tok.toNat).buffers =
+          s.buffers.filter (fun x => decide (x.token ≠ tok.toNat)) := by
   dsimp only
   obtain ⟨m', hrel, hm', himg⟩ :=
     releaseBuffer_realization_core kindOf hinv hcell (by omega) herr hsurv
@@ -1445,12 +1463,18 @@ theorem releaseBufferPostOk_realization_oneView {S : Singletons} {E : Env}
     simp only [releaseBufferToken_heap htok, releaseBufferToken_owned htok, hview]
   have himgTok : ImageInvariant S (s.releaseBufferToken tok.toNat)
       (views.removeFirstOwned id) := by
-    refine ⟨releaseBufferToken_multiSafe hinv.1 htok hownB herrB, ?_⟩
-    intro j
-    have hvc := himg.2 j
-    rw [releaseBufferToken_owned htok, hview]
-    exact hvc
-  refine ⟨m', hrel, ?_, himgTok, ?_⟩
+    refine ⟨releaseBufferToken_multiSafe hinv.1 htok hownB herrB, ?_, ?_⟩
+    · intro j
+      have hvc := himg.2.1 j
+      rw [releaseBufferToken_owned htok, hview]
+      exact hvc
+    · exact releaseBufferToken_preserves_tokensNodup hinv.2.2
+  have hpreR : (bufferRelease E).pre s [.num tok] := by
+    unfold bufferRelease
+    exact ⟨hnonneg, hinv.2.2, b, htok, hownB, herrB⟩
+  have hex := bufferRelease_exact_single_record hinv.2.2 htok hownB
+  refine ⟨m', hrel, ?_, himgTok, ?_, hpreR, himgTok.2.2, hex.1, hex.2.2.1,
+    hex.2.2.2.1⟩
   · rw [hm', hmemRel]
   · unfold bufferRelease
     exact ⟨hnonneg, b, htok, hownB, herrB, rfl, rfl, rfl⟩
@@ -1475,11 +1499,17 @@ theorem releaseBufferOnePostOk_realization {S : Singletons} {E : Env}
         ImageInvariant S (s.releaseBufferToken tok.toNat)
           (views.removeFirstOwned id) ∧
         (bufferReleaseOne E).postOk s [.num tok] .null []
-          (s.releaseBufferToken tok.toNat) := by
+          (s.releaseBufferToken tok.toNat) ∧
+        (bufferReleaseOne E).pre s [.num tok] ∧
+        (s.releaseBufferToken tok.toNat).tokensNodup ∧
+        (∀ b' ∈ s.buffers, b'.token = tok.toNat → b' = b) ∧
+        b ∉ (s.releaseBufferToken tok.toNat).buffers ∧
+        (s.releaseBufferToken tok.toNat).buffers =
+          s.buffers.filter (fun x => decide (x.token ≠ tok.toNat)) := by
   dsimp only
   obtain ⟨m', hrel, hm', himg⟩ :=
     releaseBuffer_realization_core kindOf hinv hcell hviews herr hsurv
-  have hcorr : views.occurs id ≤ s.owned.occurs id := hinv.2 id
+  have hcorr : views.occurs id ≤ s.owned.occurs id := hinv.2.1 id
   have hownedPos : 0 < s.owned.occurs id := by omega
   have hmemOwn : id ∈ s.owned := list_mem_of_occurs_pos_c3 hownedPos
   have hownB : b.viewObj ∈ s.owned := by rw [hview]; exact hmemOwn
@@ -1492,12 +1522,18 @@ theorem releaseBufferOnePostOk_realization {S : Singletons} {E : Env}
     simp only [releaseBufferToken_heap htok, releaseBufferToken_owned htok, hview]
   have himgTok : ImageInvariant S (s.releaseBufferToken tok.toNat)
       (views.removeFirstOwned id) := by
-    refine ⟨releaseBufferToken_multiSafe hinv.1 htok hownB herrB, ?_⟩
-    intro j
-    have hvc := himg.2 j
-    rw [releaseBufferToken_owned htok, hview]
-    exact hvc
-  refine ⟨m', hrel, ?_, himgTok, ?_⟩
+    refine ⟨releaseBufferToken_multiSafe hinv.1 htok hownB herrB, ?_, ?_⟩
+    · intro j
+      have hvc := himg.2.1 j
+      rw [releaseBufferToken_owned htok, hview]
+      exact hvc
+    · exact releaseBufferToken_preserves_tokensNodup hinv.2.2
+  have hpreR : (bufferReleaseOne E).pre s [.num tok] := by
+    unfold bufferReleaseOne
+    exact ⟨hnonneg, hinv.2.2, b, htok, hownB, herrB⟩
+  have hex := bufferRelease_exact_single_record hinv.2.2 htok hownB
+  refine ⟨m', hrel, ?_, himgTok, ?_, hpreR, himgTok.2.2, hex.1, hex.2.2.1,
+    hex.2.2.2.1⟩
   · rw [hm', hmemRel]
   · unfold bufferReleaseOne
     exact ⟨hnonneg, b, htok, hownB, herrB, rfl, rfl, rfl⟩

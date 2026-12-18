@@ -369,8 +369,9 @@ theorem witness_getBuffer_pre :
     (objectGetBuffer pinnedEnv).pre bufferWitnessInvocation
       [.obj (some 11), .num 7, .num 8] := by
   unfold objectGetBuffer
-  refine ⟨by decide, rfl, by simp [bufferWitnessInvocation], rfl, ?_⟩
-  simp [lookupBufferToken, lookupBufferTokenList, bufferWitnessInvocation]
+  refine ⟨by decide, ?_, rfl, by simp [bufferWitnessInvocation], rfl, ?_⟩
+  · simp [Invocation.tokensNodup, bufferWitnessInvocation]
+  · simp [lookupBufferToken, lookupBufferTokenList, bufferWitnessInvocation]
 
 theorem witness_getBuffer_post :
     (objectGetBuffer pinnedEnv).postOk bufferWitnessInvocation
@@ -399,8 +400,12 @@ theorem witness_bufferRelease_pre :
     (bufferRelease pinnedEnv).pre
       (bufferWitnessInvocation.acquireBuffer 11 7 8 bufferWitnessDescriptor) [.num 7] := by
   unfold bufferRelease
-  exact ⟨by decide, { token := 7, viewObj := 11, descriptor := bufferWitnessDescriptor, flags := 8 },
-    witness_acquired_token_lookup, witness_acquired_owned, witness_acquired_err⟩
+  let w : BufferExport :=
+    { token := 7, viewObj := 11, descriptor := bufferWitnessDescriptor, flags := 8 }
+  refine ⟨by decide, ?_, w, witness_acquired_token_lookup,
+    witness_acquired_owned, witness_acquired_err⟩
+  simp [Invocation.tokensNodup, Invocation.acquireBuffer, Invocation.acquire,
+    bufferWitnessInvocation]
 
 theorem witness_bufferRelease_post :
     (bufferRelease pinnedEnv).postOk

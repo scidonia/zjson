@@ -279,10 +279,11 @@ theorem witness_buffer_acquire_release :
   have hpreG : (objectGetBuffer pinnedEnv).pre bufferCheckInvocation
       [.obj (some 12), .num 7, .num (PyBUF_CONTIG_RO : Int)] := by
     unfold objectGetBuffer
-    refine ⟨by decide, hlive12, hnotown12, rfl, ?_⟩
-    have hnat : ((7 : Int)).toNat = 7 := by decide
-    rw [hnat]
-    exact htok0
+    refine ⟨by decide, ?_, hlive12, hnotown12, rfl, ?_⟩
+    · simp [Invocation.tokensNodup, bufferCheckInvocation]
+    · have hnat : ((7 : Int)).toNat = 7 := by decide
+      rw [hnat]
+      exact htok0
   have hpostG : (objectGetBuffer pinnedEnv).postOk bufferCheckInvocation
       [.obj (some 12), .num 7, .num (PyBUF_CONTIG_RO : Int)]
       (.int 0)
@@ -340,10 +341,14 @@ theorem witness_buffer_acquire_release :
       (bufferCheckInvocation.acquireBuffer 12 7 PyBUF_CONTIG_RO
         bufferCheckMemoryViewDescriptor) [.num 7] := by
     unfold bufferRelease
-    refine ⟨(by decide : (0 : Int) ≤ 7), ?_⟩
-    exact ⟨{ token := 7, viewObj := 12,
-              descriptor := bufferCheckMemoryViewDescriptor,
-              flags := PyBUF_CONTIG_RO }, htok1, howned12, herr12⟩
+    let w : BufferExport :=
+      { token := 7, viewObj := 12,
+        descriptor := bufferCheckMemoryViewDescriptor,
+        flags := PyBUF_CONTIG_RO }
+    refine ⟨(by decide : (0 : Int) ≤ 7), ?_, ?_⟩
+    · simp [Invocation.tokensNodup, Invocation.acquireBuffer, Invocation.acquire,
+        bufferCheckInvocation]
+    · exact ⟨w, htok1, howned12, herr12⟩
   have hpostR : (bufferRelease pinnedEnv).postOk
       (bufferCheckInvocation.acquireBuffer 12 7 PyBUF_CONTIG_RO
         bufferCheckMemoryViewDescriptor) [.num 7] .null []

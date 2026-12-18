@@ -1150,7 +1150,7 @@ def objectGetBuffer (E : Env) : Contract where
   hyp := True
   pre := fun s a => match a with
     | [.obj (some o), .num tokI, .num flagsI] =>
-        0 ≤ tokI ∧ s.heap.live o = true ∧ o ∉ s.owned ∧
+        0 ≤ tokI ∧ s.tokensNodup ∧ s.heap.live o = true ∧ o ∉ s.owned ∧
         flagsI = (PyBUF_CONTIG_RO : Int) ∧
         lookupBufferToken s tokI.toNat = none
     | _ => False
@@ -1199,7 +1199,7 @@ def bufferRelease (E : Env) : Contract where
   hyp := True
   pre := fun s a => match a with
     | [.num tokI] =>
-        0 ≤ tokI ∧ ∃ b, lookupBufferToken s tokI.toNat = some b ∧
+        0 ≤ tokI ∧ s.tokensNodup ∧ ∃ b, lookupBufferToken s tokI.toNat = some b ∧
           b.viewObj ∈ s.owned ∧ b.viewObj ∉ s.errRefs
     | _ => False
   postOk := fun s a r out t => match a with
@@ -1212,7 +1212,7 @@ def bufferRelease (E : Env) : Contract where
 
 theorem bufferRelease_pre_exact {E : Env} {s : Invocation} {tok : Int} :
     (bufferRelease E).pre s [.num tok] ↔
-      0 ≤ tok ∧ ∃ b, lookupBufferToken s tok.toNat = some b ∧
+      0 ≤ tok ∧ s.tokensNodup ∧ ∃ b, lookupBufferToken s tok.toNat = some b ∧
         b.viewObj ∈ s.owned ∧ b.viewObj ∉ s.errRefs := by
   unfold bufferRelease
   rfl
@@ -2085,7 +2085,7 @@ theorem getBuffer_contract_safe {S : Singletons} {E : Env} {s t : Invocation}
       r out t) :
     Invocation.Safe S t ∧ BufferInvariant t := by
   dsimp [objectGetBuffer] at hpre hpost
-  obtain ⟨-, hlive, hown, -, htok⟩ := hpre
+  obtain ⟨-, -, hlive, hown, -, htok⟩ := hpre
   obtain ⟨-, -, d, hd, hcontig, -, -, ht⟩ := hpost
   subst ht
   refine ⟨?_, ?_⟩

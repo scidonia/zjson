@@ -5,11 +5,11 @@ The strengthened C3 contracts tie `PyByteArray_AsString` and
 `PyByteArray_Size` to the concrete `.byteArray` cell and its exact pointer and
 length, and tie `PyObject_GetBuffer` to the resolved contiguous descriptor with
 exact pointer, length and `PyBUF_CONTIG_RO` flags.  The strengthened
-`PyBuffer_Release` post only names a scalar token and moves to
-`releaseBufferToken` for that token; because the contract does not require
-unique tokens, it does not establish exact single-record removal or unique
-token provenance (the residual `arbitraryC3Token` wall in `RawPayloadBridge`).
-The remaining bytes/unicode arbitrary-pointer walls live in `BoundaryWalls`,
+`PyBuffer_Release` post names a scalar token and moves to `releaseBufferToken`
+for that token; the strengthened contract requires a unique-token ledger
+(`Invocation.tokensNodup`), and `BufferTokenProvenance` proves exact
+single-record removal and uniqueness preservation.  The remaining
+bytes/unicode arbitrary-pointer walls live in `BoundaryWalls`,
 and the `InputOps.Admissible` span/length clause correspondence is in
 `C3Interface`.
 -/
@@ -65,10 +65,10 @@ theorem objectGetBuffer_raw_len_exact {E : Env} {s : Invocation}
   objectGetBuffer_post_exact
 
 /-- Every successful `PyBuffer_Release` post for scalar token `tok` moves to
-`s.releaseBufferToken tok.toNat`, and two successful posts for the same token
-agree on that state.  This is only the post-state equality: without a
-token-uniqueness hypothesis the contract does not establish that exactly one
-active recording is removed (the residual `arbitraryC3Token` wall). -/
+`releaseBufferToken tok.toNat`, and two successful posts for the same token
+agree on that state.  The contract precondition now carries the unique-token
+ledger (`Invocation.tokensNodup`), and `BufferTokenProvenance` establishes
+exact single-record removal from that precondition. -/
 theorem bufferRelease_token_post_eq {E : Env} {s t u u' : Invocation}
     {tok : Int} {r r' : ApiResult} {out out' : List Arg}
     (hpost : (bufferRelease E).postOk s [.num tok] r out t)
@@ -83,8 +83,8 @@ theorem bufferRelease_token_post_eq {E : Env} {s t u u' : Invocation}
 
 /-- After a `PyObject_GetBuffer` acquisition of token `tok`, a
 `PyBuffer_Release` of that token moves to `releaseBufferToken` and leaves no
-ledger record carrying that token; the filter removes every matching record,
-which need not be unique (the residual `arbitraryC3Token` wall). -/
+ledger record carrying that token; under the unique-token contract
+precondition the matching record is unique. -/
 theorem objectGetBuffer_release_targets_token {E : Env}
     {s t u : Invocation} {o : ObjId} {tok flags : Int}
     {r r' : ApiResult} {out out' : List Arg}
