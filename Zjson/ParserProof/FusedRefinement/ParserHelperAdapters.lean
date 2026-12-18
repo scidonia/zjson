@@ -267,29 +267,72 @@ private theorem parserInv_of_pushCached_call {S : Singletons} {A : AllocOp}
   rw [hcall] at hres
   exact hres.1
 
-/-! ## Literal-run contracts beyond the source contract -/
+/-! ## Literal-run post-state contracts -/
 
-/-- The two `ParserInv` components of a run post-state that the source
-contract does not expose through `RunCore`/`RunPushed`: key-cache validity
+/-- The two `ParserInv` components of a run post-state: key-cache validity
 against the post-run invocation and the combined tracked-plus-key-cache
-ownership bound.  This is a caller obligation for the literal-run adapter; the
-`parseLiteralRun`/`Parser.run` refinement row stays open until a strengthened
-source contract discharges it. -/
+ownership bound.  `literalRunKeyCachePost_of_run` derives both from the
+strengthened `RunCore`/`RunPushed` summaries and the pre-run `ParserInv`. -/
 def LiteralRunKeyCachePost (S : Singletons) (s : ParserState)
     (st' : FusedDomState) : Prop :=
   KeyCacheValid S s.keyCache st'.base.refs.inv ∧
     ∀ o, st'.trackedOccurs o + s.keyCache.ids.occurs o ≤
       st'.base.refs.inv.owned.occurs o
 
-/-- Lift `LiteralRunKeyCachePost` across the source run outcomes; `outOfFuel`
-is unreachable under the run contract and carries no obligation. -/
-def LiteralRunMethodKeyCachePost (S : Singletons) (s : ParserState)
-    (out : ParseMethodOutcome) : Prop :=
-  match out with
-  | .outOfFuel _ _ _ _ => True
-  | .ok _ st' _ _ => LiteralRunKeyCachePost S s st'
-  | .refused _ st' _ _ => LiteralRunKeyCachePost S s st'
-  | .noMemory _ st' _ _ => LiteralRunKeyCachePost S s st'
+private theorem filterMap_some_id (p : List ObjId) :
+    (p.map (some : ObjId → Option ObjId)).filterMap id = p := by
+  induction p with
+  | nil => rfl
+  | cons a t ih => simp [ih]
+
+private theorem runPushed_trackedOccurs {st st' : FusedDomState}
+    {pushed : List ObjId} (hp : RunPushed st st' pushed)
+    (hroot : st'.base.refs.root = st.base.refs.root)
+    (hkey : st'.base.keyCache = st.base.keyCache) (o : ObjId) :
+    st'.trackedOccurs o = st.trackedOccurs o + pushed.occurs o := by
+  rw [parserDom_trackedOccurs_eq_components st' o,
+    parserDom_trackedOccurs_eq_components st o]
+  have hstack : st'.base.refs.stackIds.occurs o =
+      st.base.refs.stackIds.occurs o + pushed.occurs o := by
+    unfold FusedRefs.stackIds
+    rw [hp.1, List.filterMap_append, parserDom_occurs_append,
+      filterMap_some_id pushed]
+  rw [hstack, hroot, hkey]
+  omega
+
+/-- The post-run key-cache validity and combined ownership bound follow from
+the strengthened `RunCore`/`RunPushed` facts and the pre-run `ParserInv`. -/
+theorem literalRunKeyCachePost_of_run {S : Singletons} {s : ParserState}
+    (hinv : ParserInv S s) {st' : FusedDomState} {m' : Mem}
+    {pushed : List ObjId}
+    (hcore : RunCore S s.snk s.mem st' m')
+    (hpushed : RunPushed s.snk st' pushed) :
+    LiteralRunKeyCachePost S s st' := by
+  have hmulti : Invocation.MultiSafe S st'.base.refs.inv := hcore.2.2.1
+  have hroot : st'.base.refs.root = s.snk.base.refs.root :=
+    hcore.2.2.2.2.1
+  have hkcslot : st'.base.keyCache = s.snk.base.keyCache :=
+    hcore.2.2.2.2.2.1
+  have herrEq : st'.base.refs.inv.errRefs =
+      s.snk.base.refs.inv.errRefs := hcore.2.2.2.2.2.2
+  have hocc := hpushed.2
+  have hkv : KeyCacheValid S s.keyCache st'.base.refs.inv := by
+    refine parserDom_keyCacheValid_congr_inv (hv := hinv.keyCacheValid)
+      (hsafe := hmulti) ?_ ?_
+    · intro o
+      have hc := hinv.combinedOwned o
+      have hown := hocc o
+      omega
+    · intro o ho hmem
+      rw [herrEq] at hmem
+      exact hinv.keyCacheValid.err_disjoint o ho hmem
+  refine ⟨hkv, ?_⟩
+  intro o
+  have htr := runPushed_trackedOccurs hpushed hroot hkcslot o
+  have hc := hinv.combinedOwned o
+  have hown := hocc o
+  rw [htr, hown]
+  omega
 
 private theorem literalRunTraceAux_ok_gt (bs : Bytes)
     (objTrue objFalse objNull : ObjId) :
@@ -552,18 +595,14 @@ private theorem parseLiteralRunAdapter_ok_gt {S : Singletons} {A : AllocOp}
       cases h
 
 /-- The closed `parseLiteralRun` source slice adapted from `s` satisfies
-`LiteralCallSpec`, given the cached-literal liveness of the source run contract
-and the caller obligation `hkey` for the run post-state facts not exposed by
-`RunCore`/`RunPushed`.  This is an intermediate obligation and does not close
-the `Parser.run`/`parseLiteralRun` row by itself. -/
+`LiteralCallSpec`, given the cached-literal liveness of the source run contract;
+the post-run key-cache and combined-ownership facts follow from the strengthened
+`RunCore`/`RunPushed` summaries. -/
 theorem parseLiteralRunAdapter_spec {S : Singletons} {A : AllocOp}
     (hA : A.Admissible) {s : ParserState} (hinv : ParserInv S s)
     (hstart : s.i < s.n) (hframes : s.snk.base.frames ≠ [])
     (objTrue objFalse objNull : ObjId)
-    (hlive : CachedLiteralsLive s.snk objTrue objFalse objNull)
-    (hkey : LiteralRunMethodKeyCachePost S s
-      (parseLiteralRunSource A s.doc s.i s.snk s.mem s.refusal
-        objTrue objFalse objNull)) :
+    (hlive : CachedLiteralsLive s.snk objTrue objFalse objNull) :
     LiteralCallSpec S s (parseLiteralRunAdapter A objTrue objFalse objNull s) := by
   have hstartDoc : s.i < s.doc.size := by
     rw [← hinv.docShape]
@@ -595,11 +634,8 @@ theorem parseLiteralRunAdapter_spec {S : Singletons} {A : AllocOp}
       have hcurLe : cur ≤ s.n := by
         rw [hinv.docShape]
         exact hcurLeDoc
-      have hkcPost : LiteralRunKeyCachePost S s st' := by
-        have hk := hkey
-        simp only [hres] at hk
-        simpa [LiteralRunMethodKeyCachePost] using hk
-      obtain ⟨hkv, hcomb⟩ := hkcPost
+      obtain ⟨hkv, hcomb⟩ :=
+        literalRunKeyCachePost_of_run (S := S) (s := s) hinv hcore hpushed
       have hwm : ParserRefusalWellFormed
           { s with i := cur, snk := st', mem := m', refusal := ref' } := by
         simpa [ParserRefusalWellFormed, href] using hinv.refusalWellFormed
@@ -640,11 +676,8 @@ theorem parseLiteralRunAdapter_spec {S : Singletons} {A : AllocOp}
       have hcurGe : s.i ≤ cur := by
         rw [hcurStart]
         exact Nat.le_refl s.i
-      have hkcPost : LiteralRunKeyCachePost S s st' := by
-        have hk := hkey
-        simp only [hres] at hk
-        simpa [LiteralRunMethodKeyCachePost] using hk
-      obtain ⟨hkv, hcomb⟩ := hkcPost
+      obtain ⟨hkv, hcomb⟩ :=
+        literalRunKeyCachePost_of_run (S := S) (s := s) hinv hcore hpushed
       have hwm : ParserRefusalWellFormed
           { s with i := cur, snk := st', mem := m', refusal := ref' } := by
         have hwm' : ParserRefusalWellFormed { s with refusal := badLiteralRefusal off } := by
@@ -677,11 +710,8 @@ theorem parseLiteralRunAdapter_spec {S : Singletons} {A : AllocOp}
       have hcurGe : s.i ≤ cur := by
         rw [hcurStart]
         exact Nat.le_refl s.i
-      have hkcPost : LiteralRunKeyCachePost S s st' := by
-        have hk := hkey
-        simp only [hres] at hk
-        simpa [LiteralRunMethodKeyCachePost] using hk
-      obtain ⟨hkv, hcomb⟩ := hkcPost
+      obtain ⟨hkv, hcomb⟩ :=
+        literalRunKeyCachePost_of_run (S := S) (s := s) hinv hcore hpushed
       have hwm : ParserRefusalWellFormed
           { s with i := cur, snk := st', mem := m', refusal := ref' } := by
         simpa [ParserRefusalWellFormed, href] using hinv.refusalWellFormed
@@ -697,15 +727,10 @@ theorem parseLiteralRunAdapter_spec {S : Singletons} {A : AllocOp}
       · intro t ht
         cases ht
 
-/-- Singleton-specialized `parseLiteralRun` adapter contract with the run
-post-state key-cache hypothesis left explicit as a caller obligation; the
-parser row remains open. -/
+/-- Singleton-specialized `parseLiteralRun` adapter contract. -/
 theorem parseLiteralRunAdapter_singletons {S : Singletons} {A : AllocOp}
     (hA : A.Admissible) {s : ParserState} (hinv : ParserInv S s)
-    (hstart : s.i < s.n) (hframes : s.snk.base.frames ≠ [])
-    (hkey : LiteralRunMethodKeyCachePost S s
-      (parseLiteralRunSource A s.doc s.i s.snk s.mem s.refusal
-        S.true S.false S.none)) :
+    (hstart : s.i < s.n) (hframes : s.snk.base.frames ≠ []) :
     LiteralCallSpec S s (parseLiteralRunAdapter A S.true S.false S.none s) := by
   have hms : Invocation.MultiSafe S s.snk.base.refs.inv := hinv.dom.valid.1.1
   have hwf : s.snk.base.refs.inv.heap.WellFormed S := hms.1
@@ -721,7 +746,7 @@ theorem parseLiteralRunAdapter_singletons {S : Singletons} {A : AllocOp}
     ⟨hliveOf hwf.singleton_true, hliveOf hwf.singleton_false,
       hliveOf hwf.singleton_none⟩
   exact parseLiteralRunAdapter_spec (S := S) (A := A) hA hinv hstart hframes
-    S.true S.false S.none hlive hkey
+    S.true S.false S.none hlive
 
 /-! ## `HelperOutcomeSpec` derivations -/
 
@@ -786,20 +811,15 @@ theorem parseLiteralAdapter_helperOutcome {S : Singletons} {A : AllocOp}
   literalCallSpec_helperOutcome
     (parseLiteralAdapter_spec hA hinv hstart objTrue objFalse objNull hlive)
 
-/-- The concrete `parseLiteralRun` adapter helper outcome.  `hkey` remains a
-caller obligation: the source run contract alone does not supply the post-run
-key-cache/combined-ownership facts. -/
+/-- The concrete `parseLiteralRun` adapter helper outcome. -/
 theorem parseLiteralRunAdapter_helperOutcome {S : Singletons} {A : AllocOp}
     (hA : A.Admissible) {s : ParserState} (hinv : ParserInv S s)
     (hstart : s.i < s.n) (hframes : s.snk.base.frames ≠ [])
     (objTrue objFalse objNull : ObjId)
-    (hlive : CachedLiteralsLive s.snk objTrue objFalse objNull)
-    (hkey : LiteralRunMethodKeyCachePost S s
-      (parseLiteralRunSource A s.doc s.i s.snk s.mem s.refusal
-        objTrue objFalse objNull)) :
+    (hlive : CachedLiteralsLive s.snk objTrue objFalse objNull) :
     HelperOutcomeSpec s (parseLiteralRunAdapter A objTrue objFalse objNull s) :=
   literalCallSpec_helperOutcome
     (parseLiteralRunAdapter_spec hA hinv hstart hframes
-      objTrue objFalse objNull hlive hkey)
+      objTrue objFalse objNull hlive)
 
 end Zjson.ParserProof.FusedRefinement
