@@ -2,25 +2,25 @@ flowchart TD
  subgraph done["Complete"]
   D0["Proof corpus in zjson"]:::done
   D1["Lean tooling pin + theorem check"]:::done
-  D2["Parser closures: 17 walls remain (validUtf8 closed)"]:::done
-  D3["Z0 closures: 8 walls remain (parser.run closed)"]:::done
-  D4["Memory closures: raw/C3 = 0"]:::done
-  D5["W10ReleaseGate: current-tree wheel, Lean check, tests/audit, performance passed"]:::done
+  D2["Parser closures (17 walls remain)"]:::done
+  D3["Z0 closures (8 walls remain)"]:::done
+  D4["Memory closures: raw/C3 = 0, KeyCache closed (1 builder wall remains)"]:::done
+  D5["ShippedRefinement: conditional refinement interface"]:::done
+  D6["ShippedMemorySafety: conditional memory-safety certificate"]:::done
+  D7["W10ReleaseGate: wheel, Lean check, tests/audit, performance verification"]:::done
  end
 
- subgraph walls["Active wall closure (parallel, disjoint modules)"]
-  W0["W11Parser: remaining 17 parser source walls"]:::active
-  W1["W11Z0: remaining 8 Z0 feature walls (float, layout, extern)"]:::active
-  W2["W11Memory: remaining 2 builder walls (KeyCache, tiny_materialize)"]:::active
-  W3["W11Encoder: remaining 1 encoder wall + 4 float gaps"]:::active
+ subgraph active["Active wall closure"]
+  A0["W11Encoder: remaining encoder/CPython wall + 4 float gaps"]:::active
  end
 
- subgraph downstream["Active downstream lanes (conditional, parallel)"]
-  A0["W10DownstreamRefinement: refinement + materialize interface"]:::active
-  A1["W10DownstreamMemSafety: memory-safety interface parameterized by walls + X3-X5"]:::active
+ subgraph queued["Queued wall closure (not yet active)"]
+  Q0["Parser source walls (17)"]:::blocked
+  Q1["Z0 feature walls (8): float, layout/CPython, extern"]:::blocked
+  Q2["Builder/input wall (1): zigolean_tiny_materialize"]:::blocked
  end
 
- subgraph blocked["Blocked on both tracks"]
+ subgraph blocked["Blocked"]
   U["Unconditional shipped correctness + memory-safety theorem"]:::blocked
   R["Final release sign-off"]:::blocked
  end
@@ -31,30 +31,26 @@ flowchart TD
   X3["libc / allocator / machine semantics (X5)"]:::external
  end
 
- D0 --> W0
- D0 --> W1
- D0 --> W2
- D0 --> W3
- D1 --> W0
- D1 --> W1
- D1 --> W2
- D1 --> W3
  D0 --> A0
  D1 --> A0
- D0 --> A1
- D1 --> A1
+ D0 --> D5
+ D1 --> D5
+ D0 --> D6
+ D1 --> D6
+ D0 --> D7
+ D1 --> D7
 
- W0 --> U
- W1 --> U
- W2 --> U
- W3 --> U
  A0 --> U
- A1 --> U
+ Q0 --> U
+ Q1 --> U
+ Q2 --> U
+ D5 --> U
+ D6 --> U
  X1 --> U
  X2 --> U
  X3 --> U
  U --> R
- D5 --> R
+ D7 --> R
 
  classDef done fill:#173d2b,stroke:#4ade80,color:#e6edf5
  classDef active fill:#3b2f12,stroke:#fbbf24,color:#e6edf5

@@ -7,28 +7,28 @@ digraph ZjsonTasks {
   label="Complete"; style="rounded,filled"; fillcolor="#101a16"; color="#2f6b4f"; fontcolor="#86efac"; fontsize=13;
   D0 [label="Proof corpus in zjson\nE1–E4, C1–C7, D1–D2, L1–L2, Z0, M1", fillcolor="#173d2b", color="#4ade80"];
   D1 [label="Lean tooling pin + theorem check", fillcolor="#173d2b", color="#4ade80"];
-  D2 [label="Parser closures\n17 walls remain (validUtf8 closed)", fillcolor="#173d2b", color="#4ade80"];
-  D3 [label="Z0 closures\n8 walls remain (parser.run closed)", fillcolor="#173d2b", color="#4ade80"];
-  D4 [label="Memory closures\nraw/C3 = 0", fillcolor="#173d2b", color="#4ade80"];
-  D5 [label="W10ReleaseGate\ncurrent-tree wheel, Lean check,\ntests/audit, performance passed", fillcolor="#173d2b", color="#4ade80"];
+  D2 [label="Parser closures\n17 walls remain", fillcolor="#173d2b", color="#4ade80"];
+  D3 [label="Z0 closures\n8 walls remain", fillcolor="#173d2b", color="#4ade80"];
+  D4 [label="Memory closures\nraw/C3 = 0, KeyCache closed\n1 builder wall remains", fillcolor="#173d2b", color="#4ade80"];
+  D5 [label="ShippedRefinement\nconditional refinement interface", fillcolor="#173d2b", color="#4ade80"];
+  D6 [label="ShippedMemorySafety\nconditional memory-safety certificate", fillcolor="#173d2b", color="#4ade80"];
+  D7 [label="W10ReleaseGate\nwheel, Lean check,\ntests/audit, performance verification", fillcolor="#173d2b", color="#4ade80"];
  }
 
- subgraph cluster_walls {
-  label="Active wall closure — parallel, disjoint modules"; style="rounded,filled"; fillcolor="#1d190e"; color="#9a7b1f"; fontcolor="#fbbf24"; fontsize=13;
-  W0 [label="W11Parser\nremaining 17 parser source walls", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
-  W1 [label="W11Z0\nremaining 8 Z0 feature walls\nfloat, layout, extern", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
-  W2 [label="W11Memory\nremaining 2 builder walls\nKeyCache, tiny_materialize", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
-  W3 [label="W11Encoder\nremaining 1 encoder wall\n+ 4 float gaps", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
+ subgraph cluster_active {
+  label="Active wall closure"; style="rounded,filled"; fillcolor="#1d190e"; color="#9a7b1f"; fontcolor="#fbbf24"; fontsize=13;
+  A0 [label="W11Encoder\nremaining encoder/CPython wall\n+ 4 float gaps", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
  }
 
- subgraph cluster_downstream {
-  label="Active downstream lanes — conditional, parallel"; style="rounded,filled"; fillcolor="#1d190e"; color="#9a7b1f"; fontcolor="#fbbf24"; fontsize=13;
-  A0 [label="W10DownstreamRefinement\nrefinement + materialize interface", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
-  A1 [label="W10DownstreamMemSafety\nmemory-safety interface parameterized\nby walls + X3–X5", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
+ subgraph cluster_queued {
+  label="Queued wall closure (not yet active)"; style="rounded,filled"; fillcolor="#14161b"; color="#3f4756"; fontcolor="#cbd5e1"; fontsize=13;
+  Q0 [label="Parser source walls (17)", fillcolor="#26262e", color="#64748b"];
+  Q1 [label="Z0 feature walls (8)\nfloat, layout/CPython, extern", fillcolor="#26262e", color="#64748b"];
+  Q2 [label="Builder/input wall (1)\nzigolean_tiny_materialize", fillcolor="#26262e", color="#64748b"];
  }
 
  subgraph cluster_blocked {
-  label="Blocked on both tracks"; style="rounded,filled"; fillcolor="#14161b"; color="#3f4756"; fontcolor="#cbd5e1"; fontsize=13;
+  label="Blocked"; style="rounded,filled"; fillcolor="#14161b"; color="#3f4756"; fontcolor="#cbd5e1"; fontsize=13;
   U [label="Unconditional shipped correctness\n+ memory-safety theorem", fillcolor="#26262e", color="#64748b", penwidth=1.6];
   R [label="Final release sign-off", fillcolor="#26262e", color="#64748b", penwidth=1.6];
  }
@@ -40,11 +40,13 @@ digraph ZjsonTasks {
   X3 [label="libc / allocator / machine semantics (X5)", fillcolor="#2b1d3d", color="#c084fc"];
  }
 
- D0 -> W0; D0 -> W1; D0 -> W2; D0 -> W3;
- D1 -> W0; D1 -> W1; D1 -> W2; D1 -> W3;
- D0 -> A0; D1 -> A0; D0 -> A1; D1 -> A1;
- W0 -> U; W1 -> U; W2 -> U; W3 -> U;
- A0 -> U; A1 -> U;
+ D0 -> A0; D1 -> A0;
+ D0 -> D5; D1 -> D5;
+ D0 -> D6; D1 -> D6;
+ D0 -> D7; D1 -> D7;
+ A0 -> U;
+ Q0 -> U; Q1 -> U; Q2 -> U;
+ D5 -> U; D6 -> U;
  X1 -> U [style=dashed]; X2 -> U [style=dashed]; X3 -> U [style=dashed];
- U -> R; D5 -> R;
+ U -> R; D7 -> R;
 }
