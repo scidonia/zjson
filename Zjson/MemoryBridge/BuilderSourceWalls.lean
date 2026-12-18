@@ -42,9 +42,12 @@ builder body has no residual source row in the parser wall manifest. The
 shipped `materializeInner` body remains in the parser wall manifest, and these
 contracts do not supply an unconditional M1 source-semantics theorem for it.
 `Fused.end` and `Fused.deinit` are closed by exact pins and source-level contracts
-and witnesses in `FusedDomEndContracts` and `FusedDomDeinitContracts`; `newUtf8String`,
-`KeyCache`, `newBigInt`, `newFloatLexeme` and `zigolean_tiny_materialize` are the
-remaining 5 wall rows.  `KeyCache` stays an exact wall because its
+and witnesses in `FusedDomEndContracts` and `FusedDomDeinitContracts`.  The three
+builder byte-conversion rows `newBigInt`, `newFloatLexeme` and `newUtf8String`
+are closed by exact source pins, source-level byte contracts, oracle/image
+provenance and concrete M1-backed witnesses in `BuilderByteSourceContracts`;
+`KeyCache` and `zigolean_tiny_materialize` are the remaining 2 wall rows.
+`KeyCache` stays an exact wall because its
 array-of-optional-struct aggregate layout and pointer fields have no
 source-derived layout or pointer-field semantics.  The rows below name the
 remaining missing source features; the `builderInputWallZ0Features` census lists
@@ -114,15 +117,23 @@ def closedBuilderJsonExtWalls : List String :=
 theorem closedBuilderJsonExtWalls_count :
     closedBuilderJsonExtWalls.length = 6 := by decide
 
+/-- The three builder byte-conversion constructors closed by exact source pins,
+source-level byte contracts and witnesses in `BuilderByteSourceContracts`. -/
+def closedBuilderByteConstructorWalls : List String :=
+  ["newBigInt", "newFloatLexeme", "newUtf8String"]
+
+theorem closedBuilderByteConstructorWalls_count :
+    closedBuilderByteConstructorWalls.length = 3 := by decide
+
 theorem builderInputWalls_nonempty : builderInputWalls.length > 0 := by
   decide
 
-theorem builderInputWalls_count : builderInputWalls.length = 5 := by
+theorem builderInputWalls_count : builderInputWalls.length = 2 := by
   decide
 
 /-- Exact Z0 source-model features still required by each remaining
 builder/input/parser wall row.  This is the residual feature census reported to
-the parser/source closure lane for the 5 anchored rows still in
+the parser/source closure lane for the 2 anchored rows still in
 `builderInputWalls`, aggregated in exact base order across the per-family
 modules. -/
 def builderInputWallZ0Features : List (String × List String) :=
@@ -136,7 +147,7 @@ theorem builderInputWallZ0Features_cover :
       builderInputWalls.map (fun w => w.symbol) := by decide
 
 theorem builderInputWallZ0Features_count :
-    builderInputWallZ0Features.length = 5 := by decide
+    builderInputWallZ0Features.length = 2 := by decide
 
 /-- The seven fused-builder method rows closed by the source contracts in
 `FusedDomContracts`, `FusedDomEndContracts` and `FusedDomDeinitContracts`. -/

@@ -78,7 +78,7 @@ def r4bObligations : List R4bObligation :=
   , ⟨"R4b-WALL-1", "refcounts", "external",
       "MultiRelease.c3_decRef_not_oneOccurrence / bufferRelease_token_oneOccurrence (one-occurrence discharge under token release; unique-token active-record removal remains the residual arbitraryC3Token wall)"⟩
   , ⟨"R4b-WALL-2", "ffiBoundary", "proved",
-      "C3Model.releaseOne_erases_cell_wall and BuilderSourceWalls.builderInputWalls (5 anchored rows after the refcount-lane, source-contract, builder-ownership, Unicode/Fused control, key-cache, JsonExt, FusedDom, FusedDomEnd and FusedDomDeinit closures; zigolean_tiny_materialize remains a wall)"⟩
+      "C3Model.releaseOne_erases_cell_wall and BuilderSourceWalls.builderInputWalls (2 anchored rows after the refcount-lane, source-contract, builder-ownership, Unicode/Fused control, key-cache, JsonExt, FusedDom, FusedDomEnd, FusedDomDeinit and BuilderByteSourceContracts closures; KeyCache and zigolean_tiny_materialize remain walls)"⟩
   , ⟨"R4b-WALL-3", "inputBuffer", "external",
       "lastReferenceRelease, arbitraryC3Pointer and arbitraryC3Token: RawPayloadBridge.rawPayload_release_preserves_cell versus C3Model.releaseOne_erases_cell_wall (the M1 source image decrements borrows while the CPython token model erases a last-reference cell); C3Model.getBufferPostOk_realization returns Ptr.objPtr id while the CPython post returns d.ptr = bufferPtrRepr d.dataOwner d.offset with RawPayloadBridge.rawPayload_getBuffer_realization assuming hptr rather than deriving pointer correspondence; and the API release contract does not require unique tokens while releaseBufferToken filters all matching ledger records, so exact active-record removal and unique token provenance are not established"⟩ ]
 
@@ -395,7 +395,7 @@ theorem witness_parser_alloc :
     exact ⟨[(1, .cpython)], rfl⟩
 
 theorem witness_source_walls :
-    0 < builderInputWalls.length ∧ builderInputWalls.length = 5 := by
+    0 < builderInputWalls.length ∧ builderInputWalls.length = 2 := by
   refine ⟨?_, builderInputWalls_count⟩
   rw [builderInputWalls_count]
   decide

@@ -1,12 +1,16 @@
 /-
-Non-closing prerequisite byte models for the builder constructor wall rows
-`newBigInt`, `newFloatLexeme` and `newUtf8String`.
+Prerequisite byte models for the builder constructors `newBigInt`,
+`newFloatLexeme` and `newUtf8String`.
 
-The five builder/input wall rows remain exact in the wall manifest.  This
-module is a model-level prerequisite: it states strengthened byte-oracle
+This module is a model-level prerequisite: it states strengthened byte-oracle
 denotations for the three constructors and proves memory-safety consequences
 (with the float sibling also carrying the ownership post), without claiming
-to discharge the CPython implementation or the source wall rows:
+to discharge the CPython implementation.  The source-level contracts that
+close the `newBigInt`, `newFloatLexeme` and `newUtf8String` rows against the
+M1 `Mem`/`Ptr` image live in `BuilderByteSourceContracts`; the two remaining
+builder/input wall rows are `KeyCache` and `zigolean_tiny_materialize`.
+
+The three prerequisite constructor models are:
 
 * `newBigInt` uses `parseDecimalLong` on the copied NUL-terminated C string;
   the model covers signed decimal digit runs and the 4300-digit limit, and the
@@ -19,11 +23,10 @@ to discharge the CPython implementation or the source wall rows:
   `PyFloat_FromDouble`.
 
 `cStringByteOracle` relates the cString scratch bytes to the copied document
-slice, but the CPython exact postconditions and the source-level wall rows are
-still assumptions to be discharged separately.  Witnesses cover model
-functions and inner call predicates; the `newBigInt` and `newFloatLexeme`
-source-level `cStringSource` success branch of `NewBigIntByteDenotes` /
-`NewFloatLexemeByteDenotes` is not instantiated by a witness here. -/
+slice, but the CPython exact postconditions are assumptions to be discharged
+separately.  Witnesses here cover model functions and inner call predicates;
+`BuilderByteSourceContracts` instantiates the source-level `cStringSource`
+success and failure branches with concrete M1 memory witnesses. -/
 import Zjson.MemoryBridge.BuilderSourceContracts
 import Zjson.MemoryBridge.BuilderLexemeContracts
 import Zjson.CPython.ConversionModel
