@@ -90,7 +90,7 @@ theorem witness_canonical_roundtrip_bool :
 
 theorem witness_wall_counts :
     wallCounts =
-      { parserSource := 17, z0Source := 8, builderInput := 2,
+      { parserSource := 17, z0Source := 8, builderInput := 1,
         encoderSource := 1, rawPayload := 0, floatGaps := 4 } :=
   wallCounts_exact
 
@@ -128,6 +128,7 @@ theorem witness_wall_counts :
 #print axioms memoryBridge_externalAssumptions_shape
 #print axioms memoryBridge_sourceSlices_count
 #print axioms memoryBridge_jsonExt_fusedExt_contracts
+#print axioms memoryBridge_keyCache_closed
 #print axioms LoadsBoundaryContract
 #print axioms loadsBoundary_preserves
 #print axioms loadsBoundary_parser_admissible_of_transition

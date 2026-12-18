@@ -46,12 +46,13 @@ and witnesses in `FusedDomEndContracts` and `FusedDomDeinitContracts`.  The thre
 builder byte-conversion rows `newBigInt`, `newFloatLexeme` and `newUtf8String`
 are closed by exact source pins, source-level byte contracts, oracle/image
 provenance and concrete M1-backed witnesses in `BuilderByteSourceContracts`;
-`KeyCache` and `zigolean_tiny_materialize` are the remaining 2 wall rows.
-`KeyCache` stays an exact wall because its
-array-of-optional-struct aggregate layout and pointer fields have no
-source-derived layout or pointer-field semantics.  The rows below name the
-remaining missing source features; the `builderInputWallZ0Features` census lists
-only the features those rows require (same exclusions as the C1d feature forms).
+`KeyCache` is closed by exact source pins, the supplied x86-64 declaration
+layout fact, the document-relative pointer codec, the byte-level slot/scalar
+validity model, the layout-level allocation/findKey/rememberKey/deinit
+simulations and concrete M1 witnesses in `KeyCacheClosure`;
+`zigolean_tiny_materialize` is the remaining 1 wall row.  The rows below name
+the remaining missing source features; the `builderInputWallZ0Features` census
+lists only the features those rows require (same exclusions as the C1d feature forms).
 -/
 import Zjson.MemoryBridge.BuilderSourceWalls.Types
 import Zjson.MemoryBridge.BuilderSourceWalls.DomConstructors
@@ -108,6 +109,15 @@ def closedBuilderCacheWalls : List String :=
 theorem closedBuilderCacheWalls_count :
     closedBuilderCacheWalls.length = 3 := by decide
 
+/-- The `KeyCache` declaration row closed by the exact pins, supplied x86-64
+layout fact, document-relative pointer codec, byte-level invariant,
+operation/deinit simulations and concrete M1 witnesses in `KeyCacheClosure`. -/
+def closedBuilderKeyCacheLayoutWalls : List String :=
+  ["KeyCache"]
+
+theorem closedBuilderKeyCacheLayoutWalls_count :
+    closedBuilderKeyCacheLayoutWalls.length = 1 := by decide
+
 /-- The six `zigolean_json_ext.zig` rows closed by the source pins,
 denotations and memory/reference contracts in `JsonExtSourceContracts`. -/
 def closedBuilderJsonExtWalls : List String :=
@@ -128,12 +138,12 @@ theorem closedBuilderByteConstructorWalls_count :
 theorem builderInputWalls_nonempty : builderInputWalls.length > 0 := by
   decide
 
-theorem builderInputWalls_count : builderInputWalls.length = 2 := by
+theorem builderInputWalls_count : builderInputWalls.length = 1 := by
   decide
 
 /-- Exact Z0 source-model features still required by each remaining
 builder/input/parser wall row.  This is the residual feature census reported to
-the parser/source closure lane for the 2 anchored rows still in
+the parser/source closure lane for the 1 anchored row still in
 `builderInputWalls`, aggregated in exact base order across the per-family
 modules. -/
 def builderInputWallZ0Features : List (String × List String) :=
@@ -147,7 +157,7 @@ theorem builderInputWallZ0Features_cover :
       builderInputWalls.map (fun w => w.symbol) := by decide
 
 theorem builderInputWallZ0Features_count :
-    builderInputWallZ0Features.length = 2 := by decide
+    builderInputWallZ0Features.length = 1 := by decide
 
 /-- The seven fused-builder method rows closed by the source contracts in
 `FusedDomContracts`, `FusedDomEndContracts` and `FusedDomDeinitContracts`. -/

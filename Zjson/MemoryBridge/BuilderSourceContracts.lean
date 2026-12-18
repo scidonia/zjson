@@ -28,7 +28,7 @@ closes `Fused.findKey`, `Fused.rememberKey` and `Fused.keyCache` over
 `zigolean_json_ext.zig` rows; `FusedExtSourceContracts` records a conditional
 ABI/call contract for `zigolean_tiny_materialize`, whose row remains because the
 shipped `zigolean_tiny_ext.zig` builder body has no residual parser-manifest
-row.  The canonical residual Z0 feature census for the remaining 2 rows is
+row.  The canonical residual Z0 feature census for the remaining 1 row is
 `BuilderSourceWalls.builderInputWallZ0Features`.
 -/
 import Zjson.MemoryBridge.DictMultiplicity
@@ -839,10 +839,11 @@ theorem witness_newUtf8String_denotation {S : Singletons} {E : Env}
 
 /-! ## Residual Z0 feature walls
 
-The canonical residual feature census for the remaining 2 wall rows lives in
+The canonical residual feature census for the remaining 1 wall row lives in
 `BuilderSourceWalls.builderInputWallZ0Features`; this module keeps only the
 source-level semantic contracts above, while `RefcountLane` carries the
-refcount-lane closures, `FusedCacheContracts` carries the key-cache closures,
+refcount-lane closures, `FusedCacheContracts` and `KeyCacheClosure` carry the
+key-cache closures,
 `JsonExtSourceContracts` carries the JSON-extension closures, and
 `FusedExtSourceContracts` carries the conditional tiny-materialize extern
 contract while its row remains.

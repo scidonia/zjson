@@ -13,8 +13,8 @@ The package records four independent groups:
   `Zjson/ParserProof/FusedRefinement/SourceParser.lean:417,427`) and the
   Z0 source-closure `wallRows` (8 rows,
   `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:48,87`);
-* builder/input and memory boundary: `builderInputWalls` (2 rows,
-  `Zjson/MemoryBridge/BuilderSourceWalls.lean:69,131`); the raw-payload
+* builder/input and memory boundary: `builderInputWalls` (1 row,
+  `Zjson/MemoryBridge/BuilderSourceWalls.lean:70,141`); the raw-payload
   residual list is empty (its former `lastReferenceRelease` and
   `arbitraryC3Pointer` rows are closed by active-export survival and the
   descriptor-aware pointer realization), and the named memory/input
@@ -42,6 +42,7 @@ import Zjson.Theory.ZigSubset.SourceClosure.Walls
 import Zjson.MemoryBridge.BuilderSourceWalls
 import Zjson.MemoryBridge.JsonExtSourceContracts
 import Zjson.MemoryBridge.FusedExtSourceContracts
+import Zjson.MemoryBridge.KeyCacheClosure
 import Zjson.MemoryBridge.BoundaryWalls
 import Zjson.MemoryBridge.C3Walls
 import Zjson.MemoryBridge.ParserFrameWall
@@ -84,11 +85,11 @@ def wallLines : List WallLine :=
       "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 87,
       "Z0 wall manifest cardinality 8"⟩,
     ⟨"builder-input", "builderInputWalls",
-      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 69,
-      "2 shipped builder/input/parser source wall rows"⟩,
+      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 70,
+      "1 shipped builder/input/parser source wall row"⟩,
     ⟨"builder-input", "builderInputWalls_count",
-      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 131,
-      "builder/input wall manifest cardinality 2"⟩,
+      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 141,
+      "builder/input wall manifest cardinality 1"⟩,
     ⟨"memory-input", "parserAdmissible_not_automatic",
       "Zjson/MemoryBridge/BoundaryWalls.lean", 31,
       "ParserAdmissible is not entailed by an input boundary"⟩,
@@ -175,7 +176,7 @@ def wallCounts : WallCounts :=
 
 theorem wallCounts_exact :
     wallCounts =
-      { parserSource := 17, z0Source := 8, builderInput := 2,
+      { parserSource := 17, z0Source := 8, builderInput := 1,
         encoderSource := 1, rawPayload := 0, floatGaps := 4 } := by
   unfold wallCounts
   rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
@@ -218,7 +219,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 /-- The kernel-checked wall package carried by the integration layer. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
-    { parserSource := 17, z0Source := 8, builderInput := 2,
+    { parserSource := 17, z0Source := 8, builderInput := 1,
       encoderSource := 1, rawPayload := 0, floatGaps := 4 }
   lines_length : wallLines.length = 26
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
@@ -260,14 +261,24 @@ theorem memoryBridge_sourceSlices_count :
   Zjson.MemoryBridge.sourceSlices_nonempty
 
 /-- The JSON-extension closures and the conditional tiny-materialize ABI/call
-contract are present in the integration closure, while `KeyCache` and
-`zigolean_tiny_materialize` remain in the 2-row builder/input manifest. -/
+contract are present in the integration closure, while `zigolean_tiny_materialize`
+is the 1-row builder/input manifest; the KeyCache aggregate row is closed by
+the `KeyCacheClosure` pins, layout fact, byte/pointer invariant, operation
+simulations and witnesses. -/
 theorem memoryBridge_jsonExt_fusedExt_contracts :
     Zjson.MemoryBridge.fusedMaterializeAbiMatch ∧
       Zjson.MemoryBridge.tinyMaterializeAbiMatch ∧
-      Zjson.MemoryBridge.builderInputWalls.length = 2 :=
+      Zjson.MemoryBridge.builderInputWalls.length = 1 :=
   ⟨Zjson.MemoryBridge.fused_materialize_abi_match,
     Zjson.MemoryBridge.tiny_materialize_abi_match,
+    Zjson.MemoryBridge.builderInputWalls_count⟩
+
+/-- The closed KeyCache aggregate contract is present beside the 1-row
+builder/input manifest. -/
+theorem memoryBridge_keyCache_closed :
+    Zjson.MemoryBridge.closedBuilderKeyCacheLayoutWalls.length = 1 ∧
+      Zjson.MemoryBridge.builderInputWalls.length = 1 :=
+  ⟨Zjson.MemoryBridge.closedBuilderKeyCacheLayoutWalls_count,
     Zjson.MemoryBridge.builderInputWalls_count⟩
 
 end Zjson.Integration

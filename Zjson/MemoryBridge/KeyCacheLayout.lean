@@ -18,15 +18,15 @@ source-shaped model and derives the access geometry from it:
   parametric model.
 
 The concrete `keyCacheLayoutLP64` witness is one admissible x86-64-style
-instance (entry size 24, optional slot stride 32, total size 16400).  The
-`KeyCache` wall row remains exact: this is a layout-parametric prerequisite
-model, not a proof that Zig's compiler chooses this field order, optional
-representation, `@sizeOf` or `@offsetOf`.  `memsetSlots` is a logical
-all-`none` list, not a derivation from zeroed tag bytes, and
-`KeyCacheImage.toKeyCacheState` currently drops the key pointer/bytes
-(`bytes := []`), so lookup content fidelity and compiler-layout derivation are
-explicit remaining model gaps.  `Fused_keyCache_contract` only specializes the
-existing contract to a supplied admissible element size `L.size`. -/
+instance (entry size 24, optional slot stride 32, total size 16400); it is the
+explicitly supplied x86-64 layout fact rather than a derivation from Zig's
+compiler choices.  `memsetSlots` and the byte-level zeroing model are tied to
+the tag-byte image in `KeyCacheSourceContracts`, which also supplies the
+document-relative pointer codec and preserves lookup content fidelity;
+`KeyCacheClosure` supplies the combined invariant, operation/deinit refinement,
+allocation simulation, concrete M1 witnesses and axiom census for the closed
+`KeyCache` row.  `Fused_keyCache_contract` specializes the existing contract
+to a supplied admissible element size `L.size`. -/
 import Zjson.MemoryBridge.FusedCacheContracts
 
 set_option autoImplicit false
@@ -497,7 +497,8 @@ theorem keyCacheLayout_release_owned {kc : KeyCacheImage} {inv : Invocation}
 
 /-- The existing `Fused.keyCache` allocation contract is specialized to a
 supplied admissible layout element size `L.size`; this does not prove the
-compiler's actual `@sizeOf(KeyCache)`, and the `KeyCache` wall remains exact. -/
+compiler's actual `@sizeOf(KeyCache)`, which remains the explicitly supplied
+x86-64 layout fact closed with the `KeyCache` row in `KeyCacheClosure`. -/
 theorem keyCacheLayout_fused_keyCache_contract {S : Singletons} {A : AllocOp}
     {L : KeyCacheLayout} (hL : L.Admissible) (hA : A.Admissible)
     {m : Mem} {st : FusedBuilderState} (hwf : m.WF)
