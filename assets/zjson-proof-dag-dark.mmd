@@ -1,61 +1,53 @@
 flowchart TD
-  subgraph done["Complete"]
-    P0["Proof corpus in zjson"]:::done
-    P1["Lean tooling pin + theorem check"]:::done
-    W3PL["Parser literal + literal-run closures (2)"]:::done
-    W3ER["Encoder slot/sorted/dict closures (4)"]:::done
-    W3MD["Fused end + deinit closures (2)"]:::done
-    W3ZP["std.mem.order closure (1)"]:::done
-    W3BP["Buffer/C3 model (2 closed, 3 residual)"]:::done
-  end
+ subgraph done["Complete"]
+  D0["Proof corpus in zjson"]:::done
+  D1["Lean tooling pin + theorem check"]:::done
+  D2["Parser closures: literals, codeBuf, findClose, policyCheck, materialize adapter"]:::done
+  D3["Z0 closures: builtins, Buffer, slices, atomics, ABI, error flow, parser.run"]:::done
+  D4["Memory closures: raw/C3 2→0, builder constructors, KeyCache prerequisite"]:::done
+ end
 
-  subgraph active["Wave 4 active"]
-    A1["Parser remaining ParserMethods rows (6)"]:::active
-    A2["Z0 JsonSurface + SourceForms (17)"]:::active
-    A3["Z0 StdPointer + LayoutAbi + ExternBuiltins (13)"]:::active
-    A4["Builder remaining rows (5)"]:::active
-    A5["Float gaps (4) + encoder float row (1)"]:::active
-  end
+ subgraph active["Active"]
+  A0["W10ValidUtf8Overflow: full-u64 overflow model for validUtf8"]:::active
+ end
 
-  subgraph open["Blocked / open"]
-    R1["Raw/C3 residual walls (3): faithful buffer/release model"]:::blocked
-    R2["Shipped parser/encoder refinement + materialize"]:::blocked
-    R3["Unconditional memory-safety theorem"]:::blocked
-    R4["End-to-end loads_dumps / dumps_loads"]:::blocked
-    R5["Final release verification"]:::blocked
-  end
+ subgraph blocked["Remaining walls and downstream tasks"]
+  B0["Parser source walls (18)"]:::blocked
+  B1["Z0 feature walls (8): float, external/CPython, extern"]:::blocked
+  B2["Builder/input walls (2): KeyCache, tiny_materialize"]:::blocked
+  B3["Encoder/CPython wall (1) + float gaps (4)"]:::blocked
+  B4["Shipped parser/encoder refinement + materialize instantiation"]:::blocked
+  B5["Unconditional shipped memory-safety theorem"]:::blocked
+  B6["End-to-end loads_dumps and dumps_loads"]:::blocked
+  B7["Release verification: wheel, Lean check, performance gate"]:::blocked
+ end
 
-  subgraph ext["External tasks"]
-    X1["Verify Zig compiler / LLVM"]:::external
-    X2["Model CPython interpreter / private ABI"]:::external
-    X3["Model libc / allocator / machine"]:::external
-  end
+ subgraph external["External verification"]
+  X1["Zig compiler / LLVM semantics (X3)"]:::external
+  X2["CPython interpreter / private ABI (X4)"]:::external
+  X3["libc / allocator / machine semantics (X5)"]:::external
+ end
 
-  P0 --> P1
-  P1 --> W3PL
-  P1 --> W3ER
-  P1 --> W3MD
-  P1 --> W3ZP
-  P1 --> W3BP
-  P1 --> A1
-  P1 --> A2
-  P1 --> A3
-  P1 --> A4
-  P1 --> A5
-  A1 --> R2
-  A2 --> R2
-  A3 --> R2
-  A4 --> R2
-  A5 --> R2
-  R1 --> R3
-  R2 --> R3
-  R3 --> R4
-  R4 --> R5
-  X1 -.-> R3
-  X2 -.-> R3
-  X3 -.-> R3
+ D0 --> A0
+ D1 --> A0
+ D2 --> B0
+ D3 --> B1
+ D4 --> B2
+ D2 --> B4
+ D3 --> B4
+ D4 --> B5
+ B0 --> B4
+ B1 --> B4
+ B2 --> B4
+ B3 --> B4
+ B4 --> B5
+ B5 --> B6
+ B6 --> B7
+ X1 --> B5
+ X2 --> B5
+ X3 --> B5
 
-  classDef done fill:#173d2b,stroke:#4ade80,color:#e6edf5
-  classDef active fill:#3b2f12,stroke:#fbbf24,color:#e6edf5
-  classDef blocked fill:#26262e,stroke:#64748b,color:#e6edf5
-  classDef external fill:#2b1d3d,stroke:#c084fc,color:#e6edf5
+ classDef done fill:#173d2b,stroke:#4ade80,color:#e6edf5
+ classDef active fill:#3b2f12,stroke:#fbbf24,color:#e6edf5
+ classDef blocked fill:#26262e,stroke:#64748b,color:#e6edf5
+ classDef external fill:#2b1d3d,stroke:#c084fc,color:#e6edf5
