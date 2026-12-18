@@ -7,39 +7,38 @@ digraph ZjsonTasks {
   label="Complete"; style="rounded,filled"; fillcolor="#101a16"; color="#2f6b4f"; fontcolor="#86efac"; fontsize=13;
   D0 [label="Proof corpus in zjson\nE1–E4, C1–C7, D1–D2, L1–L2, Z0, M1", fillcolor="#173d2b", color="#4ade80"];
   D1 [label="Lean tooling pin\n+ theorem check", fillcolor="#173d2b", color="#4ade80"];
-  D2 [label="Parser closures\nliterals, codeBuf, findClose,\npolicyCheck, materialize adapter", fillcolor="#173d2b", color="#4ade80"];
+  D2 [label="Parser closures\nliterals, codeBuf, findClose,\npolicyCheck, materialize adapters,\nvalidUtf8 full-u64", fillcolor="#173d2b", color="#4ade80"];
   D3 [label="Z0 closures\nbuiltins, Buffer, slices, atomics,\nABI, error flow, parser.run", fillcolor="#173d2b", color="#4ade80"];
-  D4 [label="Memory closures\nraw/C3 2→0, builder constructors,\nKeyCache prerequisite", fillcolor="#173d2b", color="#4ade80"];
+  D4 [label="Memory closures\nraw/C3 2→0, builder constructors,\nKeyCache prerequisites", fillcolor="#173d2b", color="#4ade80"];
  }
 
  subgraph cluster_active {
-  label="Active"; style="rounded,filled"; fillcolor="#1d190e"; color="#9a7b1f"; fontcolor="#fbbf24"; fontsize=13;
-  A0 [label="W10ValidUtf8Overflow\nfull-u64 overflow model\nfor validUtf8", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
+  label="Active downstream lanes (conditional on remaining walls)"; style="rounded,filled"; fillcolor="#1d190e"; color="#9a7b1f"; fontcolor="#fbbf24"; fontsize=13;
+  A0 [label="W10DownstreamRefinement\nshipped parser/encoder refinement\n+ materialize instantiation", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
+  A1 [label="W10DownstreamMemSafety\nconditional shipped\nmemory-safety theorem", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
+  A2 [label="W10ReleaseGate\nwheel, Lean check,\ntests/audit, performance", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
  }
 
- subgraph cluster_blocked {
-  label="Remaining walls and downstream tasks"; style="rounded,filled"; fillcolor="#14161b"; color="#3f4756"; fontcolor="#cbd5e1"; fontsize=13;
-  B0 [label="Parser source walls (18)", fillcolor="#26262e", color="#64748b"];
-  B1 [label="Z0 feature walls (8)\nfloat, external/CPython, extern", fillcolor="#26262e", color="#64748b"];
-  B2 [label="Builder/input walls (2)\nKeyCache, tiny_materialize", fillcolor="#26262e", color="#64748b"];
-  B3 [label="Encoder/CPython wall (1)\n+ float gaps (4)", fillcolor="#26262e", color="#64748b"];
-  B4 [label="Shipped parser/encoder refinement\n+ materialize instantiation", fillcolor="#26262e", color="#64748b"];
-  B5 [label="Unconditional shipped\nmemory-safety theorem", fillcolor="#26262e", color="#64748b"];
-  B6 [label="End-to-end loads_dumps\nand dumps_loads", fillcolor="#26262e", color="#64748b"];
-  B7 [label="Release verification\nwheel, Lean check, performance gate", fillcolor="#26262e", color="#64748b"];
+ subgraph cluster_queued {
+  label="Remaining wall closure (queued)"; style="rounded,filled"; fillcolor="#14161b"; color="#3f4756"; fontcolor="#cbd5e1"; fontsize=13;
+  Q0 [label="Parser source walls (17)", fillcolor="#26262e", color="#64748b"];
+  Q1 [label="Z0 feature walls (8)\nfloat, external/CPython, extern", fillcolor="#26262e", color="#64748b"];
+  Q2 [label="Builder/input walls (2)\nKeyCache, tiny_materialize", fillcolor="#26262e", color="#64748b"];
+  Q3 [label="Encoder/CPython wall (1)\n+ float gaps (4)", fillcolor="#26262e", color="#64748b"];
  }
 
  subgraph cluster_external {
-  label="External verification"; style="rounded,filled"; fillcolor="#1a1324"; color="#7e5aa8"; fontcolor="#d8b4fe"; fontsize=13;
+  label="External assumptions"; style="rounded,filled"; fillcolor="#1a1324"; color="#7e5aa8"; fontcolor="#d8b4fe"; fontsize=13;
   X1 [label="Zig compiler / LLVM semantics (X3)", fillcolor="#2b1d3d", color="#c084fc"];
   X2 [label="CPython interpreter / private ABI (X4)", fillcolor="#2b1d3d", color="#c084fc"];
   X3 [label="libc / allocator / machine semantics (X5)", fillcolor="#2b1d3d", color="#c084fc"];
  }
 
- D0 -> A0; D1 -> A0;
- D2 -> B0; D3 -> B1; D4 -> B2;
- D2 -> B4; D3 -> B4; D4 -> B5;
- B0 -> B4; B1 -> B4; B2 -> B4; B3 -> B4;
- B4 -> B5; B5 -> B6; B6 -> B7;
- X1 -> B5 [style=dashed]; X2 -> B5 [style=dashed]; X3 -> B5 [style=dashed];
+ D0 -> A0; D1 -> A0; D2 -> A0; D3 -> A0; D4 -> A0;
+ D2 -> A1; D3 -> A1; D4 -> A1;
+ X1 -> A1 [style=dashed]; X2 -> A1 [style=dashed]; X3 -> A1 [style=dashed];
+ D0 -> A2; D1 -> A2; D2 -> A2; D3 -> A2; D4 -> A2;
+ D2 -> Q0; D3 -> Q1; D4 -> Q2; D4 -> Q3;
+ Q0 -> A0 [style=dashed]; Q1 -> A0 [style=dashed];
+ Q2 -> A1 [style=dashed]; Q3 -> A1 [style=dashed];
 }
