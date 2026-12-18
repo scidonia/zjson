@@ -21,11 +21,11 @@ def wallRowsLayoutAbi : List WallRow :=
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "const std = @import(\"std\");"
       status := "wall"
-      reason := "@import and cross-file module resolution are not modeled" },
+      reason := "@import and cross-file module resolution are compile-time forms outside Z0; imported std-library semantics are unmodeled" },
     { kind := .externBoundary
       source := "python/src/zigolean_dom.zig"
       lineAnchor := "extern fn PyUnicode_New(size: isize, maxchar: u32) ?*PyObject;"
       status := "wall"
-      reason := "CPython DOM extern-function boundary semantics are not modeled" } ]
+      reason := "CPython DOM extern-function boundary semantics are not modeled; PyUnicode_New is part of the external X4 interpreter/ABI boundary" } ]
 
 end Zjson.Theory.ZigSubset.SourceClosure
