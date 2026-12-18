@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Behavior contract for the release-record consistency check.
 #
-# A maintainer runs `bash Zigolean/ReleaseFast/Release/checks/release-record.sh`
+# A maintainer runs `bash Zjson/ReleaseFast/Release/checks/release-record.sh`
 # at the repository root.  This scenario copies the real checker and the files
 # it reads into a temporary release tree, then checks the two-sided binding:
 # every literal the release record must carry is removed from the record, and
@@ -28,29 +28,29 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 
-checker_rel="Zigolean/ReleaseFast/Release/checks/release-record.sh"
-record_rel="Zigolean/ReleaseFast/Release/RELEASE.md"
-public_entry_rel="Zigolean/ReleaseFast/Public/Entry.lean"
-delivery_rel="Zigolean/ReleaseFast/Public/Delivery.lean"
-v2_rel="Zigolean/ReleaseFast/Benchmark/RECORD-V2.md"
-public_record_rel="Zigolean/ReleaseFast/Differential/PUBLIC-RECORD.md"
-composition_rel="Zigolean/ReleaseFast/Public/Composition.lean"
-realization_wiring_rel="Zigolean/ReleaseFast/Public/RealizationWiring.lean"
-walk_termination_rel="Zigolean/ReleaseFast/Public/WalkTermination.lean"
-realization_audit_rel="Zigolean/ReleaseFast/Public/RealizationAudit.lean"
+checker_rel="Zjson/ReleaseFast/Release/checks/release-record.sh"
+record_rel="Zjson/ReleaseFast/Release/RELEASE.md"
+public_entry_rel="Zjson/ReleaseFast/Public/Entry.lean"
+delivery_rel="Zjson/ReleaseFast/Public/Delivery.lean"
+v2_rel="Zjson/ReleaseFast/Benchmark/RECORD-V2.md"
+public_record_rel="Zjson/ReleaseFast/Differential/PUBLIC-RECORD.md"
+composition_rel="Zjson/ReleaseFast/Public/Composition.lean"
+realization_wiring_rel="Zjson/ReleaseFast/Public/RealizationWiring.lean"
+walk_termination_rel="Zjson/ReleaseFast/Public/WalkTermination.lean"
+realization_audit_rel="Zjson/ReleaseFast/Public/RealizationAudit.lean"
 
 # The checker at its repository-relative path and every file it reads.
 files=(
   "$checker_rel"
   "$record_rel"
-  "Zigolean/ReleaseFast/Pin/Entry.lean"
-  "Zigolean/ReleaseFast/Benchmark/RECORD.md"
+  "Zjson/ReleaseFast/Pin/Entry.lean"
+  "Zjson/ReleaseFast/Benchmark/RECORD.md"
   "$v2_rel"
-  "Zigolean/ReleaseFast/Differential/RECORD.md"
+  "Zjson/ReleaseFast/Differential/RECORD.md"
   "$public_record_rel"
-  "Zigolean/ReleaseFast/Policy/Refusal.lean"
-  "Zigolean/ReleaseFast/Policy/Adapter.lean"
-  "Zigolean/ReleaseFast/Boundary/Register.lean"
+  "Zjson/ReleaseFast/Policy/Refusal.lean"
+  "Zjson/ReleaseFast/Policy/Adapter.lean"
+  "Zjson/ReleaseFast/Boundary/Register.lean"
   "$public_entry_rel"
   "$delivery_rel"
   "$composition_rel"

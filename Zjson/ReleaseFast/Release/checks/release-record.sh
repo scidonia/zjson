@@ -9,21 +9,21 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
-record="$root/Zigolean/ReleaseFast/Release/RELEASE.md"
-pin="$root/Zigolean/ReleaseFast/Pin/Entry.lean"
-r7="$root/Zigolean/ReleaseFast/Benchmark/RECORD.md"
-r6="$root/Zigolean/ReleaseFast/Differential/RECORD.md"
-policyRefusal="$root/Zigolean/ReleaseFast/Policy/Refusal.lean"
-policyAdapter="$root/Zigolean/ReleaseFast/Policy/Adapter.lean"
-register="$root/Zigolean/ReleaseFast/Boundary/Register.lean"
-publicEntry="$root/Zigolean/ReleaseFast/Public/Entry.lean"
-delivery="$root/Zigolean/ReleaseFast/Public/Delivery.lean"
-v2="$root/Zigolean/ReleaseFast/Benchmark/RECORD-V2.md"
-publicRecord="$root/Zigolean/ReleaseFast/Differential/PUBLIC-RECORD.md"
-composition="$root/Zigolean/ReleaseFast/Public/Composition.lean"
-realizationWiring="$root/Zigolean/ReleaseFast/Public/RealizationWiring.lean"
-walkTermination="$root/Zigolean/ReleaseFast/Public/WalkTermination.lean"
-realizationAudit="$root/Zigolean/ReleaseFast/Public/RealizationAudit.lean"
+record="$root/Zjson/ReleaseFast/Release/RELEASE.md"
+pin="$root/Zjson/ReleaseFast/Pin/Entry.lean"
+r7="$root/Zjson/ReleaseFast/Benchmark/RECORD.md"
+r6="$root/Zjson/ReleaseFast/Differential/RECORD.md"
+policyRefusal="$root/Zjson/ReleaseFast/Policy/Refusal.lean"
+policyAdapter="$root/Zjson/ReleaseFast/Policy/Adapter.lean"
+register="$root/Zjson/ReleaseFast/Boundary/Register.lean"
+publicEntry="$root/Zjson/ReleaseFast/Public/Entry.lean"
+delivery="$root/Zjson/ReleaseFast/Public/Delivery.lean"
+v2="$root/Zjson/ReleaseFast/Benchmark/RECORD-V2.md"
+publicRecord="$root/Zjson/ReleaseFast/Differential/PUBLIC-RECORD.md"
+composition="$root/Zjson/ReleaseFast/Public/Composition.lean"
+realizationWiring="$root/Zjson/ReleaseFast/Public/RealizationWiring.lean"
+walkTermination="$root/Zjson/ReleaseFast/Public/WalkTermination.lean"
+realizationAudit="$root/Zjson/ReleaseFast/Public/RealizationAudit.lean"
 
 status=0
 fail() { printf 'release-record: %s\n' "$*" >&2; status=1; }
