@@ -717,6 +717,17 @@ def atomicElemOK (t : Ty) : Bool :=
   | .int _ b => decide (0 < (b + 7) / 8) && t.wf
   | _ => false
 
+/-- The error codes of the Zig `std.fmt.ParseIntError` declaration, in source
+order: `Overflow` then `InvalidCharacter`. -/
+def parseIntOverflowCode : Nat := 0
+def parseIntInvalidCharacterCode : Nat := 1
+def parseIntErrorCodes : List Nat :=
+  [parseIntOverflowCode, parseIntInvalidCharacterCode]
+
+/-- The result type `ParseIntError!i32` of the modeled base-10 `i32`
+`std.fmt.parseInt` source form. -/
+def parseIntErrorTy : Ty := .errorUnion parseIntErrorCodes Ty.i32
+
 /-- The builtins the fast path uses: the comptime layout builtins (`@sizeOf`,
 `@offsetOf`, `@max`, `@min`), the memory builtins `memset` and `memcpy`
 (`@memset`, `@memcpy`), the atomic load/store builtins (`@atomicLoad`,
@@ -724,13 +735,14 @@ def atomicElemOK (t : Ty) : Bool :=
 `ctz` (`@ctz`), the leading-zero count `clz` (`@clz`), boolean-to-integer
 `intFromBool` (`@intFromBool`), the lane-wise vector OR reduction
 `@reduce(.Or, …)`, and the internal Z0 encoding builtins `sliceToEnd`,
-`fieldSlice (field : String)` and `memOrder` emitted by the source encoder for
-a slice range, for a range over a struct's fixed-array field through a
-pointer, and for `std.mem.order(u8, a, b)`; these are internal encoding forms,
-not Zig source spellings. -/
+`fieldSlice (field : String)`, `memOrder`, and `parseIntI32` emitted by the
+source encoder for a slice range, for a range over a struct's fixed-array
+field through a pointer, for `std.mem.order(u8, a, b)`, and for the base-10
+`i32` `std.fmt.parseInt`; these are internal encoding forms, not Zig source
+spellings. -/
 inductive Builtin where
   | sizeOf | offsetOf | memset | memcpy | sliceToEnd | fieldSlice (field : String)
-  | max | min | splat | ctz | clz | intFromBool | reduceOr | memOrder
+  | max | min | splat | ctz | clz | intFromBool | reduceOr | memOrder | parseIntI32
   | atomicLoad (order : AtomicOrder) | atomicStore (order : AtomicOrder)
 deriving Repr, BEq, DecidableEq
 
@@ -1528,6 +1540,11 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
                (match a.ty, b'.ty with
                 | .slice _ e1, .slice _ e2 => e1 == Ty.u8 && e2 == Ty.u8
                 | _, _ => false)
+         | .parseIntI32, [a], tt =>
+             tt == parseIntErrorTy &&
+               (match a.ty with
+                | .slice _ e1 => e1 == Ty.u8
+                | _ => false)
          | .atomicLoad order, [ptr], tt =>
              order.loadOK && atomicElemOK tt &&
                (match ptr.ty with

@@ -89,9 +89,9 @@ open Zjson.Core (AllocId)
 def ParserWallPredicate : Prop :=
   Zjson.ParserProof.FusedRefinement.parserSourceWalls.length = 17
 
-/-- The Z0 source-form manifest keeps its 8 remaining rows. -/
+/-- The Z0 source-form manifest keeps its 7 remaining rows. -/
 def Z0WallPredicate : Prop :=
-  Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 8
+  Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 7
 
 /-- The builder/input manifest keeps its 1 remaining row. -/
 def BuilderInputWallPredicate : Prop :=
@@ -153,7 +153,7 @@ equivalent to `wallCounts` being exactly the current six cardinalities. -/
 theorem remainingWallPredicate_iff_wallCounts :
     RemainingWallPredicate ↔
       wallCounts =
-        ({ parserSource := 17, z0Source := 8, builderInput := 1,
+        ({ parserSource := 17, z0Source := 7, builderInput := 1,
            encoderSource := 1, rawPayload := 0, floatGaps := 4 } :
           WallCounts) := by
   constructor
@@ -212,7 +212,7 @@ theorem wallPredicateInterface_holds : WallPredicateInterface where
 /-- Adequacy of the interface for the integration count record. -/
 theorem wallPredicateInterface_wallCounts (h : WallPredicateInterface) :
     wallCounts =
-      ({ parserSource := 17, z0Source := 8, builderInput := 1,
+      ({ parserSource := 17, z0Source := 7, builderInput := 1,
          encoderSource := 1, rawPayload := 0, floatGaps := 4 } :
         WallCounts) :=
   remainingWallPredicate_iff_wallCounts.mp h.counts
