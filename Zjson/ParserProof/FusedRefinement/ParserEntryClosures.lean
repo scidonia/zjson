@@ -10,9 +10,10 @@ C-ABI declaration and program well-formedness, and witnesses value-level
 export dispatch through `zigolean_fused_materialize`.  This module repackages
 those facts as the parser-entry closure certificate.
 
-The `validUtf8` slice is closed by `ValidUtf8SourceClosure`; only the
-`sink.ensureEntryTable` slice still lacks a complete source denotation, and its
-parser wall row remains explicit and exact in `SourceWalls/`.
+The `validUtf8` slice is closed by `ValidUtf8SourceClosure`; the
+`sink.ensureEntryTable` slice is closed by `SourceWalls/SinkEntry.lean` with its
+source pins, sequential denotation, concurrent interleaving/race model and
+witnesses.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.MaterializeClosure
 import Zjson.Theory.ZigSubset.SourceClosure.AbiExportClosure
