@@ -6,13 +6,15 @@ sequential denotation, and an explicit concurrent interleaving model covering
 the acquire atomic load, the non-atomic extern `leanllvm_json_entry_table`
 fill boundary, the release atomic store, happens-before visibility and the
 data race on the shared `entry_table_fill` buffer when two fills execute
-without a happens-before edge.  The remaining sink entry and adapter slices
-are `sink.valueAtToken` and `sink.materializeWith`, each with its exact source
-anchor and blocker.  `sink.Ctx`, `sink.sinkFail`, and `sink.materialize` are
-closed by `SourceClosure.SinkEntryClosures`.
+without a happens-before edge.  `sink.valueAtToken` is closed by the source-level
+certificate in `SinkValueAtTokenClosure` over `SinkWalkRecursiveClosure`.  The
+remaining sink entry and adapter slice is `sink.materializeWith`, with its
+exact source anchor and blocker.  `sink.Ctx`, `sink.sinkFail`, and
+`sink.materialize` are closed by `SourceClosure.SinkEntryClosures`.
 -/
 import Zjson.ParserProof.FusedRefinement.SourceWalls.Types
 import Zjson.Theory.ZigSubset.SourceClosure.AtomicClosure
+import Zjson.ParserProof.FusedRefinement.SinkValueAtTokenClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -1865,17 +1867,16 @@ theorem witness_entryTable_stale_load_race :
 
 /-! ## Remaining sink entry and adapter source walls -/
 
-/-- The remaining sink entry and adapter slices outside Z0/certified
-denotation, each with the exact source anchor and the source or semantic
-blocker.  The `sink.Ctx`, `sink.sinkFail`, and `sink.materialize` rows are
-closed by `SourceClosure.SinkEntryClosures`; `sink.ensureEntryTable` is closed
+/-- The remaining sink entry and adapter slice outside Z0/certified
+denotation, with its exact source anchor and the source or semantic blocker.
+`sink.valueAtToken` is closed by `SinkValueAtTokenClosure` over the shared
+`SinkWalkRecursiveClosure` model, so only `sink.materializeWith` remains walled
+here.  The `sink.Ctx`, `sink.sinkFail`, and `sink.materialize` rows are closed
+by `SourceClosure.SinkEntryClosures`; `sink.ensureEntryTable` is closed
 by the source pins, sequential denotation, concurrent interleaving/race model
 and witnesses in this module. -/
 def parserSourceWallsSinkEntry : List ParserSourceWall :=
-  [ ⟨"sink.valueAtToken", "python/src/zigolean_sink.zig",
-      "inline fn valueAtToken(", "jsonSurfaceErrorFlow",
-      "anytype receiver, context fields, catch/optional handling, sink calls and recursion are not modeled"⟩,
-    ⟨"sink.materializeWith", "python/src/zigolean_sink.zig",
+  [ ⟨"sink.materializeWith", "python/src/zigolean_sink.zig",
       "pub fn materializeWith(comptime S: type, doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {", "comptimeType",
       "comptime type parameters, anytype sink methods, catch/optional forms, extern calls and allocator operations are not modeled"⟩ ]
 

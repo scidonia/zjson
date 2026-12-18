@@ -15,11 +15,11 @@ slices are source-encoded and denoted over the packed digit-run word and its
 decoded value.
 
 The shipped parser entry and the main parser methods remain walled outside Z0
-denotation; `parserSourceWalls` names 9 parser-path slices (the fused
+denotation; `parserSourceWalls` names 8 parser-path slices (the fused
 entry/parser methods and remaining sink entry slices; `walkBody`,
-`stringValueAt` and `scalarAt` are closed by `SinkWalkClosure`, and the four
+`stringValueAt` and `scalarAt` are closed by `SinkWalkClosure`, the four
 `parseValueAt`/`objectLoop`/`arrayLoop`/`walk` slices by
-`SinkWalkRecursiveClosure`, which also models `valueAtToken` as shared dispatch) with their
+`SinkWalkRecursiveClosure`, and `sink.valueAtToken` by `SinkValueAtTokenClosure`) with their
 working-file anchors and blocking source forms or semantic walls.  The shipped
 `Parser.literalAt`/`literalWord` are closed by `SourceClosure.ParserLiteralClosures`;
 `Parser.parseLiteral`/`Parser.parseLiteralRun` by `SourceClosure.ParserMethodClosures`; `sink.Ctx`, `sink.sinkFail`, and `sink.materialize` by `SinkEntryClosures`; the fused `validUtf8` slice by `ValidUtf8SourceClosure`; the fused `materialize` adapter by `ParserEntryClosures` (with `SourceClosure.MaterializeClosure` and `SourceClosure.AbiExportClosure`). A slice can
@@ -424,11 +424,11 @@ def parserSourceWalls : List ParserSourceWall :=
     parserSourceWallsSinkEntry ++
     parserSourceWallsSinkWalk
 
-/-- The parser wall is non-empty and lists the 9 remaining shipped
+/-- The parser wall is non-empty and lists the 8 remaining shipped
 parser-path slices named here. -/
 theorem parserSourceWalls_nonempty : parserSourceWalls.length > 0 := by
   decide
-theorem parserSourceWalls_count : parserSourceWalls.length = 9 := by
+theorem parserSourceWalls_count : parserSourceWalls.length = 8 := by
   decide
 
 -- Every parser wall anchor occurs verbatim in its working file.
