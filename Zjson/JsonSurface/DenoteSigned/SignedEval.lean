@@ -482,6 +482,7 @@ theorem resolveExpr_site_irrelevant (expected : Option Zjson.Core.Ty)
   | orelseExpr sp a b => simp only [resolveExpr] at h1 ⊢; exact h1
   | tryExpr sp a => simp only [resolveExpr] at h1 ⊢; exact h1
   | catchBlock sp a n b => simp only [resolveExpr] at h1 ⊢; exact h1
+  | catchExpr sp a n b => simp only [resolveExpr] at h1 ⊢; exact h1
 
 /-! ## Resolver correspondence -/
 

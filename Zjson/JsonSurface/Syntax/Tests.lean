@@ -169,6 +169,7 @@ def stmtKind : Stmt → String
   | .breakStmt .. => "breakStmt"
   | .switchStmt .. => "switchStmt"
   | .deferStmt .. => "deferStmt"
+  | .errdeferStmt .. => "errdeferStmt"
 
 def itemKind : Item → String
   | .constDecl .. => "constDecl"
@@ -213,6 +214,7 @@ def exprKind : Expr → String
   | .orelseExpr .. => "orelseExpr"
   | .tryExpr .. => "tryExpr"
   | .catchBlock .. => "catchBlock"
+  | .catchExpr .. => "catchExpr"
 
 def lvalueKind : LValue → String
   | .ident .. => "ident"

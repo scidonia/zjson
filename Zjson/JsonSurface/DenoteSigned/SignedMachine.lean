@@ -397,6 +397,7 @@ private theorem signedExpr_anonStruct (env : SEnv) (ctx : List (String × List A
       | orelseExpr sp a b => cases h
       | tryExpr sp a => cases h
       | catchBlock sp a n b => cases h
+      | catchExpr sp a n b => cases h
 
 
 open Zjson.JsonSurface.DenoteKernel

@@ -3,14 +3,21 @@ JsonSurface extension-surface source-closure walls. The `Buffer.base` slice is
 now source-encoded and denoted in `BufferBaseClosure.lean`, the `Buffer.appendByte`
 room and ensure paths are source-encoded and proved in `BufferAppendClosure.lean`,
 the fused `materialize` adapter slice is source-encoded and denoted in
-`MaterializeClosure.lean`, and the validUtf8 deferred cleanup and optional
-capture are source-encoded and proved in `ValidUtf8CleanupClosure.lean`.
+`MaterializeClosure.lean`, the validUtf8 deferred cleanup and optional
+capture are source-encoded and proved in `ValidUtf8CleanupClosure.lean`, and
+the errdefer and optional `catch null` forms are source-encoded and proved in
+`JsonSurfaceErrorFlowClosure.lean`.  The sink key catch-return row remains
+walled: `JsonSurfaceErrorFlowClosure` proves the catch-return control-flow
+shape, but the receiver is a pointer to the generic `Ctx(S)` record whose
+`*S` field and the containing sink loop are outside the present Z0 pointer
+field model.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
 import Zjson.Theory.ZigSubset.SourceClosure.BufferBaseClosure
 import Zjson.Theory.ZigSubset.SourceClosure.BufferAppendClosure
 import Zjson.Theory.ZigSubset.SourceClosure.MaterializeClosure
 import Zjson.Theory.ZigSubset.SourceClosure.ValidUtf8CleanupClosure
+import Zjson.Theory.ZigSubset.SourceClosure.JsonSurfaceErrorFlowClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -33,11 +40,6 @@ def wallRowsJsonSurface : List WallRow :=
       reason := "Z0 core represents finite error sets and error unions; JsonSurface DenoteExt rejects error unions and the validUtf8 source slice is not encoded" },
     { kind := .jsonSurfaceErrorFlow
       source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "errdefer snk.stack_len = count;"
-      status := "extension-surface-not-denoted"
-      reason := "Z0 core admits errdefer; JsonSurface rejects errdefer and the fused parseLiteralRun source slice is not encoded" },
-    { kind := .jsonSurfaceErrorFlow
-      source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "parser.run() catch |e| switch (e) {"
       status := "extension-surface-not-denoted"
       reason := "Z0 core admits catch and switch on error values; JsonSurface DenoteExt rejects catch and the fused entry source slice is not encoded" },
@@ -46,11 +48,6 @@ def wallRowsJsonSurface : List WallRow :=
       lineAnchor := "c.sink.key(quote, close) catch |e| return sinkFail(c, e);"
       status := "extension-surface-not-denoted"
       reason := "Z0 core admits catch on error unions; JsonSurface DenoteExt rejects catch and the sink object/array loop source slices are not encoded" },
-    { kind := .jsonSurfaceErrorFlow
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "const obj: ?*PyObject = built catch null;"
-      status := "extension-surface-not-denoted"
-      reason := "Z0 core admits catch with nullable fallback; JsonSurface rejects optionals/catch and the fused valueAtToken source slice is not encoded" },
     { kind := .jsonSurfaceControl
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "inline for (0..ln) |e| {"

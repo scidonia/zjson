@@ -130,6 +130,7 @@ mutual
     | orelseExpr (span : Span) (e d : Expr)
     | tryExpr (span : Span) (e : Expr)
     | catchBlock (span : Span) (e : Expr) (errName : String) (handler : Block)
+    | catchExpr (span : Span) (e : Expr) (errName : String) (handler : Expr)
 
   /-- One arm of an extended `switch` expression: pattern, body, span. -/
   inductive SwitchArm where
@@ -197,6 +198,7 @@ mutual
     | switchStmt (span : Span) (scrut : Expr) (arms : Array SwitchStmtArm)
         (dflt : Option Branch)
     | deferStmt (span : Span) (body : Stmt)
+    | errdeferStmt (span : Span) (body : Stmt)
 
   /-- A brace-delimited sequence of statements. -/
   inductive Block where
@@ -274,6 +276,7 @@ def span : Expr → Span
   | .orelseExpr s _ _ => s
   | .tryExpr s _ => s
   | .catchBlock s _ _ _ => s
+  | .catchExpr s _ _ _ => s
 
 end Expr
 
@@ -378,6 +381,7 @@ def span : Stmt → Span
   | .breakStmt s => s
   | .switchStmt s _ _ _ => s
   | .deferStmt s _ => s
+  | .errdeferStmt s _ => s
 
 end Stmt
 

@@ -453,6 +453,8 @@ def checkExpr (layouts : List String) (ctx : KCallCtx) (fuel : Nat)
           .error ⟨sp, .unsupportedExpr "try"⟩
       | .catchBlock sp _ _ _ =>
           .error ⟨sp, .unsupportedExpr "catch"⟩
+      | .catchExpr sp _ _ _ =>
+          .error ⟨sp, .unsupportedExpr "catch"⟩
 
 /-- Check every expression of an argument array. -/
 def checkExprs (layouts : List String) (ctx : KCallCtx) (fuel : Nat)
@@ -623,6 +625,7 @@ def checkStmts (layouts : List String) (ctx : KCallCtx) (retAty : Aty) (fuel : N
           | .switchStmt sp _ _ _ => throw ⟨sp, .unsupportedStmt "switch"⟩
           | .sliceFor sp _ _ _ => throw ⟨sp, .unsupportedStmt "slice for-loop"⟩
           | .deferStmt sp _ => throw ⟨sp, .unsupportedStmt "defer"⟩
+          | .errdeferStmt sp _ => throw ⟨sp, .unsupportedStmt "errdefer"⟩
           | .ifOptThen sp _ _ _ _ =>
               throw ⟨sp, .unsupportedStmt "optional if capture"⟩
 
@@ -770,6 +773,8 @@ def rewriteExpr (layouts : List String) (fuel : Nat) (e : Syntax.Expr) :
           .error ⟨sp, .unsupportedExpr "try"⟩
       | .catchBlock sp _ _ _ =>
           .error ⟨sp, .unsupportedExpr "catch"⟩
+      | .catchExpr sp _ _ _ =>
+          .error ⟨sp, .unsupportedExpr "catch"⟩
 
 /-- Rewrite every expression of an array. -/
 def rewriteExprs (layouts : List String) (fuel : Nat) (es : Array Syntax.Expr) :
@@ -898,6 +903,7 @@ def rewriteStmt (layouts : List String) (fuel : Nat) (s : Syntax.Stmt) :
       | .switchStmt sp _ _ _ => .error ⟨sp, .unsupportedStmt "switch"⟩
       | .sliceFor sp _ _ _ => .error ⟨sp, .unsupportedStmt "slice for-loop"⟩
       | .deferStmt sp _ => .error ⟨sp, .unsupportedStmt "defer"⟩
+      | .errdeferStmt sp _ => .error ⟨sp, .unsupportedStmt "errdefer"⟩
       | .ifOptThen sp _ _ _ _ =>
           .error ⟨sp, .unsupportedStmt "optional if capture"⟩
 

@@ -397,8 +397,10 @@ mutual
           if ← isExtended then parseRetExpr else parseCatch
       | _ => parseCatch
 
-  /-- Parse the extension `catch |e| { … }` infix. The handler must be a block;
-  strict `parse` leaves the word for its forbidden-form rejection. -/
+  /-- Parse the extension `catch [|e|] handler` infix. The capture is optional;
+  a captured block handler produces `catchBlock`, and any other expression
+  handler produces `catchExpr`. Strict `parse` leaves the word for its
+  forbidden-form rejection. -/
   partial def parseCatch : P Expr := do
     let lhs ← parseOrelse
     match ← peek? with
@@ -409,17 +411,28 @@ mutual
             let ext ← isExtended
             if ext then do
               advance
-              let _ ← expectTok .pipe "'|'"
-              let (errName, _) ← expectIdent
-              let _ ← expectTok .pipe "'|'"
+              let capture? : Option String ←
+                match ← peek? with
+                | some p =>
+                    if p.kind == .pipe then do
+                      advance
+                      let (errName, _) ← expectIdent
+                      let _ ← expectTok .pipe "'|'"
+                      pure (some errName)
+                    else pure none
+                | none => pure none
+              let errName := capture?.getD ""
               match ← peek? with
               | some lb =>
-                if lb.kind == .lbrace then do
+                if lb.kind == .lbrace && capture?.isSome then do
                   let body ← parseBlock
                   pure (.catchBlock (Span.of lhs.span.start body.span.stop)
                     lhs errName body)
-                else failWith lb.span (.unsupportedForm "catch handler block")
-              | none => failEnd "catch handler block"
+                else do
+                  let handler ← parseExpr
+                  pure (.catchExpr (Span.of lhs.span.start handler.span.stop)
+                    lhs errName handler)
+              | none => failEnd "catch handler"
             else pure lhs
         | _ => pure lhs
 
@@ -1060,6 +1073,7 @@ mutual
               else if n = "try" then parseExprOrAssign
               else if n = "for" then parseSliceForStmt
               else if n = "defer" then parseDeferStmt
+              else if n = "errdefer" then parseErrdeferStmt
               else failWith t.span (.forbidden f)
             else failWith t.span (.forbidden f)
         | none => parseExprOrAssign
@@ -1142,6 +1156,18 @@ mutual
           let body ← parseStmt
           pure (.deferStmt (Span.of t.span.start body.span.stop) body)
       | k => failWith t.span (.unexpectedToken "defer" k.text)
+
+  /-- Parse `errdefer Statement` in extension mode. -/
+  partial def parseErrdeferStmt : P Stmt := do
+    match ← peek? with
+    | none => failEnd "errdefer"
+    | some t =>
+      match t.kind with
+      | .ident "errdefer" => do
+          advance
+          let body ← parseStmt
+          pure (.errdeferStmt (Span.of t.span.start body.span.stop) body)
+      | k => failWith t.span (.unexpectedToken "errdefer" k.text)
 
   /-- Parse `for (iter) |elem| Branch` in extension mode. -/
   partial def parseSliceForStmt : P Stmt := do

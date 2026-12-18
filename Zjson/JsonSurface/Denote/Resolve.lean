@@ -459,6 +459,7 @@ mutual
     | .orelseExpr sp _ _ => throw ⟨sp, .unsupportedExpr "orelse"⟩
     | .tryExpr sp _ => throw ⟨sp, .unsupportedExpr "try"⟩
     | .catchBlock sp _ _ _ => throw ⟨sp, .unsupportedExpr "catch"⟩
+    | .catchExpr sp _ _ _ => throw ⟨sp, .unsupportedExpr "catch"⟩
   termination_by sizeOf e
   decreasing_by all_goals (simp_wf; (try rw [sizeOf_toList]); try omega)
 
@@ -610,6 +611,7 @@ mutual
         | .switchStmt sp _ _ _ => throw ⟨sp, .unsupportedStmt "switch"⟩
         | .sliceFor sp _ _ _ => throw ⟨sp, .unsupportedStmt "slice for-loop"⟩
         | .deferStmt sp _ => throw ⟨sp, .unsupportedStmt "defer"⟩
+        | .errdeferStmt sp _ => throw ⟨sp, .unsupportedStmt "errdefer"⟩
         | .ifOptThen sp _ _ _ _ =>
             throw ⟨sp, .unsupportedStmt "optional if capture"⟩
   termination_by sizeOf ss
