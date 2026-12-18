@@ -14,7 +14,7 @@ line 137 and `decimalLength` line 498).  The `formatScientific` slice is now
 pinned exactly and its scientific grammar, zero forms, special bytes,
 default-precision spelling, buffer fit, Step-4 shortest-loop/tie/trailing-zero
 control, the zero/negative-zero/below-`1e-9` short-form observation matches and
-the 32-byte short-form bound are proved in EncoderFloatRealization; Ryu table data/interval correctness (including lower-bound positivity of trailing-flagged Step-3 `vm` endpoints) and shortest decimal digits remain missing.
+the 32-byte short-form bound are proved in EncoderFloatRealization; the pinned Ryu table data, both backend shapes and lower-bound positivity of trailing-flagged Step-3 `vm` endpoints are proved in EncoderFloatRyuTables and EncoderFloatRyuShape, while Ryu interval containment/round-trip correctness and shortest decimal digits remain missing.
 
 (b) Concrete Zig f64 primitives behind `roundToInteger`
 (`python/src/zigolean_dumps.zig:470-478`) and `writeShortFloat` (`:485-535`):
@@ -305,14 +305,14 @@ def floatRealizationGaps : List FloatRealizationGapRow :=
       lineStart := 55
       lineEnd := 80
       lineAnchor := "pub fn render(buf: []u8, value: anytype, options: Options) Error![]const u8 {"
-      missing := "exact byte conformance for finite f64 remains only for the shortest decimal digits selected by binaryToDecimal; default-precision spelling, 0e0/-0e0, no exponent plus/padding, 64-byte buffer fit and Step-4 tie/trailing-zero control are proved in EncoderFloatRealization" },
+      missing := "exact byte conformance for finite f64 remains only for the shortest decimal digits selected by binaryToDecimal; default-precision spelling, 0e0/-0e0, no exponent plus/padding, 64-byte buffer fit, Step-4 tie/trailing-zero control and the pinned table data/backend shapes are proved in EncoderFloatRealization, EncoderFloatRyuTables and EncoderFloatRyuShape" },
     { gap := "std-shortest-decimal"
       source := zigFloatSourcePath
       sourceSha256 := zigFloatSourceSha256
       lineStart := 361
       lineEnd := 496
       lineAnchor := "pub fn binaryToDecimal(comptime T: type, bits: T, mantissa_bits: std.math.Log2Int(T), exponent_bits: u5, explicit_leading_bit: bool, comptime tables: anytype) FloatDecimal(T) {"
-      missing := "Ryu table interval selection and containment at lines 462-495, the table lower bounds giving positive trailing-flagged Step-3 vm endpoints, the selected mantissa bound below 100000000000000000, the DecimalModel roundtrip of the selected decimal and the shortest-digit clause; the Step-4 shortest-loop and tie control is unconditional, the Step-4 shortest loop preserves positive trailing-flagged vm and thereby the trailing-zero loop control, and the Step-3/Step-4 decimal-exponent range is proved in EncoderFloatRealization" },
+      missing := "Ryu table interval selection and containment at lines 462-495, the selected mantissa bound below 100000000000000000, the DecimalModel roundtrip of the selected decimal and the shortest-digit clause; the exact table data and lower bounds giving positive trailing-flagged Step-3 vm endpoints are proved in EncoderFloatRyuTables and EncoderFloatRyuShape, the Step-4 shortest-loop and tie control is unconditional, the Step-4 shortest loop preserves positive trailing-flagged vm and thereby the trailing-zero loop control, and the Step-3/Step-4 decimal-exponent range is proved in EncoderFloatRealization" },
     { gap := "f64-short-form"
       source := "python/src/zigolean_dumps.zig"
       sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
