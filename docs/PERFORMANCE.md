@@ -21,8 +21,13 @@ Measured remotely on **2026-12-16** with the installed `zjson` wheel and
 Ratio convention: **time ratio = zjson time / orjson time**. **< 1 is faster
 than orjson**; **> 1 is slower**. MB/s is higher-is-better.
 
-The raw result is in
-[`benchmarks/results/zjson-perf-2026-12-16.json`](../benchmarks/results/zjson-perf-2026-12-16.json).
+The C6 performance-preservation gate remains open at baseline `a070b93`; the
+recorded above-parity rows and evidence inventory are in
+[`docs/planning/north-star-performance-gate.md`](planning/north-star-performance-gate.md).
+
+The raw result path referenced as
+`benchmarks/results/zjson-perf-2026-12-16.json` is not tracked in this
+checkout; the summary tables below are the recorded baseline evidence.
 
 ## loads
 
