@@ -1,30 +1,30 @@
 flowchart TD
- subgraph done["Complete"]
-  D0["Proof corpus in zjson"]:::done
-  D1["Lean tooling pin + theorem check"]:::done
-  D2["Prior parser closures (14 parser walls remain)"]:::done
-  D3["Prior Z0 closures (7 Z0 walls remain)"]:::done
-  D4["Memory closures: raw/C3 = 0; KeyCache closed; tiny gap recorded (1 builder wall remains)"]:::done
-  D5["ShippedRefinement: conditional refinement interface"]:::done
-  D6["ShippedMemorySafety: conditional memory-safety certificate"]:::done
-  D7["W10ReleaseGate: wheel, Lean check, tests/audit, performance verification"]:::done
-  D8["W13EncoderFloat: trailing-vm residual closed (5 internal residuals remain)"]:::done
+ subgraph done["Complete / landed"]
+  D0["Proof corpus + Lean tooling"]:::done
+  D1["Parser closures: 9 parser walls remain (SinkWalk 4 rows closed)"]:::done
+  D2["Z0 closures: 7 Z0 walls remain"]:::done
+  D3["Memory closures: raw/C3 0; KeyCache closed; tiny gap recorded (1 builder wall)"]:::done
+  D4["W14CoreTiny + W14CoreSemantics core-enrichment slices"]:::done
+  D5["W14EncoderRyu: Ryu table-data residual closed (4 internal residuals remain)"]:::done
+  D6["W14EncoderLowering + W14EncoderModel float modules"]:::done
+  D7["W14FinalAssembly: conditional final theorem package"]:::done
+  D8["Release verification + legacy check-path repairs"]:::done
  end
 
- subgraph active["Active W14 lanes (all remote, parallel)"]
-  W0["W14ParserEntry: materializeInner + SinkEntry walls (4)"]:::active
-  W1["W14ParserMethods: Parser run/value/array/object/string/number (6)"]:::active
-  W2["W14SinkWalk: parseValueAt/objectLoop/arrayLoop/walk (4)"]:::active
-  W3["W14Z0SourceLayout: float render/floatFromInt, import, PyUnicode_New (4)"]:::active
-  W4["W14CoreTiny: core enrichment + tiny builder + extern walls (4)"]:::active
-  W5["W14EncoderRyu: Ryu table/interval + scientific/shortest gaps"]:::active
-  W6["W14EncoderLowering: X3 lowering, Float.round, int conversions, short-form observations"]:::active
-  W7["W14FinalAssembly: unconditional theorem assembly + release/perf audit"]:::active
+ subgraph pending["Proved / pending merge"]
+  P1["W14ParserHelpers: parseString/parseNumber helper models"]:::active
  end
 
- subgraph blocked["Blocked on lane results / external assumptions"]
+ subgraph active["Active W14 lanes (remote)"]
+  A0["W14ParserSink2: sink.valueAtToken / entry-sink rows"]:::active
+  A1["W14EncoderInterval: Ryu interval/round-trip + shortest decimal"]:::active
+  A2["W14TinyRest: tiny source/key-cache subset verification"]:::active
+  A3["W14CoreClient: core semantics applied to tiny builder"]:::active
+ end
+
+ subgraph blocked["Blocked on remaining walls / external"]
   U["Unconditional shipped correctness + memory-safety theorem"]:::blocked
-  R["Final release sign-off"]:::blocked
+  R["Final release sign-off (C6 performance gate open)"]:::blocked
  end
 
  subgraph external["External assumptions"]
@@ -33,36 +33,25 @@ flowchart TD
   X3["libc / allocator / machine semantics (X5)"]:::external
  end
 
- D0 --> W0
- D1 --> W0
- D0 --> W1
- D1 --> W1
- D0 --> W2
- D1 --> W2
- D0 --> W3
- D1 --> W3
- D0 --> W4
- D1 --> W4
- D0 --> W5
- D1 --> W5
- D0 --> W6
- D1 --> W6
- D0 --> W7
- D1 --> W7
-
- W0 --> U
- W1 --> U
- W2 --> U
- W3 --> U
- W4 --> U
- W5 --> U
- W6 --> U
- W7 --> U
+ D0 --> P1
+ D0 --> A0
+ D0 --> A1
+ D0 --> A2
+ D0 --> A3
+ P1 --> U
+ A0 --> U
+ A1 --> U
+ A2 --> U
+ A3 --> U
+ D4 --> U
+ D5 --> U
+ D6 --> U
+ D7 --> U
+ D8 --> R
  X1 --> U
  X2 --> U
  X3 --> U
  U --> R
- D7 --> R
 
  classDef done fill:#173d2b,stroke:#4ade80,color:#e6edf5
  classDef active fill:#3b2f12,stroke:#fbbf24,color:#e6edf5
