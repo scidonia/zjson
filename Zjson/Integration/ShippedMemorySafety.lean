@@ -9,7 +9,7 @@ any wall row and does not change the wall manifests or their counts.
 ## Exact remaining wall predicate
 
 `RemainingWallPredicate` names the exact current package: parser source 14,
-Z0 source 8, builder/input 1, encoder 1, raw-payload/C3 0, float gaps 4.  Its
+Z0 source 7, builder/input 1, encoder 1, raw-payload/C3 0, float gaps 4.  Its
 proof `remainingWallPredicate_holds` records the existing manifest cardinality
 theorems, `remainingWallPredicate_iff_wallCounts` identifies it with
 `Zjson.Integration.wallCounts`, and `WallPredicateInterface` adds the single
