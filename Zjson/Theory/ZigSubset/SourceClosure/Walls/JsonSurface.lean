@@ -2,13 +2,15 @@
 JsonSurface extension-surface source-closure walls. The `Buffer.base` slice is
 now source-encoded and denoted in `BufferBaseClosure.lean`, the `Buffer.appendByte`
 room and ensure paths are source-encoded and proved in `BufferAppendClosure.lean`,
-and the fused `materialize` adapter slice is source-encoded and denoted in
-`MaterializeClosure.lean`.
+the fused `materialize` adapter slice is source-encoded and denoted in
+`MaterializeClosure.lean`, and the validUtf8 deferred cleanup and optional
+capture are source-encoded and proved in `ValidUtf8CleanupClosure.lean`.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
 import Zjson.Theory.ZigSubset.SourceClosure.BufferBaseClosure
 import Zjson.Theory.ZigSubset.SourceClosure.BufferAppendClosure
 import Zjson.Theory.ZigSubset.SourceClosure.MaterializeClosure
+import Zjson.Theory.ZigSubset.SourceClosure.ValidUtf8CleanupClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -31,11 +33,6 @@ def wallRowsJsonSurface : List WallRow :=
       reason := "Z0 core represents finite error sets and error unions; JsonSurface DenoteExt rejects error unions and the validUtf8 source slice is not encoded" },
     { kind := .jsonSurfaceErrorFlow
       source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "defer if (heap) |p| free(p);"
-      status := "extension-surface-not-denoted"
-      reason := "Z0 core admits defer; JsonSurface DenoteExt rejects defer and the validUtf8 source slice is not encoded" },
-    { kind := .jsonSurfaceErrorFlow
-      source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "errdefer snk.stack_len = count;"
       status := "extension-surface-not-denoted"
       reason := "Z0 core admits errdefer; JsonSurface rejects errdefer and the fused parseLiteralRun source slice is not encoded" },
@@ -54,12 +51,6 @@ def wallRowsJsonSurface : List WallRow :=
       lineAnchor := "const obj: ?*PyObject = built catch null;"
       status := "extension-surface-not-denoted"
       reason := "Z0 core admits catch with nullable fallback; JsonSurface rejects optionals/catch and the fused valueAtToken source slice is not encoded" },
-
-    { kind := .jsonSurfaceErrorFlow
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "if (heap) |p|"
-      status := "extension-surface-not-denoted"
-      reason := "Z0 core admits optional payload capture; JsonSurface rejects optional capture and the fused validUtf8 cleanup source slice is not encoded" },
     { kind := .jsonSurfaceControl
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "inline for (0..ln) |e| {"

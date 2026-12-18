@@ -1,13 +1,15 @@
 /-
 Comptime-table, method, pointer-field, SIMD and float source-closure walls.
 The `Buffer.appendShortFloat` adapter slice is source-encoded and denoted in
-`BufferShortFloatClosure.lean`.
+`BufferShortFloatClosure.lean`, and the fused status initialisation store is
+source-encoded and proved in `SinkStatusStoreClosure.lean`.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
 -- Imported so the wall manifest's import closure carries the closed fused
 -- `pow10` table's source denotation (`SourceFormsClosures.lean`).
 import Zjson.Theory.ZigSubset.SourceClosure.SourceFormsClosures
 import Zjson.Theory.ZigSubset.SourceClosure.BufferShortFloatClosure
+import Zjson.Theory.ZigSubset.SourceClosure.SinkStatusStoreClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -18,23 +20,18 @@ def wallRowsSourceForms : List WallRow :=
   [ -- G3: the token_end, hex_nibble and escape_table blk initializers are
     -- source-encoded and executed by the comptime initializer model; their
     -- recorded table data equals the source initializer result.  The
-    -- remaining rows are method, pointer-field-write and float forms.
-    -- G4: method receivers; scalar pointer-field writes are modeled, so the
-    -- remaining pointer-field row is blocked by the other forms in
-    -- materializeInner, not by the field write itself.
+    -- remaining rows are method and float forms.
+    -- G4: function-pointer owner method receiver call.
     { kind := .methodReceiver
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "owner.grow(owner.ctx, self.heap, self.len, new_cap) orelse"
       status := "wall"
       reason := "function-pointer owner method call is not modeled" },
-    { kind := .pointerFieldWrite
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "out.status = sink.status_ok;"
-      status := "wall"
-      reason := "the scalar pointer-field write form is encoded, but materializeInner also uses try/catch, defer, method calls, and extern calls that are not modeled" },
     -- G6: float arithmetic, formatting, and conversion builtins.  The fused
     -- `pow10` f64 array table is source-encoded and denoted
-    -- (`SourceFormsClosures.lean`), so its row is closed.
+    -- (`SourceFormsClosures.lean`), so its row is closed, and the fused
+    -- `materializeInner` status store row is closed in
+    -- `SinkStatusStoreClosure.lean`.
     { kind := .floatFormat
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "std.fmt.float.render(&sci_buf, value, .{ .mode = .scientific }) catch"

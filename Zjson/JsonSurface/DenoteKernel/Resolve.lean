@@ -622,6 +622,9 @@ def checkStmts (layouts : List String) (ctx : KCallCtx) (retAty : Aty) (fuel : N
           | .breakStmt sp => throw ⟨sp, .unsupportedStmt "break"⟩
           | .switchStmt sp _ _ _ => throw ⟨sp, .unsupportedStmt "switch"⟩
           | .sliceFor sp _ _ _ => throw ⟨sp, .unsupportedStmt "slice for-loop"⟩
+          | .deferStmt sp _ => throw ⟨sp, .unsupportedStmt "defer"⟩
+          | .ifOptThen sp _ _ _ _ =>
+              throw ⟨sp, .unsupportedStmt "optional if capture"⟩
 
 /-- Check a control-flow branch. -/
 def checkBranch (layouts : List String) (ctx : KCallCtx) (retAty : Aty) (fuel : Nat)
@@ -894,6 +897,9 @@ def rewriteStmt (layouts : List String) (fuel : Nat) (s : Syntax.Stmt) :
       | .breakStmt sp => .error ⟨sp, .unsupportedStmt "break"⟩
       | .switchStmt sp _ _ _ => .error ⟨sp, .unsupportedStmt "switch"⟩
       | .sliceFor sp _ _ _ => .error ⟨sp, .unsupportedStmt "slice for-loop"⟩
+      | .deferStmt sp _ => .error ⟨sp, .unsupportedStmt "defer"⟩
+      | .ifOptThen sp _ _ _ _ =>
+          .error ⟨sp, .unsupportedStmt "optional if capture"⟩
 
 /-- Rewrite a statement list. -/
 def rewriteStmts (layouts : List String) (fuel : Nat) (ss : List Syntax.Stmt) :
