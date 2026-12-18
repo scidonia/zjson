@@ -1218,23 +1218,17 @@ theorem witness_parseLiteralAdapter_refusal :
     simp [s', badLiteralRefusal, sinkReasonBadLiteral]
   exact ⟨s', hout, href, hinv'⟩
 
-/-- Conditional wake of `parseLiteralRunAdapter_singletons` for the concrete
-singleton/allocator pair.  The run post-state key-cache and combined-ownership
-obligation `hkey` is the caller obligation recorded in
-`ParserHelperAdapters`; the source run contract does not expose those two
-`ParserInv` components, so a fully concrete `hkey` witness is blocked on that
-strengthened source contract. -/
+/-- Concrete `parseLiteralRun` adapter contract for the singleton/allocator
+pair; the post-run key-cache and combined-ownership facts are discharged from
+the strengthened run summaries. -/
 theorem witness_parseLiteralRunAdapter_spec {s : ParserState}
     (hinv : ParserInv sampleSingletons s) (hstart : s.i < s.n)
-    (hframes : s.snk.base.frames ≠ [])
-    (hkey : LiteralRunMethodKeyCachePost sampleSingletons s
-      (parseLiteralRunSource m1Alloc s.doc s.i s.snk s.mem s.refusal
-        sampleSingletons.true sampleSingletons.false sampleSingletons.none)) :
+    (hframes : s.snk.base.frames ≠ []) :
     LiteralCallSpec sampleSingletons s
       (parseLiteralRunAdapter m1Alloc sampleSingletons.true
         sampleSingletons.false sampleSingletons.none s) :=
   parseLiteralRunAdapter_singletons (S := sampleSingletons)
-    (A := m1Alloc) m1Alloc_admissible hinv hstart hframes hkey
+    (A := m1Alloc) m1Alloc_admissible hinv hstart hframes
 
 /-- The generic composed entry contracts instantiated with the total witness
 adapter: these are the concrete kernel-checked instances of the method-level

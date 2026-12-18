@@ -429,9 +429,24 @@ theorem literalRunNext_stop_facts {bs : Bytes} {after cur : Nat}
 
 /-! ## `Fused.pushCached` summaries over the closed contract -/
 
+/-- Retaining a cached object preserves the exception-reference set. -/
+private theorem retainCachedModel_errRefs (s : Invocation) (o : ObjId) :
+    (s.retainCachedModel o).errRefs = s.errRefs := by
+  unfold Invocation.retainCachedModel
+  cases hl : s.heap.lookup o with
+  | none => rfl
+  | some e =>
+      by_cases himm : e.immortal = true
+      · simp [himm, Invocation.errRefs]
+      · simp only [himm, if_false]
+        change (s.acquire o).errRefs = s.errRefs
+        unfold Invocation.acquire Invocation.errRefs
+        rfl
+
 /-- Successful `Fused.pushCached` preserves memory and receiver invariants,
-retains the cached object once, leaves frames unchanged, and appends the object
-to the active stack unless it is the depth-zero root. -/
+retains the cached object once, leaves frames unchanged, leaves the key cache
+and exception references unchanged, and appends the object to the active stack
+unless it is the depth-zero root. -/
 private theorem pushCached_ok_summary {S : Singletons} {A : AllocOp}
     (hA : A.Admissible) {m : Mem} {st : FusedDomState}
     (hst : FusedDomInv S m st) (obj : ObjId)
@@ -448,7 +463,10 @@ private theorem pushCached_ok_summary {S : Singletons} {A : AllocOp}
       st'.base.refs.inv.owned.occurs obj =
         st.base.refs.inv.owned.occurs obj + 1 ∧
       (∀ o, o ≠ obj → st'.base.refs.inv.owned.occurs o =
-        st.base.refs.inv.owned.occurs o) := by
+        st.base.refs.inv.owned.occurs o) ∧
+      st'.base.keyCache = st.base.keyCache ∧
+      st'.base.refs.inv.errRefs = st.base.refs.inv.errRefs ∧
+      (st.base.frames ≠ [] → st'.base.refs.root = st.base.refs.root) := by
   have hpc := Fused_pushCached_contract hA hst obj hlive
   by_cases hf : st.base.frames = []
   · obtain ⟨hden, hinv, hmulti, hroot, hstack, hframes, hoccObj,
@@ -457,13 +475,16 @@ private theorem pushCached_ok_summary {S : Singletons} {A : AllocOp}
     injection hok with hstEq hmEq
     subst st'
     subst m'
-    refine ⟨hst.wf, hinv, hmulti, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨hst.wf, hinv, hmulti, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [retainRootState]
     · simp [retainRootState, hframes]
     · exact Or.inl ⟨hf, by simp [retainRootState, hstack]⟩
     · simpa [retainRootState] using hoccObj
     · intro o ho
       simpa [retainRootState, if_neg ho] using hoccGen o
+    · simp [retainRootState]
+    · simp [retainRootState, retainCachedModel_errRefs]
+    · intro hne; exact absurd hf hne
   · by_cases hlt : st.base.refs.stack.length < st.base.stackCap
     · obtain ⟨hden, hwf, hinv, hmulti, hstack, hinvEq, hframes, hoccObj,
         hoccGen, mInline, mHeap⟩ := hpc.2.1 hf hlt
@@ -471,13 +492,16 @@ private theorem pushCached_ok_summary {S : Singletons} {A : AllocOp}
       injection hok with hstEq hmEq
       subst st'
       subst m'
-      refine ⟨hwf, hinv, hmulti, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨hwf, hinv, hmulti, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp [retainPushStackState, hinvEq]
       · exact hframes
       · exact Or.inr ⟨hf, hstack⟩
       · simpa [retainPushStackState] using hoccObj
       · intro o ho
         simpa [retainPushStackState, if_neg ho] using hoccGen o
+      · simp [retainPushStackState]
+      · simp [retainPushStackState, retainCachedModel_errRefs, hinvEq]
+      · intro _; rfl
     · have heq : st.base.refs.stack.length = st.base.stackCap := by
         have := hst.valid.2.1
         omega
@@ -496,13 +520,22 @@ private theorem pushCached_ok_summary {S : Singletons} {A : AllocOp}
           injection hok with hstEq hmEq
           subst st'
           subst m'
-          refine ⟨hwf, hinv, hmulti, ?_, ?_, ?_, ?_, ?_⟩
+          have hEns := Fused_ensure_contract (S := S) (A := A) hA
+            hst.wf hst (st.base.refs.stack.length + 1)
+          rw [hEnsure] at hEns
+          obtain ⟨_, _, hEnsRefs, _, _, _, hEnsKey, _, _, _, _⟩ := hEns
+          refine ⟨hwf, hinv, hmulti, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
           · simpa [retainPushStackState] using hinvEq
           · exact hframes
           · exact Or.inr ⟨hf, hstack⟩
           · simpa [retainPushStackState] using hoccObj
           · intro o ho
             simpa [retainPushStackState, if_neg ho] using hoccGen o
+          · simp [retainPushStackState, hEnsKey]
+          · simpa [retainPushStackState, retainCachedModel_errRefs,
+              hinvEq, hEnsRefs]
+          · intro _
+            simp [retainPushStackState, hEnsRefs]
 
 private theorem pushCached_error_summary {S : Singletons} {A : AllocOp}
     (hA : A.Admissible) {m : Mem} {st : FusedDomState}
@@ -614,7 +647,7 @@ theorem parseLiteralSource_contract {S : Singletons} {A : AllocOp}
       | ok st' m' =>
           dsimp only
           obtain ⟨hwf', hinv', hmulti', hinvEq, hframes', hstackCase,
-            hoccObj, hoccOther⟩ :=
+            hoccObj, hoccOther, _, _, _⟩ :=
             pushCached_ok_summary hA hst obj (hlive after obj hlit) hpush
           exact ⟨rfl, hwf', hinv', hmulti', obj, rfl, hpush, hoccObj,
             hoccOther, hframes', hstackCase⟩
@@ -639,7 +672,10 @@ def RunCore (S : Singletons) (st : FusedDomState) (m : Mem)
     (st' : FusedDomState) (m' : Mem) : Prop :=
   m'.WF ∧ FusedDomInv S m' st' ∧
     Invocation.MultiSafe S st'.base.refs.inv ∧
-    st'.base.frames = st.base.frames
+    st'.base.frames = st.base.frames ∧
+    st'.base.refs.root = st.base.refs.root ∧
+    st'.base.keyCache = st.base.keyCache ∧
+    st'.base.refs.inv.errRefs = st.base.refs.inv.errRefs
 
 /-- The run's stack extension and occurrence accounting: the pushed literal
 list is appended to the active stack and each pushed object gains one owned
@@ -792,7 +828,7 @@ private theorem parseLiteralRunAux_contract {S : Singletons} {A : AllocOp}
       cases hlit : literalAtSource bs i objTrue objFalse objNull with
       | badLiteral off =>
           dsimp only
-          refine ⟨rfl, ⟨hst.wf, hst, hst.valid.1.1, rfl⟩,
+          refine ⟨rfl, ⟨hst.wf, hst, hst.valid.1.1, rfl, rfl, rfl, rfl⟩,
             ⟨off, rfl⟩, ⟨[], ?_⟩⟩
           simp [RunPushed, List.occurs]
       | ok after obj =>
@@ -815,11 +851,12 @@ private theorem parseLiteralRunAux_contract {S : Singletons} {A : AllocOp}
               dsimp only
               refine ⟨rfl, rfl, ?_, ⟨[], ?_⟩⟩
               · rw [hstEq, hmEq]
-                exact ⟨hst.wf, hst, hst.valid.1.1, rfl⟩
+                exact ⟨hst.wf, hst, hst.valid.1.1, rfl, rfl, rfl, rfl⟩
               · simp [RunPushed, hstEq, List.occurs]
           | ok st' m' =>
               obtain ⟨hwf', hinv', hmulti', hinvEq, hframes',
-                hstackCase, hoccObj, hoccOther⟩ :=
+                hstackCase, hoccObj, hoccOther, hkcEq, herrEq,
+                hrootImp⟩ :=
                 pushCached_ok_summary hA hst obj hliveObj hpush
               have hlive' := pushCached_live_cached hA hst obj hliveObj hpush hlive
               have hstackAppend : st'.base.refs.stack =
@@ -843,7 +880,8 @@ private theorem parseLiteralRunAux_contract {S : Singletons} {A : AllocOp}
                   rw [hzero, Nat.add_zero]
                   exact hoccOther o ho
               have hcore1 : RunCore S st m st' m' :=
-                ⟨hwf', hinv', hmulti', hframes'⟩
+                ⟨hwf', hinv', hmulti', hframes', hrootImp hne,
+                  hkcEq, herrEq⟩
               have hpushed1 : RunPushed st st' [obj] :=
                 ⟨hstackAppend, hoccAll⟩
               dsimp only
@@ -878,7 +916,10 @@ private theorem parseLiteralRunAux_contract {S : Singletons} {A : AllocOp}
                       obtain ⟨hstack2, hocc2⟩ := hpushed2
                       refine ⟨hcurLe, href2, ?_, ⟨obj :: pushed2, ?_⟩⟩
                       · exact ⟨hcore2.1, hcore2.2.1, hcore2.2.2.1,
-                          hcore2.2.2.2.trans hframes'⟩
+                          hcore2.2.2.2.1.trans hframes',
+                          hcore2.2.2.2.2.1.trans (hrootImp hne),
+                          hcore2.2.2.2.2.2.1.trans hkcEq,
+                          hcore2.2.2.2.2.2.2.trans herrEq⟩
                       · refine ⟨?_, ?_⟩
                         · rw [hstack2, hstackAppend]
                           simp
@@ -894,7 +935,10 @@ private theorem parseLiteralRunAux_contract {S : Singletons} {A : AllocOp}
                       obtain ⟨hstack2, hocc2⟩ := hpushed2
                       refine ⟨hcur, ?_, href2, ⟨obj :: pushed2, ?_⟩⟩
                       · exact ⟨hcore2.1, hcore2.2.1, hcore2.2.2.1,
-                          hcore2.2.2.2.trans hframes'⟩
+                          hcore2.2.2.2.1.trans hframes',
+                          hcore2.2.2.2.2.1.trans (hrootImp hne),
+                          hcore2.2.2.2.2.2.1.trans hkcEq,
+                          hcore2.2.2.2.2.2.2.trans herrEq⟩
                       · refine ⟨?_, ?_⟩
                         · rw [hstack2, hstackAppend]
                           simp
@@ -910,7 +954,10 @@ private theorem parseLiteralRunAux_contract {S : Singletons} {A : AllocOp}
                       obtain ⟨hstack2, hocc2⟩ := hpushed2
                       refine ⟨hcur, href2, ?_, ⟨obj :: pushed2, ?_⟩⟩
                       · exact ⟨hcore2.1, hcore2.2.1, hcore2.2.2.1,
-                          hcore2.2.2.2.trans hframes'⟩
+                          hcore2.2.2.2.1.trans hframes',
+                          hcore2.2.2.2.2.1.trans (hrootImp hne),
+                          hcore2.2.2.2.2.2.1.trans hkcEq,
+                          hcore2.2.2.2.2.2.2.trans herrEq⟩
                       · refine ⟨?_, ?_⟩
                         · rw [hstack2, hstackAppend]
                           simp
@@ -1050,7 +1097,7 @@ private theorem parseLiteralRunAux_trace {S : Singletons} {A : AllocOp}
                         simp [List.append_assoc]
           | ok st' m' =>
               obtain ⟨hwf', hinv', hmulti', hinvEq, hframes',
-                hstackCase, hoccObj, hoccOther⟩ :=
+                hstackCase, hoccObj, hoccOther, _, _, _⟩ :=
                 pushCached_ok_summary hA hst obj hliveObj hpush
               have hlive' := pushCached_live_cached hA hst obj hliveObj hpush hlive
               have hstackAppend : st'.base.refs.stack =

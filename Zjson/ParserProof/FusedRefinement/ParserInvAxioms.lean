@@ -32,6 +32,7 @@ namespace Zjson.ParserProof.FusedRefinement
 #print axioms endObjectInv
 #print axioms parseLiteralAdapter_spec
 #print axioms parseLiteralAdapter_singletons
+#print axioms literalRunKeyCachePost_of_run
 #print axioms parseLiteralRunAdapter_spec
 #print axioms parseLiteralRunAdapter_singletons
 #print axioms parseLiteralAdapter_helperOutcome
