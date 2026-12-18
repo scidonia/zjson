@@ -10,11 +10,10 @@ them with a zero byte; `newBigInt` hands that C string to
 states and proves the scratch transition, call wiring and ownership/lifetime
 obligations.
 
-The `newBigInt` and `newFloatLexeme` wall rows in
-`BuilderSourceWalls/DomConstructors.lean` remain exact walls: the CPython
-contracts `longFromString` and `stringToDouble` abstract the numeric result
-(any well-formed integer or any float) and do not tie it to the bytes at the
-passed pointer, so exact conversion denotation is not established here.
+The `newBigInt` and `newFloatLexeme` rows are closed through
+`BuilderByteSourceContracts`, which connects the byte denotations here to the
+M1 `Mem`/`Ptr` document slice with exact decimal conversion results, oracle
+provenance and ownership.
 -/
 import Zjson.MemoryBridge.UnicodeSourceContracts
 import Zjson.MemoryBridge.BuilderSourceContracts

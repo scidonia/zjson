@@ -6,16 +6,21 @@ The module states the generic multiplicity-safe raise and allocation helpers,
 pins the thirty-six exact source-slice texts at elaboration time, and proves each
 constructor denotation preserves `Invocation.MultiSafe` (with an explicit
 freshness premise where the C3 post omits freshness).  The list includes the
-twelve original builder pins (seven of whose rows are closed and removed from
-`BuilderSourceWalls.builderInputWalls`), plus eight pins for `utf8StepStrict`,
+twelve original builder pins: seven rows (`newUnsigned`, `newSigned`, `newFloat`,
+`newEmptyList`, `newEmptyDict`, `utf8Step`, `DocView.deinit`) closed by
+`BuilderSourceContracts`, four (`retainCached`, `newNone`, `newTrue`, `newFalse`)
+closed by `RefcountLane`, and `newUtf8String` closed by
+`BuilderByteSourceContracts`, all removed from
+`BuilderSourceWalls.builderInputWalls`; plus eight pins for `utf8StepStrict`,
 `scanUtf8Body`, `newListFromRefs`, `newDictFromRefs`, `release`,
 `Fused.releaseRange`, `Fused.finishValue` and `objectHashCached`, whose source
 contracts live in `Utf8Strict`, `ListOwnership`, `DictOwnership`,
 `ReleaseInline` and `FusedSourceContracts`.  `RefcountLane` closes
 `retainCached`, `newNone`, `newTrue` and `newFalse` by relating the pinned
 low-32-bit lane add/alias/wrap store to `Invocation.retainCachedModel` and
-`Invocation.MultiSafe`.  `newUtf8String` remains a wall because its model does
-not relate the returned string's contents to the pinned bytes.  The additional
+`Invocation.MultiSafe`.  `BuilderByteSourceContracts` closes `newBigInt`,
+`newFloatLexeme` and `newUtf8String` by connecting the byte models to the M1
+`Mem`/`Ptr` image with oracle slice provenance.  The additional
 pins include the Unicode writer slices and the Fused control slices closed by
 `UnicodeSourceContracts` and `FusedControlContracts`.  `FusedCacheContracts`
 closes `Fused.findKey`, `Fused.rememberKey` and `Fused.keyCache` over
@@ -23,7 +28,7 @@ closes `Fused.findKey`, `Fused.rememberKey` and `Fused.keyCache` over
 `zigolean_json_ext.zig` rows; `FusedExtSourceContracts` records a conditional
 ABI/call contract for `zigolean_tiny_materialize`, whose row remains because the
 shipped `zigolean_tiny_ext.zig` builder body has no residual parser-manifest
-row.  The canonical residual Z0 feature census for the remaining 5 rows is
+row.  The canonical residual Z0 feature census for the remaining 2 rows is
 `BuilderSourceWalls.builderInputWallZ0Features`.
 -/
 import Zjson.MemoryBridge.DictMultiplicity
@@ -834,7 +839,7 @@ theorem witness_newUtf8String_denotation {S : Singletons} {E : Env}
 
 /-! ## Residual Z0 feature walls
 
-The canonical residual feature census for the remaining 5 wall rows lives in
+The canonical residual feature census for the remaining 2 wall rows lives in
 `BuilderSourceWalls.builderInputWallZ0Features`; this module keeps only the
 source-level semantic contracts above, while `RefcountLane` carries the
 refcount-lane closures, `FusedCacheContracts` carries the key-cache closures,
