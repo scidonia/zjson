@@ -864,10 +864,25 @@ def extStmtAt? (src : String) (i : Nat) : Option Stmt :=
           arms.size == 2 &&
             arms.toList.all (fun a =>
               match a with
-              | .mk p _ _ =>
+              | .mk p _ _ | .block p _ _ =>
                   match p with
                   | .errorName _ _ => true
                   | _ => false)
+      | _ => false
+  | _ => false)
+
+#guard (match extStmtAt?
+    ("fn f(e: Fail!void) void {\n" ++
+     "    foo() catch |e| switch (e) {\n" ++
+     "        error.Refused => {\n" ++
+     "            return null;\n" ++
+     "        },\n" ++
+     "    };\n" ++
+     "}\n") 0 with
+  | some (.exprStmt _ (.catchExpr _ _ "e"
+        (.switchExpr _ (.ident _ "e") arms none))) =>
+      match arms.toList with
+      | [.block (.errorName _ "Refused") (.mk stmts _) _] => stmts.size == 1
       | _ => false
   | _ => false)
 

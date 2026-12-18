@@ -531,9 +531,17 @@ mutual
         else do
           let pat ← parseSwitchPat
           let _ ← expectTok .arrow "'=>'"
-          let body ← parseExpr
-          let arm := SwitchArm.mk pat body
-            (Span.of (SwitchPat.span pat).start body.span.stop)
+          let arm ← match ← peek? with
+            | some lb =>
+                if lb.kind == .lbrace then do
+                  let blk ← parseBlock
+                  pure (SwitchArm.block pat blk
+                    (Span.of (SwitchPat.span pat).start (Block.span blk).stop))
+                else do
+                  let body ← parseExpr
+                  pure (SwitchArm.mk pat body
+                    (Span.of (SwitchPat.span pat).start body.span.stop))
+            | none => failEnd "switch arm body"
           let acc := acc.push arm
           match ← peek? with
           | none => failEnd "'}'"

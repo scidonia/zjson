@@ -132,9 +132,11 @@ mutual
     | catchBlock (span : Span) (e : Expr) (errName : String) (handler : Block)
     | catchExpr (span : Span) (e : Expr) (errName : String) (handler : Expr)
 
-  /-- One arm of an extended `switch` expression: pattern, body, span. -/
+  /-- One arm of an extended `switch` expression: pattern, expression body, or
+  block body, with its span. -/
   inductive SwitchArm where
     | mk (pat : SwitchPat) (body : Expr) (span : Span)
+    | block (pat : SwitchPat) (body : Block) (span : Span)
 
   /-- One `.{ .name = value }` field initializer. `nameSpan` is the identifier
   after the leading dot; `span` runs from the dot through the value. -/
@@ -286,6 +288,7 @@ namespace SwitchArm
 /-- The source span of a switch arm. -/
 def span : SwitchArm → Span
   | .mk _ _ s => s
+  | .block _ _ s => s
 
 end SwitchArm
 
