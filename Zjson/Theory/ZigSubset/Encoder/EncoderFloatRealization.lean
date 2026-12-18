@@ -19,10 +19,18 @@ formatting fact:
 * `binaryToDecimal`'s decode, interval step and Step-4 shortest/trailing-zero
   loop and shortest-decimal tie-to-even rule are modeled as source relations
   over the pinned backend operations.  The Step-4 control and its retained
-  digit/rounding facts are proved for terminating runs (the trailing-zero loop
-  relation carries its positive-`vm` progress side condition); the pinned
-  table interval arithmetic, the trailing-loop positive-`vm` invariant and the
-  `DecimalModel` round trip remain named wall facts.
+  digit/rounding facts are proved for terminating runs (only the trailing-zero
+  loop relation carries its positive-`vm` progress side condition).  The
+  `backend_shape`'s `mulShift_lt` field (the pinned backend's `mulShift`
+  returns `u64`, proved for the concrete model by `zigMulShift64_lt`) bounds
+  every interval endpoint and, through the total Step-4 loop bound, the
+  removed-digit count by 40.  The binary64 exponent-field range and the pinned
+  base-10 logarithm estimates bound the Step-3 decimal exponent, so every
+  finite decoded exponent lies in `[-2000, 2040]` and never equals the special
+  exponent; the normalized exponent is in range once the selected mantissa is
+  below `10^17`.  The pinned table interval arithmetic, the trailing-loop
+  positive-`vm` invariant, the selected mantissa bound and the `DecimalModel`
+  round trip remain named wall facts.
 * The concrete `roundToInteger` and `writeShortFloat` branch models over a
   primitive operation record coincide with the pinned `EncoderFloatSearchSource`
   branch model when the primitive wall holds, so the primitive obligation is
@@ -31,13 +39,13 @@ formatting fact:
 
 `ZigFloatRealizationWall` carries the still-open facts (alongside the supplied
 renderer identities and policies): the pinned Ryu backend table/interval
-correctness and DecimalModel round trip, the trailing-loop positive-`vm`
-invariant, the Step-3/Step-4 decimal-exponent non-special bound, the
-short-form observation bridge, the X3 compiler lowering between Zig f64
-operations/literals and Lean's `Float.Model`, and Lean `Float.round`'s
-opacity.  The concrete `roundToInteger` source is realized over the Lean
-primitive record (`zigRoundToIntegerFromOps_lean_realization`) and the
-finite Float/Model bit-field absence of exponent 2047 is proved
+correctness, the selected mantissa bound and DecimalModel round trip, the
+trailing-loop positive-`vm` invariant, the short-form observation bridge, the
+X3 compiler lowering between Zig f64 operations/literals and Lean's
+`Float.Model`, and Lean `Float.round`'s opacity.  The concrete `roundToInteger`
+source is realized over the Lean primitive record
+(`zigRoundToIntegerFromOps_lean_realization`), the finite Float/Model
+bit-field absence of exponent 2047 is proved
 (`float_ofBits_ieeeExponent_ne_2047`).  Existing statements in
 `EncoderFloatBoundary`, `EncoderFloatSource`, `EncoderFloatKeySource` and
 `EncoderFloatSearchSource` are unchanged.
@@ -272,6 +280,24 @@ private theorem digitCount_eq_of_bounds {v k : Nat}
     omega
   rw [digitCount, ← decSpelling_eq_decimalDigitList]
   exact (decSpelling_length_eq_iff hv hk).mpr ⟨hlo, hhi⟩
+
+/-- Any value below the source's `100000000000000000` assertion has at most
+seventeen decimal digits. -/
+private theorem digitCount_le_of_lt_1e17 {v : Nat}
+    (hv : v < 100000000000000000) : digitCount v ≤ 17 := by
+  by_cases h0 : v = 0
+  · subst h0
+    have hd : digitCount 0 = 1 := by
+      rw [digitCount, ← decSpelling_eq_decimalDigitList,
+        decSpelling_lt 0 (by decide)]
+      simp
+    omega
+  · have hpos : 0 < v := Nat.pos_of_ne_zero h0
+    have hlen : (decSpelling v).length ≤ 17 :=
+      (decSpelling_length_le_iff hpos (by decide)).mpr hv
+    have hdig : digitCount v = (decSpelling v).length := by
+      rw [digitCount, ← decSpelling_eq_decimalDigitList]
+    omega
 
 /-- For every value below the source's `100000000000000000` assertion,
 `decimalLength` returns the digit count of the decimal spelling. -/
@@ -752,6 +778,20 @@ def zigMulShift64 (m : Nat) (mul : ZigU64Pair) (j : Int) : Nat :=
     else 0
   else 0
 
+/-- The source `mulShift64` returns a `u64`, so every shift result is below
+`2^64`. -/
+theorem zigMulShift64_lt (m : Nat) (mul : ZigU64Pair) (j : Int) :
+    zigMulShift64 m mul j < 2 ^ 64 := by
+  unfold zigMulShift64
+  by_cases h1 : j < 128
+  · by_cases h2 : 64 ≤ j
+    · simp only [if_pos h1, if_pos h2]
+      exact Nat.mod_lt _ (by decide)
+    · simp only [if_pos h1, if_neg h2]
+      exact Nat.two_pow_pos 64
+  · simp only [if_neg h1]
+    exact Nat.two_pow_pos 64
+
 /-- The pinned backend interface used by `binaryToDecimal` for `T = u64`. -/
 structure ZigRyu64Backend where
   Pow5 : Type
@@ -765,13 +805,16 @@ structure ZigRyu64Backend where
   mulShift : Nat → Pow5 → Int → Nat
 
 /-- The structural constants of either pinned Zig 0.17.1 `Backend64` table set
-(`Backend64_TablesFull` and `Backend64_TablesSmall` agree on all of these). -/
+(`Backend64_TablesFull` and `Backend64_TablesSmall` agree on all of these),
+and the `u64` range of its `mulShift64` results. -/
 structure ZigRyu64BackendShape (t : ZigRyu64Backend) : Prop where
   pow5InvBitCount_eq : t.pow5InvBitCount = 125
   pow5BitCount_eq : t.pow5BitCount = 125
   bound1_eq : t.bound1 = 21
   bound2_eq : t.bound2 = 63
   adjustQ_eq : t.adjustQ = false
+  mulShift_lt : ∀ (m : Nat) (pow5 : t.Pow5) (j : Int),
+    t.mulShift m pow5 j < 2 ^ 64
 
 /-- The IEEE-754 binary64 sign, mantissa and exponent fields of a bit pattern,
 as extracted by the pinned `binaryToDecimal` source for `T = u64`. -/
@@ -1124,6 +1167,135 @@ theorem float_ofBits_ieeeExponent_ne_2047 (bits : UInt64)
   rw [hbad] at hfin'
   cases hfin'
 
+/-! ## Backend range and decimal-exponent bounds -/
+
+/-- Under `backend_shape`'s `mulShift_lt` field (the pinned backend's
+`mulShift` returns `u64`, proved for the concrete model by `zigMulShift64_lt`),
+every `zigStep3Finite` endpoint is below `2^64`. -/
+theorem zigStep3Finite_endpoints_lt {t : ZigRyu64Backend}
+    (ht : ZigRyu64BackendShape t) (d : ZigDecodedF64) :
+    (zigStep3Finite t d).vr < 2 ^ 64 ∧
+      (zigStep3Finite t d).vp < 2 ^ 64 ∧
+      (zigStep3Finite t d).vm < 2 ^ 64 := by
+  have hlt := ht.mulShift_lt
+  by_cases he2 : 0 ≤ d.e2
+  · simp only [zigStep3Finite, if_pos he2]
+    refine ⟨hlt _ _ _, ?_, hlt _ _ _⟩
+    by_cases h1 : (decide (zigLog10Pow2 d.e2.toNat -
+        (if 3 < d.e2 then 1 else 0) ≤ t.bound1)) = true
+    · simp only [if_pos h1]
+      by_cases h2 : (decide (4 * d.m2 % 5 ≠ 0) && !d.acceptBounds) = true
+      · simp only [if_pos h2]
+        by_cases h3 : zigMultipleOfPowerOf5 (4 * d.m2 + 2)
+            (zigLog10Pow2 d.e2.toNat - (if 3 < d.e2 then 1 else 0)) = true
+        · simp only [if_pos h3]
+          exact Nat.lt_of_le_of_lt (Nat.sub_le _ _) (hlt _ _ _)
+        · simp only [if_neg h3]
+          exact hlt _ _ _
+      · simp only [if_neg h2]
+        exact hlt _ _ _
+    · simp only [if_neg h1]
+      exact hlt _ _ _
+  · simp only [zigStep3Finite, if_neg he2]
+    refine ⟨hlt _ _ _, ?_, hlt _ _ _⟩
+    by_cases h1 : (decide (zigLog10Pow5 (-d.e2).toNat -
+        (if 1 < -d.e2 then 1 else 0) ≤ 1)) = true
+    · simp only [if_pos h1]
+      by_cases h2 : (!d.acceptBounds) = true
+      · simp only [if_pos h2]
+        exact Nat.lt_of_le_of_lt (Nat.sub_le _ _) (hlt _ _ _)
+      · simp only [if_neg h2]
+        exact hlt _ _ _
+    · simp only [if_neg h1]
+      exact hlt _ _ _
+
+/-- A finite binary64 value has decoded exponent in `[-1076, 969]`. -/
+theorem zigDecodeFiniteF64_e2_bounds (bits : UInt64)
+    (hfin : Float.isFinite (Float.ofBits bits) = true) :
+    -1076 ≤ (zigDecodeFiniteF64 bits).e2 ∧
+      (zigDecodeFiniteF64 bits).e2 ≤ 969 := by
+  have hexpne : zigIeeeExponent bits ≠ 2047 :=
+    float_ofBits_ieeeExponent_ne_2047 bits hfin
+  have hexple : zigIeeeExponent bits ≤ 2046 := by
+    have hmod : zigIeeeExponent bits < 2 ^ 11 := by
+      unfold zigIeeeExponent
+      exact Nat.mod_lt _ (by decide)
+    omega
+  unfold zigDecodeFiniteF64
+  dsimp only
+  by_cases hexp0 : zigIeeeExponent bits = 0
+  · simp only [if_pos hexp0]
+    decide
+  · have h1 : 1 ≤ zigIeeeExponent bits := by omega
+    simp only [if_neg hexp0]
+    constructor <;> omega
+
+private theorem int_toNat_le {z : Int} {hi : Nat} (hhi : z ≤ (hi : Int)) :
+    z.toNat ≤ hi := by
+  cases z with
+  | ofNat n =>
+      have hn : n ≤ hi := by simpa using hhi
+      simpa [Int.toNat] using hn
+  | negSucc n =>
+      simp [Int.toNat]
+
+private theorem zigLog10Pow2_le (e : Nat) (he : e ≤ 1000) :
+    zigLog10Pow2 e ≤ 1000 := by
+  unfold zigLog10Pow2
+  rw [Nat.div_le_iff_le_mul (by decide : 0 < 2 ^ 49)]
+  have h1 : e * 169464822037455 ≤ 1000 * 169464822037455 :=
+    Nat.mul_le_mul_right _ he
+  have h2 : (1000 : Nat) * 169464822037455 ≤
+      1000 * 2 ^ 49 + 2 ^ 49 - 1 := by decide
+  exact Nat.le_trans h1 h2
+
+private theorem zigLog10Pow5_le (e : Nat) (he : e ≤ 1100) :
+    zigLog10Pow5 e ≤ 2000 := by
+  unfold zigLog10Pow5
+  rw [Nat.div_le_iff_le_mul (by decide : 0 < 2 ^ 48)]
+  have h1 : e * 196742565691928 ≤ 1100 * 196742565691928 :=
+    Nat.mul_le_mul_right _ he
+  have h2 : (1100 : Nat) * 196742565691928 ≤
+      2000 * 2 ^ 48 + 2 ^ 48 - 1 := by decide
+  exact Nat.le_trans h1 h2
+
+/-- The Step-3 decimal exponent is bounded away from the special exponent for
+every finite binary64 bit pattern, from the binary64 exponent-field range and
+the pinned base-10 logarithm estimates. -/
+theorem zigStep3Finite_e10_bounds {t : ZigRyu64Backend}
+    (bits : UInt64) (hfin : Float.isFinite (Float.ofBits bits) = true) :
+    -2000 ≤ (zigStep3Finite t (zigDecodeFiniteF64 bits)).e10 ∧
+      (zigStep3Finite t (zigDecodeFiniteF64 bits)).e10 ≤ 2000 := by
+  have he2 := zigDecodeFiniteF64_e2_bounds bits hfin
+  unfold zigStep3Finite
+  dsimp only
+  by_cases hnn : 0 ≤ (zigDecodeFiniteF64 bits).e2
+  · simp only [if_pos hnn]
+    have hq : zigLog10Pow2 (zigDecodeFiniteF64 bits).e2.toNat ≤ 1000 := by
+      apply zigLog10Pow2_le
+      have h969 : (zigDecodeFiniteF64 bits).e2.toNat ≤ 969 :=
+        int_toNat_le he2.2
+      omega
+    have hq' : zigLog10Pow2 (zigDecodeFiniteF64 bits).e2.toNat -
+        (if 3 < (zigDecodeFiniteF64 bits).e2 then 1 else 0) ≤ 1000 :=
+      Nat.le_trans (Nat.sub_le _ _) hq
+    constructor <;> omega
+  · simp only [if_neg hnn]
+    have hm := he2.1
+    have hneg : (zigDecodeFiniteF64 bits).e2 < 0 := by omega
+    have he2neg_le : (-(zigDecodeFiniteF64 bits).e2).toNat ≤ 1076 := by
+      apply int_toNat_le
+      omega
+    have hq : zigLog10Pow5 (-(zigDecodeFiniteF64 bits).e2).toNat ≤ 2000 := by
+      apply zigLog10Pow5_le
+      omega
+    have hq' : zigLog10Pow5 (-(zigDecodeFiniteF64 bits).e2).toNat -
+        (if 1 < -(zigDecodeFiniteF64 bits).e2 then 1 else 0) ≤ 2000 :=
+      Nat.le_trans (Nat.sub_le _ _) hq
+    omega
+
+/-! ## Step-4 run and tie control -/
+
 /-- The shortest-loop relation holds for the total function. -/
 theorem zigShortestLoopFn_run (s : ZigStep4State) :
     ZigShortestLoop s (zigShortestLoopFn s) := by
@@ -1303,6 +1475,217 @@ theorem zigTrailingLoop_final_vm_nondivisible {s t : ZigStep4State}
     zigTrailingLoop_step_digits h
   unfold zigStep4TrailCond at hnot
   exact hnot
+
+
+private theorem zigShortestLoopFn_removed_le_pow (s : ZigStep4State) :
+    ∀ k : Nat, s.vp < 10 ^ k →
+      (zigShortestLoopFn s).removed ≤ s.removed + k := by
+  intro k
+  induction k generalizing s with
+  | zero =>
+      intro h
+      have hvp0 : s.vp = 0 := by simpa using h
+      have hc : ¬ s.vp / 10 > s.vm / 10 := by
+        rw [hvp0]
+        simp
+      have hdef : zigShortestLoopFn s = s := by
+        conv => lhs; rw [zigShortestLoopFn]
+        rw [dif_neg hc]
+      rw [hdef]
+      simp
+  | succ k ih =>
+      intro h
+      by_cases hc : s.vp / 10 > s.vm / 10
+      · have hdef : zigShortestLoopFn s = zigShortestLoopFn (zigStep4Step s) := by
+          conv => lhs; rw [zigShortestLoopFn]
+          rw [dif_pos hc]
+        rw [hdef]
+        have hvp' : (zigStep4Step s).vp < 10 ^ k := by
+          unfold zigStep4Step
+          have hpow : 10 ^ (k + 1) = 10 * 10 ^ k := by
+            rw [Nat.pow_succ, Nat.mul_comm]
+          rw [hpow] at h
+          exact Nat.div_lt_of_lt_mul h
+        have hrec := ih (zigStep4Step s) hvp'
+        have hsteprem : (zigStep4Step s).removed = s.removed + 1 := rfl
+        omega
+      · have hdef : zigShortestLoopFn s = s := by
+          conv => lhs; rw [zigShortestLoopFn]
+          rw [dif_neg hc]
+        rw [hdef]
+        omega
+
+private theorem zigTrailingLoopFn_removed_le_pow (s : ZigStep4State) :
+    ∀ k : Nat, s.vm < 10 ^ k →
+      (zigTrailingLoopFn s).removed ≤ s.removed + k := by
+  intro k
+  induction k generalizing s with
+  | zero =>
+      intro h
+      have hvm0 : s.vm = 0 := by simpa using h
+      have hdef : zigTrailingLoopFn s = s := by
+        conv => lhs; rw [zigTrailingLoopFn]
+        rw [if_pos hvm0]
+      rw [hdef]
+      simp
+  | succ k ih =>
+      intro h
+      by_cases h0 : s.vm = 0
+      · have hdef : zigTrailingLoopFn s = s := by
+          conv => lhs; rw [zigTrailingLoopFn]
+          rw [if_pos h0]
+        rw [hdef]
+        omega
+      · by_cases hc : s.vm % 10 = 0
+        · have hdef : zigTrailingLoopFn s =
+              zigTrailingLoopFn (zigStep4TrailStep s) := by
+            conv => lhs; rw [zigTrailingLoopFn]
+            rw [if_neg h0, dif_pos hc]
+          rw [hdef]
+          have hvm' : (zigStep4TrailStep s).vm < 10 ^ k := by
+            unfold zigStep4TrailStep
+            have hpow : 10 ^ (k + 1) = 10 * 10 ^ k := by
+              rw [Nat.pow_succ, Nat.mul_comm]
+            rw [hpow] at h
+            exact Nat.div_lt_of_lt_mul h
+          have hrec := ih (zigStep4TrailStep s) hvm'
+          have hsteprem : (zigStep4TrailStep s).removed = s.removed + 1 := rfl
+          omega
+        · have hdef : zigTrailingLoopFn s = s := by
+            conv => lhs; rw [zigTrailingLoopFn]
+            rw [if_neg h0, dif_neg hc]
+          rw [hdef]
+          omega
+
+private theorem zigShortestLoopFn_removed_le (s : ZigStep4State)
+    (hvp : s.vp < 2 ^ 64) :
+    (zigShortestLoopFn s).removed ≤ s.removed + 20 := by
+  apply zigShortestLoopFn_removed_le_pow s 20
+  have hc : 2 ^ 64 < 10 ^ 20 := by decide
+  omega
+
+private theorem zigTrailingLoopFn_removed_le (s : ZigStep4State)
+    (hvm : s.vm < 2 ^ 64) :
+    (zigTrailingLoopFn s).removed ≤ s.removed + 20 := by
+  apply zigTrailingLoopFn_removed_le_pow s 20
+  have hc : 2 ^ 64 < 10 ^ 20 := by decide
+  omega
+
+private theorem nat_div_pow10_le_self (a n : Nat) : a / 10 ^ n ≤ a := by
+  have hpow : 0 < 10 ^ n := Nat.pow_pos (by decide : 0 < 10)
+  have h1 : 1 ≤ 10 ^ n := hpow
+  have hmul := Nat.mul_le_mul_left (a + 1) h1
+  simp only [Nat.mul_one] at hmul
+  have hle : a < (a + 1) * 10 ^ n := by omega
+  have hlt : a / 10 ^ n < a + 1 :=
+    (Nat.div_lt_iff_lt_mul hpow).mpr hle
+  omega
+
+private theorem zigShortestLoopFn_bounds (s : ZigStep4State)
+    (hvp : s.vp < 2 ^ 64) (hvm : s.vm < 2 ^ 64) :
+    (zigShortestLoopFn s).vp < 2 ^ 64 ∧
+      (zigShortestLoopFn s).vm < 2 ^ 64 := by
+  obtain ⟨n, _, hvpEq, hvmEq, _, _⟩ :=
+    zigShortestLoop_step_digits (zigShortestLoopFn_run s)
+  constructor
+  · rw [hvpEq]
+    exact Nat.lt_of_le_of_lt (nat_div_pow10_le_self _ _) hvp
+  · rw [hvmEq]
+    exact Nat.lt_of_le_of_lt (nat_div_pow10_le_self _ _) hvm
+
+private theorem zigStep4Fn_removed_le (s : ZigStep4State)
+    (hvp : s.vp < 2 ^ 64) (hvm : s.vm < 2 ^ 64) :
+    (zigStep4Fn s).removed ≤ s.removed + 40 := by
+  have ht_bounds := zigShortestLoopFn_bounds s hvp hvm
+  have ht_rem : (zigShortestLoopFn s).removed ≤ s.removed + 20 :=
+    zigShortestLoopFn_removed_le s hvp
+  unfold zigStep4Fn
+  dsimp only
+  by_cases htr : (zigShortestLoopFn s).vmIsTrailingZeros = true
+  · rw [if_pos htr]
+    have htrail : (zigTrailingLoopFn (zigShortestLoopFn s)).removed ≤
+        (zigShortestLoopFn s).removed + 20 :=
+      zigTrailingLoopFn_removed_le _ ht_bounds.2
+    omega
+  · rw [if_neg htr]
+    omega
+
+/-- Every finite binary64 decimal exponent is far from the special exponent. -/
+theorem zigBinaryToDecimalF64_exponent_bounds {t : ZigRyu64Backend}
+    (ht : ZigRyu64BackendShape t) (bits : UInt64)
+    (hfin : Float.isFinite (Float.ofBits bits) = true) :
+    -2000 ≤ (zigBinaryToDecimalF64 t bits).exponent ∧
+      (zigBinaryToDecimalF64 t bits).exponent ≤ 2040 := by
+  have he10 := zigStep3Finite_e10_bounds (t := t) bits hfin
+  have hexpne := float_ofBits_ieeeExponent_ne_2047 bits hfin
+  unfold zigBinaryToDecimalF64
+  dsimp only
+  by_cases hzero : zigIeeeExponent bits = 0 ∧ zigIeeeMantissa bits = 0
+  · simp only [if_pos hzero]
+    constructor <;> decide
+  · simp only [if_neg hzero]
+    by_cases hsp : zigIeeeExponent bits = 2047
+    · exact absurd hsp hexpne
+    · simp only [if_neg hsp]
+      have hend := zigStep3Finite_endpoints_lt ht (zigDecodeFiniteF64 bits)
+      have hrem : (zigStep4Fn
+          (zigStep4Init (zigStep3Finite t (zigDecodeFiniteF64 bits)))).removed ≤ 40 := by
+        have h := zigStep4Fn_removed_le
+          (zigStep4Init (zigStep3Finite t (zigDecodeFiniteF64 bits)))
+          hend.2.1 hend.2.2
+        have hs0 : (zigStep4Init
+            (zigStep3Finite t (zigDecodeFiniteF64 bits))).removed = 0 := rfl
+        rw [hs0, Nat.add_zero] at h
+        exact h
+      have hremInt : ((zigStep4Fn
+          (zigStep4Init (zigStep3Finite t (zigDecodeFiniteF64 bits)))).removed : Int) ≤ 40 := by
+        omega
+      have he10' : -2000 ≤ (zigStep3Finite t (zigDecodeFiniteF64 bits)).e10 ∧
+          (zigStep3Finite t (zigDecodeFiniteF64 bits)).e10 ≤ 2000 := he10
+      constructor <;> omega
+
+/-- Finite `binaryToDecimal` output never carries the special exponent. -/
+theorem zigBinaryToDecimalF64_finite_decode {t : ZigRyu64Backend}
+    (ht : ZigRyu64BackendShape t) (bits : UInt64)
+    (hfin : Float.isFinite (Float.ofBits bits) = true) :
+    (zigBinaryToDecimalF64 t bits).exponent ≠ zigSpecialExponent := by
+  have hb := zigBinaryToDecimalF64_exponent_bounds ht bits hfin
+  unfold zigSpecialExponent
+  omega
+
+private theorem int_natAbs_le_of_bounds {x : Int} {k : Nat}
+    (hlo : -(k : Int) ≤ x) (hhi : x ≤ (k : Int)) : x.natAbs ≤ k := by
+  cases x with
+  | ofNat n =>
+      have hn : n ≤ k := by simpa using hhi
+      simpa [Int.natAbs] using hn
+  | negSucc n =>
+      have hn : n + 1 ≤ k := by omega
+      simpa [Int.natAbs] using hn
+
+/-- The normalized decimal exponent of a finite binary64 value is within the
+formatter's decimal range once the selected mantissa is below `10^17`. -/
+theorem zigBinaryToDecimalF64_normalized_exponent_bound {t : ZigRyu64Backend}
+    (ht : ZigRyu64BackendShape t) (bits : UInt64)
+    (hfin : Float.isFinite (Float.ofBits bits) = true)
+    (hm : (zigBinaryToDecimalF64 t bits).mantissa < 100000000000000000) :
+    ((zigBinaryToDecimalF64 t bits).exponent +
+      (digitCount (zigBinaryToDecimalF64 t bits).mantissa : Int) - 1).natAbs <
+        100000000000000000 := by
+  have hb := zigBinaryToDecimalF64_exponent_bounds ht bits hfin
+  have hd : digitCount (zigBinaryToDecimalF64 t bits).mantissa ≤ 17 :=
+    digitCount_le_of_lt_1e17 hm
+  have hdInt : (digitCount (zigBinaryToDecimalF64 t bits).mantissa : Int) ≤ 17 := by
+    omega
+  have hbound : -2001 ≤ (zigBinaryToDecimalF64 t bits).exponent +
+      (digitCount (zigBinaryToDecimalF64 t bits).mantissa : Int) - 1 ∧
+      (zigBinaryToDecimalF64 t bits).exponent +
+      (digitCount (zigBinaryToDecimalF64 t bits).mantissa : Int) - 1 ≤ 2056 := by
+    omega
+  have hle : ((zigBinaryToDecimalF64 t bits).exponent +
+      (digitCount (zigBinaryToDecimalF64 t bits).mantissa : Int) - 1).natAbs ≤ 2056 :=
+    int_natAbs_le_of_bounds (by omega) (by omega)
+  omega
 
 /-- The exact source tie rule: when the loop recorded a removed `5`, the
 retained digits are trailing zeros and `vr` is even, the tie is changed to `4`
@@ -1886,6 +2269,118 @@ theorem zigShortForm_observation_of_obs {ops : FloatPrimitiveOps}
       simp only [zigShortFormBytes, h, zigOutcomeOfOption] at hsrc ⊢
       exact hsrc
 
+private theorem shortFormBytesList_length_le {neg : Bool} {m k : Nat}
+    (hm : m < 2 ^ 64) (hk : k ≤ 9) :
+    (shortFormBytesList neg m k).length ≤ 32 := by
+  unfold shortFormBytesList
+  have hdecM : (decSpelling m).length ≤ 20 := by
+    have hm20 : m < 10 ^ 20 := by
+      have hc : 2 ^ 64 < 10 ^ 20 := by decide
+      omega
+    exact decSpelling_length_le_of_lt (by decide : 0 < 20) hm20
+  have hneg : (if neg then 1 else 0) ≤ 1 := by
+    cases neg <;> simp
+  rw [List.length_append, List.length_append, intSpelling_length]
+  by_cases hk0 : k = 0
+  · rw [if_pos hk0]
+    simp only [List.length_cons, List.length_nil]
+    omega
+  · have hdecK : (decSpelling k).length ≤ 1 := by
+      have hk10 : k < 10 ^ 1 := by omega
+      exact decSpelling_length_le_of_lt (by decide : 0 < 1) hk10
+    rw [if_neg hk0]
+    simp only [List.length_append, List.length_cons, List.length_nil,
+      intSpelling_length, Bool.false_eq_true, ite_false, Nat.zero_add]
+    omega
+
+private theorem candidateObs_m_lt_two_pow_64 (ops : FloatPrimitiveOps)
+    (value : Float) (k : Nat) :
+    (zigCandidateObsFromOps ops value k).m < 2 ^ 64 := by
+  unfold zigCandidateObsFromOps
+  dsimp only
+  exact (ops.toUInt64 _).toNat_lt
+
+private theorem zigShortSearchFromOps_length_le (ops : FloatPrimitiveOps)
+    (value : Float) :
+    ∀ (k fuel : Nat) (bytes : List UInt8),
+      zigShortSearchFromOps ops value k fuel = some bytes →
+        bytes.length ≤ 32 := by
+  intro k fuel
+  induction fuel generalizing k with
+  | zero =>
+      intro bytes h
+      simp [zigShortSearchFromOps] at h
+  | succ fuel ih =>
+      intro bytes h
+      unfold zigShortSearchFromOps at h
+      dsimp only at h
+      by_cases hk : k ≤ 9
+      · simp only [if_pos hk] at h
+        by_cases hin : (zigCandidateObsFromOps ops value k).inRange = true
+        · simp only [if_pos hin] at h
+          by_cases hrt : (zigCandidateObsFromOps ops value k).roundTrips = true
+          · simp only [if_pos hrt] at h
+            rw [Option.some.injEq] at h
+            rw [← h]
+            exact shortFormBytesList_length_le
+              (candidateObs_m_lt_two_pow_64 ops value k) hk
+          · simp only [if_neg hrt] at h
+            exact ih (k + 1) bytes h
+        · simp only [if_neg hin] at h
+          exact ih (k + 1) bytes h
+      · simp only [if_neg hk] at h
+        simp at h
+
+private theorem zigWriteShortFloatFromOps_length_le (ops : FloatPrimitiveOps)
+    (value : Float) :
+    ∀ bytes, zigWriteShortFloatFromOps ops value = some bytes →
+      bytes.length ≤ 32 := by
+  intro bytes h
+  unfold zigWriteShortFloatFromOps at h
+  dsimp only at h
+  by_cases hzero : ops.beq (ops.abs value) (0.0 : Float) = true
+  · simp only [if_pos hzero] at h
+    rw [Option.some.injEq] at h
+    rw [← h]
+    exact shortFormBytesList_length_le (by decide) (by decide)
+  · simp only [if_neg hzero] at h
+    by_cases hrange : ops.lt (ops.abs value) (1e-9 : Float) ∨
+        ops.le (1e15 : Float) (ops.abs value)
+    · simp only [if_pos hrange] at h
+      simp at h
+    · simp only [if_neg hrange] at h
+      by_cases hint : ops.beq (zigRoundToIntegerFromOps ops (ops.abs value))
+          (ops.abs value) = true
+      · simp only [if_pos hint] at h
+        rw [Option.some.injEq] at h
+        rw [← h]
+        exact shortFormBytesList_length_le
+          (by simpa using (ops.toUInt64 (ops.abs value)).toNat_lt) (by decide)
+      · simp only [if_neg hint] at h
+        exact zigShortSearchFromOps_length_le ops value 1 9 bytes h
+
+private theorem zigShortFormBytes_length (ops : FloatPrimitiveOps) (f : Float)
+    {t : Bytes} (ht : zigShortFormBytes ops f = some t) :
+    t.length ≤ floatShortReserve := by
+  unfold zigShortFormBytes at ht
+  cases hw : zigWriteShortFloatFromOps ops f with
+  | none => simp [hw] at ht
+  | some bytes =>
+      simp only [hw, Option.some.injEq] at ht
+      subst t
+      rw [ByteString.length_eq_size, ByteString.size_literal]
+      have hlen := zigWriteShortFloatFromOps_length_le ops f bytes hw
+      unfold floatShortReserve
+      omega
+
+/-- Every source short-form output fits the encoder's 32-byte reserve. -/
+theorem zigShortFormBytes_bound (ops : FloatPrimitiveOps) :
+    ShortFormBound
+      (floatRenderersOf (fun _ : Float => literal [0x30])
+        (zigShortFormBytes ops)) := by
+  intro f t ht
+  exact zigShortFormBytes_length ops f ht
+
 /-- The rendered scientific bytes of a finite float, with all default-precision
 formatting and grammar proved, reduce `ScientificRenderSpec` to the Ryu
 correctness and finite-decode facts. -/
@@ -1942,6 +2437,35 @@ theorem zigRenderScientific_scientificSpec
     exact hshort bits hbitsfin neg' m' exp' sci' hspell'
       (by simpa [bits, zigFloat_ofBits_toBits f] using hdec')
 
+/-- The shape and mantissa-bound form of the scientific spec: the decode and
+normalized-exponent bounds are now consequences of the `u64` backend range. -/
+theorem zigRenderScientific_scientificSpec_of_shape
+    {t : ZigRyu64Backend}
+    (ht : ZigRyu64BackendShape t)
+    (hmant : ∀ bits : UInt64,
+      Float.isFinite (Float.ofBits bits) = true →
+      (zigBinaryToDecimalF64 t bits).mantissa < 100000000000000000)
+    (hmodel : ∀ bits : UInt64,
+      Float.isFinite (Float.ofBits bits) = true →
+      DecimalModel
+        (literal (zigFormatScientificPlain (zigBinaryToDecimalF64 t bits)))
+        (Float.ofBits bits))
+    (hshort : ∀ bits : UInt64,
+      Float.isFinite (Float.ofBits bits) = true →
+      ∀ (neg : Bool) (m : Nat) (exp : Int) (sci : List UInt8),
+        ZigScientificSpelling neg m exp sci →
+        DecimalModel (literal sci) (Float.ofBits bits) →
+        digitCount (zigBinaryToDecimalF64 t bits).mantissa ≤ digitCount m)
+    {f : Float} (hf : Float.isFinite f = true) :
+    ScientificRenderSpec (zigRenderScientific t f) f := by
+  refine zigRenderScientific_scientificSpec
+    (hdecode := zigBinaryToDecimalF64_finite_decode ht)
+    (hbounds := ?_) (hmodel := hmodel) (hshort := hshort) hf
+  intro bits hfin
+  have hm := hmant bits hfin
+  exact ⟨hm,
+    zigBinaryToDecimalF64_normalized_exponent_bound ht bits hfin hm⟩
+
 /-- One named residual float-realization gap: identifier, source, source
 digest, line range, anchor, and the exact missing fact. -/
 structure FloatRealizationResidualGap where
@@ -1969,7 +2493,7 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       lineStart := 361
       lineEnd := 496
       lineAnchor := "pub fn binaryToDecimal(comptime T: type, bits: T, mantissa_bits: std.math.Log2Int(T), exponent_bits: u5, explicit_leading_bit: bool, comptime tables: anytype) FloatDecimal(T) {"
-      missing := "table interval containment, the DecimalModel round trip of the Step-4 selected decimal, and that Step-4 rejects every shorter spelling (ScientificRenderSpec shortest-digit clause); the Step-4 loop/tie/trailing-zero control itself is proved" },
+      missing := "the Step-4 selected mantissa upper bound (< 100000000000000000) required by decimalLength, table interval containment, the DecimalModel round trip of the Step-4 selected decimal, and that Step-4 rejects every shorter spelling (ScientificRenderSpec shortest-digit clause); the Step-4 shortest-loop and tie control is unconditional, the trailing-zero loop control is proved under positive-vm termination, and the Step-3/Step-4 decimal-exponent range is proved" },
     { gap := "zig-f64-literal-operation-lowering"
       source := "python/src/zigolean_dumps.zig"
       sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
@@ -1997,17 +2521,10 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       lineStart := 476
       lineEnd := 486
       lineAnchor := "    if (vm_is_trailing_zeros) {"
-      missing := "the invariant that after the shortest loop, vm > 0 whenever vm_is_trailing_zeros is set (the pinned source's while (vm % 10 == 0) has no zero guard and diverges at vm = 0); the terminating trailing-zero relation and its control are proved under this side condition" },
-    { gap := "zig-step4-exponent-non-special"
-      source := zigFloatSourcePath
-      sourceSha256 := zigFloatSourceSha256
-      lineStart := 55
-      lineEnd := 80
-      lineAnchor := "pub fn render(buf: []u8, value: anytype, options: Options) Error![]const u8 {"
-      missing := "the Step-3/Step-4 decimal exponent e10 + removed stays away from special_exponent for the concrete table backend (the Float.toBits/Model.unpack exponent-field absence of 2047 and its agreement with zigIeeeExponent are proved by float_ofBits_ieeeExponent_ne_2047 and zigIeeeExponent_eq_unpackExponent_toNat)" } ]
+      missing := "the invariant that after the shortest loop, vm > 0 whenever vm_is_trailing_zeros is set (the pinned source's while (vm % 10 == 0) has no zero guard and diverges at vm = 0), which depends on the pinned table entries' lower bounds; the terminating trailing-zero relation and its control are proved under this side condition" } ]
 
 theorem floatRealizationResidualGaps_shape :
-    floatRealizationResidualGaps.length = 7 ∧
+    floatRealizationResidualGaps.length = 6 ∧
       floatRealizationResidualGaps.all (fun r =>
         !r.gap.isEmpty && !r.source.isEmpty &&
           decide (r.sourceSha256.length = 64) &&
@@ -2033,15 +2550,9 @@ structure ZigFloatRealizationWall (t : ZigRyu64Backend)
     (zigIeeeExponent bits ≠ 0 ∨ zigIeeeMantissa bits ≠ 0) →
     (zigStep4Entry t bits).vmIsTrailingZeros = true →
     0 < (zigStep4Entry t bits).vm
-  finite_decode : ∀ bits : UInt64,
+  ryu_mantissa_bound : ∀ bits : UInt64,
     Float.isFinite (Float.ofBits bits) = true →
-    (zigBinaryToDecimalF64 t bits).exponent ≠ zigSpecialExponent
-  ryu_bounds : ∀ bits : UInt64,
-    Float.isFinite (Float.ofBits bits) = true →
-    let d := zigBinaryToDecimalF64 t bits
-    d.mantissa < 100000000000000000 ∧
-      (d.exponent + (digitCount d.mantissa : Int) - 1).natAbs <
-        100000000000000000
+    (zigBinaryToDecimalF64 t bits).mantissa < 100000000000000000
   ryu_decimal_model : ∀ bits : UInt64,
     Float.isFinite (Float.ofBits bits) = true →
     DecimalModel
@@ -2065,8 +2576,6 @@ structure ZigFloatRealizationWall (t : ZigRyu64Backend)
     r.keyText f = zigKeyFloatText t f
   shortPolicy : ShortFormPolicy r.shortForm
   shortBound : ShortFormBound r
-  valuePolicy : ValueTextPolicy r
-  keyPolicy : KeyTextPolicy r
 
 /-- The scientific renderer field of the refined wall. -/
 theorem zigFloatRealization_scientific_spec {t : ZigRyu64Backend}
@@ -2074,8 +2583,49 @@ theorem zigFloatRealization_scientific_spec {t : ZigRyu64Backend}
     (h : ZigFloatRealizationWall t ops r)
     {f : Float} (hf : Float.isFinite f = true) :
     ScientificRenderSpec (zigRenderScientific t f) f :=
-  zigRenderScientific_scientificSpec h.finite_decode h.ryu_bounds
-    h.ryu_decimal_model h.ryu_shortest hf
+  zigRenderScientific_scientificSpec_of_shape h.backend_shape
+    h.ryu_mantissa_bound h.ryu_decimal_model h.ryu_shortest hf
+
+/-- The finite-decode exponent fact follows from the backend range shape. -/
+theorem zigFloatRealization_finite_decode {t : ZigRyu64Backend}
+    {ops : FloatPrimitiveOps} {r : FloatRenderers}
+    (h : ZigFloatRealizationWall t ops r) :
+    ∀ bits : UInt64, Float.isFinite (Float.ofBits bits) = true →
+      (zigBinaryToDecimalF64 t bits).exponent ≠ zigSpecialExponent :=
+  zigBinaryToDecimalF64_finite_decode h.backend_shape
+
+/-- The formatter range bounds follow from the backend shape and the selected
+mantissa bound. -/
+theorem zigFloatRealization_ryu_bounds {t : ZigRyu64Backend}
+    {ops : FloatPrimitiveOps} {r : FloatRenderers}
+    (h : ZigFloatRealizationWall t ops r) :
+    ∀ bits : UInt64, Float.isFinite (Float.ofBits bits) = true →
+      let d := zigBinaryToDecimalF64 t bits
+      d.mantissa < 100000000000000000 ∧
+        (d.exponent + (digitCount d.mantissa : Int) - 1).natAbs <
+          100000000000000000 := by
+  intro bits hfin
+  have hm := h.ryu_mantissa_bound bits hfin
+  exact ⟨hm, zigBinaryToDecimalF64_normalized_exponent_bound
+    h.backend_shape bits hfin hm⟩
+
+/-- The value-text policy follows from the renderer equality fields. -/
+theorem zigFloatRealization_valuePolicy {t : ZigRyu64Backend}
+    {ops : FloatPrimitiveOps} {r : FloatRenderers}
+    (h : ZigFloatRealizationWall t ops r) :
+    ValueTextPolicy r := by
+  intro f hf
+  rw [h.valueText_eq f hf, h.shortForm_eq f hf, h.scientific_eq f hf]
+  rfl
+
+/-- The key-text policy follows from the renderer equality fields. -/
+theorem zigFloatRealization_keyPolicy {t : ZigRyu64Backend}
+    {ops : FloatPrimitiveOps} {r : FloatRenderers}
+    (h : ZigFloatRealizationWall t ops r) :
+    KeyTextPolicy r := by
+  intro f hf
+  rw [h.keyText_eq f hf, h.scientific_eq f hf]
+  rfl
 
 /-- Under the named trailing-loop positivity invariant, the source Step-4
 function yields a `ZigStep4Run` (positive-`vm` trailing-relation semantics). -/
@@ -2203,6 +2753,13 @@ theorem witness_zigStep4_odd_tie_rounds_up :
 #print axioms zigIeeeExponent_eq_unpackExponent_toNat
 #print axioms unpack_float_ofBits
 #print axioms float_ofBits_ieeeExponent_ne_2047
+#print axioms zigMulShift64_lt
+#print axioms zigStep3Finite_endpoints_lt
+#print axioms zigDecodeFiniteF64_e2_bounds
+#print axioms zigStep3Finite_e10_bounds
+#print axioms zigBinaryToDecimalF64_exponent_bounds
+#print axioms zigBinaryToDecimalF64_finite_decode
+#print axioms zigBinaryToDecimalF64_normalized_exponent_bound
 #print axioms zigShortestLoopFn_run
 #print axioms zigTrailingLoopFn_run
 #print axioms zigStep4RunFn
@@ -2236,9 +2793,15 @@ theorem witness_zigStep4_odd_tie_rounds_up :
 #print axioms zigFloatSourceFunctions_valueText_composition
 #print axioms zigFloatSourceFunctions_keyText_composition
 #print axioms zigShortForm_observation_of_obs
+#print axioms zigShortFormBytes_bound
 #print axioms zigRenderScientific_scientificSpec
+#print axioms zigRenderScientific_scientificSpec_of_shape
 #print axioms floatRealizationResidualGaps_shape
 #print axioms zigFloatRealization_scientific_spec
+#print axioms zigFloatRealization_finite_decode
+#print axioms zigFloatRealization_ryu_bounds
+#print axioms zigFloatRealization_valuePolicy
+#print axioms zigFloatRealization_keyPolicy
 #print axioms zigFloatRealization_step4_run
 #print axioms zigFloatRealization_roundToInteger
 #print axioms zigFloatRealization_shortForm_observation

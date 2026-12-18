@@ -53,18 +53,18 @@ operation lemmas; `EncoderFloatRealization` proves concrete `roundToInteger`).
 `Zjson.Theory.ZigSubset.Encoder.EncoderFloatRealization` adds the exact
 `float.zig` slice pins (including the Ryu helpers, tables and both 64-bit
 backends), models `render`/`formatScientific`/`binaryToDecimal`, proves the
-default-precision spelling and `0e0`/`-0e0`/special formatting,
-`min_buffer_size`/64-byte fit, the Step-4 shortest/trailing-zero/tie control,
-and the `roundToInteger`/`writeShortFloat` source-composition equality over a
-total primitive wall; the Step-4 control is proved for terminating
-positive-`vm` runs. Its residual `ZigFloatRealizationWall` and
+default-precision spelling, `0e0`/`-0e0`/special formatting, buffer fit,
+`min_buffer_size`/64-byte fit, the Step-4 shortest-loop and tie control,
+the positive-vm trailing-zero control, the finite binary64 decimal-exponent
+bounds and special-exponent absence from the u64 endpoint range and the
+binary64 exponent-field range, the normalized-exponent bound, and the source
+32-byte short-form bound. Its residual `ZigFloatRealizationWall` and
 `floatRealizationResidualGaps` name exactly what remains: pinned Ryu table
-data and interval/round-trip correctness, the trailing-loop positive-`vm`
-invariant, X3 f64 literal/operation lowering to IEEE binary64 matching
-`Float.Model`, Lean `Float.round` opacity, the Step-3/Step-4 decimal-exponent
-non-special bound (the IEEE exponent-field absence of 2047 is proved), and the
-concrete integer-conversion short-form observation bridge. Source control flow and byte output remain pinned and denoted in
-`EncoderFloatKeySource`, `EncoderFloatSearchSource` and `EncoderFloatSource`.
+data and mantissa/interval/round-trip/shortest-decimal correctness, the
+trailing-loop positive-`vm` invariant, X3 f64 literal/operation lowering to
+IEEE binary64 matching `Float.Model`, Lean `Float.round` opacity, and the
+concrete integer-conversion short-form observation bridge. Source control
+flow and byte output remain pinned and denoted in `EncoderFloatKeySource`, `EncoderFloatSearchSource` and `EncoderFloatSource`.
 The adapter traversal branch tree and container-copy capability branch are
 pinned and denoted over abstract CPython observations in
 `Zjson.CPython.AdapterTraversalSource` and
@@ -121,7 +121,7 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "try self.appendBytes(text);"
       status := "wall"
-      reason := "statement wall (not proved): EncoderFloatBoundary.FloatRendererWall/FloatPrimitiveWall and floatRealizationGaps, refined by EncoderFloatRealization.ZigFloatRealizationWall and floatRealizationResidualGaps. Proved in EncoderFloatRealization: pinned float.zig slices, exact formatScientific grammar and 0e0/-0e0/special/zero forms, default-precision scientific spelling, buffer fit, positive-vm Step-4 shortest/trailing-zero/tie control, the concrete roundToInteger realization over the Lean primitive record, and the Float/Model IEEE exponent-field absence of 2047. Remaining named gaps: pinned Ryu 64-bit table data lines 765-1176, interval containment/DecimalModel/shortest roundtrip, trailing-loop vm-positive invariant at lines 476-486, X3 f64 literal/operation lowering to IEEE binary64 matching Float.Model, Lean Float.round opacity at Float.lean line 525, the Step-3/Step-4 decimal-exponent non-special bound, and the concrete integer-conversion short-form observation bridge. Source control flow and bytes remain pinned and denoted in EncoderFloatKeySource, EncoderFloatSearchSource and EncoderFloatSource"
+      reason := "statement wall (not proved): EncoderFloatBoundary.FloatRendererWall/FloatPrimitiveWall and floatRealizationGaps, refined by EncoderFloatRealization.ZigFloatRealizationWall and floatRealizationResidualGaps. Proved in EncoderFloatRealization: pinned float.zig slices, exact formatScientific grammar and 0e0/-0e0/special/zero forms, default-precision scientific spelling, buffer fit, unconditional Step-4 shortest-loop and tie control, positive-vm trailing-zero control, finite binary64 decimal-exponent bounds and special-exponent absence from the u64 endpoint range and the binary64 exponent-field range, normalized-exponent bound from the mantissa bound, the concrete roundToInteger realization over the Lean primitive record, the Float/Model IEEE exponent-field absence of 2047, and the source short-form 32-byte bound. Remaining named gaps: pinned Ryu 64-bit table data lines 765-1176, selected mantissa bound and interval containment/DecimalModel/shortest roundtrip, trailing-loop vm-positive invariant at lines 476-486, X3 f64 literal/operation lowering to IEEE binary64 matching Float.Model, Lean Float.round opacity at Float.lean line 525, and the concrete integer-conversion short-form observation bridge. Source control flow and bytes remain pinned and denoted in EncoderFloatKeySource, EncoderFloatSearchSource and EncoderFloatSource"
     }
   ]
 
