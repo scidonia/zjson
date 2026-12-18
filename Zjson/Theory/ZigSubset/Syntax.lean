@@ -35,12 +35,14 @@ than `@reduce(.Or, …)` on unsigned vectors, vector arithmetic, vector `@clz`, 
 `@bitCast` other than a boolean vector to a same-width unsigned integer),
 floating-point arithmetic and formatting
 (only the bit pattern is carried), arbitrary-precision integers, `std.*`
-semantics, `@import`, `@export`, `@extern`, `@ptrFromInt` and other
+semantics, `@import`, `@extern`, `@ptrFromInt` and other
 unmodeled address conversions, `anytype`/comptime type generics and
 reflection, volatile access, general multi-threaded atomic synchronization,
 threads, async, inline assembly, `unreachable`/`@panic`, and the in-memory
 layout of nested aggregates or extern aggregates with fields lacking modeled
-sizes/alignments. The fast path's `union(enum)` count is
+sizes/alignments. Function `callconv(.c)` and `@export` declarations are
+represented as ABI/export metadata with c-ABI checks; the machine C ABI and
+linker lowering remain external. The fast path's `union(enum)` count is
 zero; its tagged nodes are a `struct` with an `enum` tag field, which this
 syntax admits.
 
@@ -309,6 +311,21 @@ def hasVariant (t : Ty) (v : String) : Bool :=
   match t.enumVariants? with
   | some vs => vs.any (fun (n, _) => n == v)
   | none => false
+
+/-- Whether a type may cross the modeled C ABI boundary: scalars, fixed-width
+integers up to 64 bits, pointers, optional pointers, and function pointers.
+Slices, aggregates, error unions, vectors, arrays, and opaque types are
+refused. -/
+def cAbiOK : Ty → Bool
+  | .unit | .bool | .f64 => true
+  | .int _ b => decide (b ≤ 64)
+  | .manyPtr _ _ | .sentinelPtr _ _ | .ptr _ _ | .fnPtr _ _ _ => true
+  | .optional e =>
+      match e with
+      | .ptr _ _ | .manyPtr _ _ | .sentinelPtr _ _ => true
+      | _ => false
+  | .opaque | .slice _ _ | .errorUnion _ _ | .array _ _ | .vector _ _
+  | .strct _ _ _ | .enumTy _ _ _ => false
 
 /-- Conservative well-formedness of the admitted types. -/
 def wf : Ty → Bool
@@ -934,12 +951,19 @@ structure Param where
   ty : Ty
 deriving Repr, BEq
 
+/-- A function's calling convention. `zig` is the default internal convention;
+`c` marks a C-ABI function that may be exported. -/
+inductive CallConv where
+  | zig | c
+deriving Repr, BEq, DecidableEq
+
 structure Func where
   span : Span
   id : Nat
   params : List Param
   ret : Ty
   body : Stmt
+  callconv : CallConv := .zig
 deriving BEq
 
 structure ExternDecl where
@@ -1015,9 +1039,28 @@ def wf (d : TableDecl) : Bool := d.ty.wf && d.value.fits d.ty
 
 end TableDecl
 
+/-- An export's linker linkage. Only strong linkage is modeled. -/
+inductive ExportLinkage where
+  | strong
+deriving Repr, BEq, DecidableEq
+
+/-- An export's symbol visibility. -/
+inductive ExportVisibility where
+  | default | hidden
+deriving Repr, BEq, DecidableEq
+
+/-- One exported symbol: its external name, target function id, linkage, and
+visibility. -/
+structure ExportDecl where
+  name : String
+  target : Nat
+  linkage : ExportLinkage
+  visibility : ExportVisibility
+deriving Repr, BEq, DecidableEq
+
 /-- The source-level program interface: functions, extern declarations, the
-entry function, the aggregate layout facts the comptime checks consume, and
-the scalar global constants. -/
+entry function, the aggregate layout facts the comptime checks consume,
+the scalar global constants, and exported symbol metadata. -/
 structure Program where
   funcs : List Func
   externs : List ExternDecl
@@ -1026,6 +1069,7 @@ structure Program where
   layout : LayoutTable
   globals : List GlobalDecl := []
   tables : List TableDecl := []
+  exports : List ExportDecl := []
 
 namespace Program
 
@@ -1034,6 +1078,12 @@ def func? (p : Program) (id : Nat) : Option Func :=
 
 def extern? (p : Program) (id : Nat) : Option ExternDecl :=
   p.externs.find? (fun e => e.id == id)
+
+def export? (p : Program) (name : String) : Option ExportDecl :=
+  p.exports.find? (fun e => e.name == name)
+
+def withoutExports (p : Program) : Program :=
+  { p with exports := [] }
 
 def sig? (p : Program) (id : Nat) : Option Sig :=
   match p.func? id with
@@ -1057,7 +1107,28 @@ def tablesUnique (p : Program) : Bool :=
   let names := p.tables.map (fun t => t.name)
   names.all (fun n => decide ((names.filter (fun m => m == n)).length = 1))
 
+def exportsUnique (p : Program) : Bool :=
+  let names := p.exports.map (fun e => e.name)
+  names.all (fun n => decide ((names.filter (fun m => m == n)).length = 1))
+
 end Program
+
+namespace ExportDecl
+
+/-- Conservative well-formedness of an export declaration: a nonempty symbol
+name, a target resolving to a function with the C calling convention, and
+C-ABI-compatible parameter and return types. -/
+def wf (p : Program) (e : ExportDecl) : Bool :=
+  decide (e.name.length > 0) &&
+    match p.func? e.target with
+    | some f =>
+        ((match f.callconv with
+          | .c => true
+          | .zig => false) &&
+          (f.params.all (fun x => x.ty.cAbiOK) && f.ret.cAbiOK))
+    | none => false
+
+end ExportDecl
 
 /-! ## Static contract -/
 
@@ -1604,14 +1675,16 @@ end Func
 namespace Program
 
 /-- The decidable program contract: unique names, a resolving entry, every
-function body well typed, every extern signature well formed, and every
-comptime assertion true under the layout table. -/
+function body well typed, every extern signature well formed, every comptime
+assertion true under the layout table, and every export declaration targeting
+a C-ABI-compatible function with a unique symbol name. -/
 def wf (p : Program) : Bool :=
   (p.entryOk && p.namesUnique &&
     p.funcs.all (Func.wf p) &&
     p.externs.all (fun e => e.params.all Ty.wf && e.ret.wf) &&
     p.asserts.all (ComptimeAssertion.holds p.layout) &&
-    p.globals.all GlobalDecl.wf && p.globalsUnique) &&
+    p.globals.all GlobalDecl.wf && p.globalsUnique &&
+    p.exports.all (ExportDecl.wf p) && p.exportsUnique) &&
     (p.tables.all TableDecl.wf && p.tablesUnique)
 
 end Program

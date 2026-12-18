@@ -82,6 +82,7 @@ inductive SemFault where
   | badEnum (name : String)
   | noMatch
   | missingFunction (name : Nat)
+  | missingExport (name : String)
   | arityMismatch
   | unmodeledExtern (name : Nat)
   | unmodeledComptime (name : String)
@@ -1734,6 +1735,16 @@ def exec (p : Program) (o : ExternOracle) (fuel : Nat) (st : State) (s : Stmt) :
 def call (p : Program) (o : ExternOracle) (fuel : Nat) (fid : Nat)
     (args : List Val) (st : State) : RunRes :=
   (runTask p o fuel (.call fid args st)).asRun
+
+/-- Dispatch through an exported symbol name. A missing export faults with
+`missingExport`, and a present export invokes its target function on the same
+program with export metadata cleared. This models value-level export dispatch;
+the machine C ABI and linker lowering remain external. -/
+def runExportFrom (p : Program) (o : ExternOracle) (fuel : Nat)
+    (name : String) (args : List Val) (st : State) : RunRes :=
+  match p.export? name with
+  | none => .fault (.missingExport name)
+  | some e => call p.withoutExports o fuel e.target args st
 
 /-- The initial state of a program run. -/
 def initialState : State :=

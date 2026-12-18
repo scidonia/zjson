@@ -25,8 +25,13 @@ The encoder also lowers the opt-in extension forms used by the shipped parser
 slices: switch expressions and switch statements (including `...` range
 patterns), `return` in expression position, `continue` and `break`, slice-for
 loops (`for (iter) |x| branch`), optional and error-union type annotations,
-`orelse`, and direct first-order calls to functions visible in the encoder
-context.
+`orelse`, direct first-order calls to functions visible in the encoder
+context, `callconv(.c)` function metadata, and `@export` declarations inside
+`comptime` blocks. An `@export` target is a simple function identifier and
+its options are restricted to a nonempty `.name` string literal, `.linkage =
+.strong`, and `.visibility` `.hidden` or `.default`; the emitted declaration
+records the target function id and metadata. Source-to-machine C ABI and
+linker lowering remain external.
 -/
 import Zjson.Theory.ZigSubset.Semantics
 import Zjson.JsonSurface.Syntax.Parser
@@ -92,6 +97,8 @@ structure EncCtx where
   funcSigs : List (String × Nat × List Ty × Ty) := []
   /-- Comptime assertions collected from encoded `comptime` blocks. -/
   asserts : List ComptimeAssertion := []
+  /-- Export declarations collected from encoded `comptime` blocks. -/
+  exports : List ExportDecl := []
   /-- Extern declarations already in scope, and their callable signatures. -/
   externs : List ExternDecl := []
   externSigs : List (String × Nat × List Ty × Ty) := []
@@ -2812,11 +2819,102 @@ partial def encodeEncFn (ctx : EncCtx) (fid : Nat)
                                   id := fid
                                   params := paramsZ
                                   ret := ret
-                                  body := bodyZ }
+                                  body := bodyZ
+                                  callconv :=
+                                    match callconv with
+                                    | some "c" => .c
+                                    | _ => .zig }
 
 private def fnDeclName (f : Zjson.JsonSurface.Syntax.FnDecl) : String :=
   match f with
   | .mk name _ _ _ _ _ _ _ _ => name
+
+private def parseExportLinkage? : String → Option ExportLinkage
+  | ".strong" => some .strong
+  | _ => none
+
+private def parseExportVisibility? : String → Option ExportVisibility
+  | ".hidden" => some .hidden
+  | ".default" => some .default
+  | _ => none
+
+private def encodeExportOptions
+    (fields : List Zjson.JsonSurface.Syntax.FieldInit) :
+    Except String (String × ExportLinkage × ExportVisibility) :=
+  let rec go (name? : Option String) (link? : Option ExportLinkage)
+      (vis? : Option ExportVisibility)
+      (fs : List Zjson.JsonSurface.Syntax.FieldInit) :
+      Except String (Option String × Option ExportLinkage ×
+        Option ExportVisibility) :=
+    match fs with
+    | [] => .ok (name?, link?, vis?)
+    | f :: rest =>
+        match f with
+        | .mk fname _ fval _ =>
+            match fname with
+            | "name" =>
+                match name?, fval with
+                | some _, _ => .error "duplicate @export option .name"
+                | none, .stringLit _ txt =>
+                    match decodeStringLitBytes txt with
+                    | some bs =>
+                        let name := bytesToRawString bs
+                        if name.isEmpty then
+                          .error "@export .name must be nonempty"
+                        else go (some name) link? vis? rest
+                    | none => .error "unsupported string literal in @export .name"
+                | none, _ => .error "@export .name must be a string literal"
+            | "linkage" =>
+                match link?, fval with
+                | some _, _ => .error "duplicate @export option .linkage"
+                | none, .ident _ val =>
+                    match parseExportLinkage? val with
+                    | some l => go name? (some l) vis? rest
+                    | none =>
+                        .error "unsupported @export linkage (only .strong is modeled)"
+                | none, _ => .error "@export .linkage must be .strong"
+            | "visibility" =>
+                match vis?, fval with
+                | some _, _ => .error "duplicate @export option .visibility"
+                | none, .ident _ val =>
+                    match parseExportVisibility? val with
+                    | some v => go name? link? (some v) rest
+                    | none =>
+                        .error "unsupported @export visibility (only .hidden or .default is modeled)"
+                | none, _ => .error "@export .visibility must be .hidden or .default"
+            | _ => .error s!"unknown @export option .{fname}"
+  match go none none none fields with
+  | .error msg => .error msg
+  | .ok (name?, link?, vis?) =>
+      match name?, link?, vis? with
+      | some name, some link, some vis => .ok (name, link, vis)
+      | _, _, _ => .error "@export options require .name, .linkage, and .visibility"
+
+private def encodeExportDecl (ctx : EncCtx)
+    (e : Zjson.JsonSurface.Syntax.Expr) : Except String ExportDecl :=
+  match e with
+  | .builtin _ .exportSymbol (.exprs args) =>
+      if args.size ≠ 2 then .error "@export arity"
+      else
+        match args.toList with
+        | [.unary _ .addrOf (.ident _ target),
+            .structLit _ none fields] =>
+            match ctx.funcSigs.find?
+                (fun p : String × Nat × List Ty × Ty => p.1 == target) with
+            | none =>
+                .error s!"@export target {target} does not resolve to an encoded function"
+            | some (_, fid, _, _) =>
+                match encodeExportOptions fields.toList with
+                | .error msg => .error msg
+                | .ok (name, linkage, visibility) =>
+                    .ok ⟨name, fid, linkage, visibility⟩
+        | [.unary _ .addrOf (.field _ _ _), _] =>
+            .error "@export target field access is not modeled; use a simple function identifier"
+        | [.unary _ .addrOf _, _] =>
+            .error "@export target must be a simple function identifier"
+        | _ => .error "malformed @export expression in Z0 source encoder"
+  | .builtin _ .exportSymbol _ => .error "@export expects two arguments"
+  | _ => .error "unsupported @export form in Z0 source encoder"
 
 def nextErrorCode (names : List (String × Nat)) : Nat :=
   names.foldl (fun m p => max m (p.2 + 1)) 0
@@ -3017,28 +3115,39 @@ partial def encodeEncItems (ctx : EncCtx)
                 | .error msg => .error msg
                 | .ok tyZ => .ok [.offsetOfEq tyZ field n]
             | _ => .error "unsupported comptime assertion in Z0 source encoder"
-          let rec encAssertions (acc : List ComptimeAssertion)
+          let rec encComptime (accAssertions : List ComptimeAssertion)
+              (accExports : List ExportDecl)
               (ss : List Zjson.JsonSurface.Syntax.Stmt) :
-              Except String (List ComptimeAssertion) :=
+              Except String (List ComptimeAssertion × List ExportDecl) :=
             match ss with
-            | [] => .ok acc
+            | [] => .ok (accAssertions, accExports)
             | s :: rest =>
                 match s with
                 | .ifThen _ cond (.stmt (.exprStmt _ (.builtin _ .compileError _))) none =>
                     match encAssertionCond cond with
                     | .error msg => .error msg
-                    | .ok new => encAssertions (acc ++ new) rest
-                | .nestedBlock (.mk inner _) =>
-                    match encAssertions acc inner.toList with
+                    | .ok new => encComptime (accAssertions ++ new) accExports rest
+                | .exprStmt _ e =>
+                    match encodeExportDecl ctx e with
                     | .error msg => .error msg
-                    | .ok acc' => encAssertions acc' rest
+                    | .ok decl =>
+                        if (ctx.exports ++ accExports).any
+                            (fun d => d.name == decl.name) then
+                          .error s!"duplicate @export name {decl.name}"
+                        else encComptime accAssertions (accExports ++ [decl]) rest
+                | .nestedBlock (.mk inner _) =>
+                    match encComptime accAssertions accExports inner.toList with
+                    | .error msg => .error msg
+                    | .ok (accA, accE) => encComptime accA accE rest
                 | _ => .error "unsupported comptime statement in Z0 source encoder"
           match blk with
           | .mk stmts _ =>
-              match encAssertions [] stmts.toList with
+              match encComptime [] [] stmts.toList with
               | .error msg => .error msg
-              | .ok newAssertions =>
-                  encodeEncItems { ctx with asserts := ctx.asserts ++ newAssertions } rest funcs
+              | .ok (newAssertions, newExports) =>
+                  encodeEncItems { ctx with
+                    asserts := ctx.asserts ++ newAssertions
+                    exports := ctx.exports ++ newExports } rest funcs
       | _ => .error "unsupported top-level item in Z0 source encoder"
 
 partial def encodeJsonModule (ctx : EncCtx)
@@ -3054,7 +3163,8 @@ partial def encodeJsonModule (ctx : EncCtx)
           entry := ctx'.baseFuncs.length
           layout := ctx'.layout
           globals := ctx'.globals
-          tables := ctx'.tables }
+          tables := ctx'.tables
+          exports := ctx'.exports }
 
 /-- Parse `src` and encode its declaration items into an encoder context,
 returning the new context (visible types, globals, and tables) or `none` on a

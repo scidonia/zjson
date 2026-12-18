@@ -45,6 +45,7 @@ import Zjson.Theory.ZigSubset.SourceClosure.BufferBaseClosure
 import Zjson.Theory.ZigSubset.SourceClosure.BufferAppendClosure
 import Zjson.Theory.ZigSubset.SourceClosure.BufferShortFloatClosure
 import Zjson.Theory.ZigSubset.SourceClosure.MaterializeClosure
+import Zjson.Theory.ZigSubset.SourceClosure.AbiExportClosure
 import Zjson.Theory.ZigSubset.SourceClosure.StdAlignStoreClosure
 import Zjson.Theory.ZigSubset.SourceClosure.StdMathClosure
 import Zjson.Theory.ZigSubset.SourceClosure.CompoundAssignClosure
@@ -129,7 +130,8 @@ private def fusedInventoryAnchors : List String :=
   IO.println s!"SourceClosure wall rows: {wallRows.length} rows, all anchors present"
   for p in sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++
       bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins ++
-      compoundAssignPins ++ materializePins ++ appendBytePins ++ appendShortFloatPins ++
+      compoundAssignPins ++ materializePins ++ abiExportPins ++
+      appendBytePins ++ appendShortFloatPins ++
       sliceForPins ++ validUtf8CleanupPins ++ sinkStatusStorePins do
     let src ← IO.FS.readFile p.path
     if p.sourceText.length == 0 || (src.splitOn p.sourceText).length ≤ 1 then
@@ -140,7 +142,7 @@ private def fusedInventoryAnchors : List String :=
     if p.startLine = 0 || p.endLine < p.startLine ||
         nlBefore + 1 ≠ p.startLine || p.startLine + nlIn - 1 ≠ p.endLine then
       throw (IO.userError s!"SourceClosure source pin line mismatch: {p.symbol} in {p.path}: expected {p.startLine}-{p.endLine}")
-  IO.println s!"SourceClosure source pins: {(sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++ bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins ++ compoundAssignPins ++ materializePins ++ appendBytePins ++ appendShortFloatPins ++ sliceForPins ++ validUtf8CleanupPins ++ sinkStatusStorePins).length} slices, all occur verbatim at their recorded line ranges"
+  IO.println s!"SourceClosure source pins: {(sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++ bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins ++ compoundAssignPins ++ materializePins ++ abiExportPins ++ appendBytePins ++ appendShortFloatPins ++ sliceForPins ++ validUtf8CleanupPins ++ sinkStatusStorePins).length} slices, all occur verbatim at their recorded line ranges"
   for p in fusedBoundaryPins do
     let src ← IO.FS.readFile p.path
     if p.sourceText.length == 0 || (src.splitOn p.sourceText).length ≤ 1 then
@@ -716,6 +718,25 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms witness_appendShortFloat_bounds_ownership
 #print axioms materializePins_count
 #print axioms materializePins_digests
+#print axioms abiExportPins_count
+#print axioms abiExportPins_digests
+#print axioms materializeFunc_callconv_c
+#print axioms materializeExport_abiOK
+#print axioms materializeExport_target
+#print axioms materializeExport_exportDecl_wf
+#print axioms materializeExport_program_wf
+#print axioms program_wf_exports
+#print axioms exportDecl_wf_spec
+#print axioms runExportFrom_eq_call
+#print axioms runExportFrom_missing
+#print axioms materializeExportProgram_withoutExports
+#print axioms materializeExport_success_witness
+#print axioms materializeExport_error_witness_code_zero
+#print axioms witness_runExport_missing_fault
+#print axioms witness_nonCExport_wf_false
+#print axioms witness_missingTargetExport_wf_false
+#print axioms witness_duplicateExport_wf_false
+#print axioms witness_nonAbiExport_wf_false
 #print axioms appendBytePins_count
 #print axioms appendBytePins_digests
 #print axioms appendShortFloatPins_count
