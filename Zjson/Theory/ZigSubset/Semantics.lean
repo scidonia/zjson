@@ -897,6 +897,60 @@ result: `byteOrderCode a b` is not `2`. -/
 def memOrderLe (a b : List UInt8) : Bool :=
   byteOrderCode a b != 2
 
+/-- The base-10 digit value of one byte, or `none` for any non-digit. -/
+def decimalDigitValue10? (c : UInt8) : Option Nat :=
+  if 0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39 then some (c.toNat - 0x30)
+  else none
+
+/-- Accumulate the body of a Zig `std.fmt.parseInt(i32, …, 10)` after sign
+stripping: underscores are skipped, digits are checked sequentially, and the
+magnitude is bounded by `2^31` for a negative number and `2^31 - 1` otherwise.
+The leading-zero branch keeps the magnitude in `Nat`, matching Zig's
+`accumulate == 0` special case for a negative first digit. -/
+def parseIntI32DecDigits (neg : Bool) (acc : Nat) (bs : List UInt8) :
+    Except Nat Nat :=
+  match bs with
+  | [] => .ok acc
+  | c :: rest =>
+      if c.toNat = 0x5F then parseIntI32DecDigits neg acc rest
+      else
+        match decimalDigitValue10? c with
+        | none => .error parseIntInvalidCharacterCode
+        | some d =>
+            let acc' := if acc = 0 then d else acc * 10 + d
+            let bound := if neg then 2 ^ 31 else 2 ^ 31 - 1
+            if acc' ≤ bound then parseIntI32DecDigits neg acc' rest
+            else .error parseIntOverflowCode
+
+/-- The sign-stripped body of Zig `std.fmt.parseInt(i32, buf, 10)`: a
+nonempty slice whose first and last byte are not underscores, underscores
+skipped, and base-10 digits checked against signed 32-bit overflow; returns
+the two's-complement bit pattern or a `ParseIntError` code. -/
+def parseIntI32DecBody (neg : Bool) (tail : List UInt8) : Except Nat Nat :=
+  match tail with
+  | [] => .error parseIntInvalidCharacterCode
+  | _ =>
+      if tail.head? = some 0x5F ||
+          tail.reverse.head? = some 0x5F then
+        .error parseIntInvalidCharacterCode
+      else
+        match parseIntI32DecDigits neg 0 tail with
+        | .error e => .error e
+        | .ok mag =>
+            if neg then
+              if mag = 0 then .ok 0 else .ok (2 ^ 32 - mag)
+            else .ok mag
+
+/-- Zig `std.fmt.parseInt(i32, buf, 10)`: an optional `+` or `-` followed by
+the sign-stripped body. -/
+def parseIntI32Dec (bs : List UInt8) : Except Nat Nat :=
+  match bs with
+  | [] => .error parseIntInvalidCharacterCode
+  | b0 :: rest =>
+      let neg := b0.toNat = 0x2D
+      let tail := if b0.toNat = 0x2B || neg then rest else bs
+      parseIntI32DecBody neg tail
+
 /-! ## The machine -/
 
 /-- The fuel-indexed machine. Every recursive call passes the predecessor of
@@ -1225,6 +1279,23 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                                 | none => .ev (.fault .typeMismatch)
                       else .ev (.fault .typeMismatch)
                   | _, _ => .ev (.fault .typeMismatch)))
+          | .parseIntI32, [a] =>
+              evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+                match va with
+                | .slice d elem =>
+                    if elem == Ty.u8 then
+                      match sliceBytes? d st'.heap with
+                      | .error f => .ev (.fault (liftAccess f))
+                      | .ok bs =>
+                          match parseIntI32Dec bs with
+                          | .ok n =>
+                              match Val.ofIntAt? Ty.i32 n with
+                              | some v => .ev (.ok (.ok parseIntErrorTy v) st')
+                              | none => .ev (.fault .typeMismatch)
+                          | .error code =>
+                              .ev (.ok (.err parseIntErrorTy code) st')
+                    else .ev (.fault .typeMismatch)
+                | _ => .ev (.fault .typeMismatch))
           | .sliceToEnd, [base, lo] =>
               evalThen (runTask p o fuel (.expr st base)) (fun v st' =>
                 evalThen (runTask p o fuel (.expr st' lo)) (fun vl st'' =>

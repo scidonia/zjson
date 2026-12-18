@@ -70,7 +70,7 @@ def remainingUnsupported : List String :=
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 8 rows after the G1/G2 closures, the encoded
+/-- The wall manifest has 7 rows after the G1/G2 closures, the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte`,
 `sink.numGrammar`, `decimalDigitCount`, and `digitCount` source slices, the
 comptime table initializers `token_end`, `hex_nibble`, `escape_table`, and
@@ -83,8 +83,8 @@ explicit `ExternOracle` wall; `SinkEntryClosures` closes the sink `anytype`/`Ctx
 rows, `StdPointerClosure` closes pointer/alignment rows, `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; array `@splat` and
 scalar pointer-field reads with compound field assignment are modeled and
 witnessed; `CompoundAssignClosure` closes the two pinned wall-row compound-assignment statements, while containing shipped slices remain walled by other unmodeled forms.
-`SliceForClosure` closes the shipped slice-for loop, so `wallRowsStdPointer` is empty; `AtomicClosure` closes the pinned `@atomicLoad`/`@atomicStore` forms; `AbiExportClosure` closes the `callconv(.c)` and `@export` ABI metadata rows; `ExternBuiltinsClosure` closes the pinned wall-row `@memset`/`@memcpy` call sites; `BufferBaseClosure` source-encodes and denotes `Buffer.base`; `BufferAppendClosure` closes the `Buffer.appendByte` room and ensure paths; `CompoundAssignClosure` closes the pointer-field compound-assignment rows; `BufferShortFloatClosure` closes `Buffer.appendShortFloat` and `MaterializeClosure` closes the fused `materialize` adapter; `ValidUtf8CleanupClosure` closes validUtf8 defer and optional-capture rows; `SinkStatusStoreClosure` closes the materializeInner status store row; `JsonSurfaceErrorFlowClosure` closes the errdefer and built catch-null rows; `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; the remaining import, CPython extern, and extern/CPython boundary rows remain exact. -/
-theorem wallRows_length : wallRows.length = 8 := by
+`SliceForClosure` closes the shipped slice-for loop, so `wallRowsStdPointer` is empty; `AtomicClosure` closes the pinned `@atomicLoad`/`@atomicStore` forms; `AbiExportClosure` closes the `callconv(.c)` and `@export` ABI metadata rows; `ExternBuiltinsClosure` closes the pinned wall-row `@memset`/`@memcpy` call sites; `BufferBaseClosure` source-encodes and denotes `Buffer.base`; `BufferAppendClosure` closes the `Buffer.appendByte` room and ensure paths; `CompoundAssignClosure` closes the pointer-field compound-assignment rows; `BufferShortFloatClosure` closes `Buffer.appendShortFloat` and `MaterializeClosure` closes the fused `materialize` adapter; `ValidUtf8CleanupClosure` closes validUtf8 defer and optional-capture rows; `SinkStatusStoreClosure` closes the materializeInner status store row; `JsonSurfaceErrorFlowClosure` closes the errdefer and built catch-null rows; `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; `StdFmtParseIntClosure` closes the keyFloatText base-10 `std.fmt.parseInt` row; the remaining float, import, CPython extern, and extern/CPython boundary rows remain exact. -/
+theorem wallRows_length : wallRows.length = 7 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by

@@ -641,6 +641,12 @@ partial def inferEncTy (ctx : EncCtx)
           if stdMemOrderCallee callee then some Ty.u8
           else
             match callee with
+            | .field _ (.field _ (.ident _ "std") "fmt") "parseInt" =>
+                if args.size = 3 then
+                  match args.toList with
+                  | [.ident _ "i32", _, .intLit _ 10] => some parseIntErrorTy
+                  | _ => none
+                else none
             | .ident _ n =>
                 match ctx.funcSigs.find? (fun p => p.1 == n) with
                 | some (_, _, _, ret) => some ret
@@ -989,6 +995,24 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
               | .error msg, _ => .error msg
               | _, .error msg => .error msg
           | _ => .error "std.mem.order expects (u8, []const u8, []const u8)"
+      | .field _ (.field _ (.ident _ "std") "fmt") "parseInt" =>
+          match args.toList with
+          | [.ident _ "i32", bufExpr, .intLit _ 10] =>
+              match encodeEncExpr ctx false (some (Ty.slice true Ty.u8)) bufExpr with
+              | .error msg => .error msg
+              | .ok (be, bty) =>
+                  if isByteSliceTy bty then
+                    let res : Expr :=
+                      .builtin sp parseIntErrorTy .parseIntI32 [be]
+                    match expected with
+                    | none => .ok (res, parseIntErrorTy)
+                    | some t =>
+                        if t == parseIntErrorTy then
+                          .ok (res, parseIntErrorTy)
+                        else
+                          .error s!"std.fmt.parseInt result where {reprStr t} expected"
+                  else .error "std.fmt.parseInt buffer is not []const u8"
+          | _ => .error "std.fmt.parseInt expects (i32, []const u8, 10)"
       | .ident _ n =>
           match elideTypeArgs ctx n args with
           | .error msg => .error msg
@@ -2286,6 +2310,72 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                                         .ok (.ifOpt ctx.spans.stmtSpan optZ id
                                           restE elseS)
               | _ => .error "orelse-return local initializer is not over an optional"
+          | .catchExpr _ inner errName (.retExpr _ retV) =>
+              match encodeEncExpr ctx false none inner with
+              | .error msg => .error msg
+              | .ok (innerE, innerTy) =>
+                  match innerTy with
+                  | .errorUnion errs payloadTy =>
+                      let resolvedTy? : Except String Ty :=
+                        match ty? with
+                        | some t =>
+                            match resolveEncTy ctx.types t with
+                            | .ok ty =>
+                                if ty == payloadTy then .ok ty
+                                else .error s!"catch-return local {name} type mismatch"
+                            | .error msg => .error msg
+                        | none => .ok payloadTy
+                      match resolvedTy? with
+                      | .error msg => .error msg
+                      | .ok payloadTy' =>
+                          let tmpId := ctx.next
+                          let errId := ctx.next + 1
+                          let id := ctx.next + 2
+                          let ctxArm := { ctx with
+                            locals := (errName, errId, innerTy, .const) ::
+                              ctx.locals
+                            addrPointers := ctx.addrPointers.filter
+                              (fun p : String × LocalId × Ty => p.1 != errName)
+                            next := ctx.next + 3 }
+                          let retEnc : Except String (Expr × Ty) :=
+                            match encodeEncExpr ctxArm true (some ctx.retTy) retV with
+                            | .ok r => .ok r
+                            | .error msg =>
+                                match ctx.retTy with
+                                | .errorUnion _ ok =>
+                                    match encodeEncExpr ctxArm true (some ok) retV with
+                                    | .ok r => .ok r
+                                    | .error _ => .error msg
+                                | _ => .error msg
+                          match retEnc with
+                          | .error msg => .error msg
+                          | .ok (retE, _) =>
+                              let retStmt := .ret ctx.spans.stmtSpan retE
+                              let armOf (code : Nat) : Pat × Stmt :=
+                                (Pat.errorName code,
+                                 .decl ctx.spans.stmtSpan .const errId innerTy
+                                   (.errLit ctx.spans.exprSpan innerTy code)
+                                   retStmt)
+                              let ctxRest := { ctx with
+                                locals := (name, id, payloadTy', .const) ::
+                                  ctx.locals
+                                addrPointers := ctx.addrPointers.filter
+                                  (fun p : String × LocalId × Ty => p.1 != name)
+                                next := ctx.next + 3 }
+                              match encodeEncBlockStmts ctxRest rest with
+                              | .error msg => .error msg
+                              | .ok restE =>
+                                  let successS : Stmt :=
+                                    .tryStmt ctx.spans.stmtSpan
+                                      (.local ctx.spans.exprSpan tmpId innerTy)
+                                      id restE
+                                  let switchS : Stmt :=
+                                    .switchStmt ctx.spans.stmtSpan
+                                      (.local ctx.spans.exprSpan tmpId innerTy)
+                                      (errs.map armOf) (some successS)
+                                  .ok (.decl ctx.spans.stmtSpan .const tmpId
+                                    innerTy innerE switchS)
+                  | _ => .error "catch-return local initializer is not over an error union"
           | _ =>
           if exprHasRetIf init then
             match resolveRetIfTy ctx name ty? with
