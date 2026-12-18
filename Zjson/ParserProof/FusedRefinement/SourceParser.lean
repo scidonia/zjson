@@ -15,8 +15,10 @@ slices are source-encoded and denoted over the packed digit-run word and its
 decoded value.
 
 The shipped parser entry and the main parser methods remain walled outside Z0
-denotation; `parserSourceWalls` names 17 parser-path slices (the fused
-entry/parser methods and the remaining sink lexical/walk functions) with their
+denotation; `parserSourceWalls` names 14 parser-path slices (the fused
+entry/parser methods and the remaining sink lexical/walk functions; the
+`walkBody`, `stringValueAt` and `scalarAt` sink slices are closed by
+`SinkWalkClosure`) with their
 working-file anchors and blocking source forms or semantic walls.  The shipped
 `Parser.literalAt`/`literalWord` are closed by `SourceClosure.ParserLiteralClosures`;
 `Parser.parseLiteral`/`Parser.parseLiteralRun` by `SourceClosure.ParserMethodClosures`; `sink.Ctx`, `sink.sinkFail`, and `sink.materialize` by `SinkEntryClosures`; the fused `validUtf8` slice by `ValidUtf8SourceClosure`; the fused `materialize` adapter by `ParserEntryClosures` (with `SourceClosure.MaterializeClosure` and `SourceClosure.AbiExportClosure`). A slice can
@@ -72,6 +74,7 @@ import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserMethods
 import Zjson.ParserProof.FusedRefinement.SourceWalls.FusedEntry
 import Zjson.ParserProof.FusedRefinement.SourceWalls.SinkEntry
 import Zjson.ParserProof.FusedRefinement.SourceWalls.SinkWalk
+import Zjson.ParserProof.FusedRefinement.SinkWalkClosure
 import LeanLLVM.JSON.Bytes
 
 set_option autoImplicit false
@@ -420,11 +423,11 @@ def parserSourceWalls : List ParserSourceWall :=
     parserSourceWallsSinkEntry ++
     parserSourceWallsSinkWalk
 
-/-- The parser wall is non-empty and lists the 17 remaining shipped
+/-- The parser wall is non-empty and lists the 14 remaining shipped
 parser-path slices named here. -/
 theorem parserSourceWalls_nonempty : parserSourceWalls.length > 0 := by
   decide
-theorem parserSourceWalls_count : parserSourceWalls.length = 17 := by
+theorem parserSourceWalls_count : parserSourceWalls.length = 14 := by
   decide
 
 -- Every parser wall anchor occurs verbatim in its working file.
