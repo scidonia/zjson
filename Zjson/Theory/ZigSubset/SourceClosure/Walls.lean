@@ -69,7 +69,7 @@ def remainingUnsupported : List String :=
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 22 rows after the G1/G2 closures, the encoded
+/-- The wall manifest has 21 rows after the G1/G2 closures, the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte`,
 `sink.numGrammar`, `decimalDigitCount`, and `digitCount` source slices, the
 comptime table initializers `token_end`, `hex_nibble`, `escape_table`, and
