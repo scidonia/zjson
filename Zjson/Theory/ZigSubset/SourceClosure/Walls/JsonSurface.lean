@@ -1,11 +1,13 @@
 /-
 JsonSurface extension-surface source-closure walls. The `Buffer.base` slice is
-now source-encoded and denoted in `BufferBaseClosure.lean`, and the fused
-`materialize` adapter slice is source-encoded and denoted in
+now source-encoded and denoted in `BufferBaseClosure.lean`, the `Buffer.appendByte`
+room and ensure paths are source-encoded and proved in `BufferAppendClosure.lean`,
+and the fused `materialize` adapter slice is source-encoded and denoted in
 `MaterializeClosure.lean`.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
 import Zjson.Theory.ZigSubset.SourceClosure.BufferBaseClosure
+import Zjson.Theory.ZigSubset.SourceClosure.BufferAppendClosure
 import Zjson.Theory.ZigSubset.SourceClosure.MaterializeClosure
 
 set_option autoImplicit false
@@ -27,11 +29,6 @@ def wallRowsJsonSurface : List WallRow :=
       lineAnchor := "Fail!bool"
       status := "extension-surface-not-denoted"
       reason := "Z0 core represents finite error sets and error unions; JsonSurface DenoteExt rejects error unions and the validUtf8 source slice is not encoded" },
-    { kind := .jsonSurfaceErrorFlow
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "try self.ensure(1);"
-      status := "extension-surface-not-denoted"
-      reason := "the canonical inline room and ensure paths are source-encoded and proved in BufferAppendClosure, but the wall row remains because heap-backed room states and the raw extern error-oracle form are not yet covered" },
     { kind := .jsonSurfaceErrorFlow
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "defer if (heap) |p| free(p);"

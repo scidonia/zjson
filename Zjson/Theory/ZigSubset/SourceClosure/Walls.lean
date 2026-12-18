@@ -69,7 +69,7 @@ def remainingUnsupported : List String :=
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 25 rows after the G1/G2 closures, the encoded
+/-- The wall manifest has 22 rows after the G1/G2 closures, the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte`,
 `sink.numGrammar`, `decimalDigitCount`, and `digitCount` source slices, the
 comptime table initializers `token_end`, `hex_nibble`, `escape_table`, and
@@ -83,8 +83,8 @@ rows, `StdPointerClosure` closes pointer/alignment rows, `StdAlignStoreClosure`/
 scalar pointer-field reads with compound field assignment are modeled and
 witnessed; `CompoundAssignClosure` closes the two pinned wall-row compound-assignment statements, while containing shipped slices remain walled by other unmodeled forms.
 `ExternBuiltinsClosure` closes the pinned wall-row `@memset`/`@memcpy` call sites; `BufferBaseClosure`
-source-encodes and denotes `Buffer.base`; `CompoundAssignClosure` closes the pointer-field compound-assignment rows; `BufferShortFloatClosure` closes `Buffer.appendShortFloat` and `MaterializeClosure` closes the fused `materialize` adapter; `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; the three extern/CPython boundary rows remain. -/
-theorem wallRows_length : wallRows.length = 23 := by
+source-encodes and denotes `Buffer.base`; `BufferAppendClosure` closes the `Buffer.appendByte` room and ensure paths including heap-backed receivers and raw extern error results; `CompoundAssignClosure` closes the pointer-field compound-assignment rows; `BufferShortFloatClosure` closes `Buffer.appendShortFloat` and `MaterializeClosure` closes the fused `materialize` adapter; `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; the three extern/CPython boundary rows remain. -/
+theorem wallRows_length : wallRows.length = 22 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by
