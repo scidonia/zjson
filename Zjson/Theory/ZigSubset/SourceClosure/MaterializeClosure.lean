@@ -191,7 +191,8 @@ def materializeFunc : Func :=
       .decl s100 .const 3 materializeInnerRetTy materializeInnerCall
         (.switchStmt s100 (.local s100 3 materializeInnerRetTy)
           materializeOuterArms
-          (some materializeDefaultStmt)) }
+          (some materializeDefaultStmt))
+    callconv := .c }
 
 def materializeProgram : Program :=
   { funcs := [materializeFunc],
@@ -201,7 +202,7 @@ def materializeProgram : Program :=
     globals := materializeSinkGlobals,
     tables := [] }
 
-private def materializeCtx : EncCtx :=
+def materializeCtx : EncCtx :=
   { types := [("sink.Outcome", sinkOutcomeTy), ("PyObject", sinkPyObjectTy),
       ("Fail", sinkFailTy)],
     errorNames := failDomMembers,

@@ -66,7 +66,7 @@ def gapStdModule : GapEvidence :=
 def gapImportDirective : GapEvidence :=
   ⟨.importDirective, importAnchor, "Z0 has no @import module resolution"⟩
 def gapExportDirective : GapEvidence :=
-  ⟨.exportDirective, externAnchor, "export blocks are outside Z0 Programs"⟩
+  ⟨.exportDirective, externAnchor, "Z0 now models @export entries as Program.exports metadata with C-ABI target checks and value-level symbol dispatch; machine C ABI/linker lowering of the exported symbol remains external"⟩
 def gapIntFromPtr : GapEvidence :=
   ⟨.intFromPtr, intFromPtrAnchor,
     "Z0 core models pointer-to-usize @intFromPtr casts for source witnesses; this fused parser slice is not source-encoded"⟩
@@ -86,7 +86,7 @@ def gapExternCall : GapEvidence :=
 def gapVariadicExtern : GapEvidence :=
   ⟨.variadicExtern, externAnchor, "variadic externs are outside Z0 declarations"⟩
 def gapCconv : GapEvidence :=
-  ⟨.cconv, externAnchor, "C calling conventions are outside Z0"⟩
+  ⟨.cconv, externAnchor, "Z0 now models callconv(.c) as function ABI metadata with C-ABI parameter and return checks; other C calling conventions and machine ABI lowering remain external"⟩
 def gapArbitraryPrecisionInt : GapEvidence :=
   ⟨.arbitraryPrecisionInt, floatAnchor, "Z0 integers are fixed-width machine values"⟩
 def gapTaggedUnion : GapEvidence :=
