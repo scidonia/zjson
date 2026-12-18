@@ -17,7 +17,8 @@ the Python fast path uses, counted in
   expressions, first-order and extern calls, and the layout builtins used at
   comptime plus `@ctz`;
 * `const`/`var`, assignment, slice and field stores, blocks, `if`/`else`,
-  `while` with a continue expression, `break`/`continue`, `return`,
+  `while` with a continue expression, slice-for loops (`for (iter) |x| body`),
+  `break`/`continue`, `return`,
   `try` statements, `switch` statements, `defer`/`errdefer`, expression
   statements, and comptime checks.
 
@@ -777,6 +778,8 @@ inductive Stmt where
   | ifOpt (s : Span) (scrut : Expr) (x : LocalId) (then_ else_ : Stmt)
   /-- `while (cond) : (cont) body`. -/
   | while (s : Span) (cond : Expr) (cont : Option Expr) (body : Stmt)
+  /-- `for (iter) |x| body`, binding each slice element in turn. -/
+  | sliceFor (s : Span) (iter : Expr) (x : LocalId) (body : Stmt)
   /-- A comptime-unrolled `inline for`, `n` iterations binding `x` to `0…n-1`. -/
   | inlineFor (s : Span) (n : Nat) (x : LocalId) (body : Stmt)
   | brk (s : Span)
@@ -879,6 +882,7 @@ def span : Stmt → Span
   | .ite s _ _ _ => s
   | .ifOpt s _ _ _ _ => s
   | .while s _ _ _ => s
+  | .sliceFor s _ _ _ => s
   | .inlineFor s _ _ _ => s
   | .brk s => s
   | .cont s => s
@@ -1514,6 +1518,13 @@ def Stmt.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Stmt → Bool
          | some c => c.wf p ret Γ fuel
          | none => true) &&
         body.wf p ret Γ fuel
+  | fuel + 1, .sliceFor s iter x body =>
+      s.wf && iter.wf p ret Γ fuel &&
+        (match iter.ty with
+         | .slice _ elem =>
+             elem.wf && LocalCtx.lookup Γ x == none &&
+               body.wf p ret ((x, elem, .const) :: Γ) fuel
+         | _ => false)
   | fuel + 1, .inlineFor s n x body =>
       s.wf && body.wf p ret ((x, Ty.usize, .const) :: Γ) fuel
   | fuel + 1, .brk s => s.wf

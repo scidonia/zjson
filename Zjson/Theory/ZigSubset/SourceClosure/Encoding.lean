@@ -23,9 +23,10 @@ does not change the E1/C9 rejection of literals with no expected type.
 
 The encoder also lowers the opt-in extension forms used by the shipped parser
 slices: switch expressions and switch statements (including `...` range
-patterns), `return` in expression position, `continue` and `break`, optional
-and error-union type annotations, `orelse`, and direct first-order calls to
-functions visible in the encoder context.
+patterns), `return` in expression position, `continue` and `break`, slice-for
+loops (`for (iter) |x| branch`), optional and error-union type annotations,
+`orelse`, and direct first-order calls to functions visible in the encoder
+context.
 -/
 import Zjson.Theory.ZigSubset.Semantics
 import Zjson.JsonSurface.Syntax.Parser
@@ -381,6 +382,8 @@ partial def addrTakenStmt (s : Zjson.JsonSurface.Syntax.Stmt) : List String :=
         (match cont with
          | some cs => addrTakenStmt cs
          | none => [])
+  | .sliceFor _ iter _ body =>
+      addrTakenExpr iter ++ addrTakenBranch body
   | .ret _ value =>
       match value with
       | some e => addrTakenExpr e
@@ -395,6 +398,23 @@ partial def addrTakenStmt (s : Zjson.JsonSurface.Syntax.Stmt) : List String :=
          | none => [])
 
 end
+
+/-- View an assignment target as the equivalent surface expression, so a
+store through an lvalue base reuses expression encoding. -/
+partial def lvalueAsExpr? : Zjson.JsonSurface.Syntax.LValue →
+    Option Zjson.JsonSurface.Syntax.Expr
+  | .ident sp name => some (.ident sp name)
+  | .field sp base name => do
+      let baseE ← lvalueAsExpr? base
+      pure (.field sp baseE name)
+  | .deref sp base => do
+      let baseE ← lvalueAsExpr? base
+      pure (.deref sp baseE)
+  | .derefExpr sp ptr => some (.deref sp ptr)
+  | .index sp base idx => do
+      let baseE ← lvalueAsExpr? base
+      pure (.index sp baseE idx)
+  | .indexExpr sp base idx => some (.index sp base idx)
 
 /-- The result type of `std.math.maxInt(T)` when `T` is a fixed-width
 integer type visible in the encoder context. Zig evaluates `maxInt` at
@@ -2193,6 +2213,31 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                                     .ok (.seq ctx.spans.stmtSpan
                                       (.store ctx.spans.stmtSpan baseZ idxZ valZ)
                                       body)
+          | .index _ base idx =>
+              match lvalueAsExpr? base with
+              | none => .error "unsupported index assignment base lvalue"
+              | some baseExpr =>
+                  match encodeEncExpr ctx false none baseExpr with
+                  | .error msg => .error msg
+                  | .ok (baseZ, baseTy) =>
+                      match baseTy.indexElem? with
+                      | none => .error "index assignment base is not indexable"
+                      | some elemTy =>
+                          match encodeEncExpr ctx false none idx with
+                          | .error msg => .error msg
+                          | .ok (idxZ, idxTy) =>
+                              if !idxTy.isInt then
+                                .error "index assignment index has non-integer type"
+                              else
+                                match encodeEncExpr ctx false (some elemTy) value with
+                                | .error msg => .error msg
+                                | .ok (valZ, _) =>
+                                    match encodeEncBlockStmts ctx rest with
+                                    | .error msg => .error msg
+                                    | .ok body =>
+                                        .ok (.seq ctx.spans.stmtSpan
+                                          (.store ctx.spans.stmtSpan baseZ idxZ valZ)
+                                          body)
           | .derefExpr _ pexpr =>
               match encodeEncExpr ctx false none pexpr with
               | .error msg => .error msg
@@ -2466,6 +2511,29 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                       | .ok body =>
                           .ok (.seq ctx.spans.stmtSpan
                             (.while ctx.spans.stmtSpan ce none bodyFull) body)
+      | .sliceFor _ iter name body =>
+          match encodeEncExpr ctx false none iter with
+          | .error msg => .error msg
+          | .ok (iterZ, ity) =>
+              match ity with
+              | .slice _ elemTy =>
+                  let id := ctx.next
+                  let ctxBody := { ctx with
+                    locals := (name, id, elemTy, .const) :: ctx.locals
+                    addrPointers := ctx.addrPointers.filter
+                      (fun p : String × LocalId × Ty => p.1 != name)
+                    next := ctx.next + 1 }
+                  match encodeEncBranch ctxBody body with
+                  | .error msg => .error msg
+                  | .ok bodyS =>
+                      let loopS : Stmt :=
+                        .sliceFor ctx.spans.stmtSpan iterZ id bodyS
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok restZ =>
+                          if rest.isEmpty then .ok loopS
+                          else .ok (.seq ctx.spans.stmtSpan loopS restZ)
+              | _ => .error "slice-for iterable is not a slice"
       | .discard _ value =>
           match encodeEncExpr ctx false none value with
           | .error msg => .error msg

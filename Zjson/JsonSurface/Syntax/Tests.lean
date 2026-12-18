@@ -161,6 +161,7 @@ def stmtKind : Stmt → String
   | .exprStmt .. => "exprStmt"
   | .ifThen .. => "ifThen"
   | .whileLoop .. => "whileLoop"
+  | .sliceFor .. => "sliceFor"
   | .ret .. => "ret"
   | .nestedBlock .. => "nestedBlock"
   | .continueStmt .. => "continueStmt"
@@ -879,6 +880,27 @@ def extStmtAt? (src : String) (i : Nat) : Option Stmt :=
   | some (.ifThen _ _ (.stmt (.exprStmt _ (.tryExpr _ _))) none),
     some (.assign _ (.indexExpr _ _ _) .eq _) => true
   | _, _ => false)
+
+#guard (errOf? "fn f() void { for (s) |c| {} }") ==
+  some ⟨Span.of 14 17, .forbidden .forKw⟩
+
+#guard (match extStmtAt?
+    ("fn f(s: []const u8) void {\n" ++
+     "    for (s[0..2]) |c| {\n" ++
+     "        use(c);\n" ++
+     "    }\n" ++
+     "}\n") 0 with
+  | some (.sliceFor sp
+        (.range rsp (.ident isp "s") (.intLit lsp 0) (.intLit hsp 2))
+        "c" (.block (.mk bs _))) =>
+      sp == Span.of 31 72 && rsp == Span.of 36 43 && isp == Span.of 36 37 &&
+        lsp == Span.of 38 39 && hsp == Span.of 41 42 && bs.size == 1
+  | _ => false)
+
+#guard (match parseExt "fn f(s: []const u8) void { for (s) | {} }" with
+  | .error e => e.span == Span.of 37 38 &&
+      e.kind == .unexpectedToken "identifier" "{"
+  | .ok _ => false)
 
 end Tests
 

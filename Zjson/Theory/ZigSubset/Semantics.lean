@@ -24,6 +24,9 @@ Exit discipline:
   runs on a fault.
 * `while` consumes `break` as normal completion and `continue` (plus the
   continue expression) as the next iteration.
+* `for (slice) |x| body` walks the slice elements in order, binding `x` as an
+  immutable local per element; `break` ends the loop and `continue` advances to
+  the next element.
 * `inline for` is the comptime-unrolled loop; its body runs with the index bound
   as `usize`.
 
@@ -124,8 +127,8 @@ inductive Exit where
 
 /-! ## Task machine -/
 
-/-- A unit of work for the fuel-indexed machine. `inlineFor` carries its index
-so the loop is not restarted by re-entering the statement. -/
+/-- A unit of work for the fuel-indexed machine. `inlineFor` and `sliceFor`
+carry their index so a loop is not restarted by re-entering the statement. -/
 inductive Task where
   | expr (st : State) (e : Expr)
   | args (st : State) (es : List Expr)
@@ -134,6 +137,7 @@ inductive Task where
   | defers (st : State) (onError : Bool) (ds : List Defer)
   | loop (st : State) (cond : Expr) (cont : Option Expr) (body : Stmt)
   | inlineFor (st : State) (k n : Nat) (x : LocalId) (body : Stmt)
+  | sliceFor (st : State) (d : SliceDesc) (elem : Ty) (k n : Nat) (x : LocalId) (body : Stmt)
 
 /-- The machine's result, tagged by the task kind. -/
 inductive TaskRes where
@@ -1384,6 +1388,14 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
           runTask p o fuel (.loop st cond cont body)
       | .inlineFor _ n x body =>
           runTask p o fuel (.inlineFor st 0 n x body)
+      | .sliceFor _ iter x body =>
+          evalThenExitVal (runTask p o fuel (.expr st iter)) (fun v st' =>
+            match v with
+            | .slice d elem =>
+                match SliceOps.elemCount? d elem with
+                | some n => runTask p o fuel (.sliceFor st' d elem 0 n x body)
+                | none => .ex (.faulted .unsupportedLayout)
+            | _ => .ex (.faulted .typeMismatch))
       | .brk _ => .ex (.broke st)
       | .cont _ => .ex (.continued st)
       | .ret _ e =>
@@ -1505,6 +1517,23 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
         | .errored e st'' => .ex (.errored e st'')
         | .faulted f => .ex (.faulted f)
         | .exhausted => .exhausted
+  | fuel + 1, .sliceFor st d elem k n x body =>
+      if k ≥ n then .ex (.normal st)
+      else
+        match SliceOps.readElem? d elem st.heap k with
+        | .error f => .ex (.faulted (liftAccess f))
+        | .ok v =>
+            let stBody : State := { st with env := ⟨x, v, .const⟩ :: st.env }
+            match (runTask p o fuel (.stmt stBody body)).asExit with
+            | .normal st'' =>
+                runTask p o fuel (.sliceFor { st'' with env := Env.drop st''.env x } d elem (k + 1) n x body)
+            | .continued st'' =>
+                runTask p o fuel (.sliceFor { st'' with env := Env.drop st''.env x } d elem (k + 1) n x body)
+            | .broke st'' => .ex (.normal { st'' with env := Env.drop st''.env x })
+            | .returned v st'' => .ex (.returned v { st'' with env := Env.drop st''.env x })
+            | .errored e st'' => .ex (.errored e { st'' with env := Env.drop st''.env x })
+            | .faulted f => .ex (.faulted f)
+            | .exhausted => .exhausted
 termination_by fuel => fuel
 decreasing_by all_goals omega
 

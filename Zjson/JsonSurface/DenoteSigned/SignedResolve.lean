@@ -602,6 +602,7 @@ def signedStmts (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Na
           | .continueStmt sp => .error ⟨sp, .unsupportedStmt "continue"⟩
           | .breakStmt sp => .error ⟨sp, .unsupportedStmt "break"⟩
           | .switchStmt sp _ _ _ => .error ⟨sp, .unsupportedStmt "switch"⟩
+          | .sliceFor sp _ _ _ => .error ⟨sp, .unsupportedStmt "slice for-loop"⟩
 
 def signedBranch (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Nat) (retAty : Option Aty)
     (br : Syntax.Branch) : Except Zjson.JsonSurface.Denote.DenoteError Syntax.Branch :=

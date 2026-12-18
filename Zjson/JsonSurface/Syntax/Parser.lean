@@ -1032,6 +1032,7 @@ mutual
               else if n = "break" then parseBreakStmt
               else if n = "switch" then parseSwitchStmt
               else if n = "try" then parseExprOrAssign
+              else if n = "for" then parseSliceForStmt
               else failWith t.span (.forbidden f)
             else failWith t.span (.forbidden f)
         | none => parseExprOrAssign
@@ -1074,6 +1075,24 @@ mutual
         let elseB ← parseBranch
         pure (.ifThen (Span.of kw.start elseB.span.stop) cond thenB (some elseB))
       else pure (.ifThen (Span.of kw.start thenB.span.stop) cond thenB none)
+
+  /-- Parse `for (iter) |elem| Branch` in extension mode. -/
+  partial def parseSliceForStmt : P Stmt := do
+    match ← peek? with
+    | none => failEnd "for"
+    | some ft =>
+        match ft.kind with
+        | .ident "for" => do
+            advance
+            let _ ← expectTok .lparen "'('"
+            let iter ← parseExpr
+            let _ ← expectTok .rparen "')'"
+            let _ ← expectTok .pipe "'|'"
+            let (elem, _) ← expectIdent
+            let _ ← expectTok .pipe "'|'"
+            let body ← parseBranch
+            pure (.sliceFor (Span.of ft.span.start body.span.stop) iter elem body)
+        | k => failWith ft.span (.unexpectedToken "for" k.text)
 
   /-- Parse `while (c) (: (lvalue += e))? Branch`, as the kernel writes it at
   `walk.zig:271`. -/
@@ -1643,8 +1662,9 @@ def parse (src : String) : Except SyntaxError Module :=
 
 /-- Parse a Zig source text with the opt-in extension grammar (switch
 expressions and statements with `...` ranges, `return` in expression position,
-`continue`, `break`, optional and error-union types, `orelse`, local
-`-=`/`|=`, and `@reduce(.Or, …)`). Strict `parse` is unchanged. -/
+`continue`, `break`, `for (iter) |elem| branch` slice-for loops, optional and
+error-union types, `orelse`, local `-=`/`|=`, and `@reduce(.Or, …)`). Strict
+`parse` is unchanged. -/
 def parseExt (src : String) : Except SyntaxError Module :=
   parseWith true src
 
