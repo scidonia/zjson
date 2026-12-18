@@ -7,6 +7,7 @@ elaboration. This is a source-text preflight, not a Zig parser or semantics.
 import Zjson.Theory.ZigSubset.SourceClosure.OptionBits
 import Zjson.Theory.ZigSubset.SourceClosure.Noncharacter
 import Zjson.Theory.ZigSubset.SourceClosure.Walls
+import Zjson.Theory.ZigSubset.SourceClosure.ParserRunCatchSwitchClosure
 import Zjson.Theory.ZigSubset.SourceClosure.Encoded
 import Zjson.Theory.ZigSubset.SourceClosure.ComptimeTables
 import Zjson.Theory.ZigSubset.SourceClosure.SourceFormsClosures
@@ -139,7 +140,7 @@ private def fusedInventoryAnchors : List String :=
       appendBytePins ++ appendShortFloatPins ++
       sliceForPins ++ validUtf8CleanupPins ++ sinkStatusStorePins ++
       jsonSurfaceErrorFlowPins ++ ownerGrowPins ++ sinkKeyPointerPins ++
-      inlineForPins ++ validUtf8FailSigPins do
+      inlineForPins ++ validUtf8FailSigPins ++ parserRunCatchSwitchPins do
     let src ← IO.FS.readFile p.path
     if p.sourceText.length == 0 || (src.splitOn p.sourceText).length ≤ 1 then
       throw (IO.userError s!"SourceClosure source pin missing: {p.symbol} in {p.path}")
@@ -149,7 +150,7 @@ private def fusedInventoryAnchors : List String :=
     if p.startLine = 0 || p.endLine < p.startLine ||
         nlBefore + 1 ≠ p.startLine || p.startLine + nlIn - 1 ≠ p.endLine then
       throw (IO.userError s!"SourceClosure source pin line mismatch: {p.symbol} in {p.path}: expected {p.startLine}-{p.endLine}")
-  IO.println s!"SourceClosure source pins: {(sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++ bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins ++ compoundAssignPins ++ materializePins ++ abiExportPins ++ appendBytePins ++ appendShortFloatPins ++ sliceForPins ++ validUtf8CleanupPins ++ sinkStatusStorePins ++ jsonSurfaceErrorFlowPins ++ ownerGrowPins ++ sinkKeyPointerPins ++ inlineForPins ++ validUtf8FailSigPins).length} slices, all occur verbatim at their recorded line ranges"
+  IO.println s!"SourceClosure source pins: {(sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++ bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins ++ compoundAssignPins ++ materializePins ++ abiExportPins ++ appendBytePins ++ appendShortFloatPins ++ sliceForPins ++ validUtf8CleanupPins ++ sinkStatusStorePins ++ jsonSurfaceErrorFlowPins ++ ownerGrowPins ++ sinkKeyPointerPins ++ inlineForPins ++ validUtf8FailSigPins ++ parserRunCatchSwitchPins).length} slices, all occur verbatim at their recorded line ranges"
   for p in fusedBoundaryPins do
     let src ← IO.FS.readFile p.path
     if p.sourceText.length == 0 || (src.splitOn p.sourceText).length ≤ 1 then
@@ -748,5 +749,29 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms appendBytePins_digests
 #print axioms appendShortFloatPins_count
 #print axioms appendShortFloatPins_digests
+
+#print axioms parserRunCatchSwitchPins_count
+#print axioms parserRunCatchSwitchPins_digests
+#print axioms parserRunCatchSwitch_program_wf
+#print axioms parserRunCatchSwitch_run_unmodeled
+#print axioms parserRunCatchSwitch_run_success
+#print axioms parserRunCatchSwitch_run_error_other
+#print axioms parserRunCatchSwitch_refused_utf8_invalid
+#print axioms parserRunCatchSwitch_refused_validUtf8_error
+#print axioms parserRunCatchSwitch_validUtf8_unmodeled
+#print axioms parserRunCatchSwitch_isAscii_unmodeled
+#print axioms parserRunCatchSwitch_refused_depth_true
+#print axioms parserRunCatchSwitch_refused_depth_false
+#print axioms parserRunCatchSwitch_refused_rejectOf_unmodeled
+#print axioms witness_parserRunCatchSwitch_run_success
+#print axioms witness_parserRunCatchSwitch_run_error
+#print axioms witness_parserRunCatchSwitch_refused_utf8_invalid
+#print axioms witness_parserRunCatchSwitch_refused_validUtf8_error
+#print axioms witness_parserRunCatchSwitch_refused_ascii_false_depth_true
+#print axioms witness_parserRunCatchSwitch_refused_ascii_true_depth_true
+#print axioms witness_parserRunCatchSwitch_refused_depth_false_reject
+#print axioms witness_parserRunCatchSwitch_validUtf8_unmodeled
+#print axioms witness_parserRunCatchSwitch_isAscii_unmodeled
+#print axioms witness_parserRunCatchSwitch_rejectOf_unmodeled
 
 end Zjson.Theory.ZigSubset.SourceClosure

@@ -349,6 +349,7 @@ partial def addrTakenSwitchArm (a : Zjson.JsonSurface.Syntax.SwitchArm) :
     List String :=
   match a with
   | .mk _ body _ => addrTakenExpr body
+  | .block _ body _ => addrTakenBlock body
 
 partial def addrTakenSwitchStmtArm (a : Zjson.JsonSurface.Syntax.SwitchStmtArm) :
     List String :=
@@ -628,6 +629,7 @@ partial def inferEncTy (ctx : EncCtx)
       match arms.toList with
       | Zjson.JsonSurface.Syntax.SwitchArm.mk _ body _ :: _ =>
           inferEncTy ctx body
+      | Zjson.JsonSurface.Syntax.SwitchArm.block _ _ _ :: _ => none
       | [] =>
           match dflt with
           | some d => inferEncTy ctx d
@@ -1009,6 +1011,22 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                         match (args'.toList.zip ps).mapM step with
                         | .error msg => .error msg
                         | .ok aes => encCallResultWith true sp fid ret aes expected
+      | .field _ (.ident _ "sink") "rejectOf" =>
+          match args.toList with
+          | [arg] =>
+              match ctx.externSigs.find? (fun p => p.1 == "rejectOf") with
+              | some (_, fid, [pty], ret) =>
+                  match encodeEncExpr ctx false (some pty) arg with
+                  | .error msg => .error msg
+                  | .ok (argE, argTy) =>
+                      if argTy == pty then
+                        encCallResultWith true sp fid ret [argE] expected
+                      else
+                        .error "sink.rejectOf argument type mismatch in Z0 source encoder"
+              | some _ =>
+                  .error "sink.rejectOf extern signature is not unary"
+              | none => .error "unknown sink.rejectOf extern boundary"
+          | _ => .error "sink.rejectOf expects one argument"
       | .field _ recv name =>
           match ctx.funcSigs.find? (fun p => p.1 == name) with
           | some (_, fid, (rty :: rest), ret) =>
@@ -1349,7 +1367,21 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
               match expected with
               | some t =>
                   if g.ty == t then .ok (.comptimeConst sp g.ty g.name, g.ty)
-                  else .error s!"sink constant {name} has type {reprStr g.ty}, expected {reprStr t}"
+                  else
+                    let coerced : Bool :=
+                      match g.ty, t with
+                      | .int true sb, .int false tb =>
+                          decide (0 < sb) && decide (0 < tb) &&
+                            decide (g.value < 2 ^ tb)
+                      | .int true sb, .int true tb =>
+                          decide (0 < sb) && decide (sb < tb) &&
+                            decide (g.value < 2 ^ (tb - 1))
+                      | _, _ => false
+                    if coerced then
+                      .ok (.cast sp .intCast t
+                        (.comptimeConst sp g.ty g.name), t)
+                    else
+                      .error s!"sink constant {name} has type {reprStr g.ty}, expected {reprStr t}"
               | none => .ok (.comptimeConst sp g.ty g.name, g.ty)
       | _ =>
           match encodeEncExpr ctx false none base with
@@ -1883,6 +1915,7 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                 match arms.toList with
                 | Zjson.JsonSurface.Syntax.SwitchArm.mk _ body _ :: _ =>
                     inferEncTy ctx body
+                | Zjson.JsonSurface.Syntax.SwitchArm.block _ _ _ :: _ => none
                 | [] =>
                     match dflt with
                     | some d => inferEncTy ctx d
@@ -1906,6 +1939,8 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                             match encodeEncExpr ctx false (some resultTy) body with
                             | .error msg => .error msg
                             | .ok (be, _) => encArms rest ((pz, be) :: acc)
+                    | Zjson.JsonSurface.Syntax.SwitchArm.block _ _ _ :: _ =>
+                        .error "block switch arm outside catch-switch lowering in Z0 source encoder"
                   match encArms arms.toList [] with
                   | .error msg => .error msg
                   | .ok armsZ =>
@@ -2775,6 +2810,110 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                     (.exprStmt ctx.spans.stmtSpan ve) body)
       | .exprStmt _ e =>
           match e with
+          | .catchExpr _ inner errName (.switchExpr _ (.ident _ sn) arms none) =>
+              if sn != errName then
+                .error "catch-switch scrutinee must be the captured error name"
+              else
+                match encodeEncExpr ctx false none inner with
+                | .error msg => .error msg
+                | .ok (innerE, innerTy) =>
+                    match innerTy with
+                    | .errorUnion errs .unit =>
+                        let tmpId := ctx.next
+                        let errId := ctx.next + 1
+                        let errSetTy : Ty := .errorUnion errs .unit
+                        let sp := ctx.spans.stmtSpan
+                        let ctxArm := { ctx with
+                          locals := (errName, errId, errSetTy, .const) :: ctx.locals
+                          addrPointers := ctx.addrPointers.filter
+                            (fun p : String × LocalId × Ty => p.1 != errName)
+                          next := ctx.next + 2 }
+                        let wrapArm (pz : Pat) (bodyS : Stmt) : Stmt :=
+                          match pz with
+                          | .errorName code =>
+                              .decl sp .const errId errSetTy
+                                (.errLit ctx.spans.exprSpan errSetTy code)
+                                bodyS
+                          | _ => bodyS
+                        let encodeArm
+                            (arm : Zjson.JsonSurface.Syntax.SwitchArm) :
+                            Except String (Pat × Stmt) :=
+                          match arm with
+                          | .block pat blk _ =>
+                              match encSwitchPat? ctx innerTy pat with
+                              | none =>
+                                  .error "unsupported switch pattern in catch-switch statement"
+                              | some pz =>
+                                  match encodeEncBranch ctxArm (.block blk) with
+                                  | .error msg => .error msg
+                                  | .ok bodyS => .ok (pz, wrapArm pz bodyS)
+                          | .mk pat bod _ =>
+                              match encSwitchPat? ctx innerTy pat with
+                              | none =>
+                                  .error "unsupported switch pattern in catch-switch statement"
+                              | some pz =>
+                                  let bodyEnc : Except String Stmt :=
+                                    match bod with
+                                    | .retExpr _ retV =>
+                                        let retEnc : Except String (Expr × Ty) :=
+                                          match encodeEncExpr ctxArm false
+                                              (some ctxArm.retTy) retV with
+                                          | .ok r => .ok r
+                                          | .error msg =>
+                                              match ctxArm.retTy with
+                                              | .errorUnion _ ok =>
+                                                  match encodeEncExpr ctxArm false
+                                                      (some ok) retV with
+                                                  | .ok r => .ok r
+                                                  | .error _ => .error msg
+                                              | _ => .error msg
+                                        match retEnc with
+                                        | .error msg => .error msg
+                                        | .ok (retE, _) => .ok (.ret sp retE)
+                                    | _ =>
+                                        match encodeEncExpr ctxArm false
+                                            (some .unit) bod with
+                                        | .error msg => .error msg
+                                        | .ok (be, bty) =>
+                                            if bty != .unit then
+                                              .error "catch-switch arm expression statement at non-unit type"
+                                            else .ok (.exprStmt sp be)
+                                  match bodyEnc with
+                                  | .error msg => .error msg
+                                  | .ok bodyS => .ok (pz, wrapArm pz bodyS)
+                        let rec encCatchArms
+                            (xs : List Zjson.JsonSurface.Syntax.SwitchArm)
+                            (acc : List (Pat × Stmt)) (codes : List Nat) :
+                            Except String (List (Pat × Stmt) × List Nat) :=
+                          match xs with
+                          | [] => .ok (acc.reverse, codes)
+                          | arm :: rest =>
+                              match encodeArm arm with
+                              | .error msg => .error msg
+                              | .ok (pz, armBody) =>
+                                  let codes' : List Nat :=
+                                    match pz with
+                                    | .errorName code => code :: codes
+                                    | _ => codes
+                                  encCatchArms rest ((pz, armBody) :: acc) codes'
+                        match encCatchArms arms.toList [] [] with
+                        | .error msg => .error msg
+                        | .ok (armsZ, codes) =>
+                            if !errs.all (fun c => codes.contains c) then
+                              .error "catch-switch arms do not cover the error set"
+                            else
+                              let sw : Stmt :=
+                                .switchStmt sp
+                                  (.local ctx.spans.exprSpan tmpId innerTy)
+                                  armsZ (some (.skip sp))
+                              let catchStmt : Stmt :=
+                                .decl sp .const tmpId innerTy innerE sw
+                              match encodeEncBlockStmts ctx rest with
+                              | .error msg => .error msg
+                              | .ok restE =>
+                                  if rest.isEmpty then .ok catchStmt
+                                  else .ok (.seq sp catchStmt restE)
+                    | _ => .error "catch-switch operand is not a unit error union"
           | .catchExpr _ inner errName (.retExpr _ retV) =>
               match encodeEncExpr ctx false none inner with
               | .error msg => .error msg

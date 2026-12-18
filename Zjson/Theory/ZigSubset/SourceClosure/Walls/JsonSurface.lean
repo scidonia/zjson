@@ -9,9 +9,10 @@ the errdefer and optional `catch null` forms are source-encoded and proved in
 `JsonSurfaceErrorFlowClosure.lean`.  The `Fail!bool` signature and `shortUtf8`
 return are source-encoded and denoted in `ValidUtf8FailSigClosure.lean`, the
 sink key catch-return with a `*Ctx(S)` receiver is source-encoded and proved
-in `SinkKeyCatchPointerClosure.lean`, and the `inline for` range loop is
-source-encoded and proved in `InlineForClosure.lean`.  The `parser.run`
-catch-switch row remains walled.
+in `SinkKeyCatchPointerClosure.lean`, the `inline for` range loop is
+source-encoded and proved in `InlineForClosure.lean`, and the `parser.run`
+catch-switch slice is source-encoded and proved in
+`ParserRunCatchSwitchClosure.lean`.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
 import Zjson.Theory.ZigSubset.SourceClosure.BufferBaseClosure
@@ -22,25 +23,16 @@ import Zjson.Theory.ZigSubset.SourceClosure.JsonSurfaceErrorFlowClosure
 import Zjson.Theory.ZigSubset.SourceClosure.ValidUtf8FailSigClosure
 import Zjson.Theory.ZigSubset.SourceClosure.SinkKeyCatchPointerClosure
 import Zjson.Theory.ZigSubset.SourceClosure.InlineForClosure
+import Zjson.Theory.ZigSubset.SourceClosure.ParserRunCatchSwitchClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
 
 namespace Zjson.Theory.ZigSubset.SourceClosure
 
-def wallRowsJsonSurface : List WallRow :=
-  [ -- G10: source-level error-set declarations are elaborated by
-    -- `ErrorSets.lean` (`dom.Fail`, fused `ScanError = Fail ||
-    -- error{Refused}`, and dumps `EncodeError`), which pins the exact
-    -- declarations and proves the alias/inline flattening relation.
-    -- G9: switch with integer-range patterns, while/continue and continue
-    -- expressions are admitted by JsonSurface; the fused shortUtf8 slice is
-    -- source-encoded and denoted (`ShortUtf8.lean`).
-    -- G10: error unions, optionals, try and defer admitted by Z0 core but rejected by JsonSurface DenoteExt.
-    { kind := .jsonSurfaceErrorFlow
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "parser.run() catch |e| switch (e) {"
-      status := "extension-surface-not-denoted"
-      reason := "Z0 core admits catch and switch on error values; JsonSurface DenoteExt rejects catch and the fused entry source slice is not encoded" } ]
+/-- The JsonSurface extension-surface wall manifest is empty: the fused
+`parser.run` catch-switch slice is source-encoded and denoted in
+`ParserRunCatchSwitchClosure.lean`. -/
+def wallRowsJsonSurface : List WallRow := []
 
 end Zjson.Theory.ZigSubset.SourceClosure
