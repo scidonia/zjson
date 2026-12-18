@@ -37,7 +37,7 @@ floating-point arithmetic and formatting
 (only the bit pattern is carried), arbitrary-precision integers, `std.*`
 semantics, `@import`, `@export`, `@extern`, `@ptrFromInt` and other
 unmodeled address conversions, `anytype`/comptime type generics and
-reflection, volatile/atomic access,
+reflection, volatile access, general multi-threaded atomic synchronization,
 threads, async, inline assembly, `unreachable`/`@panic`, and the in-memory
 layout of nested aggregates or extern aggregates with fields lacking modeled
 sizes/alignments. The fast path's `union(enum)` count is
@@ -672,19 +672,49 @@ inductive CastKind where
   | constCast
 deriving Repr, BEq, DecidableEq
 
+/-- The memory ordering tag of an atomic access. Z0 executes one task at a
+time, so a load or store is a sequentially ordered checked access; the tag is
+retained so the acquire/release contract of the source call is explicit. -/
+inductive AtomicOrder where
+  | relaxed | acquire | release | acqRel | seqCst
+deriving Repr, BEq, DecidableEq
+
+namespace AtomicOrder
+
+/-- An atomic load may be relaxed, acquire or sequentially consistent. -/
+def loadOK : AtomicOrder → Bool
+  | .acquire | .seqCst | .relaxed => true
+  | .release | .acqRel => false
+
+/-- An atomic store may be relaxed, release or sequentially consistent. -/
+def storeOK : AtomicOrder → Bool
+  | .release | .seqCst | .relaxed => true
+  | .acquire | .acqRel => false
+
+end AtomicOrder
+
+/-- Whether a type has a modeled scalar atomic access width. -/
+def atomicElemOK (t : Ty) : Bool :=
+  match t with
+  | .bool => true
+  | .int _ b => decide (0 < (b + 7) / 8) && t.wf
+  | _ => false
+
 /-- The builtins the fast path uses: the comptime layout builtins (`@sizeOf`,
 `@offsetOf`, `@max`, `@min`), the memory builtins `memset` and `memcpy`
-(`@memset`, `@memcpy`), `splat`, the trailing-zero count `ctz` (`@ctz`), the
-leading-zero count `clz` (`@clz`), boolean-to-integer `intFromBool`
-(`@intFromBool`), the lane-wise vector OR reduction `@reduce(.Or, …)`, and
-the internal Z0 encoding builtins `sliceToEnd`, `fieldSlice (field : String)`
-and `memOrder` emitted by the source encoder for a slice range, for a range
-over a struct's fixed-array field through a pointer, and for
-`std.mem.order(u8, a, b)`; these are internal encoding forms, not Zig source
-spellings. -/
+(`@memset`, `@memcpy`), the atomic load/store builtins (`@atomicLoad`,
+`@atomicStore`) with their ordering tags, `splat`, the trailing-zero count
+`ctz` (`@ctz`), the leading-zero count `clz` (`@clz`), boolean-to-integer
+`intFromBool` (`@intFromBool`), the lane-wise vector OR reduction
+`@reduce(.Or, …)`, and the internal Z0 encoding builtins `sliceToEnd`,
+`fieldSlice (field : String)` and `memOrder` emitted by the source encoder for
+a slice range, for a range over a struct's fixed-array field through a
+pointer, and for `std.mem.order(u8, a, b)`; these are internal encoding forms,
+not Zig source spellings. -/
 inductive Builtin where
   | sizeOf | offsetOf | memset | memcpy | sliceToEnd | fieldSlice (field : String)
   | max | min | splat | ctz | clz | intFromBool | reduceOr | memOrder
+  | atomicLoad (order : AtomicOrder) | atomicStore (order : AtomicOrder)
 deriving Repr, BEq, DecidableEq
 
 /-- A `switch` pattern. `intExact`/`intRange` match integer values,
@@ -1418,6 +1448,16 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
                (match a.ty, b'.ty with
                 | .slice _ e1, .slice _ e2 => e1 == Ty.u8 && e2 == Ty.u8
                 | _, _ => false)
+         | .atomicLoad order, [ptr], tt =>
+             order.loadOK && atomicElemOK tt &&
+               (match ptr.ty with
+                | .ptr _ elem => elem == tt
+                | _ => false)
+         | .atomicStore order, [ptr, v], tt =>
+             order.storeOK && tt == Ty.unit && atomicElemOK v.ty &&
+               (match ptr.ty with
+                | .ptr false elem => elem == v.ty
+                | _ => false)
          | _, _, _ => false)
   | fuel + 1, .typeRef s _ => s.wf
   | fuel + 1, .structLit s t fields =>

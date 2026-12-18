@@ -36,6 +36,7 @@ inductive Builtin where
   | asCast | intCast | truncate | bitCast | ptrCast | alignCast | splat | ctz | clz
   | intFromBool | intFromPtr
   | memset | memcpy | sliceToEnd
+  | atomicLoad | atomicStore
   | reduceOr
   | sizeOf | offsetOf | compileError | importModule | exportSymbol
   deriving Repr, BEq, DecidableEq

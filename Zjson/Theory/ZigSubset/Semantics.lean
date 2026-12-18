@@ -29,6 +29,10 @@ Exit discipline:
   the next element.
 * `inline for` is the comptime-unrolled loop; its body runs with the index bound
   as `usize`.
+* `@atomicLoad`/`@atomicStore` perform a checked single-pointer heap access at a
+  modeled scalar width with a validated memory-order tag. The machine is
+  sequential, so acquire/release are ordering annotations on the ordered load or
+  store; cross-thread synchronization is not represented by this semantics.
 
 The extern oracle is an ordinary function parameter. It never adds an axiom;
 `ExternOracle.never` makes every extern call an `unmodeledExtern` fault.
@@ -1159,6 +1163,29 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                       | none => .ev (.fault .typeMismatch)
                     else .ev (.fault .typeMismatch)
                 | _, _ => .ev (.fault .typeMismatch))
+          | .atomicLoad order, [a] =>
+              evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+                match va with
+                | .singlePtr d elem =>
+                    if order.loadOK && (elem == ty) && atomicElemOK ty then
+                      match liftAccessExcept (PtrOps.readVal? d elem st'.heap 0) with
+                      | .ok v => .ev (.ok v st')
+                      | .error f => .ev (.fault f)
+                    else .ev (.fault .typeMismatch)
+                | _ => .ev (.fault .typeMismatch))
+          | .atomicStore order, [a, b] =>
+              evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+                evalThen (runTask p o fuel (.expr st' b)) (fun vb st'' =>
+                  match va with
+                  | .singlePtr d elem =>
+                      if order.storeOK && ty == Ty.unit && !d.isConst &&
+                          atomicElemOK elem && vb.hasTy elem then
+                        match liftAccessExcept (PtrOps.writeVal? d elem st''.heap 0 vb) with
+                        | .ok h' => .ev (.ok (.scalar .unit)
+                            { st'' with heap := h' })
+                        | .error f => .ev (.fault f)
+                      else .ev (.fault .typeMismatch)
+                  | _ => .ev (.fault .typeMismatch)))
           | .memset, [d, v] =>
               evalThen (runTask p o fuel (.expr st d)) (fun vd st' =>
                 evalThen (runTask p o fuel (.expr st' v)) (fun vv st'' =>

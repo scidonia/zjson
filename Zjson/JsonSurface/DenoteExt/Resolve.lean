@@ -270,6 +270,10 @@ mutual
             throw (⟨sp, .unsupportedBuiltin "@intFromBool"⟩ : DenoteError)
         | .intFromPtr, _ =>
             throw (⟨sp, .unsupportedBuiltin "@intFromPtr"⟩ : DenoteError)
+        | .atomicLoad, _ =>
+            throw (⟨sp, .unsupportedBuiltin "@atomicLoad"⟩ : DenoteError)
+        | .atomicStore, _ =>
+            throw (⟨sp, .unsupportedBuiltin "@atomicStore"⟩ : DenoteError)
         | .memset, _ => throw (⟨sp, .unsupportedBuiltin "@memset"⟩ : DenoteError)
         | .memcpy, _ => throw (⟨sp, .unsupportedBuiltin "@memcpy"⟩ : DenoteError)
         | .sliceToEnd, _ =>

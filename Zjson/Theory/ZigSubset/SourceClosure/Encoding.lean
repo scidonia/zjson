@@ -448,6 +448,28 @@ private def intFitsTy (v : Nat) (ty : Ty) : Bool :=
   | .int true b => if decide (0 < b) then decide (v < 2 ^ (b - 1)) else false
   | _ => false
 
+/-- Resolve the type argument of an atomic builtin from the source identifier. -/
+private def encAtomicElemTy? (ctx : EncCtx)
+    (e : Zjson.JsonSurface.Syntax.Expr) : Option Ty :=
+  match e with
+  | .ident sp name =>
+      match resolveEncTy ctx.types (.prim sp name) with
+      | .ok t => if atomicElemOK t then some t else none
+      | .error _ => none
+  | _ => none
+
+/-- Decode a source memory-order enum literal for an atomic builtin. -/
+private def encAtomicOrder? (e : Zjson.JsonSurface.Syntax.Expr) :
+    Option AtomicOrder :=
+  match e with
+  | .ident _ ".monotonic" => some .relaxed
+  | .ident _ ".relaxed" => some .relaxed
+  | .ident _ ".acquire" => some .acquire
+  | .ident _ ".release" => some .release
+  | .ident _ ".acq_rel" => some .acqRel
+  | .ident _ ".seq_cst" => some .seqCst
+  | _ => none
+
 mutual
 
 /-- The slice type produced by slicing `base`: a slice keeps its constness, a
@@ -635,6 +657,13 @@ partial def inferEncTy (ctx : EncCtx)
       else none
   | .builtin _ .intFromPtr (.exprs args) =>
       if args.size == 1 then some Ty.usize else none
+  | .builtin _ .atomicLoad (.exprs args) =>
+      if args.size == 3 then
+        match args[0]? with
+        | some tyE => encAtomicElemTy? ctx tyE
+        | none => none
+      else none
+  | .builtin _ .atomicStore _ => some Ty.unit
   | .range _ base _ _ => rangeBaseSliceTy? ctx base
   | .builtin _ .memset _ => some Ty.unit
   | .builtin _ .memcpy _ => some Ty.unit
@@ -1614,6 +1643,59 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                   match encodeEncExpr ctx false (some .bool) arg with
                   | .error msg => .error msg
                   | .ok (ae, _) => .ok (.builtin sp ty .intFromBool [ae], ty)
+  | .builtin _ .atomicLoad (.exprs args) =>
+      if args.size ≠ 3 then .error "atomicLoad arity"
+      else
+        match args[0]?, args[1]?, args[2]? with
+        | some tyE, some ptrE, some ordE =>
+            match encAtomicElemTy? ctx tyE, encAtomicOrder? ordE with
+            | some ty, some order =>
+                if !(AtomicOrder.loadOK order) then
+                  .error "atomicLoad with a non-load memory order"
+                else
+                  match encodeEncExpr ctx false (some (.ptr false ty)) ptrE with
+                  | .error msg => .error msg
+                  | .ok (pe, pty) =>
+                      if pty != .ptr false ty then
+                        .error "atomicLoad pointer type mismatch in Z0 source encoder"
+                      else
+                        let res : Expr := .builtin sp ty (.atomicLoad order) [pe]
+                        match expected with
+                        | none => .ok (res, ty)
+                        | some t =>
+                            if t == ty then .ok (res, ty)
+                            else if castOK .ascribe ty t then
+                              .ok (.cast sp .ascribe t res, t)
+                            else .error s!"atomicLoad result {reprStr ty} where {reprStr t} expected"
+            | _, _ => .error "atomicLoad requires a modeled element type and memory order"
+        | _, _, _ => .error "atomicLoad arity"
+  | .builtin _ .atomicStore (.exprs args) =>
+      if args.size ≠ 4 then .error "atomicStore arity"
+      else
+        match args[0]?, args[1]?, args[2]?, args[3]? with
+        | some tyE, some ptrE, some valE, some ordE =>
+            match encAtomicElemTy? ctx tyE, encAtomicOrder? ordE with
+            | some ty, some order =>
+                if !(AtomicOrder.storeOK order) then
+                  .error "atomicStore with a non-store memory order"
+                else
+                  match encodeEncExpr ctx false (some (.ptr false ty)) ptrE,
+                        encodeEncExpr ctx false (some ty) valE with
+                  | .ok (pe, pty), .ok (ve, vty) =>
+                      if pty != .ptr false ty || vty != ty then
+                        .error "atomicStore operand type mismatch in Z0 source encoder"
+                      else
+                        let res : Expr :=
+                          .builtin sp Ty.unit (.atomicStore order) [pe, ve]
+                        match expected with
+                        | none => .ok (res, Ty.unit)
+                        | some t =>
+                            if t == Ty.unit then .ok (res, Ty.unit)
+                            else .error "atomicStore result where unit expected"
+                  | .error msg, _ => .error msg
+                  | _, .error msg => .error msg
+            | _, _ => .error "atomicStore requires a modeled element type and memory order"
+        | _, _, _, _ => .error "atomicStore arity"
   | .builtin _ .reduceOr (.exprs args) =>
       if args.size ≠ 1 then .error "reduce arity"
       else

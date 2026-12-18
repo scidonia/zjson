@@ -1250,6 +1250,8 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
               | sizeOf => simp [evalAscExpr] at he
               | offsetOf => simp [evalAscExpr] at he
               | memOrder => simp [evalAscExpr] at he
+              | atomicLoad _ => simp [evalAscExpr] at he
+              | atomicStore _ => simp [evalAscExpr] at he
               | memset => simp [evalAscExpr] at he
               | memcpy => simp [evalAscExpr] at he
               | sliceToEnd => simp [evalAscExpr] at he
