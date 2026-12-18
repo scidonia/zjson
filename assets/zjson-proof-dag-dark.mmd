@@ -1,25 +1,23 @@
 flowchart TD
  subgraph done["Complete / landed"]
   D0["Proof corpus + Lean tooling"]:::done
-  D1["Parser closures: 9 parser walls remain (SinkWalk 4 rows closed)"]:::done
+  D1["Parser closures: 8 parser walls remain (valueAtToken closed)"]:::done
   D2["Z0 closures: 7 Z0 walls remain"]:::done
   D3["Memory closures: raw/C3 0; KeyCache closed; tiny gap recorded (1 builder wall)"]:::done
-  D4["W14CoreTiny + W14CoreSemantics core-enrichment slices"]:::done
-  D5["W14EncoderRyu: Ryu table-data residual closed (4 internal residuals remain)"]:::done
+  D4["W14CoreTiny + W14CoreSemantics + W14TinyRest pilots"]:::done
+  D5["W14EncoderRyu: Ryu table-data closed (4 internal residuals remain)"]:::done
   D6["W14EncoderLowering + W14EncoderModel float modules"]:::done
-  D7["W14FinalAssembly: conditional final theorem package"]:::done
-  D8["Release verification + legacy check-path repairs"]:::done
+  D7["W14FinalAssembly conditional package"]:::done
+  D8["Release verification + legacy check repairs"]:::done
  end
 
- subgraph pending["Proved / pending merge"]
-  P1["W14ParserHelpers: parseString/parseNumber helper models"]:::active
+ subgraph pending["Proved / pending integration"]
+  P1["Parser helper source models (worktree, unmerged)"]:::active
  end
 
  subgraph active["Active W14 lanes (remote)"]
-  A0["W14ParserSink2: sink.valueAtToken / entry-sink rows"]:::active
-  A1["W14EncoderInterval: Ryu interval/round-trip + shortest decimal"]:::active
-  A2["W14TinyRest: tiny source/key-cache subset verification"]:::active
-  A3["W14CoreClient: core semantics applied to tiny builder"]:::active
+  A0["W14EncoderInterval: Ryu interval/round-trip + shortest decimal"]:::active
+  A1["W14CoreClient: core semantics applied to tiny builder"]:::active
  end
 
  subgraph blocked["Blocked on remaining walls / external"]
@@ -28,21 +26,17 @@ flowchart TD
  end
 
  subgraph external["External assumptions"]
-  X1["Zig compiler / LLVM semantics (X3)"]:::external
-  X2["CPython interpreter / private ABI (X4)"]:::external
-  X3["libc / allocator / machine semantics (X5)"]:::external
+  X1["Zig compiler / LLVM (X3)"]:::external
+  X2["CPython interpreter / ABI (X4)"]:::external
+  X3["libc / allocator / machine (X5)"]:::external
  end
 
  D0 --> P1
  D0 --> A0
  D0 --> A1
- D0 --> A2
- D0 --> A3
  P1 --> U
  A0 --> U
  A1 --> U
- A2 --> U
- A3 --> U
  D4 --> U
  D5 --> U
  D6 --> U
