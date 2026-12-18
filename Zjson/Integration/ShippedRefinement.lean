@@ -23,8 +23,10 @@ interfaces below then separate the six wall groups:
   is recorded in `CurrentWallPackage`;
 * `ShippedMaterializeInstantiation` carries the input boundary and the named
   M1 materialize transition frame obligation (hence `ParserAdmissible`);
-* `ShippedBuilderInputRefinement` tracks the two builder/input rows: a supplied
-  admissible `KeyCache` layout and an admissible `TinyMaterializeOps`;
+* `ShippedBuilderInputRefinement` tracks the builder/input refinement components:
+  the supplied admissible `KeyCache` layout prerequisite and the single remaining
+  builder/input wall row (`zigolean_tiny_materialize`, via an admissible
+  `TinyMaterializeOps`);
 * `ShippedEncoderRefinement` carries the compact-dumps value-carrier interface
   `DumpsModelImplementation` and the one remaining encoder/float statement wall
   `FloatRendererWall`; the four residual gap rows recorded by that wall are the
@@ -184,10 +186,10 @@ structure ShippedSourceClosure
   z0_gaps : Z0GapCoverage
   z0_reductions : ReductionCoverage
 
-/-- The two builder/input rows: a supplied admissible `KeyCache` layout fact
-(the remaining `KeyCache` compiler-layout/pointer-field prerequisite) and an
-admissible bounded direct-builder operation record for
-`zigolean_tiny_materialize`. -/
+/-- The builder/input refinement components and the single remaining
+builder/input wall: a supplied admissible `KeyCache` layout fact (the
+compiler-layout/pointer-field prerequisite) and an admissible bounded
+direct-builder operation record for `zigolean_tiny_materialize`. -/
 structure ShippedBuilderInputRefinement
     (layout : KeyCacheLayout)
     (tiny : TinyMaterializeOps) : Prop where
@@ -219,7 +221,8 @@ theorem ShippedMaterializeInstantiation.boundary_contract
 
 /-- The parser package used by the integration layer: source refinement, the
 value-carrier implementation agreement (`LoadsModelImplementation`), the
-materialize transition instantiation, and the two builder/input wall rows. -/
+materialize transition instantiation, and the single remaining builder/input
+wall row (with its supplied `KeyCache` layout prerequisite). -/
 structure ShippedParserRefinement
     (p : Zjson.Theory.ZigSubset.Program)
     (oracle : Zjson.Theory.ZigSubset.ExternOracle)
