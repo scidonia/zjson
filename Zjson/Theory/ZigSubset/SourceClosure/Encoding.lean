@@ -329,6 +329,7 @@ partial def addrTakenExpr (e : Zjson.JsonSurface.Syntax.Expr) : List String :=
   | .orelseExpr _ e d => addrTakenExpr e ++ addrTakenExpr d
   | .tryExpr _ e => addrTakenExpr e
   | .catchBlock _ e _ handler => addrTakenExpr e ++ addrTakenBlock handler
+  | .catchExpr _ e _ handler => addrTakenExpr e ++ addrTakenExpr handler
 
 partial def addrTakenBuiltinArgs (a : Zjson.JsonSurface.Syntax.BuiltinArgs) :
     List String :=
@@ -409,6 +410,7 @@ partial def addrTakenStmt (s : Zjson.JsonSurface.Syntax.Stmt) : List String :=
          | some db => addrTakenBranch db
          | none => [])
   | .deferStmt _ body => addrTakenStmt body
+  | .errdeferStmt _ body => addrTakenStmt body
 
 end
 
@@ -658,6 +660,7 @@ partial def inferEncTy (ctx : EncCtx)
       match inferEncTy ctx e with
       | some (.errorUnion _ ok) => some ok
       | _ => none
+  | .catchExpr _ _ _ handler => inferEncTy ctx handler
   | .retExpr _ _ => none
   | .builtin _ .asCast (.asArg t _) =>
       (resolveEncTy ctx.types t).toOption
@@ -1897,6 +1900,38 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
       .error "return expression outside an if-expression initializer in Z0 source encoder"
   | .catchBlock _ _ _ _ =>
       .error "catch block expression only supported in return position in Z0 source encoder"
+  | .catchExpr _ inner errName handler =>
+      match encodeEncExpr ctx false none inner with
+      | .error msg => .error msg
+      | .ok (innerE, innerTy) =>
+          match innerTy with
+          | .errorUnion errs payloadTy =>
+              let resultTy? : Option Ty :=
+                match expected with
+                | some t => some t
+                | none => inferEncTy ctx handler
+              match resultTy? with
+              | none => .error "cannot infer catch result type"
+              | some resultTy =>
+                  if payloadTy != resultTy && !castOK .ascribe payloadTy resultTy then
+                    .error s!"catch result {reprStr payloadTy} where {reprStr resultTy} expected"
+                  else
+                    let errId := ctx.next
+                    let ctxH := { ctx with
+                      locals := (errName, errId, innerTy, .const) :: ctx.locals
+                      addrPointers := ctx.addrPointers.filter
+                        (fun p : String × LocalId × Ty => p.1 != errName)
+                      next := ctx.next + 1 }
+                    match encodeEncExpr ctxH false (some resultTy) handler with
+                    | .error msg => .error msg
+                    | .ok (handlerE, _) =>
+                        let catchZ : Expr :=
+                          .catchE sp payloadTy errs innerE errId handlerE
+                        let res : Expr :=
+                          if payloadTy == resultTy then catchZ
+                          else .cast sp .ascribe resultTy catchZ
+                        .ok (res, resultTy)
+          | _ => .error "catch operand is not an error union"
   | _ => .error "unsupported expression form in Z0 source encoder"
 
 end
@@ -2639,20 +2674,71 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                   .ok (.seq ctx.spans.stmtSpan
                     (.exprStmt ctx.spans.stmtSpan ve) body)
       | .exprStmt _ e =>
-          match encodeEncExpr ctx false (some .unit) e with
-          | .error msg => .error msg
-          | .ok (ve, vty) =>
-              if vty != .unit then
-                .error "expression statement at non-unit type in Z0 source encoder"
-              else
-                match encodeEncBlockStmts ctx rest with
-                | .error msg => .error msg
-                | .ok body =>
-                    if rest.isEmpty then
-                      .ok (.exprStmt ctx.spans.stmtSpan ve)
-                    else
-                      .ok (.seq ctx.spans.stmtSpan
-                        (.exprStmt ctx.spans.stmtSpan ve) body)
+          match e with
+          | .catchExpr _ inner errName (.retExpr _ retV) =>
+              match encodeEncExpr ctx false none inner with
+              | .error msg => .error msg
+              | .ok (innerE, innerTy) =>
+                  match innerTy with
+                  | .errorUnion errs payloadTy =>
+                      let tmpId := ctx.next
+                      let errId := ctx.next + 1
+                      let ctxArm := { ctx with
+                        locals := (errName, errId, innerTy, .const) :: ctx.locals
+                        addrPointers := ctx.addrPointers.filter
+                          (fun p : String × LocalId × Ty => p.1 != errName)
+                        next := ctx.next + 2 }
+                      let retEnc : Except String (Expr × Ty) :=
+                        match encodeEncExpr ctxArm false (some ctx.retTy) retV with
+                        | .ok r => .ok r
+                        | .error msg =>
+                            match ctx.retTy with
+                            | .errorUnion retErrs ok =>
+                                match encodeEncExpr ctxArm false (some ok) retV with
+                                | .ok r => .ok r
+                                | .error _ => .error msg
+                            | _ => .error msg
+                      match retEnc with
+                      | .error msg => .error msg
+                      | .ok (retE, _) =>
+                          let retStmt : Stmt := .ret ctx.spans.stmtSpan retE
+                          -- The error arms cover the declared error set; the
+                          -- default is the successful payload path.  Callers
+                          -- whose error values can carry an out-of-set code
+                          -- must establish that code is in the declared set.
+                          let armOf (code : Nat) : Pat × Stmt :=
+                            (Pat.errorName code,
+                             .decl ctx.spans.stmtSpan .const errId innerTy
+                               (.errLit ctx.spans.exprSpan innerTy code)
+                               retStmt)
+                          let sw : Stmt :=
+                            .switchStmt ctx.spans.stmtSpan
+                              (.local ctx.spans.exprSpan tmpId innerTy)
+                              (errs.map armOf) (some (.skip ctx.spans.stmtSpan))
+                          let catchStmt : Stmt :=
+                            .decl ctx.spans.stmtSpan .const tmpId innerTy
+                              innerE sw
+                          match encodeEncBlockStmts ctx rest with
+                          | .error msg => .error msg
+                          | .ok restE =>
+                              if rest.isEmpty then .ok catchStmt
+                              else .ok (.seq ctx.spans.stmtSpan catchStmt restE)
+                  | _ => .error "catch-return operand is not an error union"
+          | _ =>
+              match encodeEncExpr ctx false (some .unit) e with
+              | .error msg => .error msg
+              | .ok (ve, vty) =>
+                  if vty != .unit then
+                    .error "expression statement at non-unit type in Z0 source encoder"
+                  else
+                    match encodeEncBlockStmts ctx rest with
+                    | .error msg => .error msg
+                    | .ok body =>
+                        if rest.isEmpty then
+                          .ok (.exprStmt ctx.spans.stmtSpan ve)
+                        else
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.exprStmt ctx.spans.stmtSpan ve) body)
       | .continueStmt _ =>
           let c : Stmt := .cont ctx.spans.stmtSpan
           match encodeEncBlockStmts ctx rest with
@@ -2672,6 +2758,16 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
           | .error msg => .error msg
           | .ok bodyE =>
               let d : Stmt := .deferStmt ctx.spans.stmtSpan bodyE
+              match encodeEncBlockStmts ctx rest with
+              | .error msg => .error msg
+              | .ok restE =>
+                  if rest.isEmpty then .ok d
+                  else .ok (.seq ctx.spans.stmtSpan d restE)
+      | .errdeferStmt _ body =>
+          match encodeEncBlockStmts ctx [body] with
+          | .error msg => .error msg
+          | .ok bodyE =>
+              let d : Stmt := .errdeferStmt ctx.spans.stmtSpan bodyE
               match encodeEncBlockStmts ctx rest with
               | .error msg => .error msg
               | .ok restE =>

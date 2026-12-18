@@ -370,6 +370,8 @@ def signedExpr (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Nat
           .error ⟨sp, .unsupportedExpr "try"⟩
       | .catchBlock sp _ _ _ =>
           .error ⟨sp, .unsupportedExpr "catch"⟩
+      | .catchExpr sp _ _ _ =>
+          .error ⟨sp, .unsupportedExpr "catch"⟩
 
 def signedExprs (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Nat)
     (es : Array Syntax.Expr) : Except Zjson.JsonSurface.Denote.DenoteError (Array Syntax.Expr) :=
@@ -604,6 +606,7 @@ def signedStmts (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Na
           | .switchStmt sp _ _ _ => .error ⟨sp, .unsupportedStmt "switch"⟩
           | .sliceFor sp _ _ _ => .error ⟨sp, .unsupportedStmt "slice for-loop"⟩
           | .deferStmt sp _ => .error ⟨sp, .unsupportedStmt "defer"⟩
+          | .errdeferStmt sp _ => .error ⟨sp, .unsupportedStmt "errdefer"⟩
           | .ifOptThen sp _ _ _ _ =>
               .error ⟨sp, .unsupportedStmt "optional if capture"⟩
 
