@@ -73,7 +73,8 @@ def gapIntFromPtr : GapEvidence :=
 def gapPtrFromInt : GapEvidence :=
   ⟨.ptrFromInt, intFromPtrAnchor, "Z0 has no @ptrFromInt conversion"⟩
 def gapAtomics : GapEvidence :=
-  ⟨.atomics, atomicAnchor, "Z0 has no atomic load or store"⟩
+  ⟨.atomics, atomicAnchor,
+   "Z0 now models @atomicLoad/@atomicStore checked scalar-pointer accesses with validated memory-order tags; volatile access, general multi-threaded synchronization and other atomic forms remain unmodeled"⟩
 def gapVolatileAccess : GapEvidence :=
   ⟨.volatileAccess, atomicAnchor, "Z0 has no volatile access semantics"⟩
 def gapAnytype : GapEvidence :=

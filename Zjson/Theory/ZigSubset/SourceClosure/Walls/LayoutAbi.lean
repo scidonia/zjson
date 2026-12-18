@@ -1,7 +1,8 @@
 /-
-Module, ABI, generic-type and synchronization source-closure walls.
+Module, ABI, generic-type and layout source-closure walls.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
+import Zjson.Theory.ZigSubset.SourceClosure.AtomicClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -9,7 +10,8 @@ set_option linter.unusedVariables false
 namespace Zjson.Theory.ZigSubset.SourceClosure
 
 def wallRowsLayoutAbi : List WallRow :=
-  [ -- G11/G12: module, ABI, type-generic, layout and synchronization walls.
+  [ -- G11/G12: module, ABI, type-generic and layout walls; atomic load/store are
+    -- source-encoded and denoted in `AtomicClosure.lean`.
     { kind := .importDirective
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "const std = @import(\"std\");"
@@ -29,11 +31,6 @@ def wallRowsLayoutAbi : List WallRow :=
       source := "python/src/zigolean_dom.zig"
       lineAnchor := "extern fn PyUnicode_New(size: isize, maxchar: u32) ?*PyObject;"
       status := "wall"
-      reason := "CPython DOM extern-function boundary semantics are not modeled" },
-    { kind := .atomicAccess
-      source := "python/src/zigolean_sink.zig"
-      lineAnchor := "if (!@atomicLoad(bool, &entry_table_ready, .acquire)) {"
-      status := "wall"
-      reason := "atomics and volatile synchronization are not modeled" } ]
+      reason := "CPython DOM extern-function boundary semantics are not modeled" } ]
 
 end Zjson.Theory.ZigSubset.SourceClosure

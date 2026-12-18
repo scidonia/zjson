@@ -939,6 +939,32 @@ mutual
     | "intFromPtr" =>
         if ← isExtended then parseBuiltinOneArg t .intFromPtr
         else failWith t.span (.unsupportedBuiltin "@intFromPtr")
+    | "atomicLoad" =>
+        if ← isExtended then do
+          let _ ← expectTok .lparen "'('"
+          let tyE ← parseExpr
+          let _ ← expectTok .comma "','"
+          let ptrE ← parseExpr
+          let _ ← expectTok .comma "','"
+          let ordE ← parseExpr
+          let rp ← expectTok .rparen "')'"
+          pure (.builtin (Span.of t.span.start rp.stop) .atomicLoad
+            (.exprs #[tyE, ptrE, ordE]))
+        else failWith t.span (.unsupportedBuiltin "@atomicLoad")
+    | "atomicStore" =>
+        if ← isExtended then do
+          let _ ← expectTok .lparen "'('"
+          let tyE ← parseExpr
+          let _ ← expectTok .comma "','"
+          let ptrE ← parseExpr
+          let _ ← expectTok .comma "','"
+          let valE ← parseExpr
+          let _ ← expectTok .comma "','"
+          let ordE ← parseExpr
+          let rp ← expectTok .rparen "')'"
+          pure (.builtin (Span.of t.span.start rp.stop) .atomicStore
+            (.exprs #[tyE, ptrE, valE, ordE]))
+        else failWith t.span (.unsupportedBuiltin "@atomicStore")
     | "memset" =>
         if ← isExtended then parseBuiltinTwoArgs t .memset
         else failWith t.span (.unsupportedBuiltin "@memset")

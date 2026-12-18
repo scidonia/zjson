@@ -55,21 +55,21 @@ def wallRows : List WallRow :=
 comparison and formatting; signed bitwise and division/remainder; SIMD forms
 beyond the admitted lane-wise vector subset (including indexed vector-pointer
 loads and vector stores), std.*, externs, pointer/nested/runtime aggregate
-layouts beyond the modeled extern-struct leaf fields, atomics, and computed
-table initializers. -/
+layouts beyond the modeled extern-struct leaf fields, volatile access and
+atomics beyond @atomicLoad/@atomicStore, and computed table initializers. -/
 def remainingUnsupported : List String :=
   [ "f64 arithmetic, comparison, formatting and non-table f64 literal initializers (f64 scalar globals and the fused pow10 table are admitted as bit patterns)",
     "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned arithmetic and scalar-pointer addition subset",
     "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, vector reductions other than @reduce(.Or, …) on unsigned vectors, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), vector @ctz/@clz",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
     "function-pointer owner method calls and method dispatch beyond supplied-signature receiver-first lowering, nested-aggregate or non-core pointer field reads/writes and layouts, general labelled blocks and runtime aggregate layout",
-    "atomics/volatile access, anytype/comptime type generics, and computed table initializers outside the admitted table-initializer subset" ]
+    "volatile access, atomics beyond @atomicLoad/@atomicStore, anytype/comptime type generics, and computed table initializers outside the admitted table-initializer subset" ]
 
 /-- The wall manifest is non-empty. -/
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 21 rows after the G1/G2 closures, the encoded
+/-- The wall manifest has 20 rows after the G1/G2 closures, the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte`,
 `sink.numGrammar`, `decimalDigitCount`, and `digitCount` source slices, the
 comptime table initializers `token_end`, `hex_nibble`, `escape_table`, and
@@ -82,8 +82,8 @@ explicit `ExternOracle` wall; `SinkEntryClosures` closes the sink `anytype`/`Ctx
 rows, `StdPointerClosure` closes pointer/alignment rows, `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; array `@splat` and
 scalar pointer-field reads with compound field assignment are modeled and
 witnessed; `CompoundAssignClosure` closes the two pinned wall-row compound-assignment statements, while containing shipped slices remain walled by other unmodeled forms.
-`SliceForClosure` closes the shipped slice-for loop, so `wallRowsStdPointer` is empty; `ExternBuiltinsClosure` closes the pinned wall-row `@memset`/`@memcpy` call sites; `BufferBaseClosure` source-encodes and denotes `Buffer.base`; `BufferAppendClosure` closes the `Buffer.appendByte` room and ensure paths including heap-backed receivers and raw extern error results; `CompoundAssignClosure` closes the pointer-field compound-assignment rows; `BufferShortFloatClosure` closes `Buffer.appendShortFloat` and `MaterializeClosure` closes the fused `materialize` adapter; `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; the three extern/CPython boundary rows remain. -/
-theorem wallRows_length : wallRows.length = 21 := by
+`SliceForClosure` closes the shipped slice-for loop, so `wallRowsStdPointer` is empty; `AtomicClosure` closes the pinned `@atomicLoad`/`@atomicStore` forms; `ExternBuiltinsClosure` closes the pinned wall-row `@memset`/`@memcpy` call sites; `BufferBaseClosure` source-encodes and denotes `Buffer.base`; `BufferAppendClosure` closes the `Buffer.appendByte` room and ensure paths including heap-backed receivers and raw extern error results; `CompoundAssignClosure` closes the pointer-field compound-assignment rows; `BufferShortFloatClosure` closes `Buffer.appendShortFloat` and `MaterializeClosure` closes the fused `materialize` adapter; `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; the three extern/CPython boundary rows remain. -/
+theorem wallRows_length : wallRows.length = 20 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by

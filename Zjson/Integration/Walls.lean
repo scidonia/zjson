@@ -11,7 +11,7 @@ The package records four independent groups:
 
 * parser source closure: `parserSourceWalls` (19 remaining shipped parser-path slices,
   `Zjson/ParserProof/FusedRefinement/SourceParser.lean:415,425`) and the
-  Z0 source-closure `wallRows` (21 rows,
+  Z0 source-closure `wallRows` (20 rows,
   `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:47,86`);
 * builder/input and memory boundary: `builderInputWalls` (2 rows,
   `Zjson/MemoryBridge/BuilderSourceWalls.lean:69,131`), the raw-payload
@@ -78,10 +78,10 @@ def wallLines : List WallLine :=
       "parser wall manifest cardinality 19"⟩,
     ⟨"z0-source", "wallRows",
       "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 47,
-      "21 Z0 feature/source wall rows"⟩,
+      "20 Z0 feature/source wall rows"⟩,
     ⟨"z0-source", "wallRows_length",
       "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 86,
-      "Z0 wall manifest cardinality 21"⟩,
+      "Z0 wall manifest cardinality 20"⟩,
     ⟨"builder-input", "builderInputWalls",
       "Zjson/MemoryBridge/BuilderSourceWalls.lean", 69,
       "2 shipped builder/input/parser source wall rows"⟩,
@@ -180,7 +180,7 @@ def wallCounts : WallCounts :=
 
 theorem wallCounts_exact :
     wallCounts =
-      { parserSource := 19, z0Source := 21, builderInput := 2,
+      { parserSource := 19, z0Source := 20, builderInput := 2,
         encoderSource := 1, rawPayload := 3, floatGaps := 4 } := by
   unfold wallCounts
   rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
@@ -223,7 +223,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 /-- The kernel-checked wall package carried by the integration layer. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
-    { parserSource := 19, z0Source := 21, builderInput := 2,
+    { parserSource := 19, z0Source := 20, builderInput := 2,
       encoderSource := 1, rawPayload := 3, floatGaps := 4 }
   lines_length : wallLines.length = 28
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true

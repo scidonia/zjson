@@ -320,6 +320,10 @@ mutual
             throw (⟨sp, .unsupportedBuiltin "@intFromBool"⟩ : DenoteError)
         | .intFromPtr, _ =>
             throw (⟨sp, .unsupportedBuiltin "@intFromPtr"⟩ : DenoteError)
+        | .atomicLoad, _ =>
+            throw (⟨sp, .unsupportedBuiltin "@atomicLoad"⟩ : DenoteError)
+        | .atomicStore, _ =>
+            throw (⟨sp, .unsupportedBuiltin "@atomicStore"⟩ : DenoteError)
         | .memset, _ => throw (⟨sp, .unsupportedBuiltin "@memset"⟩ : DenoteError)
         | .memcpy, _ => throw (⟨sp, .unsupportedBuiltin "@memcpy"⟩ : DenoteError)
         | .sliceToEnd, _ =>
@@ -732,6 +736,8 @@ mutual
         | .clz => .error ⟨sp, .unsupportedBuiltin "@clz"⟩
         | .intFromBool => .error ⟨sp, .unsupportedBuiltin "@intFromBool"⟩
         | .intFromPtr => .error ⟨sp, .unsupportedBuiltin "@intFromPtr"⟩
+        | .atomicLoad => .error ⟨sp, .unsupportedBuiltin "@atomicLoad"⟩
+        | .atomicStore => .error ⟨sp, .unsupportedBuiltin "@atomicStore"⟩
         | .memset => .error ⟨sp, .unsupportedBuiltin "@memset"⟩
         | .memcpy => .error ⟨sp, .unsupportedBuiltin "@memcpy"⟩
         | .sliceToEnd => .error ⟨sp, .unsupportedBuiltin "@sliceToEnd"⟩
