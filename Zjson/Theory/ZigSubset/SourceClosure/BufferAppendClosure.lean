@@ -2,12 +2,13 @@
 Source closure of the shipped `Buffer.appendByte` slice
 (`python/src/zigolean_dumps.zig:161-165`).
 
-The slice appends one byte, growing through the still-walled `Buffer.ensure`
-method when the inline storage is full.  This module pins the exact source
-text and source-encodes the slice into a Z0 program whose `base` call is the
-source-encoded `Buffer.base` function from `BufferBaseClosure.lean` and whose
-`ensure` call is the explicit extern boundary for the still-walled growth
-routine.
+The slice appends one byte, growing through the `Buffer.ensure` method when the
+inline storage is full.  This module pins the exact source text and
+source-encodes the slice into a Z0 program whose `base` call is the
+source-encoded `Buffer.base` function from `BufferBaseClosure.lean`. The
+`ensure` call is the explicit `ExternOracle` boundary; its success, wrapped
+error-union error, raw extern error, and unmodeled outcomes are all covered,
+as are the inline and heap-backed room paths.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Encoded
 import Zjson.Theory.ZigSubset.SourceClosure.Encoding
@@ -1997,6 +1998,895 @@ theorem appendByte_ensure_success_witness :
     hlen1 hwrite hlen2 (by decide) hstoreLen
   simpa [hLen, hByte, h'] using hmain
 
+/-! ## Heap-backed room state and raw extern error oracle -/
+
+/-- The canonical receiver heap plus a distinct data allocation at
+`allocId + 1` for the heap-backed `Buffer.heap` pointer, with arbitrary
+data-allocation contents (used for prefix-preserving buffer growth). -/
+def appendBufferRoomHeapData (allocId base slot len cap : Nat)
+    (dataAlloc : Alloc) : Heap :=
+  (appendBufferHeap allocId base slot len cap).setAlloc
+    (allocId + 1) dataAlloc
+
+/-- The canonical receiver heap plus an empty data allocation of the given
+extent at `allocId + 1`. -/
+def appendBufferRoomHeap (allocId base slot len cap dataExtent : Nat) : Heap :=
+  appendBufferRoomHeapData allocId base slot len cap (Alloc.empty dataExtent)
+
+private theorem appendBufferRoomHeapData_lookup (allocId base slot len cap : Nat) (dataAlloc : Alloc) :
+    (appendBufferRoomHeapData allocId base slot len cap dataAlloc).lookup allocId =
+      some (appendBufferAlloc base slot len cap) := by
+  unfold appendBufferRoomHeapData
+  have hne : allocId ≠ allocId + 1 := by omega
+  rw [show (Heap.setAlloc (appendBufferHeap allocId base slot len cap)
+        (allocId + 1) dataAlloc).lookup allocId =
+      (appendBufferHeap allocId base slot len cap).lookup allocId by
+    simp [Heap.lookup, Heap.setAlloc, hne]]
+  exact appendBufferHeap_lookup allocId base slot len cap
+
+private theorem appendBufferRoomHeap_lookup (allocId base slot len cap
+    dataExtent : Nat) :
+    (appendBufferRoomHeap allocId base slot len cap dataExtent).lookup allocId =
+      some (appendBufferAlloc base slot len cap) :=
+  appendBufferRoomHeapData_lookup allocId base slot len cap
+    (Alloc.empty dataExtent)
+
+private theorem heapWrite_lookup_ne (h : Heap) (id id' base v n : Nat)
+    (hne : id' ≠ id) (a : Alloc) (hlook : h.lookup id' = some a) :
+    (heapWrite h id base v n).lookup id' = some a := by
+  unfold heapWrite
+  cases hlookId : h.lookup id with
+  | none => exact hlook
+  | some a0 =>
+      simp only [Heap.lookup] at hlook ⊢
+      simp [Heap.setAlloc, Heap.lookup, hne, hlook]
+
+private theorem appendBufferRoomHeapData_lookup_data (allocId base slot len cap : Nat) (dataAlloc : Alloc) :
+    (appendBufferRoomHeapData allocId base slot len cap dataAlloc).lookup
+        (allocId + 1) = some dataAlloc := by
+  unfold appendBufferRoomHeapData
+  simp [Heap.lookup, Heap.setAlloc]
+
+private theorem appendBufferRoomHeap_lookup_data (allocId base slot len cap
+    dataExtent : Nat) :
+    (appendBufferRoomHeap allocId base slot len cap dataExtent).lookup
+        (allocId + 1) = some (Alloc.empty dataExtent) :=
+  appendBufferRoomHeapData_lookup_data allocId base slot len cap
+    (Alloc.empty dataExtent)
+
+private theorem appendBufferRoomHeapData_read_heap (allocId base slot len cap : Nat) (dataAlloc : Alloc) (d : PtrDesc)
+    (hdoff : d.offset = base) (hdalloc : d.alloc = allocId)
+    (hslot : slot = 1 + (allocId + 1) * 2 ^ 32)
+    (hslot64 : slot < 2 ^ 64) :
+    readPtrField? appendByteProgram d bufferTy "heap"
+      (appendBufferRoomHeapData allocId base slot len cap dataAlloc) =
+      .ok (.opt (.manyPtr false Ty.u8)
+        (some (.manyPtr
+          { alloc := allocId + 1, offset := 0, elem := .u8,
+            isConst := false, many := true } Ty.u8))) := by
+  let h := appendBufferRoomHeapData allocId base slot len cap dataAlloc
+  have hlook : h.lookup d.alloc =
+      some (appendBufferAlloc base slot len cap) := by
+    rw [hdalloc]
+    exact appendBufferRoomHeapData_lookup allocId base slot len cap dataAlloc
+  have hread := readPtrField_heap_of (h := h) (d := d) (base := base)
+    (slot := slot) (a := appendBufferAlloc base slot len cap) hdoff hlook
+    (by simp [appendBufferAlloc])
+    (by
+      intro k hk
+      have hk8 : k < 8 := hk
+      have h1 : base + 512 ≤ base + 512 + k := by omega
+      have h2 : base + 512 + k < base + 520 := by omega
+      have hsub : base + 512 + k - (base + 512) = k := by omega
+      have hnl : ¬ (base + 552 ≤ base + 512 + k ∧ base + 512 + k < base + 560) := by omega
+      have hnc : ¬ (base + 560 ≤ base + 512 + k ∧ base + 512 + k < base + 568) := by omega
+      simp [appendBufferAlloc, h1, h2, hnl, hnc, hsub])
+    (by
+      intro k hk
+      have hk8 : k < 8 := hk
+      simp [appendBufferAlloc]
+      omega)
+    hslot64
+  have hne0 : slot ≠ 0 := by rw [hslot]; omega
+  have hdiv : (slot - 1) / 2 ^ 32 = allocId + 1 := by
+    rw [hslot]
+    simp
+  have hmod : (slot - 1) % 2 ^ 32 = 0 := by
+    rw [hslot]
+    simp
+  change readPtrField? appendByteProgram d bufferTy "heap" h =
+    .ok (.opt (.manyPtr false Ty.u8)
+      (some (.manyPtr
+        { alloc := allocId + 1, offset := 0, elem := .u8,
+          isConst := false, many := true } Ty.u8)))
+  rw [hread]
+  simp [hne0, hdiv, hmod]
+
+private theorem appendBufferRoomHeapData_read_len (allocId base slot len cap : Nat) (dataAlloc : Alloc) (d : PtrDesc)
+    (hdoff : d.offset = base) (hdalloc : d.alloc = allocId)
+    (hlen : len < 2 ^ 64) :
+    readPtrField? appendByteProgram d bufferTy "len"
+      (appendBufferRoomHeapData allocId base slot len cap dataAlloc) =
+      .ok (.scalar (.int false 64 len)) := by
+  apply readPtrField_usize_at
+    (h := appendBufferRoomHeapData allocId base slot len cap dataAlloc)
+    (d := d) (field := "len") (base := base) (off := 552) (val := len)
+    (a := appendBufferAlloc base slot len cap) (Or.inl ⟨rfl, rfl⟩)
+    hdoff ?_ ?_ ?_ ?_ hlen
+  · rw [hdalloc]
+    exact appendBufferRoomHeapData_lookup allocId base slot len cap dataAlloc
+  · simp [appendBufferAlloc]
+  · intro k hk
+    have hk8 : k < 8 := hk
+    have h1 : ¬ (base + 512 ≤ base + 552 + k ∧ base + 552 + k < base + 520) := by omega
+    have h2 : base + 552 ≤ base + 552 + k ∧ base + 552 + k < base + 560 := by omega
+    have h3 : ¬ (base + 560 ≤ base + 552 + k ∧ base + 552 + k < base + 568) := by omega
+    have hsub : base + 552 + k - (base + 552) = k := by omega
+    simp [appendBufferAlloc, h1, h2, h3, hsub]
+  · intro k hk
+    have hk8 : k < 8 := hk
+    simp [appendBufferAlloc]
+    omega
+
+private theorem appendBufferRoomHeapData_read_cap (allocId base slot len cap : Nat) (dataAlloc : Alloc) (d : PtrDesc)
+    (hdoff : d.offset = base) (hdalloc : d.alloc = allocId)
+    (hcap : cap < 2 ^ 64) :
+    readPtrField? appendByteProgram d bufferTy "cap"
+      (appendBufferRoomHeapData allocId base slot len cap dataAlloc) =
+      .ok (.scalar (.int false 64 cap)) := by
+  apply readPtrField_usize_at
+    (h := appendBufferRoomHeapData allocId base slot len cap dataAlloc)
+    (d := d) (field := "cap") (base := base) (off := 560) (val := cap)
+    (a := appendBufferAlloc base slot len cap) (Or.inr ⟨rfl, rfl⟩)
+    hdoff ?_ ?_ ?_ ?_ hcap
+  · rw [hdalloc]
+    exact appendBufferRoomHeapData_lookup allocId base slot len cap dataAlloc
+  · simp [appendBufferAlloc]
+  · intro k hk
+    have hk8 : k < 8 := hk
+    have h1 : ¬ (base + 512 ≤ base + 560 + k ∧ base + 560 + k < base + 520) := by omega
+    have h2 : ¬ (base + 552 ≤ base + 560 + k ∧ base + 560 + k < base + 560) := by omega
+    have h3 : base + 560 ≤ base + 560 + k ∧ base + 560 + k < base + 568 := by omega
+    have hsub : base + 560 + k - (base + 560) = k := by omega
+    simp [appendBufferAlloc, h1, h2, h3, hsub]
+  · intro k hk
+    have hk8 : k < 8 := hk
+    simp [appendBufferAlloc]
+    omega
+
+private theorem appendBufferRoomHeap_read_heap (allocId base slot len cap
+    dataExtent : Nat) (d : PtrDesc)
+    (hdoff : d.offset = base) (hdalloc : d.alloc = allocId)
+    (hslot : slot = 1 + (allocId + 1) * 2 ^ 32)
+    (hslot64 : slot < 2 ^ 64) :
+    readPtrField? appendByteProgram d bufferTy "heap"
+      (appendBufferRoomHeap allocId base slot len cap dataExtent) =
+      .ok (.opt (.manyPtr false Ty.u8)
+        (some (.manyPtr
+          { alloc := allocId + 1, offset := 0, elem := .u8,
+            isConst := false, many := true } Ty.u8))) :=
+  appendBufferRoomHeapData_read_heap allocId base slot len cap
+    (Alloc.empty dataExtent) d hdoff hdalloc hslot hslot64
+
+private theorem appendBufferRoomHeap_read_len (allocId base slot len cap
+    dataExtent : Nat) (d : PtrDesc)
+    (hdoff : d.offset = base) (hdalloc : d.alloc = allocId)
+    (hlen : len < 2 ^ 64) :
+    readPtrField? appendByteProgram d bufferTy "len"
+      (appendBufferRoomHeap allocId base slot len cap dataExtent) =
+      .ok (.scalar (.int false 64 len)) :=
+  appendBufferRoomHeapData_read_len allocId base slot len cap
+    (Alloc.empty dataExtent) d hdoff hdalloc hlen
+
+private theorem appendBufferRoomHeap_read_cap (allocId base slot len cap
+    dataExtent : Nat) (d : PtrDesc)
+    (hdoff : d.offset = base) (hdalloc : d.alloc = allocId)
+    (hcap : cap < 2 ^ 64) :
+    readPtrField? appendByteProgram d bufferTy "cap"
+      (appendBufferRoomHeap allocId base slot len cap dataExtent) =
+      .ok (.scalar (.int false 64 cap)) :=
+  appendBufferRoomHeapData_read_cap allocId base slot len cap
+    (Alloc.empty dataExtent) d hdoff hdalloc hcap
+
+private theorem appendByte_room_any
+    (o : ExternOracle) (allocId base len cap b : Nat)
+    (hBase hByte hLen : Heap) (d bd : PtrDesc)
+    (hlen : len < 2 ^ 64) (hcap : cap < 2 ^ 64)
+    (hroom : len < cap) (hb : b ≤ 255)
+    (hd : d = { alloc := allocId, offset := base, elem := .u8, isConst := false, many := false })
+    (hbdconst : bd.isConst = false)
+    (hheap : readPtrField? appendByteProgram d bufferTy "heap" hBase =
+      .ok (.opt (.manyPtr false Ty.u8) (some (.manyPtr bd Ty.u8))))
+    (hlenIdx : readPtrField? appendByteProgram d bufferTy "len" hBase =
+      .ok (.scalar (.int false 64 len)))
+    (hcapIdx : readPtrField? appendByteProgram d bufferTy "cap" hBase =
+      .ok (.scalar (.int false 64 cap)))
+    (hwrite : PtrOps.writeVal? bd Ty.u8 hBase len (appendByteVal b) = .ok hByte)
+    (hlenAfter : readPtrField? appendByteProgram d bufferTy "len" hByte =
+      .ok (.scalar (.int false 64 len)))
+    (hstoreLen : storePtrField? appendByteProgram d bufferTy "len"
+      (.scalar (.int false 64 (len + 1))) hByte = .ok hLen) :
+    call appendByteProgram o 100 1
+      [appendBufferReceiver allocId base, appendByteVal b]
+      { initialState with heap := hBase } =
+      .ok (.ok appendEncodeErrorVoidTy (.scalar .unit))
+        { initialState with heap := hLen } := by
+  let p : Program := appendByteProgram
+  let oo : ExternOracle := o
+  let st0 : State := { initialState with heap := hBase }
+  let stEntry : State :=
+    { st0 with
+      env := Env.ofParams appendByteFunc.params
+        [appendBufferReceiver allocId base, appendByteVal b],
+      defers := [] }
+  let selfVal : Val := appendBufferReceiver allocId base
+  let bVal : Val := appendByteVal b
+  have henv0 : Env.lookup stEntry.env 0 = some ⟨0, selfVal, .const⟩ := by
+    simp [stEntry, st0, appendByteFunc, Env.ofParams, Env.lookup, selfVal]
+  have henv1 : Env.lookup stEntry.env 1 = some ⟨1, bVal, .const⟩ := by
+    simp [stEntry, st0, appendByteFunc, Env.ofParams, Env.lookup, bVal]
+  have hself : selfVal = .singlePtr d bufferTy := by
+    rw [hd]
+    rfl
+  have hdec : decide (cap ≤ len) = false := decide_eq_false (by omega)
+  have hcond := appendCond_eval o stEntry d selfVal len cap henv0 hself
+    hlenIdx hcapIdx
+  have hcond' : runTask p oo 96 (.expr stEntry appendCond) =
+      .ev (.ok (.scalar (.bool false)) stEntry) := by
+    simpa [p, oo, hdec] using hcond
+  have hskip96 : runTask p oo 96 (.stmt stEntry (.skip s100)) =
+      .ex (.normal stEntry) :=
+    runTask_stmt_skip_succ p oo 95 stEntry s100
+  have hcondStmt : runTask p oo 97
+      (.stmt stEntry (.ite s100 appendCond
+        (.exprStmt s100 appendTryEnsure) (.skip s100))) =
+      .ex (.normal stEntry) := by
+    have h := runTask_stmt_ite_false p oo 96 stEntry s100 appendCond
+      (.exprStmt s100 appendTryEnsure) (.skip s100) stEntry hcond'
+    simpa [hskip96] using h
+  have hbase : runTask p oo 95 (.expr stEntry appendBaseCall) =
+      .ev (.ok (.manyPtr bd Ty.u8) stEntry) := by
+    have hvty : (Val.manyPtr bd Ty.u8).hasTy (.manyPtr false Ty.u8) = true := by
+      simp [Val.hasTy, Val.ty?, ty_beq_self, hbdconst]
+    have h := appendBaseCall_some o stEntry d allocId base selfVal
+      (.manyPtr bd Ty.u8) henv0 hself
+      (by simpa [stEntry, st0] using hheap) hvty
+    simpa [p, oo] using h
+  have hlenSucc : len + 1 < 2 ^ 64 := by omega
+  have htail := appendTail_eval o stEntry d bd selfVal bVal len b hByte hLen
+    henv0 henv1 hself rfl
+    (by simpa [p, oo] using hbase)
+    hlenIdx hwrite hlenAfter hlenSucc hstoreLen
+  have hbody : runTask p oo 98
+      (.stmt stEntry (.seq s100
+        (.ite s100 appendCond (.exprStmt s100 appendTryEnsure) (.skip s100))
+        (.seq s100 appendStoreByte (.seq s100 appendIncLen (.skip s100))))) =
+      .ex (.normal { stEntry with heap := hLen }) := by
+    have h := runTask_stmt_seq p oo 97 stEntry s100
+      (.ite s100 appendCond (.exprStmt s100 appendTryEnsure) (.skip s100))
+      (.seq s100 appendStoreByte (.seq s100 appendIncLen (.skip s100)))
+      stEntry _ hcondStmt (by simpa [p, oo] using htail)
+    exact h
+  have hdeEntry : ({ stEntry with defers := [] } : State) = stEntry := by
+    simp [stEntry]
+  have hbody' : runTask p oo 98
+      (.stmt { stEntry with defers := [] } appendByteFunc.body) =
+      .ex (.normal { stEntry with heap := hLen }) := by
+    simpa [appendByteFunc, hdeEntry] using hbody
+  have hdefers : ({ stEntry with heap := hLen } : State).defers = [] := rfl
+  have hblock : runTask p oo 99
+      (.stmt stEntry (Stmt.block appendByteFunc.span appendByteFunc.body)) =
+      .ex (.normal { stEntry with heap := hLen }) := by
+    have h := runTask_stmt_block_normal p oo 97 stEntry appendByteFunc.span
+      appendByteFunc.body { stEntry with heap := hLen } hbody' hdefers
+    simpa using h
+  have hfunc : p.func? 1 = some appendByteFunc := by
+    simp [p, appendByteProgram, Program.func?, bufferBaseFunc, appendByteFunc]
+  have hret : appendByteFunc.ret = .errorUnion (List.range 12) .unit := rfl
+  have hargsLen : ([selfVal, bVal] : List Val).length =
+      appendByteFunc.params.length := by
+    simp [appendByteFunc]
+  let stPost : State := { stEntry with heap := hLen }
+  have hblockCall : runTask p oo 99
+      (.stmt { st0 with
+          env := Env.ofParams appendByteFunc.params [selfVal, bVal],
+          defers := [] }
+        (Stmt.block appendByteFunc.span appendByteFunc.body)) =
+      .ex (.normal stPost) := by
+    simpa [stEntry, st0, selfVal, bVal, stPost] using hblock
+  have hcallrun := runTask_call_normal_errorUnion_unit p oo 99 1
+    [selfVal, bVal] st0 appendByteFunc (List.range 12)
+    stPost hfunc hargsLen hret hblockCall
+  have hrestore : ({ stPost with env := st0.env, defers := st0.defers } : State) =
+      { st0 with heap := hLen } := by
+    simp [stPost, stEntry, st0]
+  have hcall : call appendByteProgram o 100 1 [selfVal, bVal] st0 =
+      .ok (.ok appendEncodeErrorVoidTy (.scalar .unit))
+        { st0 with heap := hLen } := by
+    simp only [call]
+    rw [show appendByteProgram = p from rfl, show o = oo from rfl]
+    rw [show (100 : Nat) = 99 + 1 from rfl]
+    rw [hcallrun]
+    simp only [TaskRes.asRun]
+    rw [hrestore]
+    rfl
+  have hfinal : ({ st0 with heap := hLen } : State) =
+      { initialState with heap := hLen } := by
+    simp [st0]
+  simpa [selfVal, bVal, appendBufferReceiver, appendByteVal, hfinal] using hcall
+
+/-- Initial state holding the canonical receiver heap plus its data allocation
+for the heap-backed room path. -/
+def appendHeapRoomState (allocId base slot len cap dataExtent : Nat) : State :=
+  { initialState with heap := appendBufferRoomHeap allocId base slot len cap dataExtent }
+
+/-- Final heap of the heap-backed room path: one write to the data allocation
+at `len`, then the receiver `len` update at offset 552. -/
+def appendHeapRoomFinalHeap (allocId base slot len cap dataExtent b : Nat) : Heap :=
+  heapWrite
+    (heapWrite (appendBufferRoomHeap allocId base slot len cap dataExtent)
+      (allocId + 1) len b 1)
+    allocId (base + 552) (len + 1) 8
+
+/-- Final heap after a heap-backed room write into an arbitrary data
+allocation. -/
+def appendHeapRoomDataFinalHeap (allocId base slot len cap : Nat)
+    (dataAlloc : Alloc) (b : Nat) : Heap :=
+  heapWrite
+    (heapWrite (appendBufferRoomHeapData allocId base slot len cap dataAlloc)
+      (allocId + 1) len b 1)
+    allocId (base + 552) (len + 1) 8
+
+/-- A destination allocation for a prefix-preserving copy: the first `len`
+bytes are readable copied bytes (all zero, matching the shipped inline storage
+witness) and the remaining extent is zeroed but uninitialized. -/
+def appendCopiedPrefixAlloc (len dataExtent : Nat) : Alloc :=
+  { extent := dataExtent,
+    bytes := fun _ => 0,
+    init := fun j => decide (j < len) }
+
+/-- Room path of `Buffer.appendByte` over a heap-backed receiver: the `heap`
+optional-pointer slot holds a pointer into the distinct allocation at
+`allocId + 1`, `base()` returns that pointer, the byte is written at
+`data.offset + len`, and `len` increments in the receiver header. -/
+theorem appendByte_heap_room_denotation
+    (o : ExternOracle) (allocId base slot len cap dataExtent b : Nat)
+    (hslot : slot = 1 + (allocId + 1) * 2 ^ 32)
+    (hslot64 : slot < 2 ^ 64)
+    (hlen : len < 2 ^ 64) (hcap : cap < 2 ^ 64)
+    (hroom : len < cap) (hb : b ≤ 255)
+    (hboundData : len + 1 ≤ dataExtent) :
+    call appendByteProgram o 100 1
+      [appendBufferReceiver allocId base, appendByteVal b]
+      (appendHeapRoomState allocId base slot len cap dataExtent) =
+      .ok (.ok appendEncodeErrorVoidTy (.scalar .unit))
+        { initialState with heap := appendHeapRoomFinalHeap allocId base slot len cap dataExtent b } := by
+  let hBase := appendBufferRoomHeap allocId base slot len cap dataExtent
+  let hByte := heapWrite hBase (allocId + 1) len b 1
+  let hLen := heapWrite hByte allocId (base + 552) (len + 1) 8
+  let d : PtrDesc :=
+    { alloc := allocId, offset := base, elem := .u8,
+      isConst := false, many := false }
+  let bd : PtrDesc :=
+    { alloc := allocId + 1, offset := 0, elem := .u8,
+      isConst := false, many := true }
+  have hdoff : d.offset = base := rfl
+  have hdalloc : d.alloc = allocId := rfl
+  have hheapRead := appendBufferRoomHeap_read_heap allocId base slot len cap
+    dataExtent d hdoff hdalloc hslot hslot64
+  have hlenIdx := appendBufferRoomHeap_read_len allocId base slot len cap
+    dataExtent d hdoff hdalloc hlen
+  have hcapIdx := appendBufferRoomHeap_read_cap allocId base slot len cap
+    dataExtent d hdoff hdalloc hcap
+  have hlookData : hBase.lookup bd.alloc =
+      some (Alloc.empty dataExtent) := by
+    simpa [hBase, bd] using
+      appendBufferRoomHeap_lookup_data allocId base slot len cap dataExtent
+  have hboundW : bd.offset + len + 1 ≤ (Alloc.empty dataExtent).extent := by
+    simp [bd, Alloc.empty]
+    omega
+  have hwrite : PtrOps.writeVal? bd Ty.u8 hBase len (appendByteVal b) =
+      .ok hByte := by
+    have h := writeVal_u8 (h := hBase) (d := bd) (a := Alloc.empty dataExtent)
+      (i := len) (n := b) rfl rfl hlookData hboundW hb
+    simpa [bd, hByte, appendByteVal] using h
+  have hlookBuffer : hBase.lookup allocId =
+      some (appendBufferAlloc base slot len cap) :=
+    appendBufferRoomHeap_lookup allocId base slot len cap dataExtent
+  have hlookByte : hByte.lookup allocId =
+      some (appendBufferAlloc base slot len cap) := by
+    have hne : allocId ≠ allocId + 1 := by omega
+    exact heapWrite_lookup_ne hBase (allocId + 1) allocId len b 1 hne
+      (appendBufferAlloc base slot len cap) hlookBuffer
+  have hlenAfter : readPtrField? appendByteProgram d bufferTy "len" hByte =
+      .ok (.scalar (.int false 64 len)) := by
+    apply readPtrField_usize_at (h := hByte) (d := d) (field := "len")
+      (base := base) (off := 552) (val := len)
+      (a := appendBufferAlloc base slot len cap) (Or.inl ⟨rfl, rfl⟩)
+      hdoff ?_ ?_ ?_ ?_ hlen
+    · simpa [d] using hlookByte
+    · simp [appendBufferAlloc]
+    · intro k hk
+      have hk8 : k < 8 := hk
+      have h1 : ¬ (base + 512 ≤ base + 552 + k ∧ base + 552 + k < base + 520) := by omega
+      have h2 : base + 552 ≤ base + 552 + k ∧ base + 552 + k < base + 560 := by omega
+      have h3 : ¬ (base + 560 ≤ base + 552 + k ∧ base + 552 + k < base + 568) := by omega
+      have hsub : base + 552 + k - (base + 552) = k := by omega
+      simp [appendBufferAlloc, h1, h2, h3, hsub]
+    · intro k hk
+      have hk8 : k < 8 := hk
+      simp [appendBufferAlloc]
+      omega
+  have hlenSucc : len + 1 < 2 ^ 64 := by omega
+  have hstoreLen : storePtrField? appendByteProgram d bufferTy "len"
+      (.scalar (.int false 64 (len + 1))) hByte = .ok hLen := by
+    have hboundLen : d.offset + 560 ≤
+        (appendBufferAlloc base slot len cap).extent := by
+      simp [d, appendBufferAlloc]
+    have h := storePtrField_len (h := hByte) (d := d)
+      (a := appendBufferAlloc base slot len cap) (val := len + 1)
+      (by simp [d]) (by simpa [d] using hlookByte) hboundLen hlenSucc
+    simpa [hLen, d, hByte, hBase] using h
+  have hmain := appendByte_room_any o allocId base len cap b hBase hByte hLen
+    d bd hlen hcap hroom hb rfl rfl hheapRead hlenIdx hcapIdx hwrite
+    hlenAfter hstoreLen
+  simpa [hBase, hByte, hLen, appendHeapRoomState, appendHeapRoomFinalHeap]
+    using hmain
+
+/-- Ensure-success path over a heap-backed post-oracle buffer: the receiver was
+a full inline buffer (`slot = 0`, `cap ≤ len`); the explicit `ensure` oracle
+returns a grown receiver heap whose `heap` slot points into the data allocation
+at `allocId + 1`, whose first `len` bytes are the preserved and initialized
+prefix copied from the old inline storage, and the byte is written at
+`data[len]` before the receiver length increments. -/
+theorem appendByte_ensure_success_heap_denotation
+    (o : ExternOracle)
+    (allocId base slot len cap postSlot postCap b : Nat)
+    (dataAlloc : Alloc)
+    (hslotZero : slot = 0)
+    (hpostSlot : postSlot = 1 + (allocId + 1) * 2 ^ 32)
+    (hpostSlot64 : postSlot < 2 ^ 64)
+    (hlen : len < 2 ^ 64) (hlenSucc : len + 1 < 2 ^ 64)
+    (hcap : cap < 2 ^ 64) (hfull : cap ≤ len) (hb : b ≤ 255)
+    (hboundData : len + 1 ≤ dataAlloc.extent)
+    (hdataPreserve : ∀ k < len, dataAlloc.bytes k =
+      (appendBufferAlloc base slot len cap).bytes (base + k))
+    (hdataInit : ∀ k < len, dataAlloc.init k = true)
+    (hcallOracle : o.call 1000
+      [appendBufferReceiver allocId base, .scalar (.int false 64 1)]
+      (appendBufferHeap allocId base slot len cap) =
+      some (.ok (.ok appendEncodeErrorVoidTy (.scalar .unit),
+        appendBufferRoomHeapData allocId base postSlot len postCap
+          dataAlloc))) :
+    call appendByteProgram o 100 1
+      [appendBufferReceiver allocId base, appendByteVal b]
+      (appendBufferState allocId base slot len cap) =
+      .ok (.ok appendEncodeErrorVoidTy (.scalar .unit))
+        { appendBufferState allocId base slot len cap with
+          heap := appendHeapRoomDataFinalHeap allocId base postSlot len
+            postCap dataAlloc b } := by
+  let postHeap := appendBufferRoomHeapData allocId base postSlot len postCap
+    dataAlloc
+  let hByte := heapWrite postHeap (allocId + 1) len b 1
+  let hLen := heapWrite hByte allocId (base + 552) (len + 1) 8
+  let d : PtrDesc :=
+    { alloc := allocId, offset := base, elem := .u8,
+      isConst := false, many := false }
+  let bd : PtrDesc :=
+    { alloc := allocId + 1, offset := 0, elem := .u8,
+      isConst := false, many := true }
+  let selfVal : Val := appendBufferReceiver allocId base
+  have henv0 : Env.lookup (appendEntryState allocId base slot len cap b).env 0 =
+      some ⟨0, selfVal, .const⟩ :=
+    appendEntryState_lookup0 allocId base slot len cap b
+  have henv0Post : Env.lookup
+      ({ appendEntryState allocId base slot len cap b with heap := postHeap } : State).env 0 =
+      some ⟨0, selfVal, .const⟩ := by
+    simpa [appendEntryState] using henv0
+  have hself : selfVal = .singlePtr d bufferTy := rfl
+  have hdoff : d.offset = base := rfl
+  have hdalloc : d.alloc = allocId := rfl
+  have hslot64 : slot < 2 ^ 64 := by rw [hslotZero]; decide
+  have hpostHeapRead := appendBufferRoomHeapData_read_heap allocId base postSlot
+    len postCap dataAlloc d hdoff hdalloc hpostSlot hpostSlot64
+  have hbase : runTask appendByteProgram o 95
+      (.expr { appendEntryState allocId base slot len cap b with heap := postHeap }
+        appendBaseCall) =
+      .ev (.ok (.manyPtr bd Ty.u8)
+        { appendEntryState allocId base slot len cap b with heap := postHeap }) := by
+    have hvty : (Val.manyPtr bd Ty.u8).hasTy (.manyPtr false Ty.u8) = true := by
+      simp [Val.hasTy, Val.ty?, ty_beq_self, bd]
+    have hfield : readPtrField? appendByteProgram d bufferTy "heap" postHeap =
+        .ok (.opt (.manyPtr false Ty.u8) (some (.manyPtr bd Ty.u8))) := by
+      simpa [postHeap, bd] using hpostHeapRead
+    have h := appendBaseCall_some o
+      { appendEntryState allocId base slot len cap b with heap := postHeap }
+      d allocId base selfVal (.manyPtr bd Ty.u8) henv0Post hself hfield hvty
+    simpa using h
+  have hlen1 : readPtrField? appendByteProgram d bufferTy "len" postHeap =
+      .ok (.scalar (.int false 64 len)) :=
+    appendBufferRoomHeapData_read_len allocId base postSlot len postCap
+      dataAlloc d hdoff hdalloc hlen
+  have hlookData : postHeap.lookup bd.alloc = some dataAlloc := by
+    simpa [postHeap, bd] using
+      appendBufferRoomHeapData_lookup_data allocId base postSlot len postCap
+        dataAlloc
+  have hboundW : bd.offset + len + 1 ≤ dataAlloc.extent := by
+    simpa [bd] using hboundData
+  have hwrite : PtrOps.writeVal? bd Ty.u8 postHeap len (appendByteVal b) =
+      .ok hByte := by
+    have h := writeVal_u8 (h := postHeap) (d := bd)
+      (a := dataAlloc) (i := len) (n := b) rfl rfl hlookData
+      hboundW hb
+    simpa [bd, hByte, appendByteVal] using h
+  have hlookBuffer : postHeap.lookup allocId =
+      some (appendBufferAlloc base postSlot len postCap) :=
+    appendBufferRoomHeapData_lookup allocId base postSlot len postCap dataAlloc
+  have hlookByte : hByte.lookup allocId =
+      some (appendBufferAlloc base postSlot len postCap) := by
+    have hne : allocId ≠ allocId + 1 := by omega
+    exact heapWrite_lookup_ne postHeap (allocId + 1) allocId len b 1 hne
+      (appendBufferAlloc base postSlot len postCap) hlookBuffer
+  have hlen2 : readPtrField? appendByteProgram d bufferTy "len" hByte =
+      .ok (.scalar (.int false 64 len)) := by
+    apply readPtrField_usize_at (h := hByte) (d := d) (field := "len")
+      (base := base) (off := 552) (val := len)
+      (a := appendBufferAlloc base postSlot len postCap) (Or.inl ⟨rfl, rfl⟩)
+      hdoff ?_ ?_ ?_ ?_ hlen
+    · simpa [d] using hlookByte
+    · simp [appendBufferAlloc]
+    · intro k hk
+      have hk8 : k < 8 := hk
+      have h1 : ¬ (base + 512 ≤ base + 552 + k ∧ base + 552 + k < base + 520) := by omega
+      have h2 : base + 552 ≤ base + 552 + k ∧ base + 552 + k < base + 560 := by omega
+      have h3 : ¬ (base + 560 ≤ base + 552 + k ∧ base + 552 + k < base + 568) := by omega
+      have hsub : base + 552 + k - (base + 552) = k := by omega
+      simp [appendBufferAlloc, h1, h2, hsub]
+    · intro k hk
+      have hk8 : k < 8 := hk
+      simp [appendBufferAlloc]
+      omega
+  have hstoreLen : storePtrField? appendByteProgram d bufferTy "len"
+      (.scalar (.int false 64 (len + 1))) hByte = .ok hLen := by
+    have hboundLen : d.offset + 560 ≤
+        (appendBufferAlloc base postSlot len postCap).extent := by
+      simp [d, appendBufferAlloc]
+    have h := storePtrField_len (h := hByte) (d := d)
+      (a := appendBufferAlloc base postSlot len postCap) (val := len + 1)
+      (by simp [d]) (by simpa [d] using hlookByte) hboundLen hlenSucc
+    simpa [hLen, d, hByte, postHeap] using h
+  have hmain := appendByte_ensure_success o allocId base slot len cap b
+    postHeap hByte hLen d bd hslot64 hlen hcap hfull rfl hcallOracle hbase
+    hlen1 hwrite hlen2 hlenSucc hstoreLen
+  simpa [hLen, hByte, postHeap, appendHeapRoomDataFinalHeap] using hmain
+
+/-- Ensure-error path from a raw extern error result: when the extern oracle
+reports the error directly (`Except.error`), `try` propagates it unchanged and
+the receiver heap is untouched. -/
+theorem appendByte_ensure_raw_error
+    (o : ExternOracle) (allocId base slot len cap b code : Nat)
+    (hslot : slot < 2 ^ 64) (hlen : len < 2 ^ 64) (hcap : cap < 2 ^ 64)
+    (hfull : cap ≤ len)
+    (hcode : (List.range 12).contains code = true)
+    (hcallOracle : o.call 1000
+      [appendBufferReceiver allocId base, .scalar (.int false 64 1)]
+      (appendBufferHeap allocId base slot len cap) = some (.error code)) :
+    call appendByteProgram o 100 1
+      [appendBufferReceiver allocId base, appendByteVal b]
+      (appendBufferState allocId base slot len cap) =
+      .ok (.err appendEncodeErrorVoidTy code)
+        (appendBufferState allocId base slot len cap) := by
+  let p : Program := appendByteProgram
+  let oo : ExternOracle := o
+  let st0 : State := appendBufferState allocId base slot len cap
+  let stEntry : State := appendEntryState allocId base slot len cap b
+  let d : PtrDesc :=
+    { alloc := allocId, offset := base, elem := .u8,
+      isConst := false, many := false }
+  let selfVal : Val := appendBufferReceiver allocId base
+  let bVal : Val := appendByteVal b
+  let hBase : Heap := appendBufferHeap allocId base slot len cap
+  have henv0 : Env.lookup stEntry.env 0 = some ⟨0, selfVal, .const⟩ :=
+    appendEntryState_lookup0 allocId base slot len cap b
+  have hself : selfVal = .singlePtr d bufferTy := rfl
+  have hlenIdx : readPtrField? appendByteProgram d bufferTy "len"
+      stEntry.heap = .ok (.scalar (.int false 64 len)) := by
+    have h := appendBufferHeap_read_len allocId base slot len cap d
+      (by simp [d]) (by simp [d]) hlen
+    simpa [stEntry, appendEntryState, appendBufferState, hBase] using h
+  have hcapIdx : readPtrField? appendByteProgram d bufferTy "cap"
+      stEntry.heap = .ok (.scalar (.int false 64 cap)) := by
+    have h := appendBufferHeap_read_cap allocId base slot len cap d
+      (by simp [d]) (by simp [d]) hcap
+    simpa [stEntry, appendEntryState, appendBufferState, hBase] using h
+  have hdec : decide (cap ≤ len) = true := decide_eq_true (by omega)
+  have hcond := appendCond_eval o stEntry d selfVal len cap henv0 hself
+    hlenIdx hcapIdx
+  have hcond' : runTask p oo 96 (.expr stEntry appendCond) =
+      .ev (.ok (.scalar (.bool true)) stEntry) := by
+    simpa [p, oo, hdec] using hcond
+  have hevalCall : runTask p oo 94 (.expr stEntry appendEnsureCall) =
+      .ev (.err code stEntry) := by
+    have horacleCall : o.call 1000
+        [selfVal, .scalar (.int false 64 1)] stEntry.heap =
+        some (.error code) := by
+      simpa [stEntry, appendEntryState, appendBufferState, selfVal, hBase]
+        using hcallOracle
+    have h := appendEnsureCall_eval o stEntry selfVal henv0 (.error code)
+      horacleCall
+    simpa [p, oo, appendEnsureCall, appendByteVal] using h
+  have htry : runTask p oo 95 (.expr stEntry appendTryEnsure) =
+      .ev (.err code stEntry) := by
+    rw [runTask.eq_def]
+    simp [appendTryEnsure, evalThen, TaskRes.asEval, hevalCall]
+  have hexprStmt : runTask p oo 96
+      (.stmt stEntry (.exprStmt s100 appendTryEnsure)) =
+      .ex (.errored code stEntry) :=
+    runTask_stmt_exprStmt_errored p oo 95 stEntry stEntry s100
+      appendTryEnsure code htry
+  have hcondStmt : runTask p oo 97
+      (.stmt stEntry (.ite s100 appendCond
+        (.exprStmt s100 appendTryEnsure) (.skip s100))) =
+      .ex (.errored code stEntry) := by
+    have h := runTask_stmt_ite_true p oo 96 stEntry s100 appendCond
+      (.exprStmt s100 appendTryEnsure) (.skip s100) stEntry hcond'
+    simpa [hexprStmt] using h
+  have hbody : runTask p oo 98
+      (.stmt stEntry (.seq s100
+        (.ite s100 appendCond (.exprStmt s100 appendTryEnsure) (.skip s100))
+        (.seq s100 appendStoreByte (.seq s100 appendIncLen (.skip s100))))) =
+      .ex (.errored code stEntry) :=
+    runTask_stmt_seq_errored p oo 97 stEntry s100
+      (.ite s100 appendCond (.exprStmt s100 appendTryEnsure) (.skip s100))
+      (.seq s100 appendStoreByte (.seq s100 appendIncLen (.skip s100)))
+      code stEntry hcondStmt
+  have hdeEntry : ({ stEntry with defers := [] } : State) = stEntry := by
+    simp [stEntry, appendEntryState]
+  have hbody' : runTask p oo 98
+      (.stmt { stEntry with defers := [] } appendByteFunc.body) =
+      .ex (.errored code stEntry) := by
+    simpa [appendByteFunc, hdeEntry] using hbody
+  have hdefers : stEntry.defers = [] := rfl
+  have hblock : runTask p oo 99
+      (.stmt stEntry (Stmt.block appendByteFunc.span appendByteFunc.body)) =
+      .ex (.errored code stEntry) := by
+    have h := runTask_stmt_block_errored p oo 97 stEntry appendByteFunc.span
+      appendByteFunc.body code stEntry hbody' hdefers
+    simpa using h
+  have hfunc : p.func? 1 = some appendByteFunc := by
+    simp [p, appendByteProgram, Program.func?, bufferBaseFunc, appendByteFunc]
+  have hargsLen : ([selfVal, bVal] : List Val).length =
+      appendByteFunc.params.length := by
+    simp [appendByteFunc]
+  have hblockCall : runTask p oo 99
+      (.stmt { st0 with
+          env := Env.ofParams appendByteFunc.params [selfVal, bVal],
+          defers := [] }
+        (Stmt.block appendByteFunc.span appendByteFunc.body)) =
+      .ex (.errored code stEntry) := by
+    simpa [stEntry, appendEntryState, st0, selfVal, bVal] using hblock
+  have hcallrun := runTask_call_errored_errorUnion p oo 99 1
+    [selfVal, bVal] st0 appendByteFunc (List.range 12) .unit code
+    stEntry hfunc hargsLen rfl hcode hblockCall
+  have hrestore : ({ stEntry with env := st0.env, defers := st0.defers } : State) =
+      st0 := by
+    simp [stEntry, appendEntryState, st0, appendBufferState]
+  have hcall : call appendByteProgram o 100 1 [selfVal, bVal] st0 =
+      .ok (.err appendEncodeErrorVoidTy code) st0 := by
+    simp only [call]
+    rw [show appendByteProgram = p from rfl, show o = oo from rfl]
+    rw [show (100 : Nat) = 99 + 1 from rfl]
+    rw [hcallrun]
+    simp only [TaskRes.asRun]
+    rw [hrestore]
+    rfl
+  simpa [selfVal, bVal, appendBufferReceiver, appendByteVal, st0] using hcall
+
+/-- Ensure-unmodeled path: when the extern oracle has no result for the
+`ensure` call, the fault propagates through `try` and the call. -/
+theorem appendByte_ensure_unmodeled
+    (o : ExternOracle) (allocId base slot len cap b : Nat)
+    (hslot : slot < 2 ^ 64) (hlen : len < 2 ^ 64) (hcap : cap < 2 ^ 64)
+    (hfull : cap ≤ len)
+    (hcallOracle : o.call 1000
+      [appendBufferReceiver allocId base, .scalar (.int false 64 1)]
+      (appendBufferHeap allocId base slot len cap) = none) :
+    call appendByteProgram o 100 1
+      [appendBufferReceiver allocId base, appendByteVal b]
+      (appendBufferState allocId base slot len cap) =
+      .fault (.unmodeledExtern 1000) := by
+  let p : Program := appendByteProgram
+  let oo : ExternOracle := o
+  let st0 : State := appendBufferState allocId base slot len cap
+  let stEntry : State := appendEntryState allocId base slot len cap b
+  let d : PtrDesc :=
+    { alloc := allocId, offset := base, elem := .u8,
+      isConst := false, many := false }
+  let selfVal : Val := appendBufferReceiver allocId base
+  let bVal : Val := appendByteVal b
+  let hBase : Heap := appendBufferHeap allocId base slot len cap
+  have henv0 : Env.lookup stEntry.env 0 = some ⟨0, selfVal, .const⟩ :=
+    appendEntryState_lookup0 allocId base slot len cap b
+  have hself : selfVal = .singlePtr d bufferTy := rfl
+  have hlenIdx : readPtrField? appendByteProgram d bufferTy "len"
+      stEntry.heap = .ok (.scalar (.int false 64 len)) := by
+    have h := appendBufferHeap_read_len allocId base slot len cap d
+      (by simp [d]) (by simp [d]) hlen
+    simpa [stEntry, appendEntryState, appendBufferState, hBase] using h
+  have hcapIdx : readPtrField? appendByteProgram d bufferTy "cap"
+      stEntry.heap = .ok (.scalar (.int false 64 cap)) := by
+    have h := appendBufferHeap_read_cap allocId base slot len cap d
+      (by simp [d]) (by simp [d]) hcap
+    simpa [stEntry, appendEntryState, appendBufferState, hBase] using h
+  have hdec : decide (cap ≤ len) = true := decide_eq_true (by omega)
+  have hcond := appendCond_eval o stEntry d selfVal len cap henv0 hself
+    hlenIdx hcapIdx
+  have hcond' : runTask p oo 96 (.expr stEntry appendCond) =
+      .ev (.ok (.scalar (.bool true)) stEntry) := by
+    simpa [p, oo, hdec] using hcond
+  have hevalCall : runTask p oo 94 (.expr stEntry appendEnsureCall) =
+      .ev (.fault (.unmodeledExtern 1000)) := by
+    have horacleCall : o.call 1000
+        [selfVal, .scalar (.int false 64 1)] stEntry.heap = none := by
+      simpa [stEntry, appendEntryState, appendBufferState, selfVal, hBase]
+        using hcallOracle
+    have hargs : runTask p oo 93
+        (.args stEntry [appendSelfExpr, .intLit s100 Ty.usize 1]) =
+        .evArgs (.ok [selfVal, .scalar (.int false 64 1)] stEntry) := by
+      have hl92 : runTask p oo 92 (.expr stEntry appendSelfExpr) =
+          .ev (.ok selfVal stEntry) := by
+        have h := runTask_expr_local p oo 91 stEntry s100 0 (.ptr false bufferTy)
+          ⟨0, selfVal, .const⟩ henv0
+        simpa [appendSelfExpr] using h
+      have hlit91 : runTask p oo 91
+          (.expr stEntry (.intLit s100 Ty.usize 1)) =
+          .ev (.ok (.scalar (.int false 64 1)) stEntry) := by
+        apply runTask_expr_intLit p oo 90 stEntry s100 Ty.usize 1
+          (.scalar (.int false 64 1))
+        simp [Val.ofIntAt?, SVal.ofIntAt?]
+      have hnil91 : runTask p oo 91 (.args stEntry []) =
+          .evArgs (.ok [] stEntry) := runTask_args_nil p oo 90 stEntry
+      have hrest92 : runTask p oo 92
+          (.args stEntry [.intLit s100 Ty.usize 1]) =
+          .evArgs (.ok [.scalar (.int false 64 1)] stEntry) :=
+        runTask_args_cons p oo 91 stEntry (.intLit s100 Ty.usize 1)
+          [] (.scalar (.int false 64 1)) stEntry [] stEntry hlit91 hnil91
+      exact runTask_args_cons p oo 92 stEntry appendSelfExpr
+        [.intLit s100 Ty.usize 1] selfVal stEntry
+        [.scalar (.int false 64 1)] stEntry hl92 hrest92
+    rw [runTask.eq_def]
+    simp only [appendEnsureCall, argsThen, TaskRes.asArgs, hargs]
+    rw [horacleCall]
+  have htry : runTask p oo 95 (.expr stEntry appendTryEnsure) =
+      .ev (.fault (.unmodeledExtern 1000)) := by
+    rw [runTask.eq_def]
+    simp [appendTryEnsure, evalThen, TaskRes.asEval, hevalCall]
+  have hexprStmt : runTask p oo 96
+      (.stmt stEntry (.exprStmt s100 appendTryEnsure)) =
+      .ex (.faulted (.unmodeledExtern 1000)) := by
+    rw [runTask.eq_def]
+    simp [evalThenExit, TaskRes.asEval, htry]
+  have hcondStmt : runTask p oo 97
+      (.stmt stEntry (.ite s100 appendCond
+        (.exprStmt s100 appendTryEnsure) (.skip s100))) =
+      .ex (.faulted (.unmodeledExtern 1000)) := by
+    have h := runTask_stmt_ite_true p oo 96 stEntry s100 appendCond
+      (.exprStmt s100 appendTryEnsure) (.skip s100) stEntry hcond'
+    simpa [hexprStmt] using h
+  have hbody : runTask p oo 98
+      (.stmt stEntry (.seq s100
+        (.ite s100 appendCond (.exprStmt s100 appendTryEnsure) (.skip s100))
+        (.seq s100 appendStoreByte (.seq s100 appendIncLen (.skip s100))))) =
+      .ex (.faulted (.unmodeledExtern 1000)) := by
+    rw [runTask.eq_def]
+    simp [execThen, TaskRes.asExit, hcondStmt]
+  have hdeEntry : ({ stEntry with defers := [] } : State) = stEntry := by
+    simp [stEntry, appendEntryState]
+  have hbody' : runTask p oo 98
+      (.stmt { stEntry with defers := [] } appendByteFunc.body) =
+      .ex (.faulted (.unmodeledExtern 1000)) := by
+    simpa [appendByteFunc, hdeEntry] using hbody
+  have hblock : runTask p oo 99
+      (.stmt stEntry (Stmt.block appendByteFunc.span appendByteFunc.body)) =
+      .ex (.faulted (.unmodeledExtern 1000)) := by
+    rw [runTask.eq_def]
+    simp [TaskRes.asExit, hbody']
+  have hfunc : p.func? 1 = some appendByteFunc := by
+    simp [p, appendByteProgram, Program.func?, bufferBaseFunc, appendByteFunc]
+  have hargsLen : ([selfVal, bVal] : List Val).length =
+      appendByteFunc.params.length := by
+    simp [appendByteFunc]
+  have hblockCall : runTask p oo 99
+      (.stmt { st0 with
+          env := Env.ofParams appendByteFunc.params [selfVal, bVal],
+          defers := [] }
+        (Stmt.block appendByteFunc.span appendByteFunc.body)) =
+      .ex (.faulted (.unmodeledExtern 1000)) := by
+    simpa [stEntry, appendEntryState, st0, selfVal, bVal] using hblock
+  have hcallrun : runTask p oo 100 (.call 1 [selfVal, bVal] st0) =
+      .run (.fault (.unmodeledExtern 1000)) := by
+    rw [runTask.eq_def]
+    simp [hfunc, hargsLen, hblockCall, TaskRes.asExit]
+  simp only [call]
+  rw [show appendByteProgram = p from rfl, show o = oo from rfl]
+  rw [hcallrun]
+  rfl
+
+def appendRawErrorOracle (code : Nat) : ExternOracle :=
+  ⟨fun fid _ _ =>
+    if fid = 1000 then some (.error code) else none⟩
+
+theorem appendByte_heap_room_witness :
+    call appendByteProgram ExternOracle.never 100 1
+      [appendBufferReceiver 0 0, appendByteVal 0x41]
+      (appendHeapRoomState 0 0 (1 + 2 ^ 32) 0 512 512) =
+      .ok (.ok appendEncodeErrorVoidTy (.scalar .unit))
+        { initialState with heap := appendHeapRoomFinalHeap 0 0 (1 + 2 ^ 32) 0 512 512 0x41 } :=
+  appendByte_heap_room_denotation ExternOracle.never 0 0 (1 + 2 ^ 32)
+    0 512 512 0x41 rfl (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide)
+
+theorem appendByte_ensure_success_heap_witness :
+    call appendByteProgram
+        (appendEnsureSuccessOracle
+          (appendBufferRoomHeapData 0 0 (1 + 2 ^ 32) 512 8192
+            (appendCopiedPrefixAlloc 512 8192))) 100 1
+      [appendBufferReceiver 0 0, appendByteVal 0x41]
+      (appendBufferState 0 0 0 512 512) =
+      .ok (.ok appendEncodeErrorVoidTy (.scalar .unit))
+        { appendBufferState 0 0 0 512 512 with
+          heap := appendHeapRoomDataFinalHeap 0 0 (1 + 2 ^ 32) 512 8192
+            (appendCopiedPrefixAlloc 512 8192) 0x41 } := by
+  let dataAlloc := appendCopiedPrefixAlloc 512 8192
+  have hcall : (appendEnsureSuccessOracle
+      (appendBufferRoomHeapData 0 0 (1 + 2 ^ 32) 512 8192 dataAlloc)).call 1000
+      [appendBufferReceiver 0 0, .scalar (.int false 64 1)]
+      (appendBufferHeap 0 0 0 512 512) =
+      some (.ok (.ok appendEncodeErrorVoidTy (.scalar .unit),
+        appendBufferRoomHeapData 0 0 (1 + 2 ^ 32) 512 8192 dataAlloc)) := by
+    simp [appendEnsureSuccessOracle]
+  have hpreserve : ∀ k < 512, dataAlloc.bytes k =
+      (appendBufferAlloc 0 0 512 512).bytes (0 + k) := by
+    intro k hk
+    have h1 : ¬ (0 + 512 ≤ k ∧ k < 520) := by omega
+    have h2 : ¬ (0 + 552 ≤ k ∧ k < 560) := by omega
+    have h3 : ¬ (0 + 560 ≤ k ∧ k < 568) := by omega
+    simp [dataAlloc, appendCopiedPrefixAlloc, appendBufferAlloc, h1, h2, h3]
+  have hinit : ∀ k < 512, dataAlloc.init k = true := by
+    intro k hk
+    simp [dataAlloc, appendCopiedPrefixAlloc, hk]
+  exact appendByte_ensure_success_heap_denotation
+    (appendEnsureSuccessOracle
+      (appendBufferRoomHeapData 0 0 (1 + 2 ^ 32) 512 8192 dataAlloc))
+    0 0 0 512 512 (1 + 2 ^ 32) 8192 0x41 dataAlloc
+    rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) hpreserve hinit hcall
+
+theorem appendByte_ensure_raw_error_witness :
+    call appendByteProgram (appendRawErrorOracle 3) 100 1
+      [appendBufferReceiver 0 0, appendByteVal 0x41]
+      (appendBufferState 0 0 0 512 512) =
+      .ok (.err appendEncodeErrorVoidTy 3)
+        (appendBufferState 0 0 0 512 512) := by
+  have hcall : (appendRawErrorOracle 3).call 1000
+      [appendBufferReceiver 0 0, .scalar (.int false 64 1)]
+      (appendBufferHeap 0 0 0 512 512) = some (.error 3) := by
+    simp [appendRawErrorOracle]
+  exact appendByte_ensure_raw_error (appendRawErrorOracle 3) 0 0 0 512 512
+    0x41 3 (by decide) (by decide) (by decide) (by decide) (by decide) hcall
+
+theorem appendByte_ensure_unmodeled_witness :
+    call appendByteProgram ExternOracle.never 100 1
+      [appendBufferReceiver 0 0, appendByteVal 0x41]
+      (appendBufferState 0 0 0 512 512) =
+      .fault (.unmodeledExtern 1000) := by
+  have hcall : ExternOracle.never.call 1000
+      [appendBufferReceiver 0 0, .scalar (.int false 64 1)]
+      (appendBufferHeap 0 0 0 512 512) = none := by
+    simp [ExternOracle.never]
+  exact appendByte_ensure_unmodeled ExternOracle.never 0 0 0 512 512
+    0x41 (by decide) (by decide) (by decide) (by decide) hcall
+
 #print axioms appendBufferHeap_lookup
 #print axioms bytesNat_of_shiftBytes
 #print axioms bytesNat_eq_of_shift8
@@ -2049,5 +2939,25 @@ theorem appendByte_ensure_success_witness :
 #print axioms appendByte_room_witness_readout
 #print axioms appendByte_ensure_error_witness
 #print axioms appendByte_ensure_success_witness
+#print axioms appendByte_ensure_success_heap_denotation
+#print axioms appendByte_ensure_success_heap_witness
+#print axioms heapWrite_lookup_ne
+#print axioms appendBufferRoomHeapData_lookup
+#print axioms appendBufferRoomHeapData_lookup_data
+#print axioms appendBufferRoomHeapData_read_heap
+#print axioms appendBufferRoomHeapData_read_len
+#print axioms appendBufferRoomHeapData_read_cap
+#print axioms appendBufferRoomHeap_lookup
+#print axioms appendBufferRoomHeap_lookup_data
+#print axioms appendBufferRoomHeap_read_heap
+#print axioms appendBufferRoomHeap_read_len
+#print axioms appendBufferRoomHeap_read_cap
+#print axioms appendByte_room_any
+#print axioms appendByte_heap_room_denotation
+#print axioms appendByte_ensure_raw_error
+#print axioms appendByte_ensure_unmodeled
+#print axioms appendByte_heap_room_witness
+#print axioms appendByte_ensure_raw_error_witness
+#print axioms appendByte_ensure_unmodeled_witness
 
 end Zjson.Theory.ZigSubset.SourceClosure
