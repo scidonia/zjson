@@ -9,22 +9,18 @@ digraph ZjsonTasks {
   D1 [label="Lean tooling pin + theorem check", fillcolor="#173d2b", color="#4ade80"];
   D2 [label="Prior parser closures\n17 walls remain", fillcolor="#173d2b", color="#4ade80"];
   D3 [label="Prior Z0 closures\n8 walls remain", fillcolor="#173d2b", color="#4ade80"];
-  D4 [label="Memory closures\nraw/C3 = 0; KeyCache closed\n1 builder wall retained", fillcolor="#173d2b", color="#4ade80"];
+  D4 [label="Memory closures\nraw/C3 = 0; KeyCache closed\n1 builder wall remains", fillcolor="#173d2b", color="#4ade80"];
   D5 [label="ShippedRefinement\nconditional refinement interface", fillcolor="#173d2b", color="#4ade80"];
   D6 [label="ShippedMemorySafety\nconditional memory-safety certificate", fillcolor="#173d2b", color="#4ade80"];
   D7 [label="W10ReleaseGate\nwheel, Lean check,\ntests/audit, performance verification", fillcolor="#173d2b", color="#4ade80"];
  }
 
  subgraph cluster_active {
-  label="Active wall closure — parallel"; style="rounded,filled"; fillcolor="#1d190e"; color="#9a7b1f"; fontcolor="#fbbf24"; fontsize=13;
+  label="Active wall closure — all families parallel"; style="rounded,filled"; fillcolor="#1d190e"; color="#9a7b1f"; fontcolor="#fbbf24"; fontsize=13;
   W0 [label="W12Parser\nremaining 17 parser source walls", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
   W1 [label="W12Z0\nremaining 8 Z0 feature walls\nfloat, layout, extern", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
- }
-
- subgraph cluster_retained {
-  label="Retained wall gaps (assessed, no active lane)"; style="rounded,filled"; fillcolor="#14161b"; color="#3f4756"; fontcolor="#cbd5e1"; fontsize=13;
-  G0 [label="Builder/input wall\nzigolean_tiny_materialize", fillcolor="#26262e", color="#64748b"];
-  G1 [label="Encoder/CPython wall (1)\n+ float gaps (4)\n+ 6 internal residual gaps", fillcolor="#26262e", color="#64748b"];
+  W2 [label="W13Memory\nbuilder wall\nzigolean_tiny_materialize", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
+  W3 [label="W13EncoderFloat\nencoder wall + 4 float gaps\n+ 6 internal residual gaps", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
  }
 
  subgraph cluster_blocked {
@@ -42,11 +38,12 @@ digraph ZjsonTasks {
 
  D0 -> W0; D1 -> W0;
  D0 -> W1; D1 -> W1;
+ D0 -> W2; D1 -> W2;
+ D0 -> W3; D1 -> W3;
  D0 -> D5; D1 -> D5;
  D0 -> D6; D1 -> D6;
  D0 -> D7; D1 -> D7;
- W0 -> U; W1 -> U;
- G0 -> U; G1 -> U;
+ W0 -> U; W1 -> U; W2 -> U; W3 -> U;
  D5 -> U; D6 -> U;
  X1 -> U [style=dashed]; X2 -> U [style=dashed]; X3 -> U [style=dashed];
  U -> R; D7 -> R;

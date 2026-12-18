@@ -4,20 +4,17 @@ flowchart TD
   D1["Lean tooling pin + theorem check"]:::done
   D2["Prior parser closures (17 walls remain)"]:::done
   D3["Prior Z0 closures (8 walls remain)"]:::done
-  D4["Memory closures: raw/C3 = 0; KeyCache closed"]:::done
+  D4["Memory closures: raw/C3 = 0; KeyCache closed (1 builder wall remains)"]:::done
   D5["ShippedRefinement: conditional refinement interface"]:::done
   D6["ShippedMemorySafety: conditional memory-safety certificate"]:::done
   D7["W10ReleaseGate: wheel, Lean check, tests/audit, performance verification"]:::done
  end
 
- subgraph active["Active wall closure (parallel)"]
+ subgraph active["Active wall closure (all families parallel)"]
   W0["W12Parser: remaining 17 parser source walls"]:::active
   W1["W12Z0: remaining 8 Z0 feature walls (float, layout, extern)"]:::active
- end
-
- subgraph retained["Retained wall gap (assessed, no active lane)"]
-  G0["Builder/input wall: zigolean_tiny_materialize"]:::blocked
-  G1["Encoder/CPython wall (1) + float gaps (4) + 6 internal residual gaps"]:::blocked
+  W2["W13Memory: builder wall zigolean_tiny_materialize"]:::active
+  W3["W13EncoderFloat: encoder wall + 4 float gaps + 6 internal residual gaps"]:::active
  end
 
  subgraph blocked["Blocked on remaining walls"]
@@ -35,6 +32,10 @@ flowchart TD
  D1 --> W0
  D0 --> W1
  D1 --> W1
+ D0 --> W2
+ D1 --> W2
+ D0 --> W3
+ D1 --> W3
  D0 --> D5
  D1 --> D5
  D0 --> D6
@@ -44,8 +45,8 @@ flowchart TD
 
  W0 --> U
  W1 --> U
- G0 --> U
- G1 --> U
+ W2 --> U
+ W3 --> U
  D5 --> U
  D6 --> U
  X1 --> U
