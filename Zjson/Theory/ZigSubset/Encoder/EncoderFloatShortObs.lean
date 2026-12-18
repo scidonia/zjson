@@ -29,6 +29,7 @@ blockers are classified in `EncoderFloatLowering.floatLoweringBlockers`.
 -/
 import Init.Data.Order.Ord
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatLowering
+import Zjson.Theory.ZigSubset.Encoder.EncoderFloatModelLemmas
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -496,6 +497,22 @@ theorem zigShortObsFromOps_range_fields {ops : FloatPrimitiveOps}
     | true =>
         exact (not_max_le_and_lt_max hfin hle hlt15).elim
 
+/-- The integral short-form observation clause: under the finite primitive
+wall, a finite value in the short-form range whose D1-selected integer
+magnitude is below `2^52` matches the integer `ShortObsMatches` disjunct. -/
+theorem zigShortObsFromOps_integer_matches_of_wall
+    {ops : FloatPrimitiveOps} (hw : FloatPrimitiveWall ops)
+    {f : Float} (hfin : Float.isFinite f = true)
+    (hle9 : Float.le (1e-9 : Float) (Float.abs f) = true)
+    (hlt15 : Float.lt (Float.abs f) (1e15 : Float) = true)
+    {m : Nat} (hsel : ShortIntegerSelected f m) (hm : m < 2^52) :
+    ShortObsMatches f (zigShortObsFromOps ops f) := by
+  have hr := zigShortObsFromOps_range_fields hw hfin hle9 hlt15
+  have hi := zigShortObsFromOps_integer_fields_of_wall hw hfin hsel hm
+  refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ?_))))
+  exact ⟨m, hfin, hle9, hlt15, hsel, hr.1, hr.2.1, hr.2.2.1,
+    hi.1, hi.2, hr.2.2.2⟩
+
 /-- Under the exact missing `Float.round` identity, a finite scaled candidate
 rounds identically in the concrete primitive model and in the D1
 `shortCandidateRounded` source for every search index `k ≤ 9`. -/
@@ -942,6 +959,7 @@ theorem zigShortFormBytes_policy_of_obs {ops : FloatPrimitiveOps}
 #print axioms witness_zigShortObsFromOps_range_fields
 #print axioms witness_zigShortObsFromOps_zero
 #print axioms witness_zigShortObsFromOps_belowMin
+#print axioms zigShortObsFromOps_integer_matches_of_wall
 #print axioms zigShortFormBytes_policy_of_obs
 
 end Zjson.Theory.ZigSubset.Encoder
