@@ -6,7 +6,7 @@ that a complete shipped parser/encoder refinement must supply.  It does not
 close, remove, weaken or re-count any wall row: the exact current manifests are
 imported and restated unchanged:
 
-* parser source walls: 13 rows (`parserSourceWalls`, `SourceParser.lean`);
+* parser source walls: 9 rows (`parserSourceWalls`, `SourceParser.lean`);
 * Z0 feature/source walls: 7 rows (`wallRows`, `SourceClosure/Walls.lean`);
 * builder/input walls: 1 row (`builderInputWalls`, `zigolean_tiny_materialize`);
 * encoder source walls: 1 row (`r8Walls`, the float-format statement wall);
@@ -17,7 +17,7 @@ imported and restated unchanged:
 interfaces below then separate the six wall groups:
 
 * `ShippedSourceClosure` carries the completion-indexed source refinement
-  `RefinesSource p oracle model` (the parser 13-row target) together with the
+  `RefinesSource p oracle model` (the parser 9-row target) together with the
   proved Z0 gap/obstacle censuses (`Z0GapCoverage`, `ReductionCoverage`); these
   censuses are separate from the 7-row `wallRows` manifest, whose exact count
   is recorded in `CurrentWallPackage`;
@@ -89,13 +89,13 @@ abbrev ZParseResult := Zjson.MemoryBridge.ParseResult
 
 /-! ## Exact current remaining wall package -/
 
-/-- The exact current remaining wall manifest shape, including the 13 parser
+/-- The exact current remaining wall manifest shape, including the 9 parser
 rows, 7 Z0 rows, 1 builder/input row, 1 encoder row, 4 float-realization gaps
 and empty raw-payload/C3 residual list.  Every field is the unchanged
 kernel-checked manifest fact; no row is closed or re-counted here. -/
 structure CurrentWallPackage : Prop where
   remaining : RemainingWallPackage
-  parser_rows : Zjson.ParserProof.FusedRefinement.parserSourceWalls.length = 13
+  parser_rows : Zjson.ParserProof.FusedRefinement.parserSourceWalls.length = 9
   z0_rows : Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 7
   builder_rows : Zjson.MemoryBridge.builderInputWalls.length = 1
   encoder_rows : Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 1
@@ -117,7 +117,7 @@ theorem currentWallPackage : CurrentWallPackage where
 
 theorem currentWallPackage_counts :
     wallCounts =
-      { parserSource := 13, z0Source := 7, builderInput := 1,
+      { parserSource := 9, z0Source := 7, builderInput := 1,
         encoderSource := 1, rawPayload := 0, floatGaps := 4 } :=
   currentWallPackage.remaining.counts
 
@@ -175,7 +175,7 @@ theorem externalX3X5_x3_x4_x5 :
 /-- The parser/Z0 source-closure interface: a completion-indexed source
 refinement for a Z0 program, oracle and fused source model, together with the
 proved Z0 gap/obstacle coverage censuses.  The completion-indexed refinement is
-the conditional target of the 13 parser-source rows; the 7-row `wallRows`
+the conditional target of the 9 parser-source rows; the 7-row `wallRows`
 manifest remains separately recorded in `CurrentWallPackage`, while the Z0
 gap and reduction-obstacle censuses cover the Z0 feature forms. -/
 structure ShippedSourceClosure

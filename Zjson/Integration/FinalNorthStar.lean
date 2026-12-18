@@ -659,14 +659,14 @@ structure FinalNorthStarBlockers : Prop where
   wall_interface : WallPredicateInterface
   wall_counts_exact :
     wallCounts =
-      ({ parserSource := 13, z0Source := 7, builderInput := 1,
+      ({ parserSource := 9, z0Source := 7, builderInput := 1,
          encoderSource := 1, rawPayload := 0, floatGaps := 4 } :
         WallCounts)
   wall_lines_length : wallLines.length = 26
   wall_lines_coordinates :
     wallLines.all (fun w => 0 < w.line) = true
   parser_source_rows :
-    Zjson.ParserProof.FusedRefinement.parserSourceWalls.length = 13
+    Zjson.ParserProof.FusedRefinement.parserSourceWalls.length = 9
   z0_source_rows :
     Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 7
   builder_input_rows :
@@ -759,7 +759,7 @@ deriving Repr, DecidableEq
 recorded prose observations from the repository and remote audit, not Lean
 propositions. -/
 def finalBlockerRows : List FinalBlockerRow :=
-  [     ⟨"parser-source-walls", "13 rows remaining",
+  [     ⟨"parser-source-walls", "9 rows remaining",
       "parserSourceWalls at Zjson/ParserProof/FusedRefinement/SourceParser.lean:420; parserSourceWalls_count at :430"⟩,
     ⟨"z0-source-walls", "7 rows remaining",
       "wallRows at Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:48; wallRows_length at :87"⟩,
