@@ -28,9 +28,12 @@ formatting fact:
   base-10 logarithm estimates bound the Step-3 decimal exponent, so every
   finite decoded exponent lies in `[-2000, 2040]` and never equals the special
   exponent; the normalized exponent is in range once the selected mantissa is
-  below `10^17`.  The pinned table interval arithmetic, the trailing-loop
-  positive-`vm` invariant, the selected mantissa bound and the `DecimalModel`
-  round trip remain named wall facts.
+  below `10^17`.  The pinned table interval arithmetic (including the table
+  lower bounds giving positive Step-3 trailing-flagged `vm` endpoints), the
+  selected mantissa bound and the `DecimalModel` round trip remain named wall
+  facts; the Step-4 shortest loop preserves positive `vm` on trailing-flagged
+  states, so the trailing-loop control is unconditional once the entry
+  endpoint is positive.
 * The concrete `roundToInteger` and `writeShortFloat` branch models over a
   primitive operation record coincide with the pinned `EncoderFloatSearchSource`
   branch model when the primitive wall holds, so the primitive obligation is
@@ -39,13 +42,16 @@ formatting fact:
 
 `ZigFloatRealizationWall` carries the still-open facts (alongside the supplied
 renderer identities and policies): the pinned Ryu backend table/interval
-correctness, the selected mantissa bound and DecimalModel round trip, the
-trailing-loop positive-`vm` invariant, the short-form observation bridge, the
-X3 compiler lowering between Zig f64 operations/literals and Lean's
-`Float.Model`, and Lean `Float.round`'s opacity.  The concrete `roundToInteger`
-source is realized over the Lean primitive record
-(`zigRoundToIntegerFromOps_lean_realization`), the finite Float/Model
-bit-field absence of exponent 2047 is proved
+correctness (including the table lower bounds giving positive Step-3
+trailing-flagged `vm` endpoints), the selected mantissa bound and DecimalModel
+round trip, the short-form observation bridge, the X3 compiler lowering
+between Zig f64 operations/literals and Lean's `Float.Model`, and Lean
+`Float.round`'s opacity.  The concrete `roundToInteger` source is realized
+over the Lean primitive record
+(`zigRoundToIntegerFromOps_lean_realization`), the Step-4 shortest loop
+preserves positive trailing-`vm` (`zigFloatRealization_trailing_vm_positive`),
+the zero/below-minimum short-form observations are matched, and the finite
+Float/Model bit-field absence of exponent 2047 is proved
 (`float_ofBits_ieeeExponent_ne_2047`).  Existing statements in
 `EncoderFloatBoundary`, `EncoderFloatSource`, `EncoderFloatKeySource` and
 `EncoderFloatSearchSource` are unchanged.
@@ -804,18 +810,6 @@ structure ZigRyu64Backend where
   computePow5 : Nat → Pow5
   mulShift : Nat → Pow5 → Int → Nat
 
-/-- The structural constants of either pinned Zig 0.17.1 `Backend64` table set
-(`Backend64_TablesFull` and `Backend64_TablesSmall` agree on all of these),
-and the `u64` range of its `mulShift64` results. -/
-structure ZigRyu64BackendShape (t : ZigRyu64Backend) : Prop where
-  pow5InvBitCount_eq : t.pow5InvBitCount = 125
-  pow5BitCount_eq : t.pow5BitCount = 125
-  bound1_eq : t.bound1 = 21
-  bound2_eq : t.bound2 = 63
-  adjustQ_eq : t.adjustQ = false
-  mulShift_lt : ∀ (m : Nat) (pow5 : t.Pow5) (j : Int),
-    t.mulShift m pow5 j < 2 ^ 64
-
 /-- The IEEE-754 binary64 sign, mantissa and exponent fields of a bit pattern,
 as extracted by the pinned `binaryToDecimal` source for `T = u64`. -/
 def zigIeeeSign (bits : UInt64) : Bool :=
@@ -949,6 +943,24 @@ def zigStep3Finite (t : ZigRyu64Backend) (d : ZigDecodedF64) : ZigRyuInterval :=
       vrIsTrailingZeros := vrTrailing
       vmIsTrailingZeros := vmTrailing
       acceptBounds := accept }
+
+/-- The structural constants of either pinned Zig 0.17.1 `Backend64` table set
+(`Backend64_TablesFull` and `Backend64_TablesSmall` agree on all of these),
+the `u64` range of its `mulShift64` results, and the table lower-bound
+positivity of Step-3 lower endpoints whose trailing-zero flag is set. -/
+structure ZigRyu64BackendShape (t : ZigRyu64Backend) : Prop where
+  pow5InvBitCount_eq : t.pow5InvBitCount = 125
+  pow5BitCount_eq : t.pow5BitCount = 125
+  bound1_eq : t.bound1 = 21
+  bound2_eq : t.bound2 = 63
+  adjustQ_eq : t.adjustQ = false
+  mulShift_lt : ∀ (m : Nat) (pow5 : t.Pow5) (j : Int),
+    t.mulShift m pow5 j < 2 ^ 64
+  step3_trailing_vm_positive : ∀ bits : UInt64,
+    Float.isFinite (Float.ofBits bits) = true →
+    (zigIeeeExponent bits ≠ 0 ∨ zigIeeeMantissa bits ≠ 0) →
+    (zigStep3Finite t (zigDecodeFiniteF64 bits)).vmIsTrailingZeros = true →
+    0 < (zigStep3Finite t (zigDecodeFiniteF64 bits)).vm
 
 /-- The Step-4 loop state of `binaryToDecimal`. -/
 structure ZigStep4State where
@@ -1336,6 +1348,103 @@ theorem zigShortestLoopFn_run (s : ZigStep4State) :
         rw [hdef]
         exact ZigShortestLoop.stop hnot
   exact hP s.vp s rfl
+
+private theorem zigStep4Step_vmIsTrailingZeros_eq_true {s : ZigStep4State}
+    (h : (zigStep4Step s).vmIsTrailingZeros = true) :
+    s.vmIsTrailingZeros = true ∧ s.vm % 10 = 0 := by
+  unfold zigStep4Step at h
+  simpa [Bool.and_eq_true] using h
+
+private theorem zigShortestLoopFn_vmIsTrailingZeros_imp (s : ZigStep4State) :
+    (zigShortestLoopFn s).vmIsTrailingZeros = true →
+    s.vmIsTrailingZeros = true := by
+  let P (n : Nat) : Prop := ∀ s : ZigStep4State, s.vp = n →
+    (zigShortestLoopFn s).vmIsTrailingZeros = true →
+    s.vmIsTrailingZeros = true
+  have hP : ∀ n, P n := by
+    intro n
+    induction n using Nat.strongRecOn with
+    | ind n ih =>
+      intro s hs hflag
+      by_cases hc : s.vp / 10 > s.vm / 10
+      · have hpos : 0 < s.vp / 10 :=
+          Nat.lt_of_le_of_lt (Nat.zero_le (s.vm / 10)) hc
+        have hge : 10 ≤ s.vp := by
+          rcases Nat.lt_or_ge s.vp 10 with hlt10 | hge
+          · rw [Nat.div_eq_of_lt hlt10] at hpos
+            exact absurd hpos (Nat.lt_irrefl 0)
+          · exact hge
+        have hlt : (zigStep4Step s).vp < s.vp := by
+          unfold zigStep4Step
+          exact Nat.div_lt_self (by omega) (by decide)
+        have hdef : zigShortestLoopFn s = zigShortestLoopFn (zigStep4Step s) := by
+          conv =>
+            lhs
+            rw [zigShortestLoopFn]
+          rw [dif_pos hc]
+        rw [hdef] at hflag
+        have hstep := ih (zigStep4Step s).vp (by omega) (zigStep4Step s) rfl hflag
+        exact (zigStep4Step_vmIsTrailingZeros_eq_true hstep).1
+      · have hdef : zigShortestLoopFn s = s := by
+          conv =>
+            lhs
+            rw [zigShortestLoopFn]
+          rw [dif_neg hc]
+        rw [hdef] at hflag
+        exact hflag
+  exact hP s.vp s rfl
+
+private theorem zigShortestLoopFn_vm_pos_of_initial (s : ZigStep4State)
+    (hpos : 0 < s.vm)
+    (hflag : (zigShortestLoopFn s).vmIsTrailingZeros = true) :
+    0 < (zigShortestLoopFn s).vm := by
+  let P (n : Nat) : Prop := ∀ s : ZigStep4State, s.vp = n → 0 < s.vm →
+    (zigShortestLoopFn s).vmIsTrailingZeros = true →
+    0 < (zigShortestLoopFn s).vm
+  have hP : ∀ n, P n := by
+    intro n
+    induction n using Nat.strongRecOn with
+    | ind n ih =>
+      intro s hs hpos hflag
+      by_cases hc : s.vp / 10 > s.vm / 10
+      · have hvpPos : 0 < s.vp / 10 :=
+          Nat.lt_of_le_of_lt (Nat.zero_le (s.vm / 10)) hc
+        have hvpGe : 10 ≤ s.vp := by
+          rcases Nat.lt_or_ge s.vp 10 with hlt10 | hge
+          · rw [Nat.div_eq_of_lt hlt10] at hvpPos
+            exact absurd hvpPos (Nat.lt_irrefl 0)
+          · exact hge
+        have hlt : (zigStep4Step s).vp < s.vp := by
+          unfold zigStep4Step
+          exact Nat.div_lt_self (by omega) (by decide)
+        have hdef : zigShortestLoopFn s = zigShortestLoopFn (zigStep4Step s) := by
+          conv =>
+            lhs
+            rw [zigShortestLoopFn]
+          rw [dif_pos hc]
+        rw [hdef] at hflag ⊢
+        have hstepFlag : (zigStep4Step s).vmIsTrailingZeros = true :=
+          zigShortestLoopFn_vmIsTrailingZeros_imp (zigStep4Step s) hflag
+        have hmod : s.vm % 10 = 0 :=
+          (zigStep4Step_vmIsTrailingZeros_eq_true hstepFlag).2
+        have hvmGe : 10 ≤ s.vm := by
+          rcases Nat.lt_or_ge s.vm 10 with hlt10 | hge
+          · have hmod' : s.vm % 10 = s.vm := Nat.mod_eq_of_lt hlt10
+            omega
+          · exact hge
+        have hposStep : 0 < (zigStep4Step s).vm := by
+          unfold zigStep4Step
+          exact Nat.div_pos hvmGe (by decide)
+        exact ih (zigStep4Step s).vp (by omega) (zigStep4Step s) rfl
+          hposStep hflag
+      · have hdef : zigShortestLoopFn s = s := by
+          conv =>
+            lhs
+            rw [zigShortestLoopFn]
+          rw [dif_neg hc]
+        rw [hdef] at hflag ⊢
+        exact hpos
+  exact hP s.vp s rfl hpos hflag
 
 /-- The trailing-zero relation holds for the total function on positive `vm`. -/
 theorem zigTrailingLoopFn_run {s : ZigStep4State} (hpos : 0 < s.vm) :
@@ -2269,6 +2378,140 @@ theorem zigShortForm_observation_of_obs {ops : FloatPrimitiveOps}
       simp only [zigShortFormBytes, h, zigOutcomeOfOption] at hsrc ⊢
       exact hsrc
 
+private theorem float_zero_point_eq : (0.0 : Float) = 0 := by decide
+
+private theorem float_beq_zero_eq_true_iff {f : Float}
+    (hfin : Float.isFinite f = true) :
+    Float.beq f (0.0 : Float) = true ↔ f = 0 ∨ f = (-0.0 : Float) := by
+  show f.toModel.unpack.beq (0.0 : Float).toModel.unpack = true ↔
+    f = 0 ∨ f = (-0.0 : Float)
+  rw [float_zero_point_eq, Zjson.Python.FloatGlue.unpack_zero_model]
+  constructor
+  · intro hb
+    have hf' : f.toModel.unpack.isFinite = true := hfin
+    have hcmp :
+        f.toModel.unpack.compare
+            (Float.Model.UnpackedFloat.zero .positive) = some .eq := by
+      unfold Float.Model.UnpackedFloat.beq at hb
+      simpa using hb
+    cases hu : f.toModel.unpack with
+    | notANumber =>
+        rw [hu] at hf'
+        simp [Float.Model.UnpackedFloat.isFinite] at hf'
+    | infinity s =>
+        rw [hu] at hf'
+        simp [Float.Model.UnpackedFloat.isFinite] at hf'
+    | zero s =>
+        rw [hu] at hcmp
+        cases s
+        · right
+          have hm : f.toModel = (-0.0 : Float).toModel := by
+            rw [← Zjson.Python.FloatGlue.model_pack_unpack f.toModel, hu,
+              Zjson.Python.FloatGlue.pack_negZero_model]
+          exact congrArg Float.ofModel hm
+        · left
+          have hm : f.toModel = (0 : Float).toModel := by
+            rw [← Zjson.Python.FloatGlue.model_pack_unpack f.toModel, hu,
+              Zjson.Python.FloatGlue.pack_zero_model]
+          exact congrArg Float.ofModel hm
+    | finite s m e hm =>
+        rw [hu] at hcmp
+        cases s <;>
+          simp [Float.Model.UnpackedFloat.compare] at hcmp
+  · rintro (rfl | rfl)
+    · decide
+    · decide
+
+private theorem float_abs_ne_neg_zero {f : Float}
+    (hfin : Float.isFinite f = true) :
+    Float.abs f ≠ (-0.0 : Float) := by
+  intro h
+  have hmodel : (Float.abs f).toModel = (-0.0 : Float).toModel := by
+    simpa using congrArg Float.toModel h
+  have hunpack : (Float.Model.abs f.toModel).unpack =
+      (-0.0 : Float).toModel.unpack := by
+    simpa [Float.abs] using congrArg Float.Model.unpack hmodel
+  rw [Zjson.Python.FloatGlue.model_abs_unpack] at hunpack
+  have hneg : (-0.0 : Float).toModel.unpack =
+      Float.Model.UnpackedFloat.zero .negative := by
+    have hpack : (-0.0 : Float).toModel =
+        Float.Model.pack (Float.Model.UnpackedFloat.zero .negative) :=
+      Zjson.Python.FloatGlue.pack_negZero_model.symm
+    rw [hpack, Zjson.Python.FloatGlue.model_unpack_pack_apply]
+    exact Zjson.Python.FloatGlue.unpack_pack_of_canonical
+      (by simp [Zjson.Python.FloatGlue.CanonicalBinary64])
+  rw [hneg] at hunpack
+  have hf' : f.toModel.unpack.isFinite = true := hfin
+  cases hu : f.toModel.unpack with
+  | notANumber =>
+      rw [hu] at hf'
+      simp [Float.Model.UnpackedFloat.isFinite] at hf'
+  | infinity s =>
+      rw [hu] at hf'
+      simp [Float.Model.UnpackedFloat.isFinite] at hf'
+  | zero s =>
+      rw [hu] at hunpack
+      cases s <;> simp [Float.Model.UnpackedFloat.abs] at hunpack
+  | finite s m e hm =>
+      rw [hu] at hunpack
+      simp [Float.Model.UnpackedFloat.abs] at hunpack
+
+private theorem float_beq_abs_zero_eq_false {f : Float}
+    (hfin : Float.isFinite f = true) (habs : Float.abs f ≠ 0) :
+    Float.beq (Float.abs f) (0.0 : Float) = false := by
+  have habsfin : Float.isFinite (Float.abs f) = true := by
+    simpa [Float.isFinite] using
+      (Zjson.Python.FloatGlue.abs_isFinite f hfin)
+  cases hb : Float.beq (Float.abs f) (0.0 : Float) with
+  | false => rfl
+  | true =>
+      have hz := (float_beq_zero_eq_true_iff habsfin).mp hb
+      rcases hz with h0 | hneg
+      · exact absurd h0 habs
+      · exact absurd hneg (float_abs_ne_neg_zero hfin)
+
+/-- The zero and negative-zero source observations match the D1 short-form
+observation clauses under the primitive machine wall. -/
+theorem zigShortObsFromOps_zero_matches {ops : FloatPrimitiveOps}
+    (hw : FloatPrimitiveMachineWall ops) :
+    ShortObsMatches 0 (zigShortObsFromOps ops 0) ∧
+      ShortObsMatches (-0.0) (zigShortObsFromOps ops (-0.0)) := by
+  constructor
+  · left
+    refine ⟨rfl, ?_, ?_⟩
+    · change ops.beq (ops.abs (0 : Float)) (0.0 : Float) = true
+      rw [hw.beq_eq, hw.abs_eq]
+      decide
+    · change ops.signbit (0 : Float) = false
+      rw [hw.signbit_eq]
+      decide
+  · right
+    left
+    refine ⟨rfl, ?_, ?_⟩
+    · change ops.beq (ops.abs (-0.0 : Float)) (0.0 : Float) = true
+      rw [hw.beq_eq, hw.abs_eq]
+      decide
+    · change ops.signbit (-0.0 : Float) = true
+      rw [hw.signbit_eq]
+      decide
+
+/-- Every finite nonzero source observation below `1e-9` matches the
+below-minimum D1 short-form observation clause under the primitive machine
+wall. -/
+theorem zigShortObsFromOps_belowMin_matches {ops : FloatPrimitiveOps}
+    (hw : FloatPrimitiveMachineWall ops) {f : Float}
+    (hfin : Float.isFinite f = true) (habs : Float.abs f ≠ 0)
+    (hlt : Float.lt (Float.abs f) (1e-9 : Float) = true) :
+    ShortObsMatches f (zigShortObsFromOps ops f) := by
+  refine Or.inr (Or.inr (Or.inl ⟨hfin, habs, hlt, ?_, ?_⟩))
+  · change ops.beq (ops.abs f) (0.0 : Float) = false
+    rw [hw.beq_eq, hw.abs_eq]
+    exact float_beq_abs_zero_eq_false hfin habs
+  · change ops.lt (ops.abs f) (1e-9 : Float) = true
+    rw [hw.lt_eq, hw.abs_eq]
+    exact hlt
+
+
 private theorem shortFormBytesList_length_le {neg : Bool} {m k : Nat}
     (hm : m < 2 ^ 64) (hk : k ≤ 9) :
     (shortFormBytesList neg m k).length ≤ 32 := by
@@ -2486,7 +2729,7 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       lineStart := 765
       lineEnd := 1176
       lineAnchor := "const FLOAT64_POW5_TABLE: [26]u64 = .{"
-      missing := "exact FLOAT64_POW5_TABLE, FLOAT64_POW5_SPLIT/SPLIT2, FLOAT64_POW5_INV_SPLIT/SPLIT2 and offsets; that Backend64_TablesFull/Small computePow5/computeInvPow5 and mulShift64 implement the pinned binary64 interval arithmetic" },
+      missing := "exact FLOAT64_POW5_TABLE, FLOAT64_POW5_SPLIT/SPLIT2, FLOAT64_POW5_INV_SPLIT/SPLIT2 and offsets; that Backend64_TablesFull/Small computePow5/computeInvPow5 and mulShift64 implement the pinned binary64 interval arithmetic, including the table lower bounds giving positive Step-3 trailing-flagged vm endpoints" },
     { gap := "zig-ryu64-interval-roundtrip"
       source := zigFloatSourcePath
       sourceSha256 := zigFloatSourceSha256
@@ -2514,17 +2757,10 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       lineStart := 485
       lineEnd := 535
       lineAnchor := "fn writeShortFloat(p: [*]u8, value: f64) ?usize {"
-      missing := "observations of roundToInteger/@intFromFloat/@floatFromInt and /pow10_f64 reproducing ShortObsMatches and ShortRoundTrips (including Float.Model.toUInt64/ofUInt64 and the DecimalModel value of m/10^k), so the concrete branch model matches the D1 short-form policy observations" },
-    { gap := "zig-ryu64-trailing-vm-positive"
-      source := zigFloatSourcePath
-      sourceSha256 := zigFloatSourceSha256
-      lineStart := 476
-      lineEnd := 486
-      lineAnchor := "    if (vm_is_trailing_zeros) {"
-      missing := "the invariant that after the shortest loop, vm > 0 whenever vm_is_trailing_zeros is set (the pinned source's while (vm % 10 == 0) has no zero guard and diverges at vm = 0), which depends on the pinned table entries' lower bounds; the terminating trailing-zero relation and its control are proved under this side condition" } ]
+      missing := "the zero, negative-zero and below-1e-9 ShortObsMatches observations are proved in zigShortObsFromOps_zero_matches and zigShortObsFromOps_belowMin_matches; remaining observations of roundToInteger/@intFromFloat/@floatFromInt and /pow10_f64 for the at-least-1e15, integral and candidate-search branches matching ShortObsMatches and ShortRoundTrips (including Float.Model.toUInt64/ofUInt64 and the DecimalModel value of m/10^k), so the concrete branch model matches the D1 short-form policy observations" } ]
 
 theorem floatRealizationResidualGaps_shape :
-    floatRealizationResidualGaps.length = 6 ∧
+    floatRealizationResidualGaps.length = 5 ∧
       floatRealizationResidualGaps.all (fun r =>
         !r.gap.isEmpty && !r.source.isEmpty &&
           decide (r.sourceSha256.length = 64) &&
@@ -2545,11 +2781,6 @@ structure ZigFloatRealizationWall (t : ZigRyu64Backend)
     (ops : FloatPrimitiveOps) (r : FloatRenderers) : Prop where
   machine : FloatPrimitiveMachineWall ops
   backend_shape : ZigRyu64BackendShape t
-  ryu_trailing_vm_positive : ∀ bits : UInt64,
-    Float.isFinite (Float.ofBits bits) = true →
-    (zigIeeeExponent bits ≠ 0 ∨ zigIeeeMantissa bits ≠ 0) →
-    (zigStep4Entry t bits).vmIsTrailingZeros = true →
-    0 < (zigStep4Entry t bits).vm
   ryu_mantissa_bound : ∀ bits : UInt64,
     Float.isFinite (Float.ofBits bits) = true →
     (zigBinaryToDecimalF64 t bits).mantissa < 100000000000000000
@@ -2627,8 +2858,36 @@ theorem zigFloatRealization_keyPolicy {t : ZigRyu64Backend}
   rw [h.keyText_eq f hf, h.scientific_eq f hf]
   rfl
 
-/-- Under the named trailing-loop positivity invariant, the source Step-4
-function yields a `ZigStep4Run` (positive-`vm` trailing-relation semantics). -/
+/-- The Step-4 shortest loop preserves a positive `vm` for trailing-flagged
+states: whenever the final `vm_is_trailing_zeros` flag is set, the final `vm`
+stays positive provided the Step-3 trailing-flagged endpoint is positive. -/
+theorem zigFloatRealization_trailing_vm_positive {t : ZigRyu64Backend}
+    {ops : FloatPrimitiveOps} {r : FloatRenderers}
+    (h : ZigFloatRealizationWall t ops r) :
+    ∀ bits : UInt64,
+      Float.isFinite (Float.ofBits bits) = true →
+      (zigIeeeExponent bits ≠ 0 ∨ zigIeeeMantissa bits ≠ 0) →
+      (zigStep4Entry t bits).vmIsTrailingZeros = true →
+      0 < (zigStep4Entry t bits).vm := by
+  intro bits hfin hnz hflag
+  let s : ZigStep4State :=
+    zigStep4Init (zigStep3Finite t (zigDecodeFiniteF64 bits))
+  have hdef : zigStep4Entry t bits = zigShortestLoopFn s := rfl
+  have hflag' : (zigShortestLoopFn s).vmIsTrailingZeros = true := by
+    simpa [hdef] using hflag
+  have hinitFlag : s.vmIsTrailingZeros = true :=
+    zigShortestLoopFn_vmIsTrailingZeros_imp s hflag'
+  have hstep3Flag :
+      (zigStep3Finite t (zigDecodeFiniteF64 bits)).vmIsTrailingZeros = true :=
+    hinitFlag
+  have hpos : 0 < s.vm :=
+    h.backend_shape.step3_trailing_vm_positive bits hfin hnz hstep3Flag
+  have hfinal := zigShortestLoopFn_vm_pos_of_initial s hpos hflag'
+  simpa [hdef, s] using hfinal
+
+/-- Under the Step-3 trailing endpoint positivity and the proved shortest-loop
+`vm` preservation, the source Step-4 function yields a `ZigStep4Run`
+(positive-`vm` trailing-relation semantics). -/
 theorem zigFloatRealization_step4_run {t : ZigRyu64Backend}
     {ops : FloatPrimitiveOps} {r : FloatRenderers}
     (h : ZigFloatRealizationWall t ops r) {bits : UInt64}
@@ -2637,7 +2896,8 @@ theorem zigFloatRealization_step4_run {t : ZigRyu64Backend}
     ZigStep4Run (zigStep4Init (zigStep3Finite t (zigDecodeFiniteF64 bits)))
       (zigStep4Fn (zigStep4Init (zigStep3Finite t (zigDecodeFiniteF64 bits)))) :=
   zigStep4RunFn _
-    (h.ryu_trailing_vm_positive bits hfin hnz)
+    (fun htr => zigFloatRealization_trailing_vm_positive h bits hfin hnz
+      (by simpa [zigStep4Entry] using htr))
 
 /-- The composed source `roundToInteger` realizes the pinned branch model under
 the machine primitive wall. -/
@@ -2793,6 +3053,8 @@ theorem witness_zigStep4_odd_tie_rounds_up :
 #print axioms zigFloatSourceFunctions_valueText_composition
 #print axioms zigFloatSourceFunctions_keyText_composition
 #print axioms zigShortForm_observation_of_obs
+#print axioms zigShortObsFromOps_zero_matches
+#print axioms zigShortObsFromOps_belowMin_matches
 #print axioms zigShortFormBytes_bound
 #print axioms zigRenderScientific_scientificSpec
 #print axioms zigRenderScientific_scientificSpec_of_shape
@@ -2802,6 +3064,7 @@ theorem witness_zigStep4_odd_tie_rounds_up :
 #print axioms zigFloatRealization_ryu_bounds
 #print axioms zigFloatRealization_valuePolicy
 #print axioms zigFloatRealization_keyPolicy
+#print axioms zigFloatRealization_trailing_vm_positive
 #print axioms zigFloatRealization_step4_run
 #print axioms zigFloatRealization_roundToInteger
 #print axioms zigFloatRealization_shortForm_observation
