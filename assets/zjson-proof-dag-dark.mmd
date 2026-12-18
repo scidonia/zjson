@@ -2,8 +2,8 @@ flowchart TD
  subgraph done["Complete"]
   D0["Proof corpus in zjson"]:::done
   D1["Lean tooling pin + theorem check"]:::done
-  D2["Parser closures (14 parser walls remain)"]:::done
-  D3["Z0 closures (7 Z0 walls remain)"]:::done
+  D2["Prior parser closures (14 parser walls remain)"]:::done
+  D3["Prior Z0 closures (7 Z0 walls remain)"]:::done
   D4["Memory closures: raw/C3 = 0; KeyCache closed; tiny gap recorded (1 builder wall remains)"]:::done
   D5["ShippedRefinement: conditional refinement interface"]:::done
   D6["ShippedMemorySafety: conditional memory-safety certificate"]:::done
@@ -11,14 +11,18 @@ flowchart TD
   D8["W13EncoderFloat: trailing-vm residual closed (5 internal residuals remain)"]:::done
  end
 
- subgraph queued["Remaining wall closure (queued, no active lane)"]
-  Q0["Parser source walls (14)"]:::blocked
-  Q1["Z0 feature walls (7): float, layout/CPython, extern"]:::blocked
-  Q2["Builder/input wall (1): zigolean_tiny_materialize"]:::blocked
-  Q3["Encoder wall (1) + float gaps (4) + 5 internal residuals"]:::blocked
+ subgraph active["Active W14 lanes (all remote, parallel)"]
+  W0["W14ParserEntry: materializeInner + SinkEntry walls (4)"]:::active
+  W1["W14ParserMethods: Parser run/value/array/object/string/number (6)"]:::active
+  W2["W14SinkWalk: parseValueAt/objectLoop/arrayLoop/walk (4)"]:::active
+  W3["W14Z0SourceLayout: float render/floatFromInt, import, PyUnicode_New (4)"]:::active
+  W4["W14CoreTiny: core enrichment + tiny builder + extern walls (4)"]:::active
+  W5["W14EncoderRyu: Ryu table/interval + scientific/shortest gaps"]:::active
+  W6["W14EncoderLowering: X3 lowering, Float.round, int conversions, short-form observations"]:::active
+  W7["W14FinalAssembly: unconditional theorem assembly + release/perf audit"]:::active
  end
 
- subgraph blocked["Blocked on remaining walls"]
+ subgraph blocked["Blocked on lane results / external assumptions"]
   U["Unconditional shipped correctness + memory-safety theorem"]:::blocked
   R["Final release sign-off"]:::blocked
  end
@@ -29,19 +33,31 @@ flowchart TD
   X3["libc / allocator / machine semantics (X5)"]:::external
  end
 
- D0 --> D5
- D1 --> D5
- D0 --> D6
- D1 --> D6
- D0 --> D7
- D1 --> D7
+ D0 --> W0
+ D1 --> W0
+ D0 --> W1
+ D1 --> W1
+ D0 --> W2
+ D1 --> W2
+ D0 --> W3
+ D1 --> W3
+ D0 --> W4
+ D1 --> W4
+ D0 --> W5
+ D1 --> W5
+ D0 --> W6
+ D1 --> W6
+ D0 --> W7
+ D1 --> W7
 
- Q0 --> U
- Q1 --> U
- Q2 --> U
- Q3 --> U
- D5 --> U
- D6 --> U
+ W0 --> U
+ W1 --> U
+ W2 --> U
+ W3 --> U
+ W4 --> U
+ W5 --> U
+ W6 --> U
+ W7 --> U
  X1 --> U
  X2 --> U
  X3 --> U

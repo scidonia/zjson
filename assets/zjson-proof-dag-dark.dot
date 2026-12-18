@@ -6,8 +6,8 @@ digraph ZjsonTasks {
  subgraph cluster_done { label="Complete"; fontcolor="#4ade80"; color="#1f3d33"; style="rounded"; margin=14;
   D0 [label="Proof corpus in zjson", fillcolor="#173d2b", color="#4ade80"];
   D1 [label="Lean tooling pin\n+ theorem check", fillcolor="#173d2b", color="#4ade80"];
-  D2 [label="Parser closures\n14 parser walls remain", fillcolor="#173d2b", color="#4ade80"];
-  D3 [label="Z0 closures\n7 Z0 walls remain", fillcolor="#173d2b", color="#4ade80"];
+  D2 [label="Prior parser closures\n14 parser walls remain", fillcolor="#173d2b", color="#4ade80"];
+  D3 [label="Prior Z0 closures\n7 Z0 walls remain", fillcolor="#173d2b", color="#4ade80"];
   D4 [label="Memory closures\nraw/C3 = 0; KeyCache closed\ntiny gap recorded (1 builder wall)", fillcolor="#173d2b", color="#4ade80"];
   D5 [label="ShippedRefinement\nconditional interface", fillcolor="#173d2b", color="#4ade80"];
   D6 [label="ShippedMemorySafety\nconditional certificate", fillcolor="#173d2b", color="#4ade80"];
@@ -15,14 +15,18 @@ digraph ZjsonTasks {
   D8 [label="W13EncoderFloat\ntrailing-vm residual closed\n5 internal residuals remain", fillcolor="#173d2b", color="#4ade80"];
  }
 
- subgraph cluster_queued { label="Remaining wall closure (queued)"; fontcolor="#fbbf24"; color="#3b2f12"; style="rounded"; margin=14;
-  Q0 [label="Parser source walls\n14", fillcolor="#26262e", color="#64748b"];
-  Q1 [label="Z0 feature walls\n7 (float, layout/CPython, extern)", fillcolor="#26262e", color="#64748b"];
-  Q2 [label="Builder/input wall\n1 (zigolean_tiny_materialize)", fillcolor="#26262e", color="#64748b"];
-  Q3 [label="Encoder wall 1 + float gaps 4\n+ 5 internal residuals", fillcolor="#26262e", color="#64748b"];
+ subgraph cluster_active { label="Active W14 lanes (all remote, parallel)"; fontcolor="#fbbf24"; color="#3b2f12"; style="rounded"; margin=14;
+  W0 [label="W14ParserEntry\nmaterializeInner + SinkEntry (4)", fillcolor="#3b2f12", color="#fbbf24"];
+  W1 [label="W14ParserMethods\nrun/value/array/object/string/number (6)", fillcolor="#3b2f12", color="#fbbf24"];
+  W2 [label="W14SinkWalk\nparseValueAt/objectLoop/arrayLoop/walk (4)", fillcolor="#3b2f12", color="#fbbf24"];
+  W3 [label="W14Z0SourceLayout\nfloat render/floatFromInt/import/PyUnicode_New (4)", fillcolor="#3b2f12", color="#fbbf24"];
+  W4 [label="W14CoreTiny\ncore enrichment + tiny builder/extern (4)", fillcolor="#3b2f12", color="#fbbf24"];
+  W5 [label="W14EncoderRyu\nRyu table/interval + scientific/shortest gaps", fillcolor="#3b2f12", color="#fbbf24"];
+  W6 [label="W14EncoderLowering\nX3 lowering/Float.round/int conversions/short obs", fillcolor="#3b2f12", color="#fbbf24"];
+  W7 [label="W14FinalAssembly\nunconditional theorem + release/perf audit", fillcolor="#3b2f12", color="#fbbf24"];
  }
 
- subgraph cluster_blocked { label="Blocked on remaining walls"; fontcolor="#94a3b8"; color="#26262e"; style="rounded"; margin=14;
+ subgraph cluster_blocked { label="Blocked on lane results / external assumptions"; fontcolor="#94a3b8"; color="#26262e"; style="rounded"; margin=14;
   U [label="Unconditional shipped correctness\n+ memory-safety theorem", fillcolor="#26262e", color="#64748b"];
   R [label="Final release sign-off", fillcolor="#26262e", color="#64748b"];
  }
@@ -33,12 +37,11 @@ digraph ZjsonTasks {
   X3 [label="libc / allocator / machine (X5)", fillcolor="#2b1d3d", color="#c084fc"];
  }
 
- D0 -> D5; D1 -> D5;
- D0 -> D6; D1 -> D6;
- D0 -> D7; D1 -> D7;
+ D0 -> W0; D1 -> W0; D0 -> W1; D1 -> W1; D0 -> W2; D1 -> W2;
+ D0 -> W3; D1 -> W3; D0 -> W4; D1 -> W4; D0 -> W5; D1 -> W5;
+ D0 -> W6; D1 -> W6; D0 -> W7; D1 -> W7;
 
- Q0 -> U; Q1 -> U; Q2 -> U; Q3 -> U;
- D5 -> U; D6 -> U;
+ W0 -> U; W1 -> U; W2 -> U; W3 -> U; W4 -> U; W5 -> U; W6 -> U; W7 -> U;
  X1 -> U [style=dashed]; X2 -> U [style=dashed]; X3 -> U [style=dashed];
  U -> R;
  D7 -> R;
