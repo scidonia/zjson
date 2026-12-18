@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Reproduce and gate the ReleaseFast public-entry differential.
 #
-#   bash Zigolean/ReleaseFast/Differential/checks/verify-public.sh
+#   bash Zjson/ReleaseFast/Differential/checks/verify-public.sh
 #
 # Rebuilds the archive and both executables, re-runs the differential, the
 # synthetic producer control and the comparator, requires the tracked record
@@ -9,22 +9,48 @@
 # runs every mutating control (each must fail for its named field while the
 # no-op control passes).  The final step inspects the Delivery module's axiom
 # census.
+#
+# Historical prerequisites are absent in the zjson checkout:
+# `source-verification/pin.env`, `source-verification/SHA256SUMS`,
+# `Zjson/ReleaseFast/Differential/controls/fake_producer.c`, and the pinned
+# 89250da kernel tree (`public-build.sh` defaults to `/tmp/pinned-kernel`).
+# The tracked `expected-public/` record retains `source.sha256` rows naming the
+# removed `Zigolean/ReleaseFast/Differential/...` tree.  The check reports these
+# exact blockers and exits 2 instead of building or fabricating them; see
+# `docs/RELEASE-VERIFICATION.md`.
 set -euo pipefail
 
 cd "$(dirname "$0")/../../../.."
 root=$(pwd)
 
-d=Zigolean/ReleaseFast/Differential
+d=Zjson/ReleaseFast/Differential
 exp=$d/expected-public
 out=${PUBLIC_RUN_OUT:-/tmp/releasefast-public-out}
 entry=.lake/build/bin/zigolean-releasefast-entry-check
 control=.lake/build/bin/zigolean-releasefast-entry-producer-control
 
-# shellcheck source=../../../../source-verification/pin.env
-. source-verification/pin.env
-zig=${ZIG:-${ZIG_DEFAULT:-/nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig}}
-
+pin_env=$root/source-verification/pin.env
+manifest=$root/source-verification/SHA256SUMS
 die() { printf 'verify-public: %s\n' "$*" >&2; exit 1; }
+
+blocked=()
+[ -f "$pin_env" ] || blocked+=("source-verification/pin.env")
+[ -f "$manifest" ] || blocked+=("source-verification/SHA256SUMS")
+[ -f "$d/controls/fake_producer.c" ] || blocked+=("Zjson/ReleaseFast/Differential/controls/fake_producer.c")
+src_default=${LEAN_LLVM_SRC:-/tmp/pinned-kernel}
+if [ ! -d "$src_default/kernel/json" ] || [ ! -f "$src_default/kernel/json/zig/walk_matched.zig" ]; then
+  blocked+=("pinned 89250da kernel tree at $src_default (public-build.sh default /tmp/pinned-kernel; set LEAN_LLVM_SRC to supply it)")
+fi
+if [ "${#blocked[@]}" -gt 0 ]; then
+  printf 'verify-public: blocked: historical public-entry differential prerequisites absent from the zjson checkout:\n' >&2
+  printf '  - %s\n' "${blocked[@]}" >&2
+  printf 'verify-public: recorded expected-public/ metadata is retained; no historical artifact was fabricated\n' >&2
+  exit 2
+fi
+
+# shellcheck source=../../../../source-verification/pin.env
+. "$pin_env"
+zig=${ZIG:-${ZIG_DEFAULT:-/nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig}}
 
 [ -f "$exp/public.obs" ] || die "missing $exp/public.obs"
 [ -f "$exp/metadata.txt" ] || die "missing $exp/metadata.txt"
@@ -145,7 +171,7 @@ check_control --control-class empty-object class
 
 # --- the delivery axiom census ----------------------------------------------
 echo '== delivery axiom census =='
-lake env lean Zigolean/ReleaseFast/Public/Delivery.lean > "$out/axioms.txt" 2>&1 ||
+lake env lean Zjson/ReleaseFast/Public/Delivery.lean > "$out/axioms.txt" 2>&1 ||
   { cat "$out/axioms.txt" >&2; die "Delivery.lean did not elaborate"; }
 if grep -q 'sorryAx' "$out/axioms.txt"; then
   cat "$out/axioms.txt" >&2

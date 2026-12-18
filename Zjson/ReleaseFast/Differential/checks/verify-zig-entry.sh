@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Gate and compare the Zig-defined public entry against the preserved baseline.
 #
-#   bash Zigolean/ReleaseFast/Differential/checks/verify-zig-entry.sh
+#   bash Zjson/ReleaseFast/Differential/checks/verify-zig-entry.sh
 #
 # Requires the candidate build from `public-build-zig-entry.sh`.  Runs the
 # public-entry differential on the candidate executable (the frozen corpus,
@@ -24,14 +24,24 @@
 # the build script's default).  The variable is exported so every child run --
 # `public-run.sh`, `public-compare.sh` and the two executables -- reads and
 # writes the same directory.  No environment beyond the build order is
-# required.  Exit 0 when the streams agree and the provenance holds; 1
-# otherwise.
+# required.
+#
+# Retired/blocked in the zjson checkout: this check targets the Zig-defined
+# entry tree `Zigolean/ReleaseFast/Export/` (`tape_entry.zig`,
+# `tape_native.zig`, `tape_flat.zig`, `tape_escape.zig`, `tape_s1.zig`,
+# `tape_utf8.zig`, `tape_helpers.zig`, `tape_fallback.zig`), which was not
+# carried into this repository, together with `source-verification/pin.env`,
+# `source-verification/SHA256SUMS` and the pinned 89250da kernel tree.  The
+# check reports the absent historical prerequisites and exits 2; no synthetic
+# sources or build outputs are created.  See `docs/RELEASE-VERIFICATION.md`.
+# Exit 0 when the streams agree and the provenance holds; 2 when a historical
+# prerequisite is absent; 1 otherwise.
 set -euo pipefail
 
 cd "$(dirname "$0")/../../../.."
 root=$(pwd)
 
-d=Zigolean/ReleaseFast/Differential
+d=Zjson/ReleaseFast/Differential
 out=.lake/build/releasefast-public
 base=$out/baseline
 record=${PUBLIC_RUN_OUT:-/tmp/releasefast-public-zig-entry-out}
@@ -48,6 +58,25 @@ native=leanllvm_json_tape_native
 rounds=${ZIG_ENTRY_ROUNDS:-51}
 
 die() { printf 'verify-zig-entry: %s\n' "$*" >&2; exit 1; }
+
+blocked=()
+for f in tape_native.zig tape_entry.zig tape_flat.zig tape_escape.zig \
+         tape_s1.zig tape_utf8.zig tape_helpers.zig tape_fallback.zig; do
+  [ -f "$root/Zjson/ReleaseFast/Export/$f" ] ||
+    blocked+=("Zjson/ReleaseFast/Export/$f (historical Zigolean/ReleaseFast/Export/$f)")
+done
+[ -f "$root/source-verification/pin.env" ] || blocked+=("source-verification/pin.env")
+[ -f "$root/source-verification/SHA256SUMS" ] || blocked+=("source-verification/SHA256SUMS")
+src_default=${LEAN_LLVM_SRC:-/tmp/pinned-kernel}
+if [ ! -d "$src_default/kernel/json" ] || [ ! -f "$src_default/kernel/json/zig/walk_matched.zig" ]; then
+  blocked+=("pinned 89250da kernel tree at $src_default (set LEAN_LLVM_SRC to supply it)")
+fi
+if [ "${#blocked[@]}" -gt 0 ]; then
+  printf 'verify-zig-entry: blocked: historical prerequisites absent from the zjson checkout:\n' >&2
+  printf '  - %s\n' "${blocked[@]}" >&2
+  printf 'verify-zig-entry: the Zig-defined entry tree is absent; no synthetic sources or outputs were created\n' >&2
+  exit 2
+fi
 
 for f in "$entry" "$control" "$base_entry" "$table" "$cases" \
   "$record/metadata.txt" "$out/obj/zig_entry.o" "$out/obj/entry_zig.o" \

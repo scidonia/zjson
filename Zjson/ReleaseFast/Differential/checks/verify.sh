@@ -1,30 +1,61 @@
 #!/usr/bin/env bash
 # Reproduce and gate the ReleaseFast semantic-fidelity differential.
 #
-#   bash Zigolean/ReleaseFast/Differential/checks/verify.sh
+#   bash Zjson/ReleaseFast/Differential/checks/verify.sh
 #
 # Re-runs the differential, checks the pinned source and tool versions, gates
 # the native link's undefined symbols, requires the recorded observations and
 # metadata bytes, requires the corpus and comparison coverage, and requires
 # every mutating control (including the canary, stage and exposed-public
 # controls) to fail for its named field while the no-op control passes.
+#
+# Historical prerequisites are absent in the zjson checkout:
+# `source-verification/pin.env`, `source-verification/SHA256SUMS`, the recorded
+# driver `Zjson/ReleaseFast/Differential/Driver.c`, and the pinned 89250da
+# kernel tree.  `cases.tsv` also records corpus paths under the removed
+# `Zigolean/ReleaseFast/Differential/corpus/` tree, and its bytes are pinned by
+# `expected/metadata.txt`, so rewriting them would fabricate the recorded
+# differential identity.  The check reports these exact blockers and exits 2
+# instead of running or inventing them; see `docs/RELEASE-VERIFICATION.md`.
 set -euo pipefail
 
 cd "$(dirname "$0")/../../../.."
 root=$(pwd)
 
-d=Zigolean/ReleaseFast/Differential
+d=Zjson/ReleaseFast/Differential
 exp=$d/expected
 out=${R6_OUT:-/tmp/r6-differential-out}
 table=$d/cases.tsv
 
-# shellcheck source=../../../../source-verification/pin.env
-. source-verification/pin.env
+pin_env=$root/source-verification/pin.env
+manifest=$root/source-verification/SHA256SUMS
+die() { printf 'verify: %s\n' "$*" >&2; exit 1; }
+
+blocked=()
+[ -f "$pin_env" ] || blocked+=("source-verification/pin.env")
+if [ -f "$pin_env" ]; then
+  # shellcheck source=../../../../source-verification/pin.env
+  . "$pin_env"
+fi
+[ -f "$manifest" ] || blocked+=("source-verification/SHA256SUMS")
+[ -f "$d/Driver.c" ] || blocked+=("Zjson/ReleaseFast/Differential/Driver.c")
+src_default=${LEAN_LLVM_SRC:-${LEAN_LLVM_SRC_DEFAULT:-/tmp/llvm-json}}
+if [ ! -d "$src_default/kernel/json" ] || [ ! -f "$src_default/kernel/json/zig/walk_matched.zig" ]; then
+  blocked+=("pinned 89250da kernel tree at $src_default (set LEAN_LLVM_SRC to supply it)")
+fi
+if [ -f "$table" ] && [ ! -d "$root/Zigolean/ReleaseFast/Differential/corpus" ] &&
+   grep -q '^[^#].*Zigolean/ReleaseFast/Differential/corpus/' "$table"; then
+  blocked+=("corpus paths in $table (recorded under the removed Zigolean/ReleaseFast/Differential/corpus/ tree; its bytes are pinned by expected/metadata.txt)")
+fi
+if [ "${#blocked[@]}" -gt 0 ]; then
+  printf 'verify: blocked: historical differential prerequisites absent from the zjson checkout:\n' >&2
+  printf '  - %s\n' "${blocked[@]}" >&2
+  printf 'verify: recorded expected/ metadata is retained; no historical artifact was fabricated\n' >&2
+  exit 2
+fi
 
 src=${LEAN_LLVM_SRC:-${LEAN_LLVM_SRC_DEFAULT:-/tmp/llvm-json}}
 zig=${ZIG:-${ZIG_DEFAULT:-/nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig}}
-
-die() { printf 'verify: %s\n' "$*" >&2; exit 1; }
 
 [ -f "$exp/metadata.txt" ] || die "missing $exp/metadata.txt"
 [ -f "$exp/observations.sha256" ] || die "missing $exp/observations.sha256"
