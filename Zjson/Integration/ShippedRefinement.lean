@@ -8,8 +8,7 @@ imported and restated unchanged:
 
 * parser source walls: 17 rows (`parserSourceWalls`, `SourceParser.lean`);
 * Z0 feature/source walls: 8 rows (`wallRows`, `SourceClosure/Walls.lean`);
-* builder/input walls: 2 rows (`builderInputWalls`, `KeyCache` and
-  `zigolean_tiny_materialize`);
+* builder/input walls: 1 row (`builderInputWalls`, `zigolean_tiny_materialize`);
 * encoder source walls: 1 row (`r8Walls`, the float-format statement wall);
 * float-realization gaps: 4 rows (`floatRealizationGaps`);
 * raw-payload/C3 walls: 0 rows (`rawPayloadResidualWalls = []`).
@@ -89,14 +88,14 @@ abbrev ZParseResult := Zjson.MemoryBridge.ParseResult
 /-! ## Exact current remaining wall package -/
 
 /-- The exact current remaining wall manifest shape, including the 17 parser
-rows, 8 Z0 rows, 2 builder/input rows, 1 encoder row, 4 float-realization gaps
+rows, 8 Z0 rows, 1 builder/input row, 1 encoder row, 4 float-realization gaps
 and empty raw-payload/C3 residual list.  Every field is the unchanged
 kernel-checked manifest fact; no row is closed or re-counted here. -/
 structure CurrentWallPackage : Prop where
   remaining : RemainingWallPackage
   parser_rows : Zjson.ParserProof.FusedRefinement.parserSourceWalls.length = 17
   z0_rows : Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 8
-  builder_rows : Zjson.MemoryBridge.builderInputWalls.length = 2
+  builder_rows : Zjson.MemoryBridge.builderInputWalls.length = 1
   encoder_rows : Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 1
   float_gaps : Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 4
   raw_c3_empty : Zjson.MemoryBridge.rawPayloadResidualWalls = []
@@ -116,7 +115,7 @@ theorem currentWallPackage : CurrentWallPackage where
 
 theorem currentWallPackage_counts :
     wallCounts =
-      { parserSource := 17, z0Source := 8, builderInput := 2,
+      { parserSource := 17, z0Source := 8, builderInput := 1,
         encoderSource := 1, rawPayload := 0, floatGaps := 4 } :=
   currentWallPackage.remaining.counts
 

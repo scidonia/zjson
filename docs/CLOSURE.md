@@ -13,7 +13,7 @@ Current implementation pin: `zigolean@0092d2110362f4f168e01266a33868613e96b864`.
 flowchart TD
   Z0["Z0: zjson proof pin + Lean check up to date"]:::done
   Z1["Z1 / M1d: parser source walls (17 parser, 8 feature)"]:::active
-  Z2["Z2 / M2d: memory source walls (2 builder/input, 0 raw-payload)"]:::active
+  Z2["Z2 / M2d: memory source walls (1 builder/input, 0 raw-payload)"]:::active
   Z3["Z3 / C2c: encoder source/CPython walls (1) and float gaps (4)"]:::open
   Z4["Z4 / C4-C5: shipped parser/encoder refinement + end-to-end theorems"]:::blocked
   Z5["Z5: unconditional shipped memory-safety theorem"]:::blocked
@@ -49,7 +49,7 @@ flowchart TD
 |---|---|---|
 | **Z0** | Pin zigolean proof revision and check the proved codec/encoder/memory/integration laws in `zjson` | Done in the current change |
 | **Z1 / M1d** | Close parser source walls: **17 remaining parser walls**, **8 Z0 feature**; `sink.Ctx`/`sinkFail`/`sink.materialize`, `Parser.literalAt`/`literalWord`/`codeBuf`/`parseLiteral`/`parseLiteralRun`, pointer/alignment rows, `std.mem.order`, fused `pow10`, `@memset`/`@memcpy` builtins, `Buffer.base`, aligned store, `std.math.maxInt`, pointer-field compound-assignment, `materialize` adapter, fused `materialize` adapter, `Buffer.appendShortFloat`, `Buffer.appendByte`, `sliceFor`, atomic-access, validUtf8 defer/optional-capture, full-u64 validUtf8 overflow, status-store, `callconv(.c)`, `@export`, errdefer, built catch-null, `Fail!bool`, sink-key catch, inline-for, owner-grow, and parser.run catch-switch rows closed | Active |
-| **Z2 / M2d** | Close memory source walls: **2 builder/input**, **0 raw-payload/C3**; `newBigInt`, `newFloatLexeme`, `newUtf8String`, `lastReferenceRelease`, and `arbitraryC3Pointer` closed; `KeyCache` and `zigolean_tiny_materialize` remain | Active |
+| **Z2 / M2d** | Close memory source walls: **1 builder/input**, **0 raw-payload/C3**; `newBigInt`, `newFloatLexeme`, `newUtf8String`, `KeyCache`, `lastReferenceRelease`, and `arbitraryC3Pointer` closed; `zigolean_tiny_materialize` remains | Active |
 | **Z3 / C2c** | Encoder source and float-renderer realization: **1 encoder/CPython wall** (float-format), **4 float gaps**; Ryu table/interval/rounding and X3 float lowering boundary | Open |
 | **Z4 / C4-C5** | Instantiate shipped parser/builder refinement and assemble `loads_dumps` / `dumps_loads` | Blocked by Z1-Z3 |
 | **Z5** | Unconditional memory-safety theorem for shipped `loads`/`dumps`, including no UAF/double-free/OOB/invalid-free | Blocked by Z4; conditional on X3-X5 |
