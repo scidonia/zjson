@@ -1,50 +1,45 @@
 digraph ZjsonTasks {
  graph [rankdir=TB, bgcolor="#0b0e13", fontname="Inter", fontcolor="#e6edf5", fontsize=15, pad=0.4, nodesep=0.35, ranksep=0.55, compound=true];
- node [shape=box, style="rounded,filled", fontname="Inter", fontcolor="#e6edf5", fontsize=12, color="#64748b", penwidth=1.2, margin="0.16,0.10"];
+ node [shape=box, style="rounded,filled", fontname="Inter", fontcolor="#e6edf5", fontsize=12, color="#64748b", penwidth=1.2, margin="0.18,0.12"];
  edge [color="#64748b", arrowsize=0.7];
 
- subgraph cluster_done {
-  label="Complete"; style="rounded,filled"; fillcolor="#101a16"; color="#2f6b4f"; fontcolor="#86efac"; fontsize=13;
-  D0 [label="Proof corpus in zjson\nE1–E4, C1–C7, D1–D2, L1–L2, Z0, M1", fillcolor="#173d2b", color="#4ade80"];
-  D1 [label="Lean tooling pin + theorem check", fillcolor="#173d2b", color="#4ade80"];
-  D2 [label="Prior parser closures\n17 walls remain", fillcolor="#173d2b", color="#4ade80"];
-  D3 [label="Prior Z0 closures\n8 walls remain", fillcolor="#173d2b", color="#4ade80"];
-  D4 [label="Memory closures\nraw/C3 = 0; KeyCache closed\n1 builder wall remains", fillcolor="#173d2b", color="#4ade80"];
-  D5 [label="ShippedRefinement\nconditional refinement interface", fillcolor="#173d2b", color="#4ade80"];
-  D6 [label="ShippedMemorySafety\nconditional memory-safety certificate", fillcolor="#173d2b", color="#4ade80"];
-  D7 [label="W10ReleaseGate\nwheel, Lean check,\ntests/audit, performance verification", fillcolor="#173d2b", color="#4ade80"];
+ subgraph cluster_done { label="Complete"; fontcolor="#4ade80"; color="#1f3d33"; style="rounded"; margin=14;
+  D0 [label="Proof corpus in zjson", fillcolor="#173d2b", color="#4ade80"];
+  D1 [label="Lean tooling pin\n+ theorem check", fillcolor="#173d2b", color="#4ade80"];
+  D2 [label="Parser closures\n14 parser walls remain", fillcolor="#173d2b", color="#4ade80"];
+  D3 [label="Z0 closures\n7 Z0 walls remain", fillcolor="#173d2b", color="#4ade80"];
+  D4 [label="Memory closures\nraw/C3 = 0; KeyCache closed\ntiny gap recorded (1 builder wall)", fillcolor="#173d2b", color="#4ade80"];
+  D5 [label="ShippedRefinement\nconditional interface", fillcolor="#173d2b", color="#4ade80"];
+  D6 [label="ShippedMemorySafety\nconditional certificate", fillcolor="#173d2b", color="#4ade80"];
+  D7 [label="W10ReleaseGate\nwheel, Lean check, tests, audit", fillcolor="#173d2b", color="#4ade80"];
+  D8 [label="W13EncoderFloat\ntrailing-vm residual closed\n5 internal residuals remain", fillcolor="#173d2b", color="#4ade80"];
  }
 
- subgraph cluster_active {
-  label="Active wall closure — all families parallel"; style="rounded,filled"; fillcolor="#1d190e"; color="#9a7b1f"; fontcolor="#fbbf24"; fontsize=13;
-  W0 [label="W12Parser\nremaining 17 parser source walls", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
-  W1 [label="W12Z0\nremaining 8 Z0 feature walls\nfloat, layout, extern", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
-  W2 [label="W13Memory\nbuilder wall\nzigolean_tiny_materialize", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
-  W3 [label="W13EncoderFloat\nencoder wall + 4 float gaps\n+ 6 internal residual gaps", fillcolor="#3b2f12", color="#fbbf24", penwidth=1.8];
+ subgraph cluster_queued { label="Remaining wall closure (queued)"; fontcolor="#fbbf24"; color="#3b2f12"; style="rounded"; margin=14;
+  Q0 [label="Parser source walls\n14", fillcolor="#26262e", color="#64748b"];
+  Q1 [label="Z0 feature walls\n7 (float, layout/CPython, extern)", fillcolor="#26262e", color="#64748b"];
+  Q2 [label="Builder/input wall\n1 (zigolean_tiny_materialize)", fillcolor="#26262e", color="#64748b"];
+  Q3 [label="Encoder wall 1 + float gaps 4\n+ 5 internal residuals", fillcolor="#26262e", color="#64748b"];
  }
 
- subgraph cluster_blocked {
-  label="Blocked on remaining walls"; style="rounded,filled"; fillcolor="#14161b"; color="#3f4756"; fontcolor="#cbd5e1"; fontsize=13;
-  U [label="Unconditional shipped correctness\n+ memory-safety theorem", fillcolor="#26262e", color="#64748b", penwidth=1.6];
-  R [label="Final release sign-off", fillcolor="#26262e", color="#64748b", penwidth=1.6];
+ subgraph cluster_blocked { label="Blocked on remaining walls"; fontcolor="#94a3b8"; color="#26262e"; style="rounded"; margin=14;
+  U [label="Unconditional shipped correctness\n+ memory-safety theorem", fillcolor="#26262e", color="#64748b"];
+  R [label="Final release sign-off", fillcolor="#26262e", color="#64748b"];
  }
 
- subgraph cluster_external {
-  label="External assumptions"; style="rounded,filled"; fillcolor="#1a1324"; color="#7e5aa8"; fontcolor="#d8b4fe"; fontsize=13;
-  X1 [label="Zig compiler / LLVM semantics (X3)", fillcolor="#2b1d3d", color="#c084fc"];
-  X2 [label="CPython interpreter / private ABI (X4)", fillcolor="#2b1d3d", color="#c084fc"];
-  X3 [label="libc / allocator / machine semantics (X5)", fillcolor="#2b1d3d", color="#c084fc"];
+ subgraph cluster_external { label="External assumptions"; fontcolor="#c084fc"; color="#2b1d3d"; style="rounded"; margin=14;
+  X1 [label="Zig compiler / LLVM (X3)", fillcolor="#2b1d3d", color="#c084fc"];
+  X2 [label="CPython interpreter / ABI (X4)", fillcolor="#2b1d3d", color="#c084fc"];
+  X3 [label="libc / allocator / machine (X5)", fillcolor="#2b1d3d", color="#c084fc"];
  }
 
- D0 -> W0; D1 -> W0;
- D0 -> W1; D1 -> W1;
- D0 -> W2; D1 -> W2;
- D0 -> W3; D1 -> W3;
  D0 -> D5; D1 -> D5;
  D0 -> D6; D1 -> D6;
  D0 -> D7; D1 -> D7;
- W0 -> U; W1 -> U; W2 -> U; W3 -> U;
+
+ Q0 -> U; Q1 -> U; Q2 -> U; Q3 -> U;
  D5 -> U; D6 -> U;
  X1 -> U [style=dashed]; X2 -> U [style=dashed]; X3 -> U [style=dashed];
- U -> R; D7 -> R;
+ U -> R;
+ D7 -> R;
 }

@@ -2,19 +2,20 @@ flowchart TD
  subgraph done["Complete"]
   D0["Proof corpus in zjson"]:::done
   D1["Lean tooling pin + theorem check"]:::done
-  D2["Prior parser closures (17 walls remain)"]:::done
-  D3["Prior Z0 closures (8 walls remain)"]:::done
-  D4["Memory closures: raw/C3 = 0; KeyCache closed (1 builder wall remains)"]:::done
+  D2["Parser closures (14 parser walls remain)"]:::done
+  D3["Z0 closures (7 Z0 walls remain)"]:::done
+  D4["Memory closures: raw/C3 = 0; KeyCache closed; tiny gap recorded (1 builder wall remains)"]:::done
   D5["ShippedRefinement: conditional refinement interface"]:::done
   D6["ShippedMemorySafety: conditional memory-safety certificate"]:::done
   D7["W10ReleaseGate: wheel, Lean check, tests/audit, performance verification"]:::done
+  D8["W13EncoderFloat: trailing-vm residual closed (5 internal residuals remain)"]:::done
  end
 
- subgraph active["Active wall closure (all families parallel)"]
-  W0["W12Parser: remaining 17 parser source walls"]:::active
-  W1["W12Z0: remaining 8 Z0 feature walls (float, layout, extern)"]:::active
-  W2["W13Memory: builder wall zigolean_tiny_materialize"]:::active
-  W3["W13EncoderFloat: encoder wall + 4 float gaps + 6 internal residual gaps"]:::active
+ subgraph queued["Remaining wall closure (queued, no active lane)"]
+  Q0["Parser source walls (14)"]:::blocked
+  Q1["Z0 feature walls (7): float, layout/CPython, extern"]:::blocked
+  Q2["Builder/input wall (1): zigolean_tiny_materialize"]:::blocked
+  Q3["Encoder wall (1) + float gaps (4) + 5 internal residuals"]:::blocked
  end
 
  subgraph blocked["Blocked on remaining walls"]
@@ -28,14 +29,6 @@ flowchart TD
   X3["libc / allocator / machine semantics (X5)"]:::external
  end
 
- D0 --> W0
- D1 --> W0
- D0 --> W1
- D1 --> W1
- D0 --> W2
- D1 --> W2
- D0 --> W3
- D1 --> W3
  D0 --> D5
  D1 --> D5
  D0 --> D6
@@ -43,10 +36,10 @@ flowchart TD
  D0 --> D7
  D1 --> D7
 
- W0 --> U
- W1 --> U
- W2 --> U
- W3 --> U
+ Q0 --> U
+ Q1 --> U
+ Q2 --> U
+ Q3 --> U
  D5 --> U
  D6 --> U
  X1 --> U
