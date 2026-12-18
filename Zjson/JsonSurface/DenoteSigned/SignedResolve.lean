@@ -605,6 +605,7 @@ def signedStmts (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Na
           | .breakStmt sp => .error ⟨sp, .unsupportedStmt "break"⟩
           | .switchStmt sp _ _ _ => .error ⟨sp, .unsupportedStmt "switch"⟩
           | .sliceFor sp _ _ _ => .error ⟨sp, .unsupportedStmt "slice for-loop"⟩
+          | .inlineFor sp _ _ _ _ => .error ⟨sp, .unsupportedStmt "inline for-loop"⟩
           | .deferStmt sp _ => .error ⟨sp, .unsupportedStmt "defer"⟩
           | .errdeferStmt sp _ => .error ⟨sp, .unsupportedStmt "errdefer"⟩
           | .ifOptThen sp _ _ _ _ =>

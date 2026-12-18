@@ -53,6 +53,10 @@ import Zjson.Theory.ZigSubset.SourceClosure.SliceForClosure
 import Zjson.Theory.ZigSubset.SourceClosure.ValidUtf8CleanupClosure
 import Zjson.Theory.ZigSubset.SourceClosure.SinkStatusStoreClosure
 import Zjson.Theory.ZigSubset.SourceClosure.JsonSurfaceErrorFlowClosure
+import Zjson.Theory.ZigSubset.SourceClosure.OwnerGrowClosure
+import Zjson.Theory.ZigSubset.SourceClosure.SinkKeyCatchPointerClosure
+import Zjson.Theory.ZigSubset.SourceClosure.InlineForClosure
+import Zjson.Theory.ZigSubset.SourceClosure.ValidUtf8FailSigClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -134,7 +138,8 @@ private def fusedInventoryAnchors : List String :=
       compoundAssignPins ++ materializePins ++ abiExportPins ++
       appendBytePins ++ appendShortFloatPins ++
       sliceForPins ++ validUtf8CleanupPins ++ sinkStatusStorePins ++
-      jsonSurfaceErrorFlowPins do
+      jsonSurfaceErrorFlowPins ++ ownerGrowPins ++ sinkKeyPointerPins ++
+      inlineForPins ++ validUtf8FailSigPins do
     let src ← IO.FS.readFile p.path
     if p.sourceText.length == 0 || (src.splitOn p.sourceText).length ≤ 1 then
       throw (IO.userError s!"SourceClosure source pin missing: {p.symbol} in {p.path}")
@@ -144,7 +149,7 @@ private def fusedInventoryAnchors : List String :=
     if p.startLine = 0 || p.endLine < p.startLine ||
         nlBefore + 1 ≠ p.startLine || p.startLine + nlIn - 1 ≠ p.endLine then
       throw (IO.userError s!"SourceClosure source pin line mismatch: {p.symbol} in {p.path}: expected {p.startLine}-{p.endLine}")
-  IO.println s!"SourceClosure source pins: {(sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++ bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins ++ compoundAssignPins ++ materializePins ++ abiExportPins ++ appendBytePins ++ appendShortFloatPins ++ sliceForPins ++ validUtf8CleanupPins ++ sinkStatusStorePins ++ jsonSurfaceErrorFlowPins).length} slices, all occur verbatim at their recorded line ranges"
+  IO.println s!"SourceClosure source pins: {(sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++ bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins ++ compoundAssignPins ++ materializePins ++ abiExportPins ++ appendBytePins ++ appendShortFloatPins ++ sliceForPins ++ validUtf8CleanupPins ++ sinkStatusStorePins ++ jsonSurfaceErrorFlowPins ++ ownerGrowPins ++ sinkKeyPointerPins ++ inlineForPins ++ validUtf8FailSigPins).length} slices, all occur verbatim at their recorded line ranges"
   for p in fusedBoundaryPins do
     let src ← IO.FS.readFile p.path
     if p.sourceText.length == 0 || (src.splitOn p.sourceText).length ≤ 1 then

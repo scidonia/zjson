@@ -813,6 +813,7 @@ mutual
         | .breakStmt sp => throw ⟨sp, .unsupportedStmt "break"⟩
         | .switchStmt sp _ _ _ => throw ⟨sp, .unsupportedStmt "switch"⟩
         | .sliceFor sp _ _ _ => throw ⟨sp, .unsupportedStmt "slice for-loop"⟩
+        | .inlineFor sp _ _ _ _ => throw ⟨sp, .unsupportedStmt "inline for-loop"⟩
         | .deferStmt sp _ => throw ⟨sp, .unsupportedStmt "defer"⟩
         | .errdeferStmt sp _ => throw ⟨sp, .unsupportedStmt "errdefer"⟩
         | .ifOptThen sp _ _ _ _ =>

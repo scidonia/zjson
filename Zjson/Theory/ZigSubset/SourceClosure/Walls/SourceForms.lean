@@ -1,8 +1,10 @@
 /-
 Comptime-table, method, pointer-field, SIMD and float source-closure walls.
 The `Buffer.appendShortFloat` adapter slice is source-encoded and denoted in
-`BufferShortFloatClosure.lean`, and the fused status initialisation store is
-source-encoded and proved in `SinkStatusStoreClosure.lean`.
+`BufferShortFloatClosure.lean`, the fused status initialisation store is
+source-encoded and proved in `SinkStatusStoreClosure.lean`, and the
+function-pointer `owner.grow` orelse-return is source-encoded and proved in
+`OwnerGrowClosure.lean`.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
 -- Imported so the wall manifest's import closure carries the closed fused
@@ -10,6 +12,7 @@ import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
 import Zjson.Theory.ZigSubset.SourceClosure.SourceFormsClosures
 import Zjson.Theory.ZigSubset.SourceClosure.BufferShortFloatClosure
 import Zjson.Theory.ZigSubset.SourceClosure.SinkStatusStoreClosure
+import Zjson.Theory.ZigSubset.SourceClosure.OwnerGrowClosure
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -20,13 +23,8 @@ def wallRowsSourceForms : List WallRow :=
   [ -- G3: the token_end, hex_nibble and escape_table blk initializers are
     -- source-encoded and executed by the comptime initializer model; their
     -- recorded table data equals the source initializer result.  The
-    -- remaining rows are method and float forms.
-    -- G4: function-pointer owner method receiver call.
-    { kind := .methodReceiver
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "owner.grow(owner.ctx, self.heap, self.len, new_cap) orelse"
-      status := "wall"
-      reason := "function-pointer owner method call is not modeled" },
+    -- remaining rows are float forms.
+    -- G4: function-pointer owner method receiver call closed in OwnerGrowClosure.
     -- G6: float arithmetic, formatting, and conversion builtins.  The fused
     -- `pow10` f64 array table is source-encoded and denoted
     -- (`SourceFormsClosures.lean`), so its row is closed, and the fused

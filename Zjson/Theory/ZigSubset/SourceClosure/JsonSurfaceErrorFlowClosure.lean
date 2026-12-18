@@ -10,10 +10,8 @@ Each closed pinned line is embedded in a synthetic harness, parsed by the
 extended Zig grammar, encoded into Z0, and proved to have the corresponding Z0
 denotation and concrete witnesses.  The module also records the catch-return
 control-flow lowering for `c.sink.key(quote, close) catch |e| return
-sinkFail(c, e);` (`python/src/zigolean_sink.zig:427`); that wall row stays
-open because the source receiver is `*Ctx(S)` and the generic `*S` receiver
-field read and containing sink loop are outside the present pointer-field
-model.
+sinkFail(c, e);` (`python/src/zigolean_sink.zig:427`); the pointer-receiver
+form is closed in `SinkKeyCatchPointerClosure.lean`.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Encoded
 import Zjson.Theory.ZigSubset.SourceClosure.Encoding
