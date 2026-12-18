@@ -10,13 +10,17 @@ token removes exactly that one export record: it discharges one owned
 occurrence of its view object, removes the token from the ledger, preserves
 every other owned id, and no other record is dropped.
 
-This is a conditional prerequisite model; the `arbitraryC3Token` wall row
-remains exact in `RawPayloadBridge`.  It assumes `BufferInvariant` and does not
-prove that shipped source paths establish or maintain that invariant; the
-existing duplicate-token counterexample remains a witness that the API post
-alone does not imply uniqueness. -/
+The unique-token caller precondition is carried by both C3 contracts
+(`Invocation.tokensNodup` in `objectGetBuffer.pre` and `bufferRelease.pre`):
+acquisition preserves token uniqueness, and a successful `PyBuffer_Release` of
+a token removes exactly its one ledger record and preserves uniqueness.  This
+closes the `arbitraryC3Token` boundary row in `RawPayloadBridge`;
+`lastReferenceRelease` and `arbitraryC3Pointer` remain there.  The
+duplicate-token invocation witness remains as evidence that the uniqueness
+precondition is necessary. -/
 import Zjson.MemoryBridge.C3Walls
 import Zjson.CPython.BufferProtocolChecks
+import Zjson.CPython.MultiRelease
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -90,6 +94,36 @@ theorem acquireBuffer_old_records_preserved {s : Invocation} {o tok flags : Nat}
       simpa [hbt] using h
     exact (lookupBufferToken_none_not_mem_tokens htok) hm
 
+theorem acquireBuffer_preserves_tokensNodup {s : Invocation} {o tok flags : Nat}
+    {d : BufferDescriptor} (hnd : s.tokensNodup)
+    (htok : lookupBufferToken s tok = none) :
+    (s.acquireBuffer o tok flags d).tokensNodup := by
+  have hnd' : (s.buffers.map (fun b => b.token)).Nodup := hnd
+  have htokNot : tok ∉ s.buffers.map (fun b => b.token) :=
+    lookupBufferToken_none_not_mem_tokens htok
+  unfold Invocation.tokensNodup
+  rw [acquireBuffer_token_ledger, List.map_cons]
+  refine List.nodup_cons.mpr ⟨?_, hnd'⟩
+  intro hmem
+  rcases List.mem_map.mp hmem with ⟨b, hb, hbeq⟩
+  exact htokNot (by simpa [hbeq] using
+    List.mem_map_of_mem (f := fun b => b.token) hb)
+
+theorem releaseBufferToken_preserves_tokensNodup {s : Invocation} {tok : Nat}
+    (hnd : s.tokensNodup) :
+    (s.releaseBufferToken tok).tokensNodup := by
+  have hnd' : (s.buffers.map (fun b => b.token)).Nodup := hnd
+  unfold Invocation.releaseBufferToken
+  cases h : lookupBufferToken s tok with
+  | none => exact hnd
+  | some b =>
+      unfold Invocation.tokensNodup
+      dsimp only
+      rw [List.map_filter_of_function (fun b : BufferExport => b.token)
+        (fun x => decide (x.token ≠ tok)) (fun t => decide (t ≠ tok))
+        s.buffers (fun _ => rfl)]
+      exact List.nodup_filter (fun t => decide (t ≠ tok)) hnd'
+
 /-! ## Release removes exactly one record under unique tokens -/
 
 theorem bufferRelease_unique_record {s : Invocation} {tok : Nat} {b : BufferExport}
@@ -138,6 +172,121 @@ theorem bufferRelease_unique_record {s : Invocation} {tok : Nat} {b : BufferExpo
           (x := o) ho
       rw [h1, Nat.sub_zero]
 
+theorem bufferRelease_unique_matching {s : Invocation} {tok : Nat}
+    {b : BufferExport} (hnd : s.tokensNodup)
+    (htok : lookupBufferToken s tok = some b) :
+    ∀ b' ∈ s.buffers, b'.token = tok → b' = b := by
+  have hnd' : (s.buffers.map (fun x => x.token)).Nodup := hnd
+  intro b' hb' hb'tok
+  have hlook := lookupBufferToken_eq_some_of_mem_nodup hnd' hb'
+  rw [hb'tok] at hlook
+  exact Option.some.inj (hlook.symm.trans htok)
+
+/-- Under a unique-token ledger, releasing `tok` removes exactly the one
+matching record, keeps every other record, and discharges one owned occurrence
+of its view object. -/
+theorem bufferRelease_exact_single_record {s : Invocation} {tok : Nat}
+    {b : BufferExport} (hnd : s.tokensNodup)
+    (htok : lookupBufferToken s tok = some b) (hown : b.viewObj ∈ s.owned) :
+    (∀ b' ∈ s.buffers, b'.token = tok → b' = b) ∧
+      b ∈ s.buffers ∧
+      b ∉ (s.releaseBufferToken tok).buffers ∧
+      (s.releaseBufferToken tok).buffers =
+        s.buffers.filter (fun x => decide (x.token ≠ tok)) ∧
+      (∀ b' ∈ s.buffers, b' ≠ b → b' ∈ (s.releaseBufferToken tok).buffers) ∧
+      (s.releaseBufferToken tok).owned = s.owned.removeFirstOwned b.viewObj ∧
+      (s.releaseBufferToken tok).owned.occurs b.viewObj =
+        s.owned.occurs b.viewObj - 1 ∧
+      ∀ o, o ≠ b.viewObj →
+        (s.releaseBufferToken tok).owned.occurs o = s.owned.occurs o := by
+  have hmemB : b ∈ s.buffers := (lookupBufferToken_mem htok).1
+  have hbtok : b.token = tok := (lookupBufferToken_mem htok).2
+  have hrem := releaseBufferToken_removes_matching htok hown
+  refine ⟨bufferRelease_unique_matching hnd htok, hmemB, ?_, hrem.1, ?_,
+    hrem.2.2.1, hrem.2.2.2.1, hrem.2.2.2.2⟩
+  · intro hbRel
+    rw [hrem.1] at hbRel
+    have hmem := List.mem_filter.mp hbRel
+    have hne : decide (b.token ≠ tok) = true := hmem.2
+    rw [decide_eq_true_eq] at hne
+    exact hne hbtok
+  · intro b' hb' hne
+    rw [hrem.1]
+    refine List.mem_filter.mpr ⟨hb', ?_⟩
+    rw [decide_eq_true_eq]
+    intro htok'
+    exact hne (bufferRelease_unique_matching hnd htok b' hb' htok')
+
+/-- The strengthened `objectGetBuffer` contract carries a unique-token ledger
+as an explicit caller precondition and preserves it through acquisition. -/
+theorem objectGetBuffer_contract_tokensNodup {E : Env} {s t : Invocation}
+    {o : ObjId} {tok flags : Int} {r : ApiResult} {out : List Arg}
+    (hpre : (objectGetBuffer E).pre s [.obj (some o), .num tok, .num flags])
+    (hpost : (objectGetBuffer E).postOk s [.obj (some o), .num tok, .num flags]
+      r out t) :
+    t.tokensNodup := by
+  unfold objectGetBuffer at hpre hpost
+  obtain ⟨-, hnd, -, -, -, htok⟩ := hpre
+  obtain ⟨-, -, d, hd, hcontig, -, -, ht⟩ := hpost
+  subst ht
+  exact acquireBuffer_preserves_tokensNodup hnd htok
+
+/-- The strengthened `PyBuffer_Release` contract carries a unique-token ledger
+as an explicit caller precondition, preserves it, and removes exactly the one
+matching record. -/
+theorem bufferRelease_contract_exact {E : Env} {s t : Invocation} {tok : Int}
+    {r : ApiResult} {out : List Arg}
+    (hpre : (bufferRelease E).pre s [.num tok])
+    (hpost : (bufferRelease E).postOk s [.num tok] r out t) :
+    t.tokensNodup ∧
+      ∃ b, lookupBufferToken s tok.toNat = some b ∧
+        (∀ b' ∈ s.buffers, b'.token = tok.toNat → b' = b) ∧
+        b ∈ s.buffers ∧
+        b ∉ t.buffers ∧
+        t.buffers = s.buffers.filter (fun x => decide (x.token ≠ tok.toNat)) ∧
+        (∀ b' ∈ s.buffers, b' ≠ b → b' ∈ t.buffers) ∧
+        t.owned = s.owned.removeFirstOwned b.viewObj ∧
+        t.owned.occurs b.viewObj = s.owned.occurs b.viewObj - 1 ∧
+        (∀ o, o ≠ b.viewObj →
+          t.owned.occurs o = s.owned.occurs o) ∧
+        t = s.releaseBufferToken tok.toNat := by
+  rw [bufferRelease_pre_exact] at hpre
+  rw [bufferRelease_post_exact] at hpost
+  obtain ⟨-, hnd, b, htok, hown, herr⟩ := hpre
+  obtain ⟨-, b', htok', hown', herr', -, -, ht⟩ := hpost
+  subst ht
+  have hex := bufferRelease_exact_single_record hnd htok hown
+  exact ⟨releaseBufferToken_preserves_tokensNodup hnd, b, htok, hex.1, hex.2.1,
+    hex.2.2.1, hex.2.2.2.1, hex.2.2.2.2.1, hex.2.2.2.2.2.1,
+    hex.2.2.2.2.2.2.1, hex.2.2.2.2.2.2.2, rfl⟩
+
+/-- The one-occurrence `PyBuffer_Release` wrapper carries the same unique-token
+caller precondition and exact single-record removal. -/
+theorem bufferReleaseOne_contract_exact {E : Env} {s t : Invocation}
+    {tok : Int} {r : ApiResult} {out : List Arg}
+    (hpre : (bufferReleaseOne E).pre s [.num tok])
+    (hpost : (bufferReleaseOne E).postOk s [.num tok] r out t) :
+    t.tokensNodup ∧
+      ∃ b, lookupBufferToken s tok.toNat = some b ∧
+        (∀ b' ∈ s.buffers, b'.token = tok.toNat → b' = b) ∧
+        b ∈ s.buffers ∧
+        b ∉ t.buffers ∧
+        t.buffers = s.buffers.filter (fun x => decide (x.token ≠ tok.toNat)) ∧
+        (∀ b' ∈ s.buffers, b' ≠ b → b' ∈ t.buffers) ∧
+        t.owned = s.owned.removeFirstOwned b.viewObj ∧
+        t.owned.occurs b.viewObj = s.owned.occurs b.viewObj - 1 ∧
+        (∀ o, o ≠ b.viewObj →
+          t.owned.occurs o = s.owned.occurs o) ∧
+        t = s.releaseBufferToken tok.toNat := by
+  unfold bufferReleaseOne at hpre hpost
+  obtain ⟨-, hnd, b, htok, hown, herr⟩ := hpre
+  obtain ⟨-, b', htok', hown', herr', -, -, ht⟩ := hpost
+  subst ht
+  have hex := bufferRelease_exact_single_record hnd htok hown
+  exact ⟨releaseBufferToken_preserves_tokensNodup hnd, b, htok, hex.1, hex.2.1,
+    hex.2.2.1, hex.2.2.2.1, hex.2.2.2.2.1, hex.2.2.2.2.2.1,
+    hex.2.2.2.2.2.2.1, hex.2.2.2.2.2.2.2, rfl⟩
+
 /-! ## Non-vacuity witness -/
 
 @[reducible] def uniqueTokenInvocation : Invocation :=
@@ -176,8 +325,66 @@ theorem witness_bufferRelease_unique_record :
   refine ⟨rfl, by decide, by decide, by decide,
     witness_uniqueTokenInvocation_invariant⟩
 
+theorem witness_bufferRelease_contract_exact {E : Env} :
+    let b : BufferExport :=
+      { token := 7, viewObj := 14, flags := PyBUF_CONTIG_RO,
+        descriptor :=
+          { dataOwner := 14, offset := 0, ptr := bufferPtrRepr 14 0,
+            len := 2, readonly := true, contiguous := true } }
+    (bufferRelease E).pre uniqueTokenInvocation [.num (7 : Int)] ∧
+      (bufferRelease E).postOk uniqueTokenInvocation [.num (7 : Int)]
+        .null [] (uniqueTokenInvocation.releaseBufferToken 7) ∧
+      (uniqueTokenInvocation.releaseBufferToken 7).tokensNodup ∧
+      b ∈ uniqueTokenInvocation.buffers ∧
+      b ∉ (uniqueTokenInvocation.releaseBufferToken 7).buffers ∧
+      (∀ b' ∈ uniqueTokenInvocation.buffers, b'.token = 7 → b' = b) ∧
+      (uniqueTokenInvocation.releaseBufferToken 7).buffers = [] := by
+  dsimp only
+  let w : BufferExport :=
+    { token := 7, viewObj := 14, flags := PyBUF_CONTIG_RO,
+      descriptor :=
+        { dataOwner := 14, offset := 0, ptr := bufferPtrRepr 14 0,
+          len := 2, readonly := true, contiguous := true } }
+  have hpre : (bufferRelease E).pre uniqueTokenInvocation [.num (7 : Int)] := by
+    rw [bufferRelease_pre_exact]
+    refine ⟨by decide, ?_, w, ?_, by decide, by decide⟩
+    · simp [Invocation.tokensNodup, uniqueTokenInvocation]
+    · simp [lookupBufferToken, lookupBufferTokenList, uniqueTokenInvocation, w]
+  have hpost : (bufferRelease E).postOk uniqueTokenInvocation [.num (7 : Int)]
+      .null [] (uniqueTokenInvocation.releaseBufferToken 7) := by
+    rw [bufferRelease_post_exact]
+    refine ⟨by decide, w, ?_, by decide, by decide, rfl, rfl, ?_⟩
+    · simp [lookupBufferToken, lookupBufferTokenList, uniqueTokenInvocation, w]
+    · have h7 : Int.toNat 7 = 7 := by decide
+      rw [h7]
+  have hex := bufferRelease_contract_exact (E := E) hpre hpost
+  refine ⟨hpre, hpost, ?_⟩
+  rcases hex with ⟨hnd, b, htok, huniq, hmem, hrem, hbufs, -, -, -, -, -⟩
+  have hlook : lookupBufferToken uniqueTokenInvocation (Int.toNat 7) = some w := by
+    simp [lookupBufferToken, lookupBufferTokenList, uniqueTokenInvocation, w]
+  have hbEq : b = w := by
+    have h : some b = some w := htok.symm.trans hlook
+    exact Option.some.inj h
+  cases hbEq
+  have h7 : Int.toNat 7 = 7 := by decide
+  refine ⟨hnd, by simpa [w] using hmem, by simpa [w] using hrem, ?_, ?_⟩
+  · intro b' hb' hbt
+    have hbt' : b'.token = Int.toNat 7 := by rw [h7]; exact hbt
+    simpa [w] using huniq b' hb' hbt'
+  · have h := hbufs
+    simpa [Invocation.releaseBufferToken, lookupBufferToken,
+      lookupBufferTokenList, uniqueTokenInvocation, List.filter, w, h7] using h
+
 #print axioms bufferRelease_unique_record
 #print axioms acquireBuffer_preserves_token_nodup
+#print axioms acquireBuffer_preserves_tokensNodup
+#print axioms releaseBufferToken_preserves_tokensNodup
+#print axioms bufferRelease_unique_matching
+#print axioms bufferRelease_exact_single_record
+#print axioms objectGetBuffer_contract_tokensNodup
+#print axioms bufferRelease_contract_exact
+#print axioms bufferReleaseOne_contract_exact
 #print axioms witness_bufferRelease_unique_record
+#print axioms witness_bufferRelease_contract_exact
 
 end Zjson.MemoryBridge

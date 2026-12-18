@@ -9,9 +9,9 @@ shipped step.  `PyBuffer_Release` names an active export token: its contract
 and `bufferReleaseOne` require a matching export record for the scalar token
 and post `Invocation.releaseBufferToken`, which removes one owned occurrence of
 the first matching record's view object, leaves unrelated owned objects
-unchanged, and filters every ledger record carrying the token.  Because the
-contract does not require unique tokens, exact single-record removal and unique
-token provenance remain the residual `arbitraryC3Token` wall.
+unchanged, and filters every ledger record carrying the token.  Both contracts
+require a unique-token ledger (`Invocation.tokensNodup`), and `BufferTokenProvenance`
+proves exact single-record removal and uniqueness preservation.
 -/
 import Zjson.CPython.Multiplicity
 import Zjson.CPython.Api
@@ -73,15 +73,15 @@ def decRefOne (E : Env) : Contract where
   postErr := fun _ _ _ _ _ _ => False
 
 /-- `PyBuffer_Release` selecting the first matching export record carrying the
-scalar token and setting the post state to `releaseBufferToken`, which removes
-one owned occurrence of that record's view object and filters every ledger
-record carrying the token; token uniqueness is not required. -/
+scalar token under the unique-token ledger precondition and setting the post
+state to `releaseBufferToken`, which removes one owned occurrence of that
+record's view object and drops exactly that one matching ledger record. -/
 def bufferReleaseOne (E : Env) : Contract where
   shape := (bufferRelease E).shape
   hyp := True
   pre := fun s a => match a with
     | [.num tokI] =>
-        0 ≤ tokI ∧ ∃ b, lookupBufferToken s tokI.toNat = some b ∧
+        0 ≤ tokI ∧ s.tokensNodup ∧ ∃ b, lookupBufferToken s tokI.toNat = some b ∧
           b.viewObj ∈ s.owned ∧ b.viewObj ∉ s.errRefs
     | _ => False
   postOk := fun s a r out t => match a with
@@ -175,12 +175,12 @@ theorem c3_decRef_not_oneOccurrence (E : Env) :
 
 /-- The strengthened `PyBuffer_Release` post moves to `releaseBufferToken` and
 discharges one owned occurrence of the first matching record's view object,
-leaving every other owned id's occurrence count unchanged.  The ledger filter
-drops every record carrying the token, so token uniqueness is not established
-(the residual `arbitraryC3Token` wall). -/
+leaving every other owned id's occurrence count unchanged.  Under the
+unique-token contract precondition, `BufferTokenProvenance` proves the ledger
+filter drops exactly that one matching record. -/
 theorem bufferRelease_token_oneOccurrence {E : Env} {s : Invocation}
     {tok : Int} {b : BufferExport}
-    (hnonneg : 0 ≤ tok)
+    (hnonneg : 0 ≤ tok) (hnd : s.tokensNodup)
     (htok : lookupBufferToken s tok.toNat = some b)
     (hown : b.viewObj ∈ s.owned) (herr : b.viewObj ∉ s.errRefs) :
     (bufferReleaseOne E).pre s [.num tok] ∧
@@ -196,7 +196,7 @@ theorem bufferRelease_token_oneOccurrence {E : Env} {s : Invocation}
             (s.releaseBufferToken tok.toNat).owned.occurs o = s.owned.occurs o := by
   refine ⟨?_, ?_⟩
   · unfold bufferReleaseOne
-    exact ⟨hnonneg, b, htok, hown, herr⟩
+    exact ⟨hnonneg, hnd, b, htok, hown, herr⟩
   · intro r out t hpost
     have hpost' : 0 ≤ tok ∧ ∃ b', lookupBufferToken s tok.toNat = some b' ∧
         b'.viewObj ∈ s.owned ∧ b'.viewObj ∉ s.errRefs ∧

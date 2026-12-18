@@ -823,7 +823,7 @@ theorem getBuffer_acquires {E : Env} {s t : Invocation} {o : ObjId}
       t = s.acquireBuffer o tok.toNat flags.toNat d ∧ o ∉ s.owned ∧
       t.owned = o :: s.owned ∧ t.borrowed = List.removeId s.borrowed o := by
   unfold objectGetBuffer at hpre hpost
-  obtain ⟨-, -, hown, -, -⟩ := hpre
+  obtain ⟨-, -, -, hown, -, -⟩ := hpre
   obtain ⟨-, -, d, hd, hcontig, -, -, ht⟩ := hpost
   refine ⟨d, hd, hcontig, ht, hown, ?_, ?_⟩
   · rw [ht]; rfl

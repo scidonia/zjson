@@ -76,11 +76,11 @@ def r4bObligations : List R4bObligation :=
   , ⟨"R4b-PARSER-1", "inputBuffer", "proved",
       "ParserFrame.allocSteps_wf_and_preserves / parserAdmissible_of_allocOnly / allocParser_admissible"⟩
   , ⟨"R4b-WALL-1", "refcounts", "external",
-      "MultiRelease.c3_decRef_not_oneOccurrence / bufferRelease_token_oneOccurrence (one-occurrence discharge under token release; unique-token active-record removal remains the residual arbitraryC3Token wall)"⟩
+      "MultiRelease.c3_decRef_not_oneOccurrence / bufferRelease_token_oneOccurrence (one-occurrence discharge under token release; unique-token active-record removal is closed by BufferTokenProvenance under the unique-token contract precondition)"⟩
   , ⟨"R4b-WALL-2", "ffiBoundary", "proved",
       "C3Model.releaseOne_erases_cell_wall and BuilderSourceWalls.builderInputWalls (2 anchored rows after the refcount-lane, source-contract, builder-ownership, Unicode/Fused control, key-cache, JsonExt, FusedDom, FusedDomEnd, FusedDomDeinit and BuilderByteSourceContracts closures; KeyCache and zigolean_tiny_materialize remain walls)"⟩
   , ⟨"R4b-WALL-3", "inputBuffer", "external",
-      "lastReferenceRelease, arbitraryC3Pointer and arbitraryC3Token: RawPayloadBridge.rawPayload_release_preserves_cell versus C3Model.releaseOne_erases_cell_wall (the M1 source image decrements borrows while the CPython token model erases a last-reference cell); C3Model.getBufferPostOk_realization returns Ptr.objPtr id while the CPython post returns d.ptr = bufferPtrRepr d.dataOwner d.offset with RawPayloadBridge.rawPayload_getBuffer_realization assuming hptr rather than deriving pointer correspondence; and the API release contract does not require unique tokens while releaseBufferToken filters all matching ledger records, so exact active-record removal and unique token provenance are not established"⟩ ]
+      "lastReferenceRelease and arbitraryC3Pointer: RawPayloadBridge.rawPayload_release_preserves_cell versus C3Model.releaseOne_erases_cell_wall (the M1 source image decrements borrows while the CPython token model erases a last-reference cell); C3Model.getBufferPostOk_realization returns Ptr.objPtr id while the CPython post returns d.ptr = bufferPtrRepr d.dataOwner d.offset with RawPayloadBridge.rawPayload_getBuffer_realization assuming hptr rather than deriving pointer correspondence; the former arbitraryC3Token row is closed by the unique-token contract precondition and BufferTokenProvenance exact single-record removal"⟩ ]
 
 theorem r4bObligation_ids_distinct :
     (r4bObligations.map (fun o => o.id)).Nodup := by
@@ -233,10 +233,10 @@ theorem witness_c3_payload_bridge :
   have hlook10 : s.heap.lookup 10 = some e10 := rfl
   have hlook11 : s.heap.lookup 11 = some e11 := rfl
   have himg : ImageInvariant sampleSingletons s views := by
-    constructor
-    · exact (by decide : Invocation.Safe sampleSingletons s).toMultiSafe
+    refine ⟨(by decide : Invocation.Safe sampleSingletons s).toMultiSafe, ?_, ?_⟩
     · intro id
       simp [views, List.occurs]
+    · simp [Invocation.tokensNodup, s, c3PayloadInvocation]
   have hcell9 : ∃ c : Cell, (Mem.ofInvocationBuffers s views).cells 9 =
       some c ∧ c.extent = 4 := by
     refine ⟨{ gen := 0, extent := s.payloadExtentOf 9 e9,
@@ -283,7 +283,8 @@ theorem witness_c3_payload_bridge :
              contiguous := true }) (d := c3MemoryViewDescriptor) (tok := 7)
     (fun _ => .memoryView) himg hlook10 rfl hd10 rfl rfl hnotown10 htok10
   dsimp only at hbufReal
-  obtain ⟨acq, hget, hptr, hlen, hafter, himg2, hpostBuf⟩ := hbufReal
+  obtain ⟨acq, hget, hptr, hlen, hafter, himg2, hpostBuf, _, _, hpreBuf,
+    hndBuf⟩ := hbufReal
   have hacq : acq = ⟨Ptr.objPtr 10, 2,
       Mem.ofInvocationBuffers (s.acquire 10) (10 :: views)⟩ := by
     cases acq with
@@ -352,7 +353,8 @@ theorem witness_c3_release_wall (E : Env) :
   have herr : b.viewObj ∉ s.errRefs := by decide
   obtain ⟨hpre, hpost⟩ :=
     bufferRelease_token_oneOccurrence (E := E) (s := s) (tok := 7)
-      (b := b) (by decide : (0 : Int) ≤ 7) htok hown herr
+      (b := b) (by decide : (0 : Int) ≤ 7) (by decide : s.tokensNodup)
+      htok hown herr
   refine ⟨s, b, htok, hpre, ?_⟩
   intro r out t hp
   obtain ⟨hr, hout, ht, -, -, hocc, -⟩ := hpost r out t hp
