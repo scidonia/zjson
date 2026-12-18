@@ -7,9 +7,10 @@ set cannot represent the builder's duplicate cached-key/singleton references
 consequence of the input boundary alone: a parser that drops an existing cell
 violates it.  The shipped `InputOps.Admissible` obligation remains a wall:
 C3/C7 do not establish the M1 span/provenance and release-token conditions for
-every shipped call path; the residual raw/C3 walls
-(`lastReferenceRelease`, `arbitraryC3Pointer`) record the remaining gaps,
-while unique-token release is closed by `BufferTokenProvenance`.
+every shipped call path; the former raw/C3 wall rows
+(`lastReferenceRelease`, `arbitraryC3Pointer`) are now closed in
+`C3Model`/`RawPayloadBridge`, and unique-token release is closed by
+`BufferTokenProvenance`.
 -/
 import Zjson.MemoryBridge.InputBuffer
 import Zjson.CPython.Api
@@ -61,9 +62,9 @@ theorem unicodeAsUTF8AndSize_raw_arbitrary {E : Env} {s : Invocation}
   exact ⟨st, p, h, rfl, rfl, rfl⟩
 
 /-- The shipped `InputOps.Admissible` contract is an explicit wall: its span
-provenance/readability clauses are not entailed by the available C3/C7 posts,
-and the residual raw/C3 walls (`lastReferenceRelease`, `arbitraryC3Pointer`)
-record the remaining gaps while unique-token release is closed by
+provenance/readability clauses are not entailed by the available C3/C7 posts;
+the former raw/C3 wall rows (`lastReferenceRelease`, `arbitraryC3Pointer`) are
+closed in `C3Model`/`RawPayloadBridge` and unique-token release is closed by
 `BufferTokenProvenance` under the contract precondition; `sampleOps_admissible`
 only witnesses the interface's satisfiability. -/
 theorem inputOps_admissible_wall (E : Env) :

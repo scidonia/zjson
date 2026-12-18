@@ -608,6 +608,85 @@ theorem witness_buffer_lastReference :
                  immortal := false }, 2, rfl, rfl, by decide, by decide, rfl⟩
   · decide
 
+@[reducible] def bufferCheckAcquireSurvivalHeap : Heap :=
+  sampleHeap ++
+    [(16, { obj := .byteArray ⟨[0x61, 0x62]⟩, refcnt := 1,
+            immortal := false })]
+
+@[reducible] def bufferCheckAcquireSurvivalInvocation : Invocation :=
+  { heap := bufferCheckAcquireSurvivalHeap, owned := [], borrowed := [],
+    err := none }
+
+theorem witness_exportSurvival_acquired_release :
+    let s0 := bufferCheckAcquireSurvivalInvocation
+    let s1 := s0.acquireBuffer 16 9 PyBUF_CONTIG_RO bufferCheckLastRefDescriptor
+    let s2 := s1.releaseBufferToken 9
+    Invocation.MultiSafe sampleSingletons s0 ∧
+      Invocation.ExportSurvival s1 ∧
+      s2.heap.live 16 = true ∧
+      ∃ c c' : HeapObject, s1.heap.lookup 16 = some c ∧
+        s2.heap.lookup 16 = some c' ∧ c'.obj = c.obj := by
+  dsimp only
+  let s0 := bufferCheckAcquireSurvivalInvocation
+  let s1 := s0.acquireBuffer 16 9 PyBUF_CONTIG_RO bufferCheckLastRefDescriptor
+  let s2 := s1.releaseBufferToken 9
+  have hmulti0 : Invocation.MultiSafe sampleSingletons s0 := by decide
+  have hsurv0 : Invocation.ExportSurvival s0 := by
+    intro b hb
+    simp [s0, bufferCheckAcquireSurvivalInvocation] at hb
+  have hlive0 : s0.heap.live 16 = true := by decide
+  have hnotown0 : (16 : ObjId) ∉ s0.owned := by decide
+  have hsurv1 : Invocation.ExportSurvival s1 :=
+    Invocation.acquireBuffer_exportSurvival (S := sampleSingletons)
+      hmulti0 hsurv0 hlive0 hnotown0
+  have htok1 : lookupBufferToken s1 9 =
+      some { token := 9, viewObj := 16,
+             descriptor := bufferCheckLastRefDescriptor,
+             flags := PyBUF_CONTIG_RO } := by
+    simp [s1, s0, bufferCheckAcquireSurvivalInvocation, Invocation.acquireBuffer,
+      Invocation.acquire, lookupBufferToken, lookupBufferTokenList]
+  have hown1 : (16 : ObjId) ∈ s1.owned := by
+    simp [s1, s0, bufferCheckAcquireSurvivalInvocation, Invocation.acquireBuffer,
+      Invocation.acquire]
+  obtain ⟨c, c', hc, hc', hobj⟩ :=
+    Invocation.releaseBufferToken_cell_survives hsurv1 htok1 hown1
+  have hlive2 : s2.heap.live 16 = true := by
+    unfold Heap.live
+    rw [hc']
+    rfl
+  exact ⟨hmulti0, hsurv1, hlive2, c, c', hc, hc', hobj⟩
+
+theorem witness_lastRef_requires_exportSurvival :
+    Invocation.MultiSafe sampleSingletons bufferCheckLastRefErasable ∧
+      BufferInvariant bufferCheckLastRefErasable ∧
+      ¬ Invocation.ExportSurvival bufferCheckLastRefErasable := by
+  refine ⟨by decide, ?_, ?_⟩
+  · constructor
+    · decide
+    · intro b hb
+      simp [bufferCheckLastRefErasable] at hb
+      rcases hb with rfl
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · decide
+      · decide
+      · decide
+      · exact ⟨{ obj := .byteArray ⟨[0x61, 0x62]⟩, refcnt := 1,
+                 immortal := false }, 2, rfl, rfl, by decide, by decide, rfl⟩
+  · intro hsurv
+    obtain ⟨c, hlook, hcond⟩ :=
+      hsurv bufferCheckLastRefExport
+        (by simp [bufferCheckLastRefErasable])
+    change bufferCheckLastRefErasable.heap.lookup 16 = some c at hlook
+    have hlookConcrete : bufferCheckLastRefErasable.heap.lookup 16 =
+        some { obj := .byteArray ⟨[0x61, 0x62]⟩, refcnt := 1,
+               immortal := false } := rfl
+    rw [hlookConcrete] at hlook
+    have hceq : c = { obj := .byteArray ⟨[0x61, 0x62]⟩, refcnt := 1,
+                      immortal := false } :=
+      (Option.some.inj hlook).symm
+    rw [hceq] at hcond
+    simp [bufferCheckLastRefExport, List.occurs] at hcond
+
 /-! ### Axiom census -/
 
 #print axioms bufferCheckByteArrayData
@@ -636,5 +715,15 @@ theorem witness_buffer_lastReference :
 #print axioms witness_buffer_mutability
 #print axioms witness_buffer_resize_active_release
 #print axioms witness_buffer_lastReference
+#print axioms bufferCheckAcquireSurvivalHeap
+#print axioms bufferCheckAcquireSurvivalInvocation
+#print axioms witness_exportSurvival_acquired_release
+#print axioms witness_lastRef_requires_exportSurvival
+#print axioms Invocation.ExportSurvival
+#print axioms Invocation.ExportSurvival.survives
+#print axioms Invocation.acquireBuffer_exportSurvival
+#print axioms Invocation.releaseBufferToken_exportSurvival
+#print axioms Invocation.releaseBufferToken_cell_survives
+#print axioms Invocation.releaseOne_exportSurvival
 
 end Zjson.CPython

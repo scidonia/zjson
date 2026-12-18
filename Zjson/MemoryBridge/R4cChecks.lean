@@ -71,11 +71,11 @@ def r4cObligations : List R4bObligation :=
   , ⟨"R4c-FF-1", "inputBuffer", "proved",
       "ShippedFaultFreedom.inputCell_not_freeable / staticEmpty_not_freeable / docView_success_span_readable / docView_release_once / fusedBoundary_span_readable / fusedBoundary_fault_free / imageOps_c3_bridge / imageOps_fusedBoundary_fault_free / releaseOneAll_no_double_release / bytesSink_cleanup_release_once: loads boundary preserves cells and non-freeability, gives only readable spans, releases each acquired buffer borrow once; the concrete imageOps satisfies InputOps.Admissible and its definitionally equivalent C3StrengthenedPostClauses clause list (N4-FF1/N4-FF2 retain the residual bytes/Unicode pointer wall; N4-FF3 is closed by BufferTokenProvenance under the unique-token contract precondition)"⟩
   , ⟨"R4c-PAYLOAD-1", "inputBuffer", "proved",
-      "RawPayloadBridge: PayloadSource, Mem.ofRawPayload, WF, concrete bytearray query contracts, memoryview getBuffer acquisition with descriptor and fresh token, and exact single-record token release under the unique-token contract precondition; BufferProtocolChecks supplies the concrete bytearray/memoryview/length/refusal/release/mutability/resize/last-reference witnesses"⟩
+      "RawPayloadBridge: PayloadSource, Mem.ofRawPayload, WF, concrete bytearray query contracts, descriptor-aware memoryview getBuffer acquisition with derived canonical pointer rawRepr, cell-image release correspondence under active-export survival, and exact single-record token release under the unique-token contract precondition; BufferProtocolChecks supplies the concrete bytearray/memoryview/length/refusal/release/mutability/resize/last-reference/ExportSurvival witnesses"⟩
   , ⟨"R4c-WALL-1", "dictOwnership", "proved",
       "closed by R4c-DICT-3: dictReplace, duplicate-key pair and the MultiSafe loop frame composition are proved; concrete iteration-to-frame instantiation remains caller-supplied exactly as in DictRefs Safe and is not asserted for a concrete heap-content loop"⟩
-  , ⟨"R4c-WALL-2", "inputBuffer", "external",
-      "RawPayloadBridge.rawPayloadResidualWalls (2) remains exact: lastReferenceRelease, with C3Model.releaseOne_erases_cell_wall contrasted with rawPayload_release_preserves_cell (rawPayload_release_contract remains a parallel conjunction with no image-to-invocation heap correspondence); arbitraryC3Pointer, because C3Model.getBufferPostOk_realization returns Ptr.objPtr id while the CPython post returns d.ptr = bufferPtrRepr d.dataOwner d.offset, RawPayloadBridge.rawPayload_getBuffer_realization assumes hptr rather than deriving it, arbitraryC3Pointer_witness exhibits differing encodings for view 10 over owner 9 at offset 1, and R4bChecks.witness_c3_payload_bridge resolves that concrete descriptor. The former arbitraryC3Token row is closed: objectGetBuffer and bufferRelease require the unique-token ledger precondition and BufferTokenProvenance proves acquisition preserves it and release removes exactly the one matching record while preserving the ledger; arbitraryC3Token_witness remains the duplicate-token counterexample excluded by that precondition. The two earlier rows remain closed: bytearray/memoryview constructors and exact BufferLength (C3Model.Mem.ofInvocationBuffers / C3Model.payload_BufferLength / Zjson.CPython.BufferLength_exact), and exact bytearray and buffer acquisition C3 contracts (C3Walls.byteArrayAsString_raw_exact / byteArraySize_exact / objectGetBuffer_raw_len_exact)"⟩
+  , ⟨"R4c-WALL-2", "inputBuffer", "proved",
+      "rawPayloadResidualWalls is empty. lastReferenceRelease is closed by Invocation.ExportSurvival in C3Model.ImageInvariant, rawPayload_release_contract with RawPayloadCellImage, rawPayloadCellImage_cells and ofInvocationBuffers_releaseBufferToken_eq (release preserves the view cell under active-export survival; C3Model.releaseOne_erases_cell_wall remains a counterexample outside ImageInvariant); arbitraryC3Pointer is closed by Ptr.bufferPtr/Ptr.rawRepr_bufferPtr, C3Model.getBufferPostOk_realization deriving Ptr.rawRepr acq.ptr = d.ptr, and RawPayloadBridge.rawPayload_getBuffer_realization; R4bChecks.witness_c3_payload_bridge and witness_imageOpsWith_memoryView_slice instantiate the descriptor. arbitraryC3Token remains closed by the unique-token contract precondition and BufferTokenProvenance; the two earlier rows remain closed (Mem.ofInvocationBuffers / payload_BufferLength / BufferLength_exact and C3Walls exact bytearray/buffer contracts)"⟩
   , ⟨"R4c-WALL-3", "sourceWalls", "wall",
       "BuilderSourceWalls.builderInputWalls reduced from 47 to 40 by the seven BuilderSourceContracts rows, to 36 by the four RefcountLane rows, to 30 by the six builder source contracts, to 21 by the nine UnicodeSourceContracts/FusedControlContracts rows (newAsciiString, newUnicodeKnown, newUnicodeFromCodes, Fused.init, Fused.cacheUsable, Fused.begin, Fused.beginArray, Fused.buildList, Fused.buildDict), to 18 by FusedCacheContracts (Fused.findKey, Fused.rememberKey, Fused.keyCache), to 12 by JsonExtSourceContracts (Py_buffer, raiseFusedFailure, isSubtype, docView, fusedLoads, zigolean_fused_materialize), to 7 by FusedDomContracts (Fused.ensure, Fused.pushBuilt, Fused.reserve, Fused.pushCached, Fused.push), to 5 by FusedDomEndContracts and FusedDomDeinitContracts (Fused.end, Fused.deinit), and to 2 by BuilderByteSourceContracts (newBigInt, newFloatLexeme, newUtf8String); FusedExtSourceContracts records a conditional contract for zigolean_tiny_materialize without discharging its row; KeyCache and zigolean_tiny_materialize remain among the 2-row manifest for aggregate layout or extern forms; builderInputWallZ0Features records required features for the remaining 2 rows"⟩
   , ⟨"R4c-SRC-4", "sourceClosure", "proved",
@@ -85,7 +85,7 @@ def r4cObligations : List R4bObligation :=
   , ⟨"R4c-SRC-6", "sourceClosure", "proved",
       "FusedDomEndContracts.Fused_end_contract and FusedDomDeinitContracts.Fused_deinit_contract pin the Fused.end, soft-build, deinit, freeSlice and Scratch.deinit slices and close Fused.end and Fused.deinit with source-branch denotations, ownership/lifetime contracts and non-vacuity witnesses; KeyCache remains an exact wall because its plain-struct aggregate layout and pointer fields are not source-derived"⟩
   , ⟨"R4c-WALL-4", "sourceWalls", "wall",
-      "builderInputWalls retains 2 rows: KeyCache, zigolean_tiny_materialize; BuilderByteSourceContracts closes newBigInt, newFloatLexeme and newUtf8String with exact source pins, source-level byte contracts and concrete M1-backed witnesses; rawPayloadResidualWalls remains 2 exact interfaces (lastReferenceRelease, arbitraryC3Pointer) while arbitraryC3Token is closed by the unique-token contract and BufferTokenProvenance; the shipped tiny-builder body has no residual parser-manifest row, so the extern row stays walled"⟩ ]
+      "builderInputWalls retains 2 rows: KeyCache, zigolean_tiny_materialize; BuilderByteSourceContracts closes newBigInt, newFloatLexeme and newUtf8String with exact source pins, source-level byte contracts and concrete M1-backed witnesses; rawPayloadResidualWalls is empty (lastReferenceRelease and arbitraryC3Pointer closed, arbitraryC3Token closed by the unique-token contract and BufferTokenProvenance); the shipped tiny-builder body has no residual parser-manifest row, so the extern row stays walled"⟩ ]
 
 theorem r4cObligation_ids_distinct :
     (r4cObligations.map (fun o => o.id)).Nodup := by decide
@@ -179,15 +179,107 @@ theorem witness_builder_source_contracts :
   refine ⟨by decide, builderInputWallZ0Features_count, ?_⟩
   exact builderInputWallZ0Features_cover
 
+@[reducible] def rawReleaseWitnessHeap : Heap :=
+  sampleHeap ++
+    [(9, { obj := .byteArray ⟨[0x61, 0x62, 0x63, 0x64]⟩, refcnt := 2,
+           immortal := false })]
+
+@[reducible] def rawReleaseWitnessDescriptor : BufferDescriptor :=
+  { dataOwner := 9, offset := 0, ptr := bufferPtrRepr 9 0, len := 4,
+    readonly := false, contiguous := true }
+
+@[reducible] def rawReleaseWitnessExport : BufferExport :=
+  { token := 7, viewObj := 9, descriptor := rawReleaseWitnessDescriptor,
+    flags := PyBUF_CONTIG_RO }
+
+@[reducible] def rawReleaseWitnessInvocation : Invocation :=
+  { heap := rawReleaseWitnessHeap, owned := [9], borrowed := [], err := none,
+    buffers := [rawReleaseWitnessExport] }
+
+@[reducible] def rawReleaseWitnessPayload : PayloadSource :=
+  { extent := 4, byte := fun i =>
+      (⟨[0x61, 0x62, 0x63, 0x64]⟩ : PyByteArray).data[i]?.getD 0 }
+
+theorem witness_rawPayload_release_image :
+    let s := rawReleaseWitnessInvocation
+    let views : List ObjId := [9]
+    let s' := s.releaseBufferToken 7
+    let views' := views.removeFirstOwned 9
+    ∃ mInv' : Mem,
+      sampleReleaseBuffer (Mem.ofRawPayload 9 rawReleaseWitnessPayload 0 1)
+        (rawPayloadPtr 9) = some (Mem.ofRawPayload 9 rawReleaseWitnessPayload 0 0) ∧
+      (imageOps (fun _ => .byteArray)).releaseBuffer
+        (Mem.ofInvocationBuffers s views) (Ptr.objPtr 9) = some mInv' ∧
+      mInv' = Mem.ofInvocationBuffers s' views' ∧
+      mInv'.cells 9 = some (rawPayloadCell rawReleaseWitnessPayload 0 0) ∧
+      s'.heap.lookup 9 ≠ none ∧
+      ImageInvariant sampleSingletons s' views' ∧
+      Invocation.ExportSurvival s' ∧
+      s'.buffers = [] := by
+  dsimp only
+  let s := rawReleaseWitnessInvocation
+  let views : List ObjId := [9]
+  have hraw : RawPayloadCellImage s views 9 rawReleaseWitnessPayload 0 1 := by
+    refine ⟨{ obj := .byteArray ⟨[0x61, 0x62, 0x63, 0x64]⟩, refcnt := 2,
+              immortal := false }, ?_, ?_, ?_, ?_, ?_⟩
+    · show s.heap.lookup 9 = some _
+      rfl
+    · rfl
+    · intro i
+      rfl
+    · decide
+    · decide
+  have hms : Invocation.MultiSafe sampleSingletons s := by decide
+  have hvc : ViewCorrespondence s views := by
+    intro id
+    by_cases h : id = 9
+    · subst h
+      decide
+    · have h9 : ¬ (9 : ObjId) = id := fun hh => h hh.symm
+      simp [views, rawReleaseWitnessInvocation, List.occurs, h9]
+  have hnd : s.tokensNodup := by decide
+  have hsurv : Invocation.ExportSurvival s := by
+    intro b hb
+    simp only [s, rawReleaseWitnessInvocation, List.mem_singleton] at hb
+    subst hb
+    refine ⟨{ obj := .byteArray ⟨[0x61, 0x62, 0x63, 0x64]⟩, refcnt := 2,
+              immortal := false }, ?_, ?_⟩
+    · show s.heap.lookup 9 = some _
+      rfl
+    · right
+      decide
+  have himg : ImageInvariant sampleSingletons s views :=
+    ⟨hms, hvc, hnd, hsurv⟩
+  have htok : lookupBufferToken s 7 = some rawReleaseWitnessExport := by
+    simp [s, rawReleaseWitnessInvocation, rawReleaseWitnessExport,
+      lookupBufferToken, lookupBufferTokenList]
+  have hview : rawReleaseWitnessExport.viewObj = 9 := rfl
+  have hown : rawReleaseWitnessExport.viewObj ∈ s.owned := by decide
+  have herr : rawReleaseWitnessExport.viewObj ∉ s.errRefs := by
+    simp [s, rawReleaseWitnessInvocation, Invocation.errRefs]
+  have hbor : (1 : Nat) ≠ 0 := by decide
+  have hnonneg : (0 : Int) ≤ 7 := by decide
+  obtain ⟨mInv', hrawRel, hrel, hmInvEq, hcells, hlookNe, himgTok, _hpre,
+    _hpost, _hnd', _hunique, _hbnot, _hbufs, _hpres, _howned, _hocc⟩ :=
+    rawPayload_release_contract (S := sampleSingletons) (E := pinnedEnv)
+      (s := s) (views := views) (id := 9) (pl := rawReleaseWitnessPayload)
+      (refs := 0) (borrows := 1) (tok := 7) (b := rawReleaseWitnessExport)
+      (kindOf := fun _ => .byteArray) himg hraw hview hnonneg htok hown herr hbor
+  have hbuffersEmpty : (s.releaseBufferToken 7).buffers = [] := by
+    simp [s, rawReleaseWitnessInvocation, Invocation.releaseBufferToken,
+      lookupBufferToken, lookupBufferTokenList, rawReleaseWitnessExport]
+  exact ⟨mInv', hrawRel, hrel, hmInvEq, hcells, hlookNe, himgTok,
+    himgTok.2.2.2, hbuffersEmpty⟩
+
 theorem witness_raw_payload_bridge :
-    rawPayloadResidualWalls.length = 2 ∧
+    rawPayloadResidualWalls.length = 0 ∧
       (Mem.ofRawPayload 9 witnessRawPayloadSource 1 1).WF ∧
       sampleSpanRead (Mem.ofRawPayload 9 witnessRawPayloadSource 1 1)
         (rawPayloadPtr 9) = some (rawPayloadPtr 9, 4) ∧
       sampleReleaseBuffer (Mem.ofRawPayload 9 witnessRawPayloadSource 1 1)
         (rawPayloadPtr 9) =
         some (Mem.ofRawPayload 9 witnessRawPayloadSource 1 0) := by
-  refine ⟨by decide, ?_⟩
+  refine ⟨rawPayloadResidualWalls_length, ?_⟩
   have h := witness_rawPayload_four
   exact ⟨h.1, h.2.2.1, h.2.2.2.2⟩
 
@@ -718,9 +810,17 @@ theorem witness_dictSourceLoop_fail_multiSafe_closed :
 #print axioms rawPayload_byteArray_realization
 #print axioms rawPayload_getBuffer_realization
 #print axioms rawPayload_release_step
+#print axioms RawPayloadCellImage
+#print axioms rawPayloadCellImage_cells
 #print axioms rawPayload_release_contract
+#print axioms rawReleaseWitnessHeap
+#print axioms rawReleaseWitnessDescriptor
+#print axioms rawReleaseWitnessExport
+#print axioms rawReleaseWitnessInvocation
+#print axioms rawReleaseWitnessPayload
+#print axioms witness_rawPayload_release_image
 #print axioms rawPayloadResidualWalls
-#print axioms rawPayloadResidualWalls_nonempty
+#print axioms rawPayloadResidualWalls_length
 #print axioms arbitraryC3Pointer_witness
 #print axioms arbitraryC3Token_witness
 #print axioms witness_rawPayload_four

@@ -295,7 +295,7 @@ theorem Py_buffer_contract {ops : InputOps} (hops : ops.Admissible)
     (PyBuffer.ofAcquire_fields o acq).2.2, ?_, ?_⟩
   · intro i hnonneg hi
     have hspan := hBufSpan m o acq hk hget hnonneg
-    exact hspan.2.2.2 i hi
+    exact hspan.2.2 i hi
   · exact hBufAfter m o acq hk hget
 
 /-! ## `sink.Outcome` and `raiseFusedFailure` -/

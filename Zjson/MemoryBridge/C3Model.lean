@@ -5,18 +5,24 @@ C3 post-state realization theorems over the shipped input path.
 `Mem.ofInvocationPayload` replaces the extent-1 / zero-byte image of
 `Mem.ofInvocation` with payload extents, initialized payload bytes, a
 multiplicity-aware refcount lower bound and an explicit active-view borrow
-ledger.  The module records the exact model gap for a last-reference release:
-`releaseOne` erases the heap cell while the source `releaseBuffer` decrements
-only the cell's borrow count.
+ledger.  `ImageInvariant` includes active-export survival
+(`Invocation.ExportSurvival`): an active export's view cell is immortal or has
+a reference margin above the owned occurrences, so token release preserves the
+cell while the source borrow decrement agrees with the image cell; the
+last-reference erasure remains a counterexample outside the invariant
+(`releaseOne_erases_cell_wall`).
 
 `Mem.ofInvocationBuffers` extends the image to concrete `.byteArray` payloads
 and heap-resolved `.memoryView` slices with active-export borrows;
 `byteArrayPostOk_realization`, `getBufferPostOk_realization` and
-`releaseBufferOnePostOk_realization` state the concrete C3 post realizations,
-and `releaseOne_erases_cell_wall` keeps the residual last-reference gap.  The
-memoryview realization returns `Ptr.objPtr id` while the CPython post returns
-`d.ptr = bufferPtrRepr d.dataOwner d.offset`; no faithful pointer equality is
-claimed for view slices (the residual `arbitraryC3Pointer` wall).
+`releaseBufferOnePostOk_realization` state the concrete C3 post realizations.
+The release realizations preserve the released view cell image under
+`Invocation.ExportSurvival`, discharge the token through
+`releaseBufferToken`, and expose the surviving cell image.
+The memoryview realization returns the descriptor-aware
+`Ptr.bufferPtr d.dataOwner d.offset` and derives
+`Ptr.rawRepr acq.ptr = d.ptr = bufferPtrRepr d.dataOwner d.offset`
+(`Ptr.rawRepr_bufferPtr`).
 -/
 import Zjson.MemoryBridge.InputBuffer
 import Zjson.MemoryBridge.BufferTokenProvenance
@@ -127,6 +133,103 @@ def Invocation.payloadByteOf (s : Invocation) (id : ObjId) (e : HeapObject)
 def Invocation.payloadInitOf (s : Invocation) (id : ObjId) (e : HeapObject)
     (i : Nat) : Bool :=
   decide (i < s.payloadExtentOf id e)
+
+/-- A resolved descriptor names a base `bytes`/`byteArray` cell covering the
+slice extent, with the accumulated offset and canonical pointer. -/
+theorem Invocation.bufferDescriptorAux_base {s : Invocation} :
+    ∀ (fuel : Nat) {o : ObjId} {d : BufferDescriptor},
+      s.bufferDescriptorAux fuel o = some d →
+      ∃ e : HeapObject,
+        s.heap.lookup d.dataOwner = some e ∧
+        ((∃ b : Bytes, e.obj = .bytes b) ∨
+         (∃ ba : PyByteArray, e.obj = .byteArray ba)) ∧
+        0 ≤ d.len ∧
+        d.offset + d.len.toNat ≤ s.payloadExtentOf d.dataOwner e ∧
+        d.ptr = bufferPtrRepr d.dataOwner d.offset := by
+  intro fuel
+  induction fuel with
+  | zero =>
+      intro o d h
+      simp only [Invocation.bufferDescriptorAux] at h
+      cases h
+  | succ fuel ih =>
+      intro o d h
+      cases hl : s.heap.lookup o with
+      | none =>
+          simp only [Invocation.bufferDescriptorAux, hl] at h
+          cases h
+      | some c =>
+          cases hc : c.obj with
+          | bytes b =>
+              have hsome : s.bufferDescriptorAux (fuel + 1) o =
+                  some ({ dataOwner := o, offset := 0,
+                          ptr := bufferPtrRepr o 0,
+                          len := (b.size : Int), readonly := true,
+                          contiguous := true } : BufferDescriptor) := by
+                simp only [Invocation.bufferDescriptorAux, hl, hc]
+              rw [hsome] at h
+              have hd := Option.some.inj h
+              cases hd
+              refine ⟨c, hl, Or.inl ⟨b, hc⟩, ?_, ?_, ?_⟩
+              · exact Int.natCast_nonneg b.size
+              · show 0 + ((b.size : Int)).toNat ≤ s.payloadExtentOf o c
+                have hto : ((b.size : Int)).toNat = b.size := by simp
+                rw [hto]
+                have hext : s.payloadExtentOf o c = b.size := by
+                  simp only [Invocation.payloadExtentOf, hc]
+                rw [hext]
+                omega
+              · simp
+          | byteArray ba =>
+              have hsome : s.bufferDescriptorAux (fuel + 1) o =
+                  some ({ dataOwner := o, offset := 0,
+                          ptr := bufferPtrRepr o 0,
+                          len := (ba.data.length : Int), readonly := false,
+                          contiguous := true } : BufferDescriptor) := by
+                simp only [Invocation.bufferDescriptorAux, hl, hc]
+              rw [hsome] at h
+              have hd := Option.some.inj h
+              cases hd
+              refine ⟨c, hl, Or.inr ⟨ba, hc⟩, ?_, ?_, ?_⟩
+              · exact Int.natCast_nonneg ba.data.length
+              · show 0 + ((ba.data.length : Int)).toNat ≤ s.payloadExtentOf o c
+                have hto : ((ba.data.length : Int)).toNat = ba.data.length := by simp
+                rw [hto]
+                have hext : s.payloadExtentOf o c = ba.data.length := by
+                  simp only [Invocation.payloadExtentOf, hc]
+                rw [hext]
+                omega
+              · simp
+          | memoryView mv =>
+              simp only [Invocation.bufferDescriptorAux, hl, hc] at h
+              cases hr : s.bufferDescriptorAux fuel mv.exporter with
+              | none =>
+                  rw [hr] at h
+                  cases h
+              | some base =>
+                  rw [hr] at h
+                  dsimp only at h
+                  by_cases hb : mv.offset + mv.length ≤ base.len.toNat
+                  · rw [if_pos hb] at h
+                    have hd := Option.some.inj h
+                    obtain ⟨e, hlook, hkind, hlen0, hbound, hptr⟩ :=
+                      ih (o := mv.exporter) (d := base) hr
+                    cases hd
+                    refine ⟨e, hlook, hkind, ?_, ?_, ?_⟩
+                    · exact Int.natCast_nonneg mv.length
+                    · have hto : ((mv.length : Int)).toNat = mv.length := by simp
+                      rw [hto]
+                      show base.offset + mv.offset + mv.length ≤
+                        s.payloadExtentOf base.dataOwner e
+                      omega
+                    · simp
+                  · rw [if_neg hb] at h
+                    cases h
+          | _ =>
+              have hsome : s.bufferDescriptorAux (fuel + 1) o = none := by
+                simp only [Invocation.bufferDescriptorAux, hl, hc]
+              rw [hsome] at h
+              cases h
 
 end Zjson.CPython
 
@@ -416,13 +519,88 @@ private theorem acquire_payloadInitOf (s : Invocation) (o id : ObjId) (e : HeapO
 def Ptr.objPtr (id : ObjId) : Ptr :=
   ⟨⟨id, 0⟩, 0, 1, true, false⟩
 
+/-- A descriptor-aware C3 pointer naming a backing owner at an accumulated
+offset, width one, generation zero, const. -/
+def Ptr.bufferPtr (id : ObjId) (offset : Nat) : Ptr :=
+  { prov := { id := id, gen := 0 }, offset := offset, width := 1,
+    isConst := true, borrowed := false }
+
 /-- A fixed encoding of a pointer's provenance, offset and generation, used
 only to state the `.raw` results of the C3 contracts. -/
 def Ptr.rawRepr (p : Ptr) : Nat :=
   p.prov.id * 16777216 + p.offset * 256 + p.prov.gen * 2 +
     (if p.isConst then 1 else 0)
 
+theorem Ptr.rawRepr_bufferPtr (id : ObjId) (offset : Nat) :
+    Ptr.rawRepr (Ptr.bufferPtr id offset) = bufferPtrRepr id offset := by
+  simp [Ptr.rawRepr, Ptr.bufferPtr, bufferPtrRepr]
+
 end Zjson.Theory.ZigSubset.MemoryModel
+
+namespace Zjson.CPython
+
+open LeanLLVM.JSON
+open Zjson.Theory.ZigSubset.MemoryModel
+open Zjson.MemoryBridge
+
+theorem allInitB_payloadInit (s : Invocation) (id : ObjId) (e : HeapObject)
+    (refs borrows : Nat) :
+    ∀ (base n : Nat), base + n ≤ s.payloadExtentOf id e →
+      allInitB { gen := 0, extent := s.payloadExtentOf id e,
+                 bytes := s.payloadByteOf id e, init := s.payloadInitOf id e,
+                 refs := refs, borrows := borrows, owner := .cpython } base n = true := by
+  intro base n
+  induction n generalizing base with
+  | zero => intro _; rfl
+  | succ n ih =>
+      intro hle
+      simp only [allInitB]
+      have hbase : base < s.payloadExtentOf id e := by omega
+      have hinit : s.payloadInitOf id e base = true := by
+        unfold Invocation.payloadInitOf
+        simp [hbase]
+      change ((s.payloadInitOf id e) base &&
+        allInitB { gen := 0, extent := s.payloadExtentOf id e,
+                   bytes := s.payloadByteOf id e, init := s.payloadInitOf id e,
+                   refs := refs, borrows := borrows, owner := .cpython } (base + 1) n) = true
+      rw [hinit]
+      simp only [Bool.true_and]
+      exact ih (base + 1) (by omega)
+
+/-- A resolved descriptor's backing owner has a concrete payload image cell
+covering the slice extent, with the initialized bytes of the slice. -/
+theorem Invocation.bufferDescriptor_image_cell {s : Invocation}
+    {views : List ObjId} {o : ObjId} {d : BufferDescriptor}
+    (hd : s.bufferDescriptor? o = some d) :
+    ∃ e : HeapObject, s.heap.lookup d.dataOwner = some e ∧
+      ((∃ b : Bytes, e.obj = .bytes b) ∨
+       (∃ ba : PyByteArray, e.obj = .byteArray ba)) ∧
+      (Mem.ofInvocationBuffers s views).cells d.dataOwner =
+        some { gen := 0, extent := s.payloadExtentOf d.dataOwner e,
+               bytes := s.payloadByteOf d.dataOwner e,
+               init := s.payloadInitOf d.dataOwner e,
+               refs := s.referenceCountMulti d.dataOwner - views.occurs d.dataOwner,
+               borrows := views.occurs d.dataOwner, owner := .cpython } ∧
+      0 ≤ d.len ∧
+      d.offset + d.len.toNat ≤ s.payloadExtentOf d.dataOwner e ∧
+      allInitB { gen := 0, extent := s.payloadExtentOf d.dataOwner e,
+                 bytes := s.payloadByteOf d.dataOwner e,
+                 init := s.payloadInitOf d.dataOwner e,
+                 refs := s.referenceCountMulti d.dataOwner - views.occurs d.dataOwner,
+                 borrows := views.occurs d.dataOwner, owner := .cpython }
+        d.offset d.len.toNat = true ∧
+      d.ptr = bufferPtrRepr d.dataOwner d.offset := by
+  have hd' : s.bufferDescriptorAux (s.heap.length + 1) o = some d := hd
+  obtain ⟨e, hlook, hkind, hlen0, hbound, hptr⟩ :=
+    Invocation.bufferDescriptorAux_base (s.heap.length + 1) hd'
+  refine ⟨e, hlook, hkind, ?_, hlen0, hbound, ?_, hptr⟩
+  · exact ofInvocationBuffers_cells_some (s := s) (views := views)
+      (id := d.dataOwner) (e := e) hlook
+  · exact allInitB_payloadInit s d.dataOwner e
+      (s.referenceCountMulti d.dataOwner - views.occurs d.dataOwner)
+      (views.occurs d.dataOwner) d.offset d.len.toNat hbound
+
+end Zjson.CPython
 
 namespace Zjson.MemoryBridge
 
@@ -436,9 +614,11 @@ def ViewCorrespondence (s : Invocation) (views : List ObjId) : Prop :=
   ∀ id, views.occurs id ≤ s.owned.occurs id
 
 /-- The payload image invariant over a multiplicity-safe invocation, its
-active-view borrow ledger, and a unique-token export ledger. -/
+active-view borrow ledger, a unique-token export ledger, and active-export
+survival. -/
 def ImageInvariant (S : Singletons) (s : Invocation) (views : List ObjId) : Prop :=
-  Invocation.MultiSafe S s ∧ ViewCorrespondence s views ∧ s.tokensNodup
+  Invocation.MultiSafe S s ∧ ViewCorrespondence s views ∧
+    s.tokensNodup ∧ Invocation.ExportSurvival s
 
 /-- Payload extent lemmas for `bytes` objects. -/
 theorem payload_bytes_extent (bt : Bytes) :
@@ -490,9 +670,51 @@ theorem payload_BufferLength {s : Invocation} {id : ObjId} {e : HeapObject}
       rfl
   | _ => trivial
 
-/-- The input boundary built from the payload image: subtype dispatch by id,
-concrete span readers gated by kind, concrete buffer acquisition and release. -/
-def imageOps (kindOf : ObjId → InputKind) : InputOps :=
+/-- Descriptor-aware buffer acquisition: borrow the input cell and return its
+span, resolving the active descriptor to the backing owner's offset slice. -/
+def imageGetBuffer (descOf : ObjId → Option BufferDescriptor)
+    (m : Mem) (o : Ptr) : Except BufferFault BufferAcquire :=
+  if o.offset = 0 ∧ o.width = 1 ∧ o.isConst = true then
+    match m.cells o.prov.id with
+    | some c =>
+        if c.gen = o.prov.gen ∧ allInitB c 0 c.extent = true then
+          match descOf o.prov.id with
+          | none =>
+              .ok ⟨o, (c.extent : Int),
+                m.setCell o.prov.id (addBorrow c)⟩
+          | some d =>
+              if d.contiguous = true then
+                match m.cells d.dataOwner with
+                | some owner =>
+                    if owner.gen = 0 ∧ 0 ≤ d.len ∧
+                       d.offset + d.len.toNat ≤ owner.extent ∧
+                       allInitB owner d.offset d.len.toNat = true then
+                      .ok ⟨Ptr.bufferPtr d.dataOwner d.offset, d.len,
+                        m.setCell o.prov.id (addBorrow c)⟩
+                    else .error .other
+                | none => .error .other
+              else .error .nonContiguous
+        else .error .other
+    | none => .error .other
+  else .error .other
+
+/-- Without a descriptor, the descriptor-aware acquisition agrees with the
+concrete input-view acquisition. -/
+theorem imageGetBuffer_none_eq_sampleGetBuffer (m : Mem) (o : Ptr) :
+    imageGetBuffer (fun _ => none) m o = sampleGetBuffer m o := by
+  unfold imageGetBuffer sampleGetBuffer
+  by_cases hprop : o.offset = 0 ∧ o.width = 1 ∧ o.isConst = true
+  · rw [if_pos hprop, if_pos hprop]
+    cases hc : m.cells o.prov.id with
+    | none => rfl
+    | some c =>
+        dsimp only
+  · rw [if_neg hprop, if_neg hprop]
+
+/-- The input boundary built from the payload image, with an optional
+descriptor lookup for memoryview buffer acquisition. -/
+def imageOpsWith (kindOf : ObjId → InputKind)
+    (descOf : ObjId → Option BufferDescriptor) : InputOps :=
   { kind := fun p => kindOf p.prov.id
     unicodeUtf8 := fun m o =>
       if kindOf o.prov.id = .unicode then sampleSpanRead m o else none
@@ -501,8 +723,76 @@ def imageOps (kindOf : ObjId → InputKind) : InputOps :=
     byteArrayAsStringAndSize := fun m o =>
       if kindOf o.prov.id = .byteArray then sampleSpanRead m o else none
     getBuffer := fun m o =>
-      if kindOf o.prov.id = .memoryView then sampleGetBuffer m o else .error .other
+      if kindOf o.prov.id = .memoryView then
+        imageGetBuffer descOf m o
+      else .error .other
     releaseBuffer := sampleReleaseBuffer }
+
+/-- The input boundary without descriptor resolution (null descriptor lookup). -/
+def imageOps (kindOf : ObjId → InputKind) : InputOps :=
+  imageOpsWith kindOf (fun _ => none)
+
+private theorem imageGetBuffer_ok_shape {descOf : ObjId → Option BufferDescriptor}
+    {m : Mem} {o : Ptr} {acq : BufferAcquire}
+    (h : imageGetBuffer descOf m o = .ok acq) :
+    o.offset = 0 ∧ o.width = 1 ∧ o.isConst = true ∧
+      ∃ c : Cell, m.cells o.prov.id = some c ∧
+        c.gen = o.prov.gen ∧ allInitB c 0 c.extent = true ∧
+        acq.after = m.setCell o.prov.id (addBorrow c) ∧
+        ((descOf o.prov.id = none ∧ acq.ptr = o ∧ acq.len = (c.extent : Int)) ∨
+         ∃ d : BufferDescriptor,
+           descOf o.prov.id = some d ∧ d.contiguous = true ∧
+           ∃ owner : Cell, m.cells d.dataOwner = some owner ∧
+             owner.gen = 0 ∧ 0 ≤ d.len ∧
+             d.offset + d.len.toNat ≤ owner.extent ∧
+             allInitB owner d.offset d.len.toNat = true ∧
+             acq.ptr = Ptr.bufferPtr d.dataOwner d.offset ∧
+             acq.len = d.len) := by
+  unfold imageGetBuffer at h
+  by_cases hprop : o.offset = 0 ∧ o.width = 1 ∧ o.isConst = true
+  · rw [if_pos hprop] at h
+    cases hc : m.cells o.prov.id with
+    | none => simp [hc] at h
+    | some c =>
+        simp only [hc] at h
+        by_cases hcond : c.gen = o.prov.gen ∧ allInitB c 0 c.extent = true
+        · rw [if_pos hcond] at h
+          cases hd : descOf o.prov.id with
+          | none =>
+              simp only [hd] at h
+              have hacq : acq = ⟨o, (c.extent : Int),
+                  m.setCell o.prov.id (addBorrow c)⟩ := by
+                simpa using h.symm
+              exact ⟨hprop.1, hprop.2.1, hprop.2.2, c, rfl, hcond.1, hcond.2,
+                by rw [hacq], Or.inl ⟨rfl, by rw [hacq], by rw [hacq]⟩⟩
+          | some d =>
+              simp only [hd] at h
+              by_cases hcontig : d.contiguous = true
+              · rw [if_pos hcontig] at h
+                cases ho : m.cells d.dataOwner with
+                | none => simp [ho] at h
+                | some owner =>
+                    simp only [ho] at h
+                    by_cases hval : owner.gen = 0 ∧ 0 ≤ d.len ∧
+                        d.offset + d.len.toNat ≤ owner.extent ∧
+                        allInitB owner d.offset d.len.toNat = true
+                    · rw [if_pos hval] at h
+                      have hacq : acq = ⟨Ptr.bufferPtr d.dataOwner d.offset, d.len,
+                          m.setCell o.prov.id (addBorrow c)⟩ := by
+                        simpa using h.symm
+                      exact ⟨hprop.1, hprop.2.1, hprop.2.2, c, rfl, hcond.1,
+                        hcond.2, by rw [hacq],
+                        Or.inr ⟨d, rfl, hcontig, owner, ho, hval.1, hval.2.1,
+                          hval.2.2.1, hval.2.2.2, by rw [hacq],
+                          by rw [hacq]⟩⟩
+                    · rw [if_neg hval] at h
+                      simp at h
+              · rw [if_neg hcontig] at h
+                simp at h
+        · rw [if_neg hcond] at h
+          simp at h
+  · rw [if_neg hprop] at h
+    simp at h
 
 private theorem allInitB_of_forall {c : Cell} {base n : Nat}
     (h : ∀ k, k < n → c.init (base + k) = true) :
@@ -904,8 +1194,9 @@ private theorem ofInvocationBuffers_acquire_eq (s : Invocation) (views : List Ob
     exact (heapNextId_incRef s.heap id).symm
   · rfl
 
-theorem imageOps_admissible (kindOf : ObjId → InputKind) :
-    (imageOps kindOf).Admissible := by
+theorem imageOpsWith_admissible (kindOf : ObjId → InputKind)
+    (descOf : ObjId → Option BufferDescriptor) :
+    (imageOpsWith kindOf descOf).Admissible := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro m o p len hk hsome hnonneg
     change kindOf o.prov.id = .unicode at hk
@@ -931,19 +1222,91 @@ theorem imageOps_admissible (kindOf : ObjId → InputKind) :
   · intro m o acq hk hok hnonneg
     change kindOf o.prov.id = .memoryView at hk
     change (if kindOf o.prov.id = .memoryView then
-      sampleGetBuffer m o else .error .other) = .ok acq at hok
+      imageGetBuffer descOf m o else .error .other) = .ok acq at hok
     rw [if_pos hk] at hok
-    exact sampleGetBuffer_span hok hnonneg
+    obtain ⟨hoff, hwid, hconst, c, hcm, hgen, hall, hafter, hcases⟩ :=
+      imageGetBuffer_ok_shape hok
+    rcases hcases with
+      ⟨_, hptr, hlen⟩ |
+      ⟨d, _hd, _hcontig, owner, howner, hogen, _hlen0, hbound, hallD,
+        hptr, hlen⟩
+    · have hlenNat : acq.len.toNat = c.extent := by
+        rw [hlen]
+        simp
+      rw [hptr, hafter]
+      refine ⟨hwid, hconst, ?_⟩
+      intro i hi
+      have him : i < c.extent := by
+        rw [← hlenNat]
+        exact hi
+      refine ⟨addBorrow c, ?_, ?_, ?_, ?_⟩
+      · simp [Mem.setCell]
+      · simp [addBorrow, hgen]
+      · simp [addBorrow, hoff, hwid]
+        omega
+      · intro k hk
+        have hk0 : k = 0 := by omega
+        subst hk0
+        have heq : o.offset + i * o.width + 0 = i := by
+          rw [hoff, hwid]
+          omega
+        show (addBorrow c).init (o.offset + i * o.width + 0) = true
+        rw [heq]
+        simpa [addBorrow] using allInitB_sound hall i him
+    · have hlenNat : acq.len.toNat = d.len.toNat := by
+        rw [hlen]
+      rw [hptr, hafter]
+      refine ⟨rfl, rfl, ?_⟩
+      intro i hi
+      have hi' : i < d.len.toNat := by
+        rw [← hlenNat]
+        exact hi
+      by_cases heq : d.dataOwner = o.prov.id
+      · have hownerEq : owner = c := by
+          rw [heq] at howner
+          rw [hcm] at howner
+          exact (Option.some.inj howner).symm
+        refine ⟨addBorrow owner, ?_, ?_, ?_, ?_⟩
+        · rw [heq]
+          simp [Ptr.bufferPtr, Mem.setCell, hownerEq]
+        · simp [Ptr.bufferPtr, addBorrow, hogen]
+        · simp only [Ptr.bufferPtr, addBorrow, Nat.mul_one]
+          omega
+        · intro k hk
+          simp only [Ptr.bufferPtr] at hk
+          have hk0 : k = 0 := by omega
+          subst hk0
+          simp only [Ptr.bufferPtr, addBorrow, Nat.mul_one, Nat.add_zero]
+          exact allInitB_sound hallD i hi'
+      · refine ⟨owner, ?_, ?_, ?_, ?_⟩
+        · simp [Ptr.bufferPtr, Mem.setCell, heq]
+          exact howner
+        · simpa [Ptr.bufferPtr] using hogen
+        · simp only [Ptr.bufferPtr, Nat.mul_one]
+          omega
+        · intro k hk
+          simp only [Ptr.bufferPtr] at hk
+          have hk0 : k = 0 := by omega
+          subst hk0
+          simp only [Ptr.bufferPtr, Nat.mul_one, Nat.add_zero]
+          exact allInitB_sound hallD i hi'
   · intro m o acq hk hok
     change kindOf o.prov.id = .memoryView at hk
     change (if kindOf o.prov.id = .memoryView then
-      sampleGetBuffer m o else .error .other) = .ok acq at hok
+      imageGetBuffer descOf m o else .error .other) = .ok acq at hok
     rw [if_pos hk] at hok
-    exact sampleGetBuffer_contract hok
+    obtain ⟨_, _, _, c, hcm, hgen, _, hafter, _⟩ := imageGetBuffer_ok_shape hok
+    exact ⟨c, hcm, hgen, hafter⟩
   · intro m tok m' h
+    change sampleReleaseBuffer m tok = some m' at h
     exact sampleReleaseBuffer_contract h
   · intro m tok c hc hgen hbor
+    change ∃ m' : Mem, sampleReleaseBuffer m tok = some m'
     exact sampleReleaseBuffer_exists hc hgen hbor
+
+theorem imageOps_admissible (kindOf : ObjId → InputKind) :
+    (imageOps kindOf).Admissible :=
+  imageOpsWith_admissible kindOf (fun _ => none)
 
 theorem unicodePostOk_realization {S : Singletons} {E : Env} {s : Invocation}
     {views : List ObjId} {id : ObjId} {e : HeapObject} {st : PyStr}
@@ -989,7 +1352,7 @@ theorem unicodePostOk_realization {S : Singletons} {E : Env} {s : Invocation}
   · have hop : (imageOps kindOf).unicodeUtf8 (Mem.ofInvocationPayload s views)
         (Ptr.objPtr id) =
         sampleSpanRead (Mem.ofInvocationPayload s views) (Ptr.objPtr id) := by
-      simp [imageOps, Ptr.objPtr, hkind]
+      simp [imageOps, imageOpsWith, Ptr.objPtr, hkind]
     rw [hop, hspan']
   · unfold unicodeAsUTF8AndSize
     exact ⟨st, ⟨e, hcell, hstr⟩, hscalar⟩
@@ -1038,7 +1401,7 @@ theorem bytesPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
   · have hop : (imageOps kindOf).bytesAsStringAndSize (Mem.ofInvocationPayload s views)
         (Ptr.objPtr id) =
         sampleSpanRead (Mem.ofInvocationPayload s views) (Ptr.objPtr id) := by
-      simp [imageOps, Ptr.objPtr, hkind]
+      simp [imageOps, imageOpsWith, Ptr.objPtr, hkind]
     rw [hop, hspan']
   · unfold bytesAsStringAndSize
     exact ⟨bt, ⟨e, hcell, hbytes⟩⟩
@@ -1082,7 +1445,7 @@ theorem byteArrayPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
   · have hop : (imageOps kindOf).byteArrayAsStringAndSize
         (Mem.ofInvocationBuffers s views) (Ptr.objPtr id) =
         sampleSpanRead (Mem.ofInvocationBuffers s views) (Ptr.objPtr id) := by
-      simp [imageOps, Ptr.objPtr, hkind]
+      simp [imageOps, imageOpsWith, Ptr.objPtr, hkind]
     rw [hop, hspan]
   · unfold byteArrayAsString
     exact ⟨ba, ⟨e, hcell, hba⟩⟩
@@ -1094,10 +1457,10 @@ theorem byteArrayPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
     exact ⟨ba, ⟨e, hcell, hba⟩, rfl, rfl, rfl⟩
 
 /-- The memoryview `PyObject_GetBuffer` post realization over the payload
-image.  The image acquisition pointer is `Ptr.objPtr id` while the CPython post
-returns `d.ptr = bufferPtrRepr d.dataOwner d.offset`; for a memoryview slice
-the two encodings need not agree and no equality between them is claimed (the
-residual `arbitraryC3Pointer` wall in `RawPayloadBridge`). -/
+image.  The descriptor-aware acquisition returns the backing owner's
+offset-carrying slice pointer, whose raw encoding equals the descriptor's
+canonical pointer `d.ptr = bufferPtrRepr d.dataOwner d.offset`, and acquires the
+export through `acquireBuffer` so active-export survival holds. -/
 theorem getBufferPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
     {views : List ObjId} {id : ObjId} {e : HeapObject} {mv : PyMemoryView}
     {d : BufferDescriptor} {tok : Nat}
@@ -1112,20 +1475,22 @@ theorem getBufferPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
     (htok : lookupBufferToken s tok = none) :
     let m := Mem.ofInvocationBuffers s views
     let p := Ptr.objPtr id
+    let s' := s.acquireBuffer id tok PyBUF_CONTIG_RO d
     ∃ acq : BufferAcquire,
-      (imageOps kindOf).getBuffer m p = .ok acq ∧
-        acq.ptr = p ∧ acq.len = (mv.length : Int) ∧
-        acq.after = Mem.ofInvocationBuffers (s.acquire id) (id :: views) ∧
-        ImageInvariant S (s.acquire id) (id :: views) ∧
-        (objectGetBuffer E).postOk s
-          [.obj (some id), .num (tok : Int), .num (PyBUF_CONTIG_RO : Int)]
-          (.int 0) [.num (d.ptr : Int), .num d.len]
-          (s.acquireBuffer id tok PyBUF_CONTIG_RO d) ∧
-        d.len = (mv.length : Int) ∧
-        d.ptr = bufferPtrRepr d.dataOwner d.offset ∧
-        (objectGetBuffer E).pre s
-          [.obj (some id), .num (tok : Int), .num (PyBUF_CONTIG_RO : Int)] ∧
-        (s.acquireBuffer id tok PyBUF_CONTIG_RO d).tokensNodup := by
+      (imageOpsWith kindOf (fun o => s.bufferDescriptor? o)).getBuffer m p = .ok acq ∧
+      (acq.ptr = Ptr.bufferPtr d.dataOwner d.offset ∧
+       Ptr.rawRepr acq.ptr = d.ptr) ∧
+      acq.len = (mv.length : Int) ∧
+      acq.after = Mem.ofInvocationBuffers (s.acquire id) (id :: views) ∧
+      ImageInvariant S s' (id :: views) ∧
+      (objectGetBuffer E).postOk s
+        [.obj (some id), .num (tok : Int), .num (PyBUF_CONTIG_RO : Int)]
+        (.int 0) [.num (d.ptr : Int), .num d.len] s' ∧
+      d.len = (mv.length : Int) ∧
+      d.ptr = bufferPtrRepr d.dataOwner d.offset ∧
+      (objectGetBuffer E).pre s
+        [.obj (some id), .num (tok : Int), .num (PyBUF_CONTIG_RO : Int)] ∧
+      s'.tokensNodup := by
   dsimp only
   let cell : Cell :=
     { gen := 0, extent := s.payloadExtentOf id e, bytes := s.payloadByteOf id e,
@@ -1134,17 +1499,10 @@ theorem getBufferPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
       borrows := views.occurs id, owner := .cpython }
   have hcellm : (Mem.ofInvocationBuffers s views).cells id = some cell :=
     ofInvocationBuffers_cells_some hcell
-  have hext : cell.extent = mv.length := by
-    simp [cell, hmv, Invocation.payloadExtentOf]
   have hall : allInitB cell 0 cell.extent = true := by
     apply allInitB_of_forall
     intro k hk
     simp [cell, Invocation.payloadInitOf, hk]
-  have hspan : sampleGetBuffer (Mem.ofInvocationBuffers s views) (Ptr.objPtr id) =
-      .ok ⟨Ptr.objPtr id, (mv.length : Int),
-        (Mem.ofInvocationBuffers s views).setCell id (addBorrow cell)⟩ := by
-    have h := sampleGetBuffer_objPtr hcellm rfl hall
-    simpa [hext] using h
   have hafter : (Mem.ofInvocationBuffers s views).setCell id (addBorrow cell) =
       Mem.ofInvocationBuffers (s.acquire id) (id :: views) :=
     ofInvocationBuffers_acquire_eq s views id e hcell
@@ -1152,9 +1510,50 @@ theorem getBufferPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
     unfold Heap.live
     rw [hcell]
     rfl
-  have himg' : ImageInvariant S (s.acquire id) (id :: views) := by
-    refine ⟨Invocation.acquire_multiSafe hinv.1 hlive, ?_, ?_⟩
+  have hd' : s.bufferDescriptorAux (s.heap.length + 1) id = some d := hd
+  obtain ⟨_, _, _, hdEq⟩ :=
+    Invocation.bufferDescriptorAux_memoryView_some (fuel := s.heap.length) hcell hmv hd'
+  have hlen : d.len = (mv.length : Int) := by rw [hdEq]
+  have hptr : d.ptr = bufferPtrRepr d.dataOwner d.offset := by rw [hdEq]
+  obtain ⟨_, _, _, hdcells, hdlen0, hdbound, hdall, _⟩ :=
+    Invocation.bufferDescriptor_image_cell (s := s) (views := views) hd
+  have hgetImage : imageGetBuffer (fun o => s.bufferDescriptor? o)
+      (Mem.ofInvocationBuffers s views) (Ptr.objPtr id) =
+      .ok ⟨Ptr.bufferPtr d.dataOwner d.offset, d.len,
+        (Mem.ofInvocationBuffers s views).setCell id (addBorrow cell)⟩ := by
+    unfold imageGetBuffer Ptr.objPtr
+    dsimp only
+    rw [if_pos ⟨rfl, rfl, rfl⟩]
+    rw [hcellm]
+    dsimp only
+    rw [if_pos ⟨rfl, hall⟩]
+    rw [hd]
+    dsimp only
+    rw [if_pos hcontig]
+    rw [hdcells]
+    dsimp only
+    rw [if_pos ⟨rfl, hdlen0, hdbound, hdall⟩]
+  have hget : (imageOpsWith kindOf (fun o => s.bufferDescriptor? o)).getBuffer
+      (Mem.ofInvocationBuffers s views) (Ptr.objPtr id) =
+      .ok ⟨Ptr.bufferPtr d.dataOwner d.offset, d.len,
+        Mem.ofInvocationBuffers (s.acquire id) (id :: views)⟩ := by
+    unfold imageOpsWith
+    dsimp only
+    change (if kindOf id = .memoryView then
+      imageGetBuffer (fun o => s.bufferDescriptor? o)
+        (Mem.ofInvocationBuffers s views) (Ptr.objPtr id)
+      else .error .other) = _
+    rw [if_pos hkind, hgetImage, hafter]
+  have hms' : Invocation.MultiSafe S
+      (s.acquireBuffer id tok PyBUF_CONTIG_RO d) := by
+    change Invocation.MultiSafe S (s.acquire id)
+    exact Invocation.acquire_multiSafe hinv.1 hlive
+  have himg' : ImageInvariant S
+      (s.acquireBuffer id tok PyBUF_CONTIG_RO d) (id :: views) := by
+    refine ⟨hms', ?_, ?_, ?_⟩
     · intro j
+      change (id :: views).occurs j ≤
+        (s.acquireBuffer id tok PyBUF_CONTIG_RO d).owned.occurs j
       change (id :: views).occurs j ≤ (id :: s.owned).occurs j
       by_cases hji : j = id
       · subst hji
@@ -1180,33 +1579,29 @@ theorem getBufferPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
           rw [if_neg hidj, Nat.zero_add]
         rw [hviewCons, hownCons]
         exact hinv.2.1 j
-    · simpa [Invocation.acquire] using hinv.2.2
-  have hd' : s.bufferDescriptorAux (s.heap.length + 1) id = some d := hd
-  obtain ⟨base, hbase, hb, hdEq⟩ :=
-    Invocation.bufferDescriptorAux_memoryView_some (fuel := s.heap.length) hcell hmv hd'
-  have hlen : d.len = (mv.length : Int) := by rw [hdEq]
-  have hptr : d.ptr = bufferPtrRepr d.dataOwner d.offset := by rw [hdEq]
+    · exact acquireBuffer_preserves_tokensNodup (s := s) (o := id) (tok := tok)
+        (flags := PyBUF_CONTIG_RO) (d := d) hinv.2.2.1 htok
+    · exact Invocation.acquireBuffer_exportSurvival (S := S)
+        hinv.1 hinv.2.2.2 hlive hnotown
   have htokNat : ((tok : Int)).toNat = tok := by simp
   have hflagsNat : ((PyBUF_CONTIG_RO : Int)).toNat = PyBUF_CONTIG_RO := by decide
-  refine ⟨⟨Ptr.objPtr id, (mv.length : Int),
+  refine ⟨⟨Ptr.bufferPtr d.dataOwner d.offset, d.len,
       Mem.ofInvocationBuffers (s.acquire id) (id :: views)⟩,
-    ?_, rfl, rfl, rfl, himg', ?_, hlen, hptr, ?_, ?_⟩
-  · have hop : (imageOps kindOf).getBuffer (Mem.ofInvocationBuffers s views)
-        (Ptr.objPtr id) =
-        sampleGetBuffer (Mem.ofInvocationBuffers s views) (Ptr.objPtr id) := by
-      simp [imageOps, Ptr.objPtr, hkind]
-    rw [hop, hspan, hafter]
+    ?_, ⟨rfl, ?_⟩, hlen, rfl, himg', ?_, hlen, hptr, ?_, ?_⟩
+  · exact hget
+  · show Ptr.rawRepr (Ptr.bufferPtr d.dataOwner d.offset) = d.ptr
+    rw [hptr, Ptr.rawRepr_bufferPtr]
   · unfold objectGetBuffer
     refine ⟨Int.natCast_nonneg tok, rfl, d, hd, hcontig, rfl, rfl, ?_⟩
     show s.acquireBuffer id ((tok : Int)).toNat ((PyBUF_CONTIG_RO : Int)).toNat d =
       s.acquireBuffer id tok PyBUF_CONTIG_RO d
     rw [htokNat, hflagsNat]
   · unfold objectGetBuffer
-    refine ⟨Int.natCast_nonneg tok, hinv.2.2, hlive, hnotown, rfl, ?_⟩
+    refine ⟨Int.natCast_nonneg tok, hinv.2.2.1, hlive, hnotown, rfl, ?_⟩
     rw [htokNat]
     exact htok
   · exact acquireBuffer_preserves_tokensNodup (s := s) (o := id) (tok := tok)
-      (flags := PyBUF_CONTIG_RO) (d := d) hinv.2.2 htok
+      (flags := PyBUF_CONTIG_RO) (d := d) hinv.2.2.1 htok
 
 /-- A non-contiguous memoryview is refused with the exact `BufferError` class
 and a state change confined to the error slot. -/
@@ -1364,6 +1759,249 @@ private theorem ofInvocationPayload_release_eq {s : Invocation} {views : List Ob
     rw [htheap, heapNextId_dropEdge_survive hcell hsurv]
   · rfl
 
+private theorem bufferDescriptor_eq_of_heap_maps {s t : Invocation}
+    (hlen : t.heap.length = s.heap.length)
+    (hmap : ∀ x, (t.heap.lookup x).map (fun e => e.obj) =
+                   (s.heap.lookup x).map (fun e => e.obj))
+    (x : ObjId) :
+    t.bufferDescriptor? x = s.bufferDescriptor? x := by
+  unfold Invocation.bufferDescriptor?
+  rw [hlen]
+  exact bufferDescriptorAux_sameObjs (s1 := t) (s2 := s) hmap
+    (s.heap.length + 1) x
+
+private theorem payloadByteOf_eq_of_heap_maps {s t : Invocation}
+    (hlen : t.heap.length = s.heap.length)
+    (hmap : ∀ x, (t.heap.lookup x).map (fun e => e.obj) =
+                   (s.heap.lookup x).map (fun e => e.obj))
+    (id : ObjId) (e : HeapObject) :
+    t.payloadByteOf id e = s.payloadByteOf id e := by
+  funext i
+  unfold Invocation.payloadByteOf
+  cases ho : e.obj with
+  | memoryView mv =>
+      rw [bufferDescriptor_eq_of_heap_maps hlen hmap id]
+      cases hd : s.bufferDescriptor? id with
+      | none => simp [hd]
+      | some d =>
+          simp only [hd]
+          cases hl : s.heap.lookup d.dataOwner with
+          | none =>
+              have hm := hmap d.dataOwner
+              rw [hl] at hm
+              cases ht : t.heap.lookup d.dataOwner with
+              | none => simp [ht]
+              | some e' => simp [ht] at hm
+          | some owner =>
+              have hm := hmap d.dataOwner
+              rw [hl] at hm
+              cases ht : t.heap.lookup d.dataOwner with
+              | none => simp [ht] at hm
+              | some owner' =>
+                  rw [ht] at hm
+                  simp only [hl, Option.map_some, Option.some.injEq] at hm
+                  show owner'.obj.payloadByte (d.offset + i) =
+                    owner.obj.payloadByte (d.offset + i)
+                  rw [hm]
+  | _ => rfl
+
+/-- Releasing an active export through its token leaves the buffer image equal
+to decrementing one borrow on the released view cell, because active-export
+survival keeps the cell live and preserves its object. -/
+theorem ofInvocationBuffers_releaseBufferToken_eq {s : Invocation}
+    {views : List ObjId} {id : ObjId} {e : HeapObject}
+    {tok : Nat} {b : BufferExport}
+    (hcell : s.heap.lookup id = some e)
+    (htok : lookupBufferToken s tok = some b)
+    (hview : b.viewObj = id)
+    (hviewsMem : id ∈ views) (hownedMem : id ∈ s.owned)
+    (hcorr : views.occurs id ≤ s.owned.occurs id)
+    (hsurv : e.immortal = true ∨ 2 ≤ e.refcnt) :
+    (Mem.ofInvocationBuffers s views).setCell id
+        (subBorrow ⟨0, s.payloadExtentOf id e, s.payloadByteOf id e,
+          s.payloadInitOf id e, s.referenceCountMulti id - views.occurs id,
+          views.occurs id, .cpython⟩) =
+      Mem.ofInvocationBuffers (s.releaseBufferToken tok)
+        (views.removeFirstOwned id) := by
+  let cellOld : Cell :=
+    { gen := 0, extent := s.payloadExtentOf id e,
+      bytes := s.payloadByteOf id e, init := s.payloadInitOf id e,
+      refs := s.referenceCountMulti id - views.occurs id,
+      borrows := views.occurs id, owner := .cpython }
+  let t : Invocation := s.releaseBufferToken tok
+  let views' : List ObjId := views.removeFirstOwned id
+  obtain ⟨e', hlookDrop, hobj'⟩ := Heap.lookup_dropEdge_survive hcell hsurv
+  have htHeap : t.heap = s.heap.dropEdge id := by
+    dsimp only [t]
+    rw [releaseBufferToken_heap htok, hview]
+  have htOwned : t.owned = s.owned.removeFirstOwned id := by
+    dsimp only [t]
+    rw [releaseBufferToken_owned htok, hview]
+  have hlook_t : t.heap.lookup id = some e' := by
+    rw [htHeap]
+    exact hlookDrop
+  have hoccViews' : views'.occurs id = views.occurs id - 1 := by
+    simpa [views'] using
+      List.occurs_removeFirstOwned (l := views) (o := id) hviewsMem
+  have hviewsPos : 0 < views.occurs id := List.occurs_pos_of_mem hviewsMem
+  have hmultRel : t.multiplicity id = s.multiplicity id - 1 := by
+    rw [Invocation.multiplicity_eq_occurs t id,
+      Invocation.multiplicity_eq_occurs s id, htOwned]
+    exact List.occurs_removeFirstOwned (l := s.owned) (o := id) hownedMem
+  have hedgeRel : t.heap.edgeCount id = s.heap.edgeCount id := by
+    rw [htHeap]
+    exact Heap.edgeCount_dropEdge_survive hcell hsurv id
+  have hrcRel : t.referenceCountMulti id = s.referenceCountMulti id - 1 := by
+    unfold Invocation.referenceCountMulti
+    rw [hedgeRel, hmultRel]
+    have hpos : 0 < s.multiplicity id := by
+      rw [Invocation.multiplicity_eq_occurs]
+      exact List.occurs_pos_of_mem hownedMem
+    omega
+  have hviewsLeRc : views.occurs id ≤ s.referenceCountMulti id := by
+    unfold Invocation.referenceCountMulti
+    rw [Invocation.multiplicity_eq_occurs s id]
+    omega
+  have hlenDrop : (s.heap.dropEdge id).length = s.heap.length := by
+    unfold Heap.dropEdge
+    rw [hcell]
+    dsimp only
+    by_cases himm : e.immortal = true
+    · rw [if_pos himm]
+    · have h2 : 2 ≤ e.refcnt := by
+        rcases hsurv with h | h
+        · exact absurd h himm
+        · exact h
+      have hle : ¬ e.refcnt ≤ 1 := by omega
+      rw [if_neg himm, if_neg hle]
+      unfold Heap.decRef
+      exact heap_length_modify s.heap id (fun e => { e with refcnt := e.refcnt - 1 })
+  have hlenT : t.heap.length = s.heap.length := by
+    rw [htHeap]
+    exact hlenDrop
+  have hmapObj : ∀ x, (t.heap.lookup x).map (fun e => e.obj) =
+      (s.heap.lookup x).map (fun e => e.obj) := by
+    intro x
+    rw [htHeap]
+    by_cases hxi : x = id
+    · subst hxi
+      rw [hlookDrop, hcell]
+      simp [hobj']
+    · rw [Heap.lookup_dropEdge_of_ne s.heap (o := id) (x := x) hxi]
+  have hext' : s.payloadExtentOf id e' = s.payloadExtentOf id e := by
+    simp only [Invocation.payloadExtentOf, hobj']
+  have hextT : t.payloadExtentOf id e' = s.payloadExtentOf id e := by
+    change s.payloadExtentOf id e' = s.payloadExtentOf id e
+    exact hext'
+  have hbyteObj : t.payloadByteOf id e' = t.payloadByteOf id e := by
+    unfold Invocation.payloadByteOf
+    rw [hobj']
+  have hbyteTS : t.payloadByteOf id e = s.payloadByteOf id e :=
+    payloadByteOf_eq_of_heap_maps hlenT hmapObj id e
+  have hinit' : t.payloadInitOf id e' = s.payloadInitOf id e := by
+    funext k
+    unfold Invocation.payloadInitOf
+    rw [hextT]
+  have hnewcell_eq : subBorrow cellOld =
+      { gen := 0, extent := t.payloadExtentOf id e', bytes := t.payloadByteOf id e',
+        init := t.payloadInitOf id e',
+        refs := t.referenceCountMulti id - views'.occurs id,
+        borrows := views'.occurs id, owner := .cpython } := by
+    unfold subBorrow
+    dsimp only [cellOld]
+    rw [Cell.mk.injEq]
+    refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, rfl⟩
+    · exact hextT.symm
+    · exact (hbyteObj.trans hbyteTS).symm
+    · exact hinit'.symm
+    · rw [hrcRel, hoccViews']
+      omega
+    · rw [hoccViews']
+  rw [Mem.mk.injEq]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · funext j
+    by_cases hji : j = id
+    · subst hji
+      have hleft : ((Mem.ofInvocationBuffers s views).setCell j
+          (subBorrow cellOld)).cells j = some (subBorrow cellOld) := by
+        simp [Mem.setCell]
+      rw [hleft]
+      have hright : (Mem.ofInvocationBuffers t views').cells j =
+          some { gen := 0, extent := t.payloadExtentOf j e',
+                 bytes := t.payloadByteOf j e', init := t.payloadInitOf j e',
+                 refs := t.referenceCountMulti j - views'.occurs j,
+                 borrows := views'.occurs j, owner := .cpython } :=
+        ofInvocationBuffers_cells_some (s := t) (views := views')
+          (id := j) (e := e') hlook_t
+      rw [hright]
+      simp only [Option.some.injEq]
+      exact hnewcell_eq
+    · have hset : ((Mem.ofInvocationBuffers s views).setCell id
+          (subBorrow cellOld)).cells j =
+          (Mem.ofInvocationBuffers s views).cells j := by
+        simp [Mem.setCell, hji]
+      rw [hset]
+      have hlookEq : t.heap.lookup j = s.heap.lookup j := by
+        rw [htHeap]
+        exact Heap.lookup_dropEdge_of_ne s.heap (o := id) (x := j) hji
+      have hrcj : t.referenceCountMulti j = s.referenceCountMulti j := by
+        have hmultj : t.multiplicity j = s.multiplicity j := by
+          rw [Invocation.multiplicity_eq_occurs t j,
+            Invocation.multiplicity_eq_occurs s j, htOwned]
+          exact List.occurs_removeFirstOwned_of_ne (l := s.owned) (o := id)
+            (x := j) hji
+        have hedgej : t.heap.edgeCount j = s.heap.edgeCount j := by
+          rw [htHeap]
+          exact Heap.edgeCount_dropEdge_survive hcell hsurv j
+        unfold Invocation.referenceCountMulti
+        rw [hedgej, hmultj]
+      have hoccjViews : views'.occurs j = views.occurs j := by
+        simpa [views'] using
+          List.occurs_removeFirstOwned_of_ne (l := views) (o := id) (x := j) hji
+      cases hlj : s.heap.lookup j with
+      | none =>
+          have hlookj_t : t.heap.lookup j = none := by rw [hlookEq, hlj]
+          have hright : (Mem.ofInvocationBuffers t views').cells j = none := by
+            unfold Mem.ofInvocationBuffers
+            dsimp only
+            rw [hlookj_t]
+            rfl
+          rw [hright]
+          unfold Mem.ofInvocationBuffers
+          dsimp only
+          rw [hlj]
+          rfl
+      | some ej =>
+          have hlookj_t : t.heap.lookup j = some ej := by rw [hlookEq, hlj]
+          have hleft_cells : (Mem.ofInvocationBuffers s views).cells j =
+              some { gen := 0, extent := s.payloadExtentOf j ej,
+                     bytes := s.payloadByteOf j ej, init := s.payloadInitOf j ej,
+                     refs := s.referenceCountMulti j - views.occurs j,
+                     borrows := views.occurs j, owner := .cpython } :=
+            ofInvocationBuffers_cells_some (s := s) (views := views)
+              (id := j) (e := ej) hlj
+          have hright_cells : (Mem.ofInvocationBuffers t views').cells j =
+              some { gen := 0, extent := t.payloadExtentOf j ej,
+                     bytes := t.payloadByteOf j ej, init := t.payloadInitOf j ej,
+                     refs := t.referenceCountMulti j - views'.occurs j,
+                     borrows := views'.occurs j, owner := .cpython } :=
+            ofInvocationBuffers_cells_some (s := t) (views := views')
+              (id := j) (e := ej) hlookj_t
+          rw [hleft_cells, hright_cells]
+          simp only [Option.some.injEq]
+          rw [Cell.mk.injEq]
+          refine ⟨rfl, rfl, ?_, rfl, ?_, ?_, rfl⟩
+          · have hb := payloadByteOf_eq_of_heap_maps hlenT hmapObj j ej
+            exact hb.symm
+          · rw [hrcj, hoccjViews]
+          · rw [hoccjViews]
+  · funext j
+    rfl
+  · have htheap : t.heap = s.heap.dropEdge id := htHeap
+    simp only [Mem.setCell, Mem.ofInvocationBuffers]
+    rw [htheap, heapNextId_dropEdge_survive hcell hsurv]
+  · rfl
+
 private theorem releaseBuffer_realization_core {S : Singletons}
     {s : Invocation} {views : List ObjId} {id : ObjId} {e : HeapObject}
     (kindOf : ObjId → InputKind)
@@ -1412,12 +2050,13 @@ private theorem releaseBuffer_realization_core {S : Singletons}
         List.occurs_removeFirstOwned_of_ne (l := s.owned) (o := id) (x := j) hji]
       exact hinv.2.1 j
   refine ⟨Mem.ofInvocationPayload (s.releaseOne id) (views.removeFirstOwned id),
-    ?_, rfl, ⟨hmultiRel, hcorr', ?_⟩⟩
+    ?_, rfl, ⟨hmultiRel, hcorr', ?_, ?_⟩⟩
   · have hop : (imageOps kindOf).releaseBuffer (Mem.ofInvocationPayload s views)
         (Ptr.objPtr id) =
         sampleReleaseBuffer (Mem.ofInvocationPayload s views) (Ptr.objPtr id) := rfl
     rw [hop, hsample, himgEq]
-  · simpa [Invocation.releaseOne] using hinv.2.2
+  · simpa [Invocation.releaseOne] using hinv.2.2.1
+  · exact Invocation.releaseOne_exportSurvival hinv.2.2.2 hmemOwn
 
 theorem releaseBufferPostOk_realization_oneView {S : Singletons} {E : Env}
     {s : Invocation} {views : List ObjId} {id : ObjId} {e : HeapObject}
@@ -1429,14 +2068,17 @@ theorem releaseBufferPostOk_realization_oneView {S : Singletons} {E : Env}
     (howned : s.owned.occurs id = 1)
     (herr : id ∉ s.errRefs) (hnonneg : 0 ≤ tok)
     (htok : lookupBufferToken s tok.toNat = some b)
-    (hview : b.viewObj = id)
-    (hsurv : e.immortal = true ∨ 2 ≤ e.refcnt) :
+    (hview : b.viewObj = id) :
     let m := Mem.ofInvocationPayload s views
     let p := Ptr.objPtr id
     ∃ m' : Mem,
       (imageOps kindOf).releaseBuffer m p = some m' ∧
         m' = Mem.ofInvocationPayload (s.releaseBufferToken tok.toNat)
           (views.removeFirstOwned id) ∧
+        m'.cells id = some (subBorrow
+          ⟨0, e.obj.payloadExtent, e.obj.payloadByte, e.obj.payloadInit,
+            s.referenceCountMulti id - views.occurs id, views.occurs id,
+            .cpython⟩) ∧
         ImageInvariant S (s.releaseBufferToken tok.toNat)
           (views.removeFirstOwned id) ∧
         (bufferRelease E).postOk s [.num tok] .null []
@@ -1448,34 +2090,56 @@ theorem releaseBufferPostOk_realization_oneView {S : Singletons} {E : Env}
         (s.releaseBufferToken tok.toNat).buffers =
           s.buffers.filter (fun x => decide (x.token ≠ tok.toNat)) := by
   dsimp only
-  obtain ⟨m', hrel, hm', himg⟩ :=
-    releaseBuffer_realization_core kindOf hinv hcell (by omega) herr hsurv
+  have hviewsPos : 0 < views.occurs id := by omega
+  have hmemViews : id ∈ views := list_mem_of_occurs_pos_c3 hviewsPos
   have hmemOwn : id ∈ s.owned := by
     apply list_mem_of_occurs_pos_c3
     omega
   have hownB : b.viewObj ∈ s.owned := by rw [hview]; exact hmemOwn
   have herrB : b.viewObj ∉ s.errRefs := by rw [hview]; exact herr
+  have hbMem : b ∈ s.buffers := (lookupBufferToken_mem htok).1
+  obtain ⟨c, hlook, hsurvB⟩ :=
+    Invocation.ExportSurvival.survives hinv.2.2.2 hbMem hownB
+  have hsurv : e.immortal = true ∨ 2 ≤ e.refcnt := by
+    rw [hview] at hlook
+    rw [hcell] at hlook
+    have hce : c = e := (Option.some.inj hlook).symm
+    rw [hce] at hsurvB
+    exact hsurvB
+  obtain ⟨m', hrel, hm', himg⟩ :=
+    releaseBuffer_realization_core kindOf hinv hcell (by omega) herr hsurv
   have hmemRel : Mem.ofInvocationPayload (s.releaseBufferToken tok.toNat)
         (views.removeFirstOwned id) =
       Mem.ofInvocationPayload (s.releaseOne id) (views.removeFirstOwned id) := by
     unfold Mem.ofInvocationPayload Invocation.referenceCountMulti Invocation.multiplicity
       Invocation.releaseOne
     simp only [releaseBufferToken_heap htok, releaseBufferToken_owned htok, hview]
+  have hmTok : m' = Mem.ofInvocationPayload (s.releaseBufferToken tok.toNat)
+      (views.removeFirstOwned id) := by
+    rw [hm']
+    exact hmemRel.symm
+  have hcellEq : m'.cells id = some (subBorrow
+      ⟨0, e.obj.payloadExtent, e.obj.payloadByte, e.obj.payloadInit,
+        s.referenceCountMulti id - views.occurs id, views.occurs id,
+        .cpython⟩) := by
+    have hcorr : views.occurs id ≤ s.owned.occurs id := hinv.2.1 id
+    rw [hm', ← ofInvocationPayload_release_eq hcell hmemViews hmemOwn hcorr hsurv]
+    simp [Mem.setCell]
   have himgTok : ImageInvariant S (s.releaseBufferToken tok.toNat)
       (views.removeFirstOwned id) := by
-    refine ⟨releaseBufferToken_multiSafe hinv.1 htok hownB herrB, ?_, ?_⟩
+    refine ⟨releaseBufferToken_multiSafe hinv.1 htok hownB herrB, ?_, ?_, ?_⟩
     · intro j
       have hvc := himg.2.1 j
       rw [releaseBufferToken_owned htok, hview]
       exact hvc
-    · exact releaseBufferToken_preserves_tokensNodup hinv.2.2
+    · exact releaseBufferToken_preserves_tokensNodup hinv.2.2.1
+    · exact Invocation.releaseBufferToken_exportSurvival hinv.2.2.2 htok hownB
   have hpreR : (bufferRelease E).pre s [.num tok] := by
     unfold bufferRelease
-    exact ⟨hnonneg, hinv.2.2, b, htok, hownB, herrB⟩
-  have hex := bufferRelease_exact_single_record hinv.2.2 htok hownB
-  refine ⟨m', hrel, ?_, himgTok, ?_, hpreR, himgTok.2.2, hex.1, hex.2.2.1,
-    hex.2.2.2.1⟩
-  · rw [hm', hmemRel]
+    exact ⟨hnonneg, hinv.2.2.1, b, htok, hownB, herrB⟩
+  have hex := bufferRelease_exact_single_record hinv.2.2.1 htok hownB
+  refine ⟨m', hrel, hmTok, hcellEq, himgTok, ?_, hpreR, himgTok.2.2.1,
+    hex.1, hex.2.2.1, hex.2.2.2.1⟩
   · unfold bufferRelease
     exact ⟨hnonneg, b, htok, hownB, herrB, rfl, rfl, rfl⟩
 
@@ -1488,14 +2152,17 @@ theorem releaseBufferOnePostOk_realization {S : Singletons} {E : Env}
     (hviews : 1 ≤ views.occurs id)
     (herr : id ∉ s.errRefs) (hnonneg : 0 ≤ tok)
     (htok : lookupBufferToken s tok.toNat = some b)
-    (hview : b.viewObj = id)
-    (hsurv : e.immortal = true ∨ 2 ≤ e.refcnt) :
+    (hview : b.viewObj = id) :
     let m := Mem.ofInvocationPayload s views
     let p := Ptr.objPtr id
     ∃ m' : Mem,
       (imageOps kindOf).releaseBuffer m p = some m' ∧
         m' = Mem.ofInvocationPayload (s.releaseBufferToken tok.toNat)
           (views.removeFirstOwned id) ∧
+        m'.cells id = some (subBorrow
+          ⟨0, e.obj.payloadExtent, e.obj.payloadByte, e.obj.payloadInit,
+            s.referenceCountMulti id - views.occurs id, views.occurs id,
+            .cpython⟩) ∧
         ImageInvariant S (s.releaseBufferToken tok.toNat)
           (views.removeFirstOwned id) ∧
         (bufferReleaseOne E).postOk s [.num tok] .null []
@@ -1507,34 +2174,55 @@ theorem releaseBufferOnePostOk_realization {S : Singletons} {E : Env}
         (s.releaseBufferToken tok.toNat).buffers =
           s.buffers.filter (fun x => decide (x.token ≠ tok.toNat)) := by
   dsimp only
-  obtain ⟨m', hrel, hm', himg⟩ :=
-    releaseBuffer_realization_core kindOf hinv hcell hviews herr hsurv
+  have hviewsPos : 0 < views.occurs id := by omega
+  have hmemViews : id ∈ views := list_mem_of_occurs_pos_c3 hviewsPos
   have hcorr : views.occurs id ≤ s.owned.occurs id := hinv.2.1 id
   have hownedPos : 0 < s.owned.occurs id := by omega
   have hmemOwn : id ∈ s.owned := list_mem_of_occurs_pos_c3 hownedPos
   have hownB : b.viewObj ∈ s.owned := by rw [hview]; exact hmemOwn
   have herrB : b.viewObj ∉ s.errRefs := by rw [hview]; exact herr
+  have hbMem : b ∈ s.buffers := (lookupBufferToken_mem htok).1
+  obtain ⟨c, hlook, hsurvB⟩ :=
+    Invocation.ExportSurvival.survives hinv.2.2.2 hbMem hownB
+  have hsurv : e.immortal = true ∨ 2 ≤ e.refcnt := by
+    rw [hview] at hlook
+    rw [hcell] at hlook
+    have hce : c = e := (Option.some.inj hlook).symm
+    rw [hce] at hsurvB
+    exact hsurvB
+  obtain ⟨m', hrel, hm', himg⟩ :=
+    releaseBuffer_realization_core kindOf hinv hcell hviews herr hsurv
   have hmemRel : Mem.ofInvocationPayload (s.releaseBufferToken tok.toNat)
         (views.removeFirstOwned id) =
       Mem.ofInvocationPayload (s.releaseOne id) (views.removeFirstOwned id) := by
     unfold Mem.ofInvocationPayload Invocation.referenceCountMulti Invocation.multiplicity
       Invocation.releaseOne
     simp only [releaseBufferToken_heap htok, releaseBufferToken_owned htok, hview]
+  have hmTok : m' = Mem.ofInvocationPayload (s.releaseBufferToken tok.toNat)
+      (views.removeFirstOwned id) := by
+    rw [hm']
+    exact hmemRel.symm
+  have hcellEq : m'.cells id = some (subBorrow
+      ⟨0, e.obj.payloadExtent, e.obj.payloadByte, e.obj.payloadInit,
+        s.referenceCountMulti id - views.occurs id, views.occurs id,
+        .cpython⟩) := by
+    rw [hm', ← ofInvocationPayload_release_eq hcell hmemViews hmemOwn hcorr hsurv]
+    simp [Mem.setCell]
   have himgTok : ImageInvariant S (s.releaseBufferToken tok.toNat)
       (views.removeFirstOwned id) := by
-    refine ⟨releaseBufferToken_multiSafe hinv.1 htok hownB herrB, ?_, ?_⟩
+    refine ⟨releaseBufferToken_multiSafe hinv.1 htok hownB herrB, ?_, ?_, ?_⟩
     · intro j
       have hvc := himg.2.1 j
       rw [releaseBufferToken_owned htok, hview]
       exact hvc
-    · exact releaseBufferToken_preserves_tokensNodup hinv.2.2
+    · exact releaseBufferToken_preserves_tokensNodup hinv.2.2.1
+    · exact Invocation.releaseBufferToken_exportSurvival hinv.2.2.2 htok hownB
   have hpreR : (bufferReleaseOne E).pre s [.num tok] := by
     unfold bufferReleaseOne
-    exact ⟨hnonneg, hinv.2.2, b, htok, hownB, herrB⟩
-  have hex := bufferRelease_exact_single_record hinv.2.2 htok hownB
-  refine ⟨m', hrel, ?_, himgTok, ?_, hpreR, himgTok.2.2, hex.1, hex.2.2.1,
-    hex.2.2.2.1⟩
-  · rw [hm', hmemRel]
+    exact ⟨hnonneg, hinv.2.2.1, b, htok, hownB, herrB⟩
+  have hex := bufferRelease_exact_single_record hinv.2.2.1 htok hownB
+  refine ⟨m', hrel, hmTok, hcellEq, himgTok, ?_, hpreR, himgTok.2.2.1,
+    hex.1, hex.2.2.1, hex.2.2.2.1⟩
   · unfold bufferReleaseOne
     exact ⟨hnonneg, b, htok, hownB, herrB, rfl, rfl, rfl⟩
 

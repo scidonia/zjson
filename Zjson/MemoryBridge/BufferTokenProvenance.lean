@@ -14,10 +14,10 @@ The unique-token caller precondition is carried by both C3 contracts
 (`Invocation.tokensNodup` in `objectGetBuffer.pre` and `bufferRelease.pre`):
 acquisition preserves token uniqueness, and a successful `PyBuffer_Release` of
 a token removes exactly its one ledger record and preserves uniqueness.  This
-closes the `arbitraryC3Token` boundary row in `RawPayloadBridge`;
-`lastReferenceRelease` and `arbitraryC3Pointer` remain there.  The
-duplicate-token invocation witness remains as evidence that the uniqueness
-precondition is necessary. -/
+closes the `arbitraryC3Token` boundary row in `RawPayloadBridge`; the
+`lastReferenceRelease` and `arbitraryC3Pointer` rows are also closed there, so
+`rawPayloadResidualWalls` is empty.  The duplicate-token invocation witness
+remains as evidence that the uniqueness precondition is necessary. -/
 import Zjson.MemoryBridge.C3Walls
 import Zjson.CPython.BufferProtocolChecks
 import Zjson.CPython.MultiRelease

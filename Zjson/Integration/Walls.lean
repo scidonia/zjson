@@ -14,14 +14,15 @@ The package records four independent groups:
   Z0 source-closure `wallRows` (13 rows,
   `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:48,87`);
 * builder/input and memory boundary: `builderInputWalls` (2 rows,
-  `Zjson/MemoryBridge/BuilderSourceWalls.lean:69,131`), the raw-payload
-  residual list (2 rows, `Zjson/MemoryBridge/RawPayloadBridge.lean:329,332`),
-  the named memory/input counterexample walls in
-  `Zjson/MemoryBridge/{BoundaryWalls,ParserFrameWall}.lean` and
-  `C3Model.releaseOne_erases_cell_wall` (the C3 bytearray and buffer-acquisition
-  clauses are exact in `C3Walls`, the release contract requires a unique-token
-  ledger and removes exactly one record, and the residual raw/C3 list keeps
-  `lastReferenceRelease` and `arbitraryC3Pointer`);
+  `Zjson/MemoryBridge/BuilderSourceWalls.lean:69,131`); the raw-payload
+  residual list is empty (its former `lastReferenceRelease` and
+  `arbitraryC3Pointer` rows are closed by active-export survival and the
+  descriptor-aware pointer realization), and the named memory/input
+  counterexample walls remain in
+  `Zjson/MemoryBridge/{BoundaryWalls,ParserFrameWall}.lean` with
+  `C3Model.releaseOne_erases_cell_wall` (the C3 bytearray and
+  buffer-acquisition clauses are exact in `C3Walls`, and the release contract
+  requires a unique-token ledger and removes exactly one record);
 * encoder closure: `r8Walls` (1 row,
   `Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean:118,134`) and
   `floatRealizationGaps` (4 rows,
@@ -88,26 +89,20 @@ def wallLines : List WallLine :=
     ⟨"builder-input", "builderInputWalls_count",
       "Zjson/MemoryBridge/BuilderSourceWalls.lean", 131,
       "builder/input wall manifest cardinality 2"⟩,
-    ⟨"raw-payload", "rawPayloadResidualWalls",
-      "Zjson/MemoryBridge/RawPayloadBridge.lean", 329,
-      "2 residual raw-payload CPython boundary walls (lastReferenceRelease, arbitraryC3Pointer)"⟩,
-    ⟨"raw-payload", "rawPayload_release_preserves_cell",
-      "Zjson/MemoryBridge/RawPayloadBridge.lean", 377,
-      "raw-payload release preserves the cell while C3 releaseOne erases it"⟩,
     ⟨"memory-input", "parserAdmissible_not_automatic",
-      "Zjson/MemoryBridge/BoundaryWalls.lean", 30,
+      "Zjson/MemoryBridge/BoundaryWalls.lean", 31,
       "ParserAdmissible is not entailed by an input boundary"⟩,
     ⟨"memory-input", "bytesAsStringAndSize_raw_arbitrary",
-      "Zjson/MemoryBridge/BoundaryWalls.lean", 45,
+      "Zjson/MemoryBridge/BoundaryWalls.lean", 46,
       "C3 PyBytes_AsStringAndSize post admits arbitrary raw pointer"⟩,
     ⟨"memory-input", "unicodeAsUTF8AndSize_raw_arbitrary",
-      "Zjson/MemoryBridge/BoundaryWalls.lean", 55,
+      "Zjson/MemoryBridge/BoundaryWalls.lean", 56,
       "C3 PyUnicode_AsUTF8AndSize post admits arbitrary raw pointer"⟩,
     ⟨"memory-input", "inputOps_admissible_wall",
-      "Zjson/MemoryBridge/BoundaryWalls.lean", 69,
+      "Zjson/MemoryBridge/BoundaryWalls.lean", 70,
       "InputOps.Admissible is not entailed by the C3/C7 posts"⟩,
     ⟨"memory-input", "releaseOne_erases_cell_wall",
-      "Zjson/MemoryBridge/C3Model.lean", 1543,
+      "Zjson/MemoryBridge/C3Model.lean", 2231,
       "the C3 last-reference release erases the invocation cell"⟩,
     ⟨"memory-input", "inputOps_admissible_not_entail_parserAdmissible",
       "Zjson/MemoryBridge/ParserFrameWall.lean", 32,
@@ -140,10 +135,10 @@ def wallLines : List WallLine :=
       "Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean", 342,
       "float realization gap cardinality 4"⟩,
     ⟨"memory-register", "obligations_not_all_unproved",
-      "Zjson/MemoryBridge/Register.lean", 176,
+      "Zjson/MemoryBridge/Register.lean", 177,
       "memory bridge obligation register is not all proved"⟩,
     ⟨"memory-register", "northStar_not_complete",
-      "Zjson/MemoryBridge/Register.lean", 286,
+      "Zjson/MemoryBridge/Register.lean", 287,
       "M2/M3/M4 are not closed in the bridge register"⟩,
     ⟨"external", "externalBoundary",
       "Zjson/CPython/Private.lean", 784,
@@ -155,7 +150,7 @@ def wallLines : List WallLine :=
       "Zjson/CPython/Private.lean", 797,
       "the raw model hash does not agree with the runtime Py_hash_t"⟩ ]
 
-theorem wallLines_length : wallLines.length = 28 := by decide
+theorem wallLines_length : wallLines.length = 26 := by decide
 
 theorem wallLines_lines_nonzero : wallLines.all (fun w => 0 < w.line) = true := by
   decide
@@ -181,19 +176,19 @@ def wallCounts : WallCounts :=
 theorem wallCounts_exact :
     wallCounts =
       { parserSource := 19, z0Source := 13, builderInput := 2,
-        encoderSource := 1, rawPayload := 2, floatGaps := 4 } := by
+        encoderSource := 1, rawPayload := 0, floatGaps := 4 } := by
   unfold wallCounts
   rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
     Zjson.Theory.ZigSubset.SourceClosure.wallRows_length,
     Zjson.MemoryBridge.builderInputWalls_count,
     Zjson.Theory.ZigSubset.Encoder.r8Walls_length,
-    Zjson.MemoryBridge.rawPayloadResidualWalls_nonempty,
+    Zjson.MemoryBridge.rawPayloadResidualWalls_length,
     Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps_length]
 
 theorem wallCounts_positive :
     0 < wallCounts.parserSource ∧ 0 < wallCounts.z0Source ∧
     0 < wallCounts.builderInput ∧ 0 < wallCounts.encoderSource ∧
-    0 < wallCounts.rawPayload ∧ 0 < wallCounts.floatGaps := by
+    0 < wallCounts.floatGaps := by
   rw [wallCounts_exact]
   decide
 
@@ -224,8 +219,8 @@ theorem cpython_externalBoundary_open_and_refuted :
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
     { parserSource := 19, z0Source := 13, builderInput := 2,
-      encoderSource := 1, rawPayload := 2, floatGaps := 4 }
-  lines_length : wallLines.length = 28
+      encoderSource := 1, rawPayload := 0, floatGaps := 4 }
+  lines_length : wallLines.length = 26
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
   memory_has_unproved_obligation :
     (Zjson.MemoryBridge.obligations.any

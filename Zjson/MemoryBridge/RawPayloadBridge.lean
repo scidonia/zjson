@@ -5,28 +5,29 @@ one-occurrence release contract.
 `C3Model.Mem.ofInvocationBuffers` carries concrete `bytearray` and
 heap-resolved `memoryview` payloads, `BufferLength` is exact
 (`BufferLength_exact`), and the bytearray and buffer-acquisition C3 contracts
-return exact descriptors and pointers.  Two former raw-payload residual rows
-are therefore closed: `pyObjectPayloadConstructor` and
-`bufferLengthExactness`.
+return exact descriptors and pointers.  The former raw-payload residual rows
+are all closed: `pyObjectPayloadConstructor`, `bufferLengthExactness`,
+`lastReferenceRelease` and `arbitraryC3Pointer`.
 
-Two residual walls remain.  `lastReferenceRelease` is the M1 release gap: the
-source `sampleReleaseBuffer` decrements only the cell's borrow count, while the
-CPython token model's `releaseBufferToken`/`releaseOne` erases a last-reference
-cell through `Heap.dropEdge`; `C3Model.releaseOne_erases_cell_wall` and
-`rawPayload_release_preserves_cell` witness the two incompatible transitions on
-the same concrete state, and closing this row requires rewriting the M1
-`Mem`/`Cell` release semantics and the image proofs that depend on them.
-`arbitraryC3Pointer` is the pointer-correspondence gap for memoryview slices:
-`C3Model.getBufferPostOk_realization` returns the image pointer `Ptr.objPtr id`
-while the CPython post returns `d.ptr = bufferPtrRepr d.dataOwner d.offset`, and
-`rawPayload_getBuffer_realization` assumes the equality `hptr` rather than
-deriving it; for a view backed by an exporter at a nonzero offset the two
-encodings differ (`arbitraryC3Pointer_witness`), so no faithful pointer
-correspondence is claimed.  The former `arbitraryC3Token` gap is closed by the
-unique-token caller precondition on `objectGetBuffer` and `bufferRelease`:
-`BufferTokenProvenance` proves acquisition preserves a unique ledger and
-release removes exactly one record while preserving it; the duplicate-token
-invocation remains a witness that the precondition is necessary.
+For `lastReferenceRelease`, `C3Model.ImageInvariant` carries active-export
+survival (`Invocation.ExportSurvival`); acquisition establishes it, token
+release preserves it, and an active export's view cell has immortality or a
+two-reference margin, so `rawPayload_release_contract` proves that the source
+borrow decrement and the token-model release agree on the cell image while the
+cell survives (`rawPayloadCellImage_cells`).  The separate counterexample
+`C3Model.releaseOne_erases_cell_wall` remains true outside `ImageInvariant`.
+
+For `arbitraryC3Pointer`, the image acquisition returns
+`Ptr.bufferPtr d.dataOwner d.offset`, whose raw encoding is derived equal to
+`d.ptr = bufferPtrRepr d.dataOwner d.offset`
+(`Ptr.rawRepr_bufferPtr`, `C3Model.getBufferPostOk_realization`,
+`rawPayload_getBuffer_realization`); the old differing-encoding witness is
+retained only as evidence for the two pointer constructors, not a wall.
+`arbitraryC3Token` remains closed by the unique-token caller precondition on
+`objectGetBuffer` and `bufferRelease`: `BufferTokenProvenance` proves
+acquisition preserves a unique ledger and release removes exactly one record
+while preserving it; the duplicate-token invocation remains a witness that the
+precondition is necessary.
 
 `PayloadSource` still names an explicit byte extent and byte lookup; the
 single-allocation `Mem.ofRawPayload` image installs that payload with the
@@ -187,7 +188,7 @@ theorem rawPayload_byteArray_realization {E : Env} {s : Invocation}
     have hop : (imageOps kind).byteArrayAsStringAndSize
         (Mem.ofRawPayload id pl refs borrows) (rawPayloadPtr id) =
         sampleSpanRead (Mem.ofRawPayload id pl refs borrows) (rawPayloadPtr id) := by
-      simp [imageOps, hkind, rawPayloadPtr, Ptr.objPtr]
+      simp [imageOps, imageOpsWith, hkind, rawPayloadPtr, Ptr.objPtr]
     rw [hop, h, hext]
   · unfold byteArrayAsString
     exact ⟨ba, ⟨c, hl, hc⟩⟩
@@ -198,62 +199,40 @@ theorem rawPayload_byteArray_realization {E : Env} {s : Invocation}
   · unfold byteArraySize
     exact ⟨ba, ⟨c, hl, hc⟩, rfl, rfl, rfl⟩
 
-/-- The memoryview `PyObject_GetBuffer` acquisition over a raw payload image,
-matched to a concrete `.memoryView` cell, its resolved descriptor and a fresh
-token, with `PyBUF_CONTIG_RO`.  The pointer equality `hptr` is assumed, not
-derived: the image pointer is `rawPayloadPtr id` while the resolved descriptor
-points into its backing owner at an accumulated offset, which is the residual
-`arbitraryC3Pointer` wall. -/
-theorem rawPayload_getBuffer_realization {E : Env} {s : Invocation}
-    {id : AllocId} {pl : PayloadSource} {refs borrows : Nat}
-    {c : HeapObject} {mv : PyMemoryView} {d : BufferDescriptor} {tok : Nat}
+/-- The memoryview `PyObject_GetBuffer` acquisition over the concrete
+invocation payload image with descriptor-aware operations.  The backing owner's
+offset-carrying pointer is returned and its raw encoding is derived to equal
+the descriptor's canonical pointer. -/
+theorem rawPayload_getBuffer_realization {S : Singletons} {E : Env}
+    {s : Invocation} {views : List ObjId} {id : ObjId} {e : HeapObject}
+    {mv : PyMemoryView} {d : BufferDescriptor} {tok : Nat}
     (kind : ObjId → InputKind)
-    (hl : s.heap.lookup id = some c) (hc : c.obj = .memoryView mv)
+    (hinv : ImageInvariant S s views)
+    (hcell : s.heap.lookup id = some e) (hmv : e.obj = .memoryView mv)
     (hd : s.bufferDescriptor? id = some d) (hcontig : d.contiguous = true)
-    (hptr : d.ptr = Ptr.rawRepr (rawPayloadPtr id))
-    (hlen : d.len = (pl.extent : Int))
-    (hlive : s.heap.live id = true)
     (hnotown : id ∉ s.owned)
     (htok : lookupBufferToken s tok = none)
-    (hnd : s.tokensNodup)
     (hkind : kind id = .memoryView) :
-    let m := Mem.ofRawPayload id pl refs borrows
-    let p := rawPayloadPtr id
+    let m := Mem.ofInvocationBuffers s views
+    let p := Ptr.objPtr id
     ∃ acq : BufferAcquire,
-      (imageOps kind).getBuffer m p = .ok acq ∧
-        acq.ptr = p ∧ acq.len = (pl.extent : Int) ∧
-        acq.after = m.setCell id (addBorrow (rawPayloadCell pl refs borrows)) ∧
-        (objectGetBuffer E).pre s
-          [.obj (some id), .num (tok : Int), .num (PyBUF_CONTIG_RO : Int)] ∧
-        d.ptr = Ptr.rawRepr p ∧ d.len = (pl.extent : Int) ∧
-        (objectGetBuffer E).postOk s
-          [.obj (some id), .num (tok : Int), .num (PyBUF_CONTIG_RO : Int)]
-          (.int 0) [.num (d.ptr : Int), .num d.len]
-          (s.acquireBuffer id tok PyBUF_CONTIG_RO d) ∧
-        (s.acquireBuffer id tok PyBUF_CONTIG_RO d).tokensNodup := by
+      (imageOpsWith kind (fun o => s.bufferDescriptor? o)).getBuffer m p = .ok acq ∧
+      acq.ptr = Ptr.bufferPtr d.dataOwner d.offset ∧
+      Ptr.rawRepr acq.ptr = d.ptr ∧
+      acq.len = (mv.length : Int) ∧
+      acq.after = Mem.ofInvocationBuffers (s.acquire id) (id :: views) ∧
+      (objectGetBuffer E).pre s
+        [.obj (some id), .num (tok : Int), .num (PyBUF_CONTIG_RO : Int)] ∧
+      (objectGetBuffer E).postOk s
+        [.obj (some id), .num (tok : Int), .num (PyBUF_CONTIG_RO : Int)]
+        (.int 0) [.num (d.ptr : Int), .num d.len]
+        (s.acquireBuffer id tok PyBUF_CONTIG_RO d) ∧
+      (s.acquireBuffer id tok PyBUF_CONTIG_RO d).tokensNodup := by
   dsimp only
-  refine ⟨⟨rawPayloadPtr id, (pl.extent : Int),
-      (Mem.ofRawPayload id pl refs borrows).setCell id
-        (addBorrow (rawPayloadCell pl refs borrows))⟩, ?_, rfl, rfl, rfl, ?_, hptr, hlen,
-        ?_, ?_⟩
-  · have h := sampleGetBuffer_rawPayload id pl refs borrows
-    have hop : (imageOps kind).getBuffer (Mem.ofRawPayload id pl refs borrows)
-        (rawPayloadPtr id) =
-        sampleGetBuffer (Mem.ofRawPayload id pl refs borrows) (rawPayloadPtr id) := by
-      simp [imageOps, hkind, rawPayloadPtr, Ptr.objPtr]
-    rw [hop, h]
-  · unfold objectGetBuffer
-    refine ⟨Int.natCast_nonneg tok, hnd, hlive, hnotown, rfl, ?_⟩
-    have htokNat : ((tok : Int)).toNat = tok := by simp
-    rw [htokNat]
-    exact htok
-  · unfold objectGetBuffer
-    refine ⟨Int.natCast_nonneg tok, rfl, d, hd, hcontig, rfl, rfl, ?_⟩
-    have htokNat : ((tok : Int)).toNat = tok := by simp
-    have hflagsNat : ((PyBUF_CONTIG_RO : Int)).toNat = PyBUF_CONTIG_RO := by decide
-    rw [htokNat, hflagsNat]
-  · exact acquireBuffer_preserves_tokensNodup (s := s) (o := id) (tok := tok)
-      (flags := PyBUF_CONTIG_RO) (d := d) hnd htok
+  obtain ⟨acq, hget, ⟨hptr, hraw⟩, hlen, hafter, _himg, hpost, _hdlen,
+    _hdptr, hpre, hnd⟩ :=
+    getBufferPostOk_realization kind hinv hcell hmv hd hcontig hkind hnotown htok
+  exact ⟨acq, hget, hptr, hraw, hlen, hafter, hpre, hpost, hnd⟩
 
 /-- One borrow is discharged from the raw payload cell. -/
 theorem rawPayload_release_step (id : AllocId) (pl : PayloadSource)
@@ -279,63 +258,201 @@ theorem rawPayload_release_step_wf (id : AllocId) (pl : PayloadSource)
     (Mem.ofRawPayload id pl refs (borrows - 1)).WF :=
   ofRawPayload_WF id pl refs (borrows - 1)
 
-/-- The token-addressed CPython release contract alongside the raw-cell borrow
-decrement.  The `Mem.ofRawPayload` image and the `Invocation` transition are
-parallel conjunctions; no heap-image correspondence between `s` and the raw
-payload image is claimed.  Under the unique-token ledger precondition, the
-token release removes exactly the matching export record and preserves the
-remaining records. -/
-theorem rawPayload_release_contract {S : Singletons} {E : Env} {s : Invocation}
-    {id : AllocId} {pl : PayloadSource} {refs borrows : Nat}
-    {tok : Int} {b : BufferExport}
-    (hs : Invocation.MultiSafe S s) (hnonneg : 0 ≤ tok) (hnd : s.tokensNodup)
+/-- A cell-image correspondence between an invocation payload image cell at
+`id` and a raw `PayloadSource` image with the supplied reference and borrow
+counts. -/
+def RawPayloadCellImage (s : Invocation) (views : List ObjId)
+    (id : ObjId) (pl : PayloadSource) (refs borrows : Nat) : Prop :=
+  ∃ e : HeapObject, s.heap.lookup id = some e ∧
+    s.payloadExtentOf id e = pl.extent ∧
+    (∀ i, s.payloadByteOf id e i = pl.byte i) ∧
+    refs = s.referenceCountMulti id - views.occurs id ∧
+    borrows = views.occurs id
+
+theorem rawPayloadCellImage_cells {s : Invocation} {views : List ObjId}
+    {id : ObjId} {pl : PayloadSource} {refs borrows : Nat}
+    (h : RawPayloadCellImage s views id pl refs borrows) :
+    (Mem.ofInvocationBuffers s views).cells id =
+      some (rawPayloadCell pl refs borrows) := by
+  obtain ⟨e, hlook, hext, hbyte, hrefs, hborrows⟩ := h
+  rw [ofInvocationBuffers_cells_some hlook]
+  simp only [Option.some.injEq]
+  rw [Cell.mk.injEq]
+  refine ⟨rfl, hext, ?_, ?_, hrefs.symm, hborrows.symm, rfl⟩
+  · funext i
+    exact hbyte i
+  · funext i
+    unfold Invocation.payloadInitOf rawPayloadCell
+    rw [hext]
+
+/-- The release contract relates the raw payload image cell and the invocation
+payload image cell: under active-export survival the released view cell
+survives, the image cell agrees with `rawPayloadCell pl refs (borrows - 1)`,
+and uniqueness of the active token removes exactly the matching record. -/
+theorem rawPayload_release_contract {S : Singletons} {E : Env}
+    {s : Invocation} {views : List ObjId} {id : ObjId}
+    {pl : PayloadSource} {refs borrows : Nat}
+    {tok : Int} {b : BufferExport} {kindOf : ObjId → InputKind}
+    (hinv : ImageInvariant S s views)
+    (hraw : RawPayloadCellImage s views id pl refs borrows)
+    (hview : b.viewObj = id)
+    (hnonneg : 0 ≤ tok)
     (htok : lookupBufferToken s tok.toNat = some b)
     (hown : b.viewObj ∈ s.owned) (herr : b.viewObj ∉ s.errRefs)
     (hbor : borrows ≠ 0) :
-    sampleReleaseBuffer (Mem.ofRawPayload id pl refs borrows) (rawPayloadPtr id) =
+    let mRaw := Mem.ofRawPayload id pl refs borrows
+    let mInv := Mem.ofInvocationBuffers s views
+    let s' := s.releaseBufferToken tok.toNat
+    let views' := views.removeFirstOwned id
+    ∃ mInv' : Mem,
+      sampleReleaseBuffer mRaw (rawPayloadPtr id) =
         some (Mem.ofRawPayload id pl refs (borrows - 1)) ∧
-      Invocation.MultiSafe S (s.releaseBufferToken tok.toNat) ∧
-      (∀ b' ∈ s.buffers, b'.token = tok.toNat → b' = b) ∧
-      b ∈ s.buffers ∧
-      b ∉ (s.releaseBufferToken tok.toNat).buffers ∧
-      (s.releaseBufferToken tok.toNat).buffers =
-        s.buffers.filter (fun x => decide (x.token ≠ tok.toNat)) ∧
-      (∀ b' ∈ s.buffers, b' ≠ b →
-        b' ∈ (s.releaseBufferToken tok.toNat).buffers) ∧
-      (s.releaseBufferToken tok.toNat).owned = s.owned.removeFirstOwned b.viewObj ∧
-      (s.releaseBufferToken tok.toNat).owned.occurs b.viewObj =
-        s.owned.occurs b.viewObj - 1 ∧
+      (imageOps kindOf).releaseBuffer mInv (Ptr.objPtr id) = some mInv' ∧
+      mInv' = Mem.ofInvocationBuffers s' views' ∧
+      mInv'.cells id = some (rawPayloadCell pl refs (borrows - 1)) ∧
+      s'.heap.lookup id ≠ none ∧
+      ImageInvariant S s' views' ∧
       (bufferReleaseOne E).pre s [.num tok] ∧
-      (bufferReleaseOne E).postOk s [.num tok] .null []
-        (s.releaseBufferToken tok.toNat) ∧
-      (s.releaseBufferToken tok.toNat).tokensNodup := by
-  have hex := bufferRelease_exact_single_record hnd htok hown
-  refine ⟨rawPayload_release_step id pl refs borrows hbor, ?_, hex.1, hex.2.1,
-    hex.2.2.1, hex.2.2.2.1, hex.2.2.2.2.1, hex.2.2.2.2.2.1,
-    hex.2.2.2.2.2.2.1, ?_, ?_, releaseBufferToken_preserves_tokensNodup hnd⟩
-  · exact releaseBufferToken_multiSafe (S := S) hs htok hown herr
-  · unfold bufferReleaseOne
-    exact ⟨hnonneg, hnd, b, htok, hown, herr⟩
-  · unfold bufferReleaseOne
+      (bufferReleaseOne E).postOk s [.num tok] .null [] s' ∧
+      s'.tokensNodup ∧
+      (∀ b' ∈ s.buffers, b'.token = tok.toNat → b' = b) ∧
+      b ∉ s'.buffers ∧
+      s'.buffers = s.buffers.filter (fun x => decide (x.token ≠ tok.toNat)) ∧
+      (∀ b' ∈ s.buffers, b' ≠ b → b' ∈ s'.buffers) ∧
+      s'.owned = s.owned.removeFirstOwned b.viewObj ∧
+      s'.owned.occurs b.viewObj = s.owned.occurs b.viewObj - 1 := by
+  dsimp only
+  obtain ⟨e, hlook, hext, hbyte, hrefs, hborrows⟩ := hraw
+  have hviewsPos : 0 < views.occurs id := by
+    rw [← hborrows]
+    exact Nat.pos_of_ne_zero hbor
+  have hviewsMem : id ∈ views := by
+    by_cases hm : id ∈ views
+    · exact hm
+    · have hz := List.occurs_eq_zero_of_not_mem hm
+      omega
+  have hmemOwn : id ∈ s.owned := by
+    rw [← hview]
+    exact hown
+  have hcorr : views.occurs id ≤ s.owned.occurs id := hinv.2.1 id
+  have hbMem : b ∈ s.buffers := (lookupBufferToken_mem htok).1
+  obtain ⟨c, hlookc, hsurvB⟩ :=
+    Invocation.ExportSurvival.survives hinv.2.2.2 hbMem hown
+  have hsurv : e.immortal = true ∨ 2 ≤ e.refcnt := by
+    rw [hview] at hlookc
+    rw [hlook] at hlookc
+    have hce : c = e := (Option.some.inj hlookc).symm
+    rw [hce] at hsurvB
+    exact hsurvB
+  have hrawCells : (Mem.ofInvocationBuffers s views).cells id =
+      some (rawPayloadCell pl refs borrows) :=
+    rawPayloadCellImage_cells ⟨e, hlook, hext, hbyte, hrefs, hborrows⟩
+  let cellOld : Cell :=
+    { gen := 0, extent := s.payloadExtentOf id e,
+      bytes := s.payloadByteOf id e, init := s.payloadInitOf id e,
+      refs := s.referenceCountMulti id - views.occurs id,
+      borrows := views.occurs id, owner := .cpython }
+  have hcellEqRaw : cellOld = rawPayloadCell pl refs borrows := by
+    rw [Cell.mk.injEq]
+    refine ⟨rfl, hext, ?_, ?_, hrefs.symm, hborrows.symm, rfl⟩
+    · funext i
+      exact hbyte i
+    · funext i
+      unfold Invocation.payloadInitOf rawPayloadCell
+      rw [hext]
+  have hsubEq : subBorrow (rawPayloadCell pl refs borrows) = subBorrow cellOld :=
+    congrArg subBorrow hcellEqRaw.symm
+  have hreleaseSet :
+      (Mem.ofInvocationBuffers s views).setCell id
+        (subBorrow (rawPayloadCell pl refs borrows)) =
+      Mem.ofInvocationBuffers (s.releaseBufferToken tok.toNat)
+        (views.removeFirstOwned id) := by
+    rw [hsubEq]
+    simpa [cellOld] using
+      ofInvocationBuffers_releaseBufferToken_eq hlook htok hview hviewsMem
+        hmemOwn hcorr hsurv
+  have hsampleInv : sampleReleaseBuffer (Mem.ofInvocationBuffers s views)
+      (Ptr.objPtr id) =
+      some ((Mem.ofInvocationBuffers s views).setCell id
+        (subBorrow (rawPayloadCell pl refs borrows))) := by
+    unfold sampleReleaseBuffer Ptr.objPtr
+    dsimp only
+    rw [hrawCells]
+    simp only [rawPayloadCell]
+    rw [if_pos (by simp [hbor])]
+  have hrelInv : (imageOps kindOf).releaseBuffer (Mem.ofInvocationBuffers s views)
+      (Ptr.objPtr id) =
+      some (Mem.ofInvocationBuffers (s.releaseBufferToken tok.toNat)
+        (views.removeFirstOwned id)) := by
+    change sampleReleaseBuffer (Mem.ofInvocationBuffers s views) (Ptr.objPtr id) = _
+    rw [hsampleInv, hreleaseSet]
+  obtain ⟨e', hlookDrop, hobj'⟩ :=
+    Heap.lookup_dropEdge_survive_buffer hlook hsurv
+  have hlookS' : (s.releaseBufferToken tok.toNat).heap.lookup id = some e' := by
+    rw [releaseBufferToken_heap htok, hview]
+    exact hlookDrop
+  have hcellsInv' :
+      (Mem.ofInvocationBuffers (s.releaseBufferToken tok.toNat)
+        (views.removeFirstOwned id)).cells id =
+        some (rawPayloadCell pl refs (borrows - 1)) := by
+    rw [← hreleaseSet]
+    simp [Mem.setCell, subBorrow, rawPayloadCell]
+  have himgTok : ImageInvariant S (s.releaseBufferToken tok.toNat)
+      (views.removeFirstOwned id) := by
+    refine ⟨releaseBufferToken_multiSafe hinv.1 htok hown herr, ?_, ?_, ?_⟩
+    · intro j
+      change (views.removeFirstOwned id).occurs j ≤
+        (s.releaseBufferToken tok.toNat).owned.occurs j
+      rw [releaseBufferToken_owned htok, hview]
+      by_cases hji : j = id
+      · subst hji
+        rw [List.occurs_removeFirstOwned hviewsMem,
+          List.occurs_removeFirstOwned hmemOwn]
+        have hle := hinv.2.1 j
+        omega
+      · rw [List.occurs_removeFirstOwned_of_ne (l := views) (o := id) (x := j) hji,
+          List.occurs_removeFirstOwned_of_ne (l := s.owned) (o := id) (x := j) hji]
+        exact hinv.2.1 j
+    · exact releaseBufferToken_preserves_tokensNodup hinv.2.2.1
+    · exact Invocation.releaseBufferToken_exportSurvival hinv.2.2.2 htok hown
+  have hpreR : (bufferReleaseOne E).pre s [.num tok] := by
+    unfold bufferReleaseOne
+    exact ⟨hnonneg, hinv.2.2.1, b, htok, hown, herr⟩
+  have hpostR : (bufferReleaseOne E).postOk s [.num tok] .null []
+      (s.releaseBufferToken tok.toNat) := by
+    unfold bufferReleaseOne
     exact ⟨hnonneg, b, htok, hown, herr, rfl, rfl, rfl⟩
+  have hex := bufferRelease_exact_single_record hinv.2.2.1 htok hown
+  refine ⟨Mem.ofInvocationBuffers (s.releaseBufferToken tok.toNat)
+      (views.removeFirstOwned id),
+    rawPayload_release_step id pl refs borrows hbor,
+    hrelInv, rfl, hcellsInv', ?_, himgTok, hpreR, hpostR, ?_,
+    hex.1, hex.2.2.1, hex.2.2.2.1, hex.2.2.2.2.1, hex.2.2.2.2.2.1,
+    hex.2.2.2.2.2.2.1⟩
+  · show (s.releaseBufferToken tok.toNat).heap.lookup id ≠ none
+    rw [hlookS']
+    simp
+  · exact releaseBufferToken_preserves_tokensNodup hinv.2.2.1
 
-/-- Residual walls: the M1 last-reference release gap and the memoryview
-pointer-correspondence gap. -/
+/-- The former raw-payload residual gap identifiers `lastReferenceRelease` and
+`arbitraryC3Pointer`, retained as documented names for the closed gaps.  The
+manifest `rawPayloadResidualWalls` is intentionally empty: active-export
+survival and the descriptor-aware pointer realization discharge both gaps in
+`C3Model`/`RawPayloadBridge`. -/
 inductive RawPayloadResidualWall where
   | lastReferenceRelease
   | arbitraryC3Pointer
 deriving Repr, DecidableEq
 
-def rawPayloadResidualWalls : List RawPayloadResidualWall :=
-  [ .lastReferenceRelease, .arbitraryC3Pointer ]
+def rawPayloadResidualWalls : List RawPayloadResidualWall := []
 
-theorem rawPayloadResidualWalls_nonempty :
-    rawPayloadResidualWalls.length = 2 := by decide
+theorem rawPayloadResidualWalls_length :
+    rawPayloadResidualWalls.length = 0 := by decide
 
-/-- The `arbitraryC3Pointer` wall witness: the two encodings
-`Ptr.rawRepr (Ptr.objPtr 10)` (the view object itself) and
-`bufferPtrRepr 9 1` (backing owner 9 at accumulated offset 1) differ; the
-concrete memoryview 10 descriptor is instantiated in
+/-- The two pointer encodings still differ: the view object itself
+(`Ptr.rawRepr (Ptr.objPtr 10)`) versus the backing owner at accumulated offset 1
+(`bufferPtrRepr 9 1`).  This is why the realization uses the descriptor-aware
+`Ptr.bufferPtr`; the concrete memoryview descriptor is instantiated in
 `R4bChecks.witness_c3_payload_bridge`. -/
 theorem arbitraryC3Pointer_witness :
     Ptr.rawRepr (Ptr.objPtr 10) ≠ bufferPtrRepr 9 1 := by decide
@@ -372,8 +489,8 @@ theorem arbitraryC3Token_witness :
   decide
 
 /-- The raw-payload image itself always retains the payload cell when one
-borrow is released, contrasting with the last-reference C3 wall
-`C3Model.releaseOne_erases_cell_wall` that erases the invocation cell. -/
+borrow is released, contrasting with the counterexample
+`C3Model.releaseOne_erases_cell_wall` outside `ImageInvariant`. -/
 theorem rawPayload_release_preserves_cell (id : AllocId) (pl : PayloadSource)
     (refs borrows : Nat) :
     ∃ c : Cell, (Mem.ofRawPayload id pl refs (borrows - 1)).cells id = some c :=
