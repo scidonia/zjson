@@ -3,7 +3,7 @@
 Observed on baseline `a070b93` (2026-12-18) on the remote worker
 `zjson-w14-d1-01a23129` (`europe-west2-a`) under `nix develop --offline`.
 These are gate observations, not a release claim: the proof walls remain
-(parser 14, Z0 7, builder/input 1, encoder 1, raw/C3 0, float 4), the C6
+(parser 13, Z0 7, builder/input 1, encoder 1, raw/C3 0, float 4), the C6
 performance gate is open (`docs/planning/north-star-performance-gate.md`), and
 Z7 still depends on Z2-Z6.
 
@@ -40,7 +40,6 @@ passing gates.
   reproduction of the baseline table.
 - The raw baseline benchmark JSON referenced by `docs/PERFORMANCE.md` is not
   tracked in this checkout.
-- `Zjson/Integration/FinalNorthStar.lean` blocker rows still state that
-  `docs/planning/north-star-performance-gate.md` is absent and that
-  `release-record.sh` exits 1; those statements are now stale but the module is
-  outside this change's scope.
+- `Zjson/Integration/FinalNorthStar.lean` blocker rows were updated during
+  integration to reflect the now-present performance-gate document and repaired
+  `release-record.sh`; the C6 gate remains open.

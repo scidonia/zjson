@@ -780,9 +780,9 @@ def finalBlockerRows : List FinalBlockerRow :=
     ⟨"runtime-pin-provenance", "caveat",
       "nine runtimeSourcePins have length-64 sha256 fields only; eight pins match repository python/src copies, while python/src/zigolean_walk_matched.zig is absent from the zjson worktree and matches only in pinned ZIGOLEAN_ROOT (sha256 3d2f542f...); anchors.sh verified 66 slices"⟩,
     ⟨"performance-c6-gate", "open",
-      "performanceGateStatus = .open; all six c6cMeasuredRuntimeDigests match entries among the nine runtimeSourcePins; remote synthetic audit (reps=3) observed loads 2/6, dumps_plain 2/6, dumps_adapters 4/8, dumps_options 3/6 rows at/below orjson; docs/planning/north-star-performance-gate.md is absent"⟩,
+      "performanceGateStatus = .open; all six c6cMeasuredRuntimeDigests match entries among the nine runtimeSourcePins; remote synthetic audit (reps=3) observed loads 2/6, dumps_plain 2/6, dumps_adapters 4/8, dumps_options 3/6 rows at/below orjson; docs/planning/north-star-performance-gate.md records the fresh audit and exact above-parity rows, while the C6 gate remains open"⟩,
     ⟨"release-z8-closure-z7", "blocked",
-      "Release verification waits on Z2-Z7 closure and exact wheel/Lean/audit/pin evidence; legacy Zjson/ReleaseFast/Release/checks/release-record.sh exits 1 because it still names the removed Zigolean/ReleaseFast tree; remote check-lean/wheel/smoke checks are observations, not a release claim"⟩ ]
+      "Release verification waits on Z2-Z7 closure and exact wheel/Lean/audit/pin evidence; release-record.sh and release-record-contract.sh now pass, while other legacy release checks still reference removed Zigolean/, source-verification/ and perf/ trees; remote check-lean/wheel/smoke checks are observations, not a release claim"⟩ ]
 
 theorem finalBlockerRows_length : finalBlockerRows.length = 12 := by decide
 
