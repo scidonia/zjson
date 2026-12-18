@@ -26,11 +26,11 @@ models:
   cell simulations refining the logical `KeyCacheState` operations in
   `FusedCacheContracts`.
 
-This is a non-closing prerequisite model: the `KeyCache` wall row in
-`BuilderSourceWalls/DomFused.lean` remains exact.  Compiler layout is supplied
-as an explicit x86-64 target fact rather than derived from Zig, and the
-allocation/deinit layout-level operation simulations, concrete M1 witnesses,
-full `rememberKey`/deinit refinement and axiom census remain to be supplied.
+This prerequisite model is completed by `KeyCacheClosure`, which supplies the
+combined cell/image invariant, the full allocation/rememberKey/deinit layout
+refinement, concrete M1 witnesses and the axiom census; the `KeyCache` wall row
+was removed from `BuilderSourceWalls/DomFused.lean`.  Compiler layout remains
+the explicitly supplied x86-64 target fact rather than a derivation from Zig.
 -/
 import Zjson.MemoryBridge.KeyCacheLayout
 import Zjson.MemoryBridge.SourceSlices

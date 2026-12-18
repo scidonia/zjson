@@ -12,8 +12,12 @@ of `BuilderSourceWalls`:
 This module pins the six method source slices and the local helper slices they
 call, builds `FusedDomState`/`FusedDomInv` with the heap stack and key-cache
 allocation cells, and states the source-branch denotations and
-memory/reference/ownership contracts for the five closed rows.  One row remains an exact wall in `BuilderSourceWalls/DomFused.lean`:
-the `KeyCache` aggregate layout.  `Fused.end` and `Fused.deinit` are closed
+memory/reference/ownership contracts for the five closed rows.  The `KeyCache`
+aggregate layout is closed by `KeyCacheSourceContracts` and `KeyCacheClosure`
+(over the supplied x86-64 layout fact, document-relative pointer codec,
+operation/deinit simulations and concrete M1 witnesses); the only remaining
+builder/input wall is `zigolean_tiny_materialize` in
+`BuilderSourceWalls/FusedExt.lean`.  `Fused.end` and `Fused.deinit` are closed
 by `FusedDomEndContracts` and `FusedDomDeinitContracts`.
 -/
 import Zjson.MemoryBridge.FusedCacheContracts

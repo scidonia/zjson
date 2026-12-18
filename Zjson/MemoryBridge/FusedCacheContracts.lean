@@ -13,7 +13,7 @@ slot when the table is at its load bound; `Fused.rememberKey` obtains a cache
 through `Fused.keyCache`, writes the first empty slot, increments `used` and
 retains the object; `Fused.keyCache` returns an existing cache or allocates one
 empty cache through the local allocator contract.  The `KeyCache` aggregate
-layout remains a separate wall in `BuilderSourceWalls`.
+layout is closed by `KeyCacheSourceContracts` and `KeyCacheClosure`.
 -/
 import Zjson.MemoryBridge.FusedControlContracts
 import Zjson.MemoryBridge.LocalAlloc
@@ -525,8 +525,9 @@ private theorem ScratchState.WF_alloc_other {s : ScratchState} {m m' : Mem}
 /-- Source `Fused.keyCache`: an existing cache is returned; otherwise one
 `KeyCache` element is allocated, its slots are zeroed to `none`, its counters
 are initialized, and the receiver's `key_cache` is set.  The element size is
-the separate `KeyCache` layout wall's value, so the contract holds for every
-positive in-range element size. -/
+the supplied x86-64 `keyCacheSourceLayout` size closed with the `KeyCache`
+aggregate row in `KeyCacheClosure`, so the contract holds for every positive
+in-range element size. -/
 def FusedKeyCacheDenotes (A : AllocOp) (m : Mem) (st : FusedBuilderState)
     (elemSize : Nat) : Option (KeyCacheState × FusedBuilderState × Mem) :=
   match st.keyCache with
