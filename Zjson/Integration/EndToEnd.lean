@@ -256,16 +256,15 @@ memory bridge register does not claim complete. -/
 theorem endToEnd_walls_nonempty :
     0 < wallCounts.parserSource ∧ 0 < wallCounts.z0Source ∧
     0 < wallCounts.builderInput ∧ 0 < wallCounts.encoderSource ∧
-    0 < wallCounts.rawPayload ∧ 0 < wallCounts.floatGaps ∧
+    0 < wallCounts.floatGaps ∧
     (Zjson.MemoryBridge.obligations.any
       (fun o => o.status != .proved)) = true := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact wallCounts_positive.1
   · exact wallCounts_positive.2.1
   · exact wallCounts_positive.2.2.1
   · exact wallCounts_positive.2.2.2.1
-  · exact wallCounts_positive.2.2.2.2.1
-  · exact wallCounts_positive.2.2.2.2.2
+  · exact wallCounts_positive.2.2.2.2
   · exact memoryBridge_has_unproved_obligation
 
 /-- The performance gate record remains explicitly open while the runtime source

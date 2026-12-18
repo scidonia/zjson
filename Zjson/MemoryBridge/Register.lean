@@ -12,9 +12,10 @@ cached key or singleton; the counterexample below is kernel-checked.  C3's
 bytes and Unicode borrowed-span contracts still leave pointer provenance and
 readable-span slack;
 the bytearray and buffer-acquisition contracts are exact; the release contract
-requires a unique-token ledger and removes exactly one record, while the
-memoryview pointer correspondence remains the `arbitraryC3Pointer` residual
-wall, recorded under N4-FF4.  Their source-level strengthening remains
+requires a unique-token ledger, removes exactly one record, and preserves the
+active-export cell image under `Invocation.ExportSurvival`; the memoryview
+pointer correspondence is closed by the descriptor-aware `Ptr.bufferPtr`
+realization, recorded under N4-FF4.  Their source-level strengthening remains
 explicit in `InputBuffer`/`BytesSink` rather than silently assumed.
 -/
 import Zjson.CPython.Private
@@ -154,15 +155,15 @@ def obligations : List Obligation :=
   , ⟨"N4-EX2", .exceptions, .conditional,
       "DictRefs.dictSource_pair_failure (error-slot hypothesis)"⟩
   , ⟨"N4-FF1", .ffiBoundary, .wall,
-      "statement wall (not proved): BoundaryWalls.inputOps_admissible_wall / bytesAsStringAndSize_raw_arbitrary / unicodeAsUTF8AndSize_raw_arbitrary retain the bytes/Unicode span slack; C3Walls.byteArrayAsString_raw_exact / byteArraySize_exact / objectGetBuffer_raw_len_exact close the bytearray and buffer-acquisition clauses; BufferTokenProvenance closes unique-token active-record removal and exact single-record release under the unique-token contract precondition; C3Interface.C3StrengthenedPostClauses names the seven clauses of InputOps.Admissible (definitionally equivalent; sampleOps_c3_clauses witnesses satisfiability, not a C3 contract instance). C3Model.Mem.ofInvocationBuffers / byteArrayPostOk_realization / getBufferPostOk_realization / releaseBufferOnePostOk_realization realize the concrete bytearray, memoryview and token-addressed release posts over the payload image, with memoryview image-pointer versus descriptor-pointer correspondence left as the residual arbitraryC3Pointer wall; N4-FF2 retains the bytes/Unicode pointer gap"⟩
+      "statement wall (not proved): BoundaryWalls.inputOps_admissible_wall / bytesAsStringAndSize_raw_arbitrary / unicodeAsUTF8AndSize_raw_arbitrary retain the bytes/Unicode span slack; C3Walls.byteArrayAsString_raw_exact / byteArraySize_exact / objectGetBuffer_raw_len_exact close the bytearray and buffer-acquisition clauses; BufferTokenProvenance closes unique-token active-record removal and exact single-record release under the unique-token contract precondition; C3Interface.C3StrengthenedPostClauses names the seven clauses of InputOps.Admissible (definitionally equivalent; sampleOps_c3_clauses witnesses satisfiability, not a C3 contract instance). C3Model.Mem.ofInvocationBuffers / byteArrayPostOk_realization / getBufferPostOk_realization / releaseBufferOnePostOk_realization realize the concrete bytearray, memoryview and token-addressed release posts over the payload image, with memoryview pointer correspondence closed by Ptr.bufferPtr and Ptr.rawRepr acq.ptr = d.ptr; N4-FF2 retains the bytes/Unicode pointer gap"⟩
   , ⟨"N4-FF2", .ffiBoundary, .wall,
       "Register.bytesAsString_raw_not_tied and BoundaryWalls.bytesAsStringAndSize_raw_arbitrary / unicodeAsUTF8AndSize_raw_arbitrary (bytearray queries are exact by C3Walls.byteArrayAsString_raw_exact / byteArraySize_exact)"⟩
   , ⟨"N4-FF3", .ffiBoundary, .proved,
       "BufferTokenProvenance: objectGetBuffer and bufferRelease require a unique-token ledger (Invocation.tokensNodup); acquireBuffer_preserves_tokensNodup / releaseBufferToken_preserves_tokensNodup / bufferRelease_exact_single_record / bufferRelease_contract_exact / bufferReleaseOne_contract_exact establish exact single-record removal and unique token provenance; Register.bufferRelease_token_post_eq_register and MultiRelease.bufferRelease_token_oneOccurrence state the one-occurrence consequences"⟩
   , ⟨"N4-FF4", .ffiBoundary, .proved,
-      "RawPayloadBridge: PayloadSource image, sampleSpanRead/sampleGetBuffer, exact bytearray query and buffer-acquisition contracts, and witness_rawPayload_four; residual raw-payload walls are listed in rawPayloadResidualWalls (lastReferenceRelease, arbitraryC3Pointer)"⟩
+      "RawPayloadBridge: PayloadSource image, sampleSpanRead/sampleGetBuffer, exact bytearray query and buffer-acquisition contracts, descriptor-aware getBuffer pointer realization and cell-image release correspondence under ExportSurvival, and witness_rawPayload_four; rawPayloadResidualWalls is empty (lastReferenceRelease and arbitraryC3Pointer closed)"⟩
   , ⟨"N4-FF5", .ffiBoundary, .proved,
-      "ShippedFaultFreedom.imageOps_c3_bridge: model-level restatement that the concrete payload-image operations satisfy InputOps.Admissible and the definitionally equivalent C3StrengthenedPostClauses; C3Model realization theorems expose the concrete C3 postOk results over the image, while N4-FF1/N4-FF2 retain the residual bytes/Unicode arbitrary-pointer weakness, N4-FF3 is closed by BufferTokenProvenance, and N4-FF4 retains lastReferenceRelease and arbitraryC3Pointer"⟩
+      "ShippedFaultFreedom.imageOps_c3_bridge: model-level restatement that the concrete payload-image operations satisfy InputOps.Admissible and the definitionally equivalent C3StrengthenedPostClauses; C3Model realization theorems expose the concrete C3 postOk results over the image, while N4-FF1/N4-FF2 retain the residual bytes/Unicode arbitrary-pointer weakness, N4-FF3 is closed by BufferTokenProvenance, and N4-FF4 is closed by the descriptor-aware pointer and active-export survival realizations"⟩
   , ⟨"N4-CB1", .compilerBoundary, .external,
       "X3 stock Zig compiler / LLVM not formalized"⟩ ]
 

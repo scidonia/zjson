@@ -127,6 +127,29 @@ live, every descriptor contiguous and well-formed over a live backing cell. -/
 theorem BufferInvariant.tokensNodup {s : Invocation} (h : BufferInvariant s) :
     s.tokensNodup := h.1
 
+/-- Active-export survival: every active export's view object has a live cell
+whose reference count exceeds the invocation's own owned occurrences, or is
+immortal.  This excludes the last-reference erasure on an active export. -/
+def Invocation.ExportSurvival (s : Invocation) : Prop :=
+  ∀ b ∈ s.buffers,
+    ∃ c : HeapObject, s.heap.lookup b.viewObj = some c ∧
+      (c.immortal = true ∨ s.owned.occurs b.viewObj + 1 ≤ c.refcnt)
+
+/-- Under an owned occurrence, active-export survival gives a two-reference
+margin or immortality, so dropping one edge preserves the cell. -/
+theorem Invocation.ExportSurvival.survives {s : Invocation}
+    {b : BufferExport} (hsurv : Invocation.ExportSurvival s)
+    (hb : b ∈ s.buffers) (hown : b.viewObj ∈ s.owned) :
+    ∃ c : HeapObject, s.heap.lookup b.viewObj = some c ∧
+      (c.immortal = true ∨ 2 ≤ c.refcnt) := by
+  obtain ⟨c, hlook, hcond⟩ := hsurv b hb
+  refine ⟨c, hlook, ?_⟩
+  rcases hcond with himm | hle
+  · exact Or.inl himm
+  · right
+    have hpos : 0 < s.owned.occurs b.viewObj := List.occurs_pos_of_mem hown
+    omega
+
 /-- Resolving a descriptor produces a well-formed descriptor over the heap. -/
 theorem Invocation.bufferDescriptorAux_wf {s : Invocation} :
     ∀ (fuel : Nat) {o : ObjId} {d : BufferDescriptor},
@@ -675,6 +698,260 @@ theorem Heap.lookup_dropEdge_survive_buffer {h : Heap} {id : ObjId} {e : HeapObj
     refine ⟨{ e with refcnt := e.refcnt - 1 }, ?_, rfl⟩
     rw [Heap.lookup_modify_self, hl]
     rfl
+
+private theorem Heap.lookup_incRef_self_export (h : Heap) (o : ObjId)
+    {e : HeapObject} (hl : h.lookup o = some e) :
+    (h.incRef o).lookup o = some { e with refcnt := e.refcnt + 1 } := by
+  rw [Heap.lookup_incRef_map_some h o o hl]
+  simp
+
+private theorem Heap.dropEdge_lookup_self_survive {h : Heap} {o : ObjId}
+    {e : HeapObject} (hl : h.lookup o = some e)
+    (hsurv : e.immortal = true ∨ 2 ≤ e.refcnt) :
+    (h.dropEdge o).lookup o =
+      some (if e.immortal = true then e else { e with refcnt := e.refcnt - 1 }) := by
+  unfold Heap.dropEdge
+  rw [hl]
+  dsimp only
+  by_cases himm : e.immortal = true
+  · rw [if_pos himm]
+    simp [himm, hl]
+  · have h2 : 2 ≤ e.refcnt := by
+      rcases hsurv with h | h
+      · exact absurd h himm
+      · exact h
+    have hle : ¬ e.refcnt ≤ 1 := by omega
+    rw [if_neg himm, if_neg hle]
+    unfold Heap.decRef
+    rw [Heap.lookup_modify_self, hl]
+    simp [himm]
+
+/-- Acquiring a buffer export preserves active-export survival: the new export
+gains a fresh owned occurrence matched by the incremented reference count, and
+an existing export on the same object keeps its margin. -/
+theorem Invocation.acquireBuffer_exportSurvival {S : Singletons}
+    {s : Invocation} {o : ObjId} {tok flags : Nat} {d : BufferDescriptor}
+    (hmulti : Invocation.MultiSafe S s)
+    (hsurv : Invocation.ExportSurvival s)
+    (hlive : s.heap.live o = true) (hnotown : o ∉ s.owned) :
+    Invocation.ExportSurvival (s.acquireBuffer o tok flags d) := by
+  intro b hb
+  change b ∈ { token := tok, viewObj := o, descriptor := d, flags := flags } ::
+    s.buffers at hb
+  rcases List.mem_cons.mp hb with rfl | hbold
+  · cases hl : s.heap.lookup o with
+    | none =>
+        have hfalse : s.heap.live o = false := by
+          unfold Heap.live
+          rw [hl]
+          rfl
+        rw [hfalse] at hlive
+        exact Bool.noConfusion hlive
+    | some e =>
+        have hlookA : (s.acquireBuffer o tok flags d).heap.lookup o =
+            some { e with refcnt := e.refcnt + 1 } := by
+          change (s.heap.incRef o).lookup o = _
+          exact Heap.lookup_incRef_self_export s.heap o hl
+        have hoccA : (s.acquireBuffer o tok flags d).owned.occurs o = 1 := by
+          have hown0 : s.owned.occurs o = 0 :=
+            List.occurs_eq_zero_of_not_mem hnotown
+          change (o :: s.owned).occurs o = 1
+          rw [List.occurs_cons, if_pos rfl, hown0]
+        refine ⟨{ e with refcnt := e.refcnt + 1 }, hlookA, ?_⟩
+        by_cases himm : e.immortal = true
+        · exact Or.inl (by simpa using himm)
+        · right
+          rw [hoccA]
+          have hposAll : s.heap.all
+              (fun e => decide (0 < e.2.refcnt ∨ e.2.immortal = true)) = true :=
+            hmulti.1.2.2.2.1
+          have hpos := List.all_eq_true.mp hposAll (o, e) (Heap.mem_of_lookup hl)
+          rw [decide_eq_true_eq] at hpos
+          have hposR : 0 < e.refcnt := by
+            rcases hpos with h | h
+            · exact h
+            · exact absurd h himm
+          dsimp only
+          omega
+  · obtain ⟨c, hlook, hcond⟩ := hsurv b hbold
+    by_cases hbo : b.viewObj = o
+    · have hlookO : s.heap.lookup o = some c := by
+        rw [hbo] at hlook
+        exact hlook
+      have hlookA : (s.acquireBuffer o tok flags d).heap.lookup b.viewObj =
+          some { c with refcnt := c.refcnt + 1 } := by
+        rw [hbo]
+        change (s.heap.incRef o).lookup o = _
+        exact Heap.lookup_incRef_self_export s.heap o hlookO
+      have hoccA : (s.acquireBuffer o tok flags d).owned.occurs b.viewObj = 1 := by
+        rw [hbo]
+        have hown0 : s.owned.occurs o = 0 :=
+          List.occurs_eq_zero_of_not_mem hnotown
+        change (o :: s.owned).occurs o = 1
+        rw [List.occurs_cons, if_pos rfl, hown0]
+      refine ⟨{ c with refcnt := c.refcnt + 1 }, hlookA, ?_⟩
+      rcases hcond with himm | hle
+      · exact Or.inl (by simpa using himm)
+      · right
+        rw [hoccA]
+        dsimp only
+        omega
+    · have hlookA : (s.acquireBuffer o tok flags d).heap.lookup b.viewObj = some c := by
+        change (s.heap.incRef o).lookup b.viewObj = some c
+        unfold Heap.incRef
+        rw [Heap.lookup_modify_of_ne s.heap o
+          (fun e => { e with refcnt := e.refcnt + 1 }) (o' := b.viewObj) hbo, hlook]
+      have hoccA : (s.acquireBuffer o tok flags d).owned.occurs b.viewObj =
+          s.owned.occurs b.viewObj := by
+        change (o :: s.owned).occurs b.viewObj = s.owned.occurs b.viewObj
+        rw [List.occurs_cons]
+        have hne : ¬ o = b.viewObj := fun h => hbo h.symm
+        rw [if_neg hne]
+        omega
+      refine ⟨c, hlookA, ?_⟩
+      rw [hoccA]
+      exact hcond
+
+/-- Releasing an active export preserves survival for every remaining export:
+the released view object's cell drops one reference together with one owned
+occurrence, while an export on another object is untouched. -/
+theorem Invocation.releaseBufferToken_exportSurvival {s : Invocation}
+    {tok : Nat} {b : BufferExport}
+    (hsurv : Invocation.ExportSurvival s)
+    (htok : lookupBufferToken s tok = some b)
+    (hown : b.viewObj ∈ s.owned) :
+    Invocation.ExportSurvival (s.releaseBufferToken tok) := by
+  intro b' hb'
+  rw [releaseBufferToken_buffers htok] at hb'
+  obtain ⟨hb'mem, _⟩ := List.mem_filter.mp hb'
+  obtain ⟨c, hlook, hcond⟩ := hsurv b' hb'mem
+  by_cases hview : b'.viewObj = b.viewObj
+  · have hcondV : c.immortal = true ∨ s.owned.occurs b.viewObj + 1 ≤ c.refcnt := by
+      rw [hview] at hcond
+      exact hcond
+    have hlookV : s.heap.lookup b.viewObj = some c := by
+      rw [hview] at hlook
+      exact hlook
+    have hsurv2 : c.immortal = true ∨ 2 ≤ c.refcnt := by
+      rcases hcondV with himm | hle
+      · exact Or.inl himm
+      · right
+        have hpos := List.occurs_pos_of_mem hown
+        omega
+    have hlookDrop : (s.heap.dropEdge b.viewObj).lookup b.viewObj =
+        some (if c.immortal = true then c else { c with refcnt := c.refcnt - 1 }) :=
+      Heap.dropEdge_lookup_self_survive hlookV hsurv2
+    have hlook' : (s.releaseBufferToken tok).heap.lookup b'.viewObj =
+        some (if c.immortal = true then c else { c with refcnt := c.refcnt - 1 }) := by
+      rw [releaseBufferToken_heap htok, hview]
+      exact hlookDrop
+    refine ⟨if c.immortal = true then c else { c with refcnt := c.refcnt - 1 },
+      hlook', ?_⟩
+    by_cases himm : c.immortal = true
+    · left
+      simp [himm]
+    · right
+      have hoccNew : (s.releaseBufferToken tok).owned.occurs b'.viewObj =
+          s.owned.occurs b.viewObj - 1 := by
+        rw [releaseBufferToken_owned htok, hview]
+        exact List.occurs_removeFirstOwned hown
+      rw [hoccNew]
+      have hle : s.owned.occurs b.viewObj + 1 ≤ c.refcnt := by
+        rcases hcondV with h | h
+        · exact absurd h himm
+        · exact h
+      have hpos := List.occurs_pos_of_mem hown
+      simp [himm]
+      omega
+  · have hlook' : (s.releaseBufferToken tok).heap.lookup b'.viewObj = some c := by
+      rw [releaseBufferToken_heap htok]
+      rw [Heap.lookup_dropEdge_of_ne s.heap (o := b.viewObj) (x := b'.viewObj) hview,
+        hlook]
+    have hocc' : (s.releaseBufferToken tok).owned.occurs b'.viewObj =
+        s.owned.occurs b'.viewObj := by
+      rw [releaseBufferToken_owned htok]
+      exact List.occurs_removeFirstOwned_of_ne (l := s.owned) (o := b.viewObj)
+        (x := b'.viewObj) hview
+    refine ⟨c, hlook', ?_⟩
+    rw [hocc']
+    exact hcond
+
+/-- Discharging one owned occurrence preserves active-export survival: the
+released object's cell drops one reference alongside one owned occurrence,
+while an export on another object is untouched. -/
+theorem Invocation.releaseOne_exportSurvival {s : Invocation} {id : ObjId}
+    (hsurv : Invocation.ExportSurvival s) (hown : id ∈ s.owned) :
+    Invocation.ExportSurvival (s.releaseOne id) := by
+  intro b hb
+  change b ∈ s.buffers at hb
+  obtain ⟨c, hlook, hcond⟩ := hsurv b hb
+  by_cases hveq : b.viewObj = id
+  · have hlookI : s.heap.lookup id = some c := by
+      rw [hveq] at hlook
+      exact hlook
+    have hcond' : c.immortal = true ∨ s.owned.occurs id + 1 ≤ c.refcnt := by
+      rw [hveq] at hcond
+      exact hcond
+    have hsurv2 : c.immortal = true ∨ 2 ≤ c.refcnt := by
+      rcases hcond' with himm | hle
+      · exact Or.inl himm
+      · right
+        have hpos := List.occurs_pos_of_mem hown
+        omega
+    have hlookDrop : (s.heap.dropEdge id).lookup id =
+        some (if c.immortal = true then c else { c with refcnt := c.refcnt - 1 }) :=
+      Heap.dropEdge_lookup_self_survive hlookI hsurv2
+    have hlook' : (s.releaseOne id).heap.lookup b.viewObj =
+        some (if c.immortal = true then c else { c with refcnt := c.refcnt - 1 }) := by
+      rw [hveq]
+      simpa [Invocation.releaseOne] using hlookDrop
+    refine ⟨if c.immortal = true then c else { c with refcnt := c.refcnt - 1 },
+      hlook', ?_⟩
+    by_cases himm : c.immortal = true
+    · left
+      simp [himm]
+    · right
+      have hoccNew : (s.releaseOne id).owned.occurs b.viewObj =
+          s.owned.occurs id - 1 := by
+        rw [hveq]
+        simpa [Invocation.releaseOne] using
+          List.occurs_removeFirstOwned (l := s.owned) (o := id) hown
+      rw [hoccNew]
+      have hle : s.owned.occurs id + 1 ≤ c.refcnt := by
+        rcases hcond' with h | h
+        · exact absurd h himm
+        · exact h
+      have hpos := List.occurs_pos_of_mem hown
+      simp [himm]
+      omega
+  · have hlook' : (s.releaseOne id).heap.lookup b.viewObj = some c := by
+      simp only [Invocation.releaseOne]
+      rw [Heap.lookup_dropEdge_of_ne s.heap (o := id) (x := b.viewObj) hveq, hlook]
+    have hocc' : (s.releaseOne id).owned.occurs b.viewObj =
+        s.owned.occurs b.viewObj := by
+      simp only [Invocation.releaseOne]
+      exact List.occurs_removeFirstOwned_of_ne (l := s.owned) (o := id)
+        (x := b.viewObj) hveq
+    refine ⟨c, hlook', ?_⟩
+    rw [hocc']
+    exact hcond
+
+/-- Releasing an active export preserves its view object's cell and object. -/
+theorem Invocation.releaseBufferToken_cell_survives {s : Invocation}
+    {tok : Nat} {b : BufferExport}
+    (hsurv : Invocation.ExportSurvival s)
+    (htok : lookupBufferToken s tok = some b)
+    (hown : b.viewObj ∈ s.owned) :
+    ∃ c c' : HeapObject,
+      s.heap.lookup b.viewObj = some c ∧
+      (s.releaseBufferToken tok).heap.lookup b.viewObj = some c' ∧
+      c'.obj = c.obj := by
+  have hb : b ∈ s.buffers := (lookupBufferToken_mem htok).1
+  obtain ⟨c, hlook, hsurv2⟩ := Invocation.ExportSurvival.survives hsurv hb hown
+  obtain ⟨c', hlook', hobj⟩ := Heap.lookup_dropEdge_survive_buffer hlook hsurv2
+  refine ⟨c, c', hlook, ?_, hobj⟩
+  rw [releaseBufferToken_heap htok]
+  exact hlook'
 
 /-- A lone active export on `o` leaves no active export on `o` after its token
 is released. -/

@@ -124,12 +124,12 @@ object's.  A buffer-protocol exporter can return bytes from a different
 allocation than the `memoryview` object; the token that must be released is
 still the input object. -/
 def SpanReadable (m : Mem) (p : Ptr) (len : Nat) : Prop :=
-  p.offset = 0 ∧ p.width = 1 ∧ p.isConst = true ∧
+  p.width = 1 ∧ p.isConst = true ∧
     ∀ i, i < len → p.Readable m i
 
 theorem SpanGood.readable {m : Mem} {origin p : Ptr} {len : Nat}
     (h : SpanGood m origin p len) : SpanReadable m p len :=
-  ⟨h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
+  ⟨h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
 
 /-- The source-level contract of the input boundary.  The span readers do not
 change memory.  A successful `PyObject_GetBuffer` borrows the input cell and
@@ -265,8 +265,9 @@ the input object's provenance; a buffer-protocol view may name the exporter's
 allocation, whose borrow is released through the separate input token. -/
 def ViewGood (m : Mem) (o empty : Ptr) (view : DocView) : Prop :=
   (view.span.len = 0 ∧ view.span.ptr = empty) ∨
-    (0 < view.span.len ∧ view.span.ptr.offset = 0 ∧ view.span.ptr.width = 1 ∧
-      view.span.ptr.isConst = true ∧
+    (0 < view.span.len ∧
+      (view.span.ptr.offset = 0 ∨ view.buffer ≠ none) ∧
+      view.span.ptr.width = 1 ∧ view.span.ptr.isConst = true ∧
       (∀ i, i < view.span.len → view.span.ptr.Readable m i) ∧
       (view.buffer = none → view.span.ptr.prov = o.prov))
 
@@ -274,14 +275,15 @@ theorem ViewGood.of_spanGood {m : Mem} {o empty p : Ptr} {len : Nat}
     (hpos : 0 < len) (hspan : SpanGood m o p len) :
     ViewGood m o empty { span := { ptr := p, len := len }, buffer := none } := by
   right
-  exact ⟨hpos, hspan.2.1, hspan.2.2.1, hspan.2.2.2.1, hspan.2.2.2.2,
+  exact ⟨hpos, Or.inl hspan.2.1, hspan.2.2.1, hspan.2.2.2.1, hspan.2.2.2.2,
     fun _ => hspan.1⟩
 
 theorem ViewGood.of_spanReadable {m : Mem} {o empty p : Ptr} {len : Nat} {tok : Ptr}
     (hpos : 0 < len) (hspan : SpanReadable m p len) :
     ViewGood m o empty { span := { ptr := p, len := len }, buffer := some tok } := by
   right
-  exact ⟨hpos, hspan.1, hspan.2.1, hspan.2.2.1, hspan.2.2.2, by intro h; simp at h⟩
+  exact ⟨hpos, Or.inr (by simp), hspan.1, hspan.2.1, hspan.2.2,
+    by intro h; simp at h⟩
 
 /-! ## M1 helper lemmas -/
 
@@ -986,7 +988,7 @@ theorem sampleGetBuffer_span {m : Mem} {o : Ptr} {acq : BufferAcquire}
           have hoff : o.offset = 0 := hprop.1
           have hwid : o.width = 1 := hprop.2.1
           have hconst : o.isConst = true := hprop.2.2
-          refine ⟨hoff, hwid, hconst, ?_⟩
+          refine ⟨hwid, hconst, ?_⟩
           intro i hi
           rw [hlenEq] at hi
           refine ⟨addBorrow c, ?_, ?_, ?_, ?_⟩
