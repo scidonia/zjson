@@ -2,22 +2,27 @@ flowchart TD
  subgraph done["Complete"]
   D0["Proof corpus in zjson"]:::done
   D1["Lean tooling pin + theorem check"]:::done
-  D2["Parser closures: literals, codeBuf, findClose, policyCheck, materialize adapters, validUtf8"]:::done
-  D3["Z0 closures: builtins, Buffer, slices, atomics, ABI, error flow, parser.run"]:::done
-  D4["Memory closures: raw/C3 2→0, builder constructors, KeyCache prerequisites"]:::done
+  D2["Parser closures (validUtf8 included)"]:::done
+  D3["Z0 closures (parser.run included)"]:::done
+  D4["Memory closures (raw/C3 = 0)"]:::done
  end
 
- subgraph active["Active downstream lanes (conditional on remaining walls)"]
-  A0["W10DownstreamRefinement: shipped parser/encoder refinement + materialize instantiation"]:::active
-  A1["W10DownstreamMemSafety: conditional shipped memory-safety theorem"]:::active
-  A2["W10ReleaseGate: wheel, Lean check, tests/audit, performance verification"]:::active
+ subgraph active["Active in parallel (conditional assembly, not blocked on wall closure)"]
+  A0["W10DownstreamRefinement: refinement + materialize interface parameterized by remaining walls"]:::active
+  A1["W10DownstreamMemSafety: memory-safety interface parameterized by remaining walls + X3-X5"]:::active
+  A2["W10ReleaseGate: current-tree wheel, Lean check, tests/audit, performance"]:::active
  end
 
- subgraph queued["Remaining wall closure (queued)"]
+ subgraph queued["Queued in parallel (remaining wall closure)"]
   Q0["Parser source walls (17)"]:::blocked
   Q1["Z0 feature walls (8): float, external/CPython, extern"]:::blocked
   Q2["Builder/input walls (2): KeyCache, tiny_materialize"]:::blocked
   Q3["Encoder/CPython wall (1) + float gaps (4)"]:::blocked
+ end
+
+ subgraph final["Blocked on both tracks"]
+  U["Unconditional shipped correctness + memory-safety theorem"]:::blocked
+  R["Final release sign-off"]:::blocked
  end
 
  subgraph external["External assumptions"]
@@ -32,12 +37,11 @@ flowchart TD
  D3 --> A0
  D4 --> A0
 
+ D0 --> A1
+ D1 --> A1
  D2 --> A1
  D3 --> A1
  D4 --> A1
- X1 --> A1
- X2 --> A1
- X3 --> A1
 
  D0 --> A2
  D1 --> A2
@@ -50,7 +54,20 @@ flowchart TD
  D4 --> Q2
  D4 --> Q3
 
- Q0 --> A0
- Q1 --> A0
- Q2 --> A1
- Q3 --> A1
+ A0 --> U
+ A1 --> U
+ Q0 --> U
+ Q1 --> U
+ Q2 --> U
+ Q3 --> U
+ X1 --> U
+ X2 --> U
+ X3 --> U
+
+ U --> R
+ A2 --> R
+
+ classDef done fill:#173d2b,stroke:#4ade80,color:#e6edf5
+ classDef active fill:#3b2f12,stroke:#fbbf24,color:#e6edf5
+ classDef blocked fill:#26262e,stroke:#64748b,color:#e6edf5
+ classDef external fill:#2b1d3d,stroke:#c084fc,color:#e6edf5
