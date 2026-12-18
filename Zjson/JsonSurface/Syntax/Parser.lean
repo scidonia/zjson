@@ -1060,6 +1060,9 @@ mutual
       | .kwIf => parseIfStmt
       | .kwWhile => parseWhileStmt
       | .kwReturn => parseReturn
+      | .kwInline =>
+        if ← isExtended then parseInlineForStmt
+        else failWith t.span (.unexpectedToken "statement" t.kind.text)
       | .lbrace => do
           let b ← parseBlock
           pure (.nestedBlock b)
@@ -1168,6 +1171,27 @@ mutual
           let body ← parseStmt
           pure (.errdeferStmt (Span.of t.span.start body.span.stop) body)
       | k => failWith t.span (.unexpectedToken "errdefer" k.text)
+
+  /-- Parse `inline for (lo..hi) |elem| Branch` in extension mode. -/
+  partial def parseInlineForStmt : P Stmt := do
+    let kw ← expectTok .kwInline "inline"
+    match ← peek? with
+    | none => failEnd "for"
+    | some ft =>
+        match ft.kind with
+        | .ident "for" => do
+            advance
+            let _ ← expectTok .lparen "'('"
+            let lo ← parseExpr
+            let _ ← expectTok .dotDot "'..'"
+            let hi ← parseExpr
+            let _ ← expectTok .rparen "')'"
+            let _ ← expectTok .pipe "'|'"
+            let (elem, _) ← expectIdent
+            let _ ← expectTok .pipe "'|'"
+            let body ← parseBranch
+            pure (.inlineFor (Span.of kw.start body.span.stop) lo hi elem body)
+        | k => failWith ft.span (.unexpectedToken "for" k.text)
 
   /-- Parse `for (iter) |elem| Branch` in extension mode. -/
   partial def parseSliceForStmt : P Stmt := do

@@ -90,7 +90,7 @@ theorem witness_canonical_roundtrip_bool :
 
 theorem witness_wall_counts :
     wallCounts =
-      { parserSource := 18, z0Source := 13, builderInput := 2,
+      { parserSource := 18, z0Source := 9, builderInput := 2,
         encoderSource := 1, rawPayload := 0, floatGaps := 4 } :=
   wallCounts_exact
 

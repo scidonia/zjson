@@ -101,11 +101,19 @@ def ty? : Val → Option Ty
   | .fnPtr t _ => some t
 
 /-- Decode a packed 32.32 (allocation identity, byte offset) address into a
-pointer value at the requested pointer type, using the field type's constant
-element type. -/
+pointer value at the requested pointer type. Core pointees use their constant
+element type; an empty-struct pointee uses a byte placeholder descriptor for
+the raw address slot. -/
 def decodePackedPtr? (isConst many : Bool) (elem : Ty) (n : Nat) : Option Val :=
   if n < 2 ^ 64 then
-    match elem.toCoreTy? with
+    let core? : Option Zjson.Core.Ty :=
+      match elem.toCoreTy? with
+      | some core => some core
+      | none =>
+          match elem with
+          | .strct _ _ [] => some .u8
+          | _ => none
+    match core? with
     | some core =>
         let d : PtrDesc :=
           { alloc := n / 2 ^ 32, offset := n % 2 ^ 32, elem := core,

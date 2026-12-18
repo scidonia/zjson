@@ -191,6 +191,7 @@ mutual
         (elseB : Option Branch)
     | whileLoop (span : Span) (cond : Expr) (body : Branch) (cont : Option Stmt)
     | sliceFor (span : Span) (iter : Expr) (elem : String) (body : Branch)
+    | inlineFor (span : Span) (lo : Expr) (hi : Expr) (elem : String) (body : Branch)
     | ret (span : Span) (value : Option Expr)
     | nestedBlock (b : Block)
     | continueStmt (span : Span)
@@ -375,6 +376,7 @@ def span : Stmt → Span
   | .ifOptThen s _ _ _ _ => s
   | .whileLoop s _ _ _ => s
   | .sliceFor s _ _ _ => s
+  | .inlineFor s _ _ _ _ => s
   | .ret s _ => s
   | .nestedBlock b => (match b with | .mk _ bs => bs)
   | .continueStmt s => s

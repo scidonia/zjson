@@ -1231,15 +1231,24 @@ def retOK (ret : Ty) (e : Expr) : Bool :=
          | _ => false)
     | _, _ => false
 
-/-- Whether a pointer-shaped field type has a modeled element and can be
-packed into an eight-byte field slot and decoded back. Sentinel and function
-pointers and pointers to non-core pointees are refused. -/
+/-- Whether a pointer-shaped field type can be packed into an eight-byte field
+slot and decoded back. Sentinel and function pointers are refused; pointers to
+core pointees and to empty struct types carry enough type information to decode
+their raw address slot. -/
 def ptrFieldOK (t : Ty) : Bool :=
   match t with
-  | .ptr _ elem | .manyPtr _ elem => (elem.toCoreTy?).isSome
+  | .ptr _ elem | .manyPtr _ elem =>
+      (elem.toCoreTy?).isSome ||
+        (match elem with
+         | .strct _ _ [] => true
+         | _ => false)
   | .optional e =>
       match e with
-      | .ptr _ elem | .manyPtr _ elem => (elem.toCoreTy?).isSome
+      | .ptr _ elem | .manyPtr _ elem =>
+          (elem.toCoreTy?).isSome ||
+            (match elem with
+             | .strct _ _ [] => true
+             | _ => false)
       | .errorUnion _ _ => true
       | _ => false
   | _ => false

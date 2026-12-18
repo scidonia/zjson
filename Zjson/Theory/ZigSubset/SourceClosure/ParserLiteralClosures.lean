@@ -12,9 +12,11 @@ slices (`python/src/zigolean_fused_ext.zig:992-1036`):
   differing/missing byte or the non-run-end separator.
 
 The exact source slices are pinned below and checked against the working file.
-The surface parser/denotation does not cover the literal word's comptime value
-parameters and `inline for`, so the model is the inspected source transcription
-with the same source-pin and non-vacuity discipline as `Encoder.EscapeSource`.
+The surface denotation does not cover the literal word's comptime value
+parameters; the extended parser and source encoder cover `inline for`
+(`InlineForClosure.lean`), while this module keeps the inspected source
+transcription with the same source-pin and non-vacuity discipline as
+`Encoder.EscapeSource`.
 The masked word compare is proved equivalent to the byte loop, the separator
 extraction is proved to be the document byte at `after`, and the characteristic
 theorems state the exact reference outcome (first differing/missing byte,

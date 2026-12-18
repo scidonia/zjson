@@ -163,6 +163,7 @@ def stmtKind : Stmt → String
   | .ifOptThen .. => "ifOptThen"
   | .whileLoop .. => "whileLoop"
   | .sliceFor .. => "sliceFor"
+  | .inlineFor .. => "inlineFor"
   | .ret .. => "ret"
   | .nestedBlock .. => "nestedBlock"
   | .continueStmt .. => "continueStmt"
