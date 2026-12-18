@@ -34,16 +34,16 @@ def wallRowsSourceForms : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "std.fmt.float.render(&sci_buf, value, .{ .mode = .scientific }) catch"
       status := "wall"
-      reason := "float arithmetic, comparison, and std.fmt formatting are not modeled" },
+      reason := "std.fmt.float.render scientific formatting is the open float-renderer boundary (EncoderFloatBoundary std-scientific-render/std-shortest-decimal gaps); Z0 carries f64 only as a bit pattern with no float arithmetic or comparison" },
     { kind := .floatFormat
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "const exp = std.fmt.parseInt(i32, sci[e_pos + 1 ..], 10) catch return error.NoMemory;"
       status := "wall"
-      reason := "float text parsing and formatting are not modeled" },
+      reason := "std.fmt.parseInt is std-library decimal parsing outside Z0; the signed scientific-exponent text parse is not modeled" },
     { kind := .floatFormat
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "@floatFromInt(m)"
       status := "wall"
-      reason := "float/integer conversion builtins are not modeled" } ]
+      reason := "@floatFromInt/@intFromFloat and f64 arithmetic/comparison are not modeled; Z0 carries f64 only as a bit pattern (EncoderFloatBoundary f64-short-form/zig-primitive-lowering gaps)" } ]
 
 end Zjson.Theory.ZigSubset.SourceClosure
