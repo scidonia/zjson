@@ -1059,6 +1059,7 @@ mutual
               else if n = "switch" then parseSwitchStmt
               else if n = "try" then parseExprOrAssign
               else if n = "for" then parseSliceForStmt
+              else if n = "defer" then parseDeferStmt
               else failWith t.span (.forbidden f)
             else failWith t.span (.forbidden f)
         | none => parseExprOrAssign
@@ -1086,21 +1087,61 @@ mutual
     if isConst then pure (.letConst span name ty? init)
     else pure (.letVar span name ty? init)
 
-  /-- Parse `if (c) Branch (else Branch)?` as a statement. -/
+  /-- Parse `if (c) Branch (else Branch)?` as a statement, and in extension
+  mode `if (c) |name| Branch (else Branch)?` with an optional capture. -/
   partial def parseIfStmt : P Stmt := do
     let kw ← expectTok .kwIf "if"
     let _ ← expectTok .lparen "'('"
     let cond ← parseExpr
     let _ ← expectTok .rparen "')'"
-    let thenB ← parseBranch
+    let capture? : Option String ← do
+      if ← isExtended then
+        match ← peek? with
+        | some t =>
+          if t.kind == .pipe then do
+            advance
+            let (name, _) ← expectIdent
+            let _ ← expectTok .pipe "'|'"
+            pure (some name)
+          else pure none
+        | none => pure none
+      else pure none
+    match capture? with
+    | some name => do
+        let thenB ← parseBranch
+        match ← peek? with
+        | none =>
+            pure (.ifOptThen (Span.of kw.start thenB.span.stop) cond name thenB none)
+        | some t =>
+          if t.kind == .kwElse then do
+            advance
+            let elseB ← parseBranch
+            pure (.ifOptThen (Span.of kw.start elseB.span.stop) cond name thenB
+              (some elseB))
+          else
+            pure (.ifOptThen (Span.of kw.start thenB.span.stop) cond name thenB none)
+    | none =>
+      let thenB ← parseBranch
+      match ← peek? with
+      | none => pure (.ifThen (Span.of kw.start thenB.span.stop) cond thenB none)
+      | some t =>
+        if t.kind == .kwElse then do
+          advance
+          let elseB ← parseBranch
+          pure (.ifThen (Span.of kw.start elseB.span.stop) cond thenB (some elseB))
+        else pure (.ifThen (Span.of kw.start thenB.span.stop) cond thenB none)
+
+  /-- Parse `defer Statement` in extension mode. -/
+  partial def parseDeferStmt : P Stmt := do
     match ← peek? with
-    | none => pure (.ifThen (Span.of kw.start thenB.span.stop) cond thenB none)
+    | none => failEnd "defer"
     | some t =>
-      if t.kind == .kwElse then do
-        advance
-        let elseB ← parseBranch
-        pure (.ifThen (Span.of kw.start elseB.span.stop) cond thenB (some elseB))
-      else pure (.ifThen (Span.of kw.start thenB.span.stop) cond thenB none)
+      match t.kind with
+      | .ident "defer" => do
+          advance
+          let body ← parseStmt
+          pure (.deferStmt (Span.of t.span.start body.span.stop) body)
+      | k => failWith t.span (.unexpectedToken "defer" k.text)
 
   /-- Parse `for (iter) |elem| Branch` in extension mode. -/
   partial def parseSliceForStmt : P Stmt := do
@@ -1688,9 +1729,9 @@ def parse (src : String) : Except SyntaxError Module :=
 
 /-- Parse a Zig source text with the opt-in extension grammar (switch
 expressions and statements with `...` ranges, `return` in expression position,
-`continue`, `break`, `for (iter) |elem| branch` slice-for loops, optional and
-error-union types, `orelse`, local `-=`/`|=`, and `@reduce(.Or, …)`). Strict
-`parse` is unchanged. -/
+`continue`, `break`, `defer`, optional `if` capture `if (c) |x| branch`,
+`for (iter) |elem| branch` slice-for loops, optional and error-union types,
+`orelse`, local `-=`/`|=`, and `@reduce(.Or, …)`). Strict `parse` is unchanged. -/
 def parseExt (src : String) : Except SyntaxError Module :=
   parseWith true src
 

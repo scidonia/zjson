@@ -160,6 +160,7 @@ def stmtKind : Stmt → String
   | .discard .. => "discard"
   | .exprStmt .. => "exprStmt"
   | .ifThen .. => "ifThen"
+  | .ifOptThen .. => "ifOptThen"
   | .whileLoop .. => "whileLoop"
   | .sliceFor .. => "sliceFor"
   | .ret .. => "ret"
@@ -167,6 +168,7 @@ def stmtKind : Stmt → String
   | .continueStmt .. => "continueStmt"
   | .breakStmt .. => "breakStmt"
   | .switchStmt .. => "switchStmt"
+  | .deferStmt .. => "deferStmt"
 
 def itemKind : Item → String
   | .constDecl .. => "constDecl"

@@ -186,6 +186,8 @@ mutual
     | discard (span : Span) (value : Expr)
     | exprStmt (span : Span) (e : Expr)
     | ifThen (span : Span) (cond : Expr) (thenB : Branch) (elseB : Option Branch)
+    | ifOptThen (span : Span) (cond : Expr) (name : String) (thenB : Branch)
+        (elseB : Option Branch)
     | whileLoop (span : Span) (cond : Expr) (body : Branch) (cont : Option Stmt)
     | sliceFor (span : Span) (iter : Expr) (elem : String) (body : Branch)
     | ret (span : Span) (value : Option Expr)
@@ -194,6 +196,7 @@ mutual
     | breakStmt (span : Span)
     | switchStmt (span : Span) (scrut : Expr) (arms : Array SwitchStmtArm)
         (dflt : Option Branch)
+    | deferStmt (span : Span) (body : Stmt)
 
   /-- A brace-delimited sequence of statements. -/
   inductive Block where
@@ -366,6 +369,7 @@ def span : Stmt → Span
   | .discard s _ => s
   | .exprStmt s _ => s
   | .ifThen s _ _ _ => s
+  | .ifOptThen s _ _ _ _ => s
   | .whileLoop s _ _ _ => s
   | .sliceFor s _ _ _ => s
   | .ret s _ => s
@@ -373,6 +377,7 @@ def span : Stmt → Span
   | .continueStmt s => s
   | .breakStmt s => s
   | .switchStmt s _ _ _ => s
+  | .deferStmt s _ => s
 
 end Stmt
 

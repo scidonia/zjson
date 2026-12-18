@@ -377,6 +377,11 @@ partial def addrTakenStmt (s : Zjson.JsonSurface.Syntax.Stmt) : List String :=
         (match elseB with
          | some eb => addrTakenBranch eb
          | none => [])
+  | .ifOptThen _ cond _ thenB elseB =>
+      addrTakenExpr cond ++ addrTakenBranch thenB ++
+        (match elseB with
+         | some eb => addrTakenBranch eb
+         | none => [])
   | .whileLoop _ cond body cont =>
       addrTakenExpr cond ++ addrTakenBranch body ++
         (match cont with
@@ -396,6 +401,7 @@ partial def addrTakenStmt (s : Zjson.JsonSurface.Syntax.Stmt) : List String :=
         (match dflt with
          | some db => addrTakenBranch db
          | none => [])
+  | .deferStmt _ body => addrTakenStmt body
 
 end
 
@@ -2654,6 +2660,51 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
           | .ok restE =>
               if rest.isEmpty then .ok b
               else .ok (.seq ctx.spans.stmtSpan b restE)
+      | .deferStmt _ body =>
+          match encodeEncBlockStmts ctx [body] with
+          | .error msg => .error msg
+          | .ok bodyE =>
+              let d : Stmt := .deferStmt ctx.spans.stmtSpan bodyE
+              match encodeEncBlockStmts ctx rest with
+              | .error msg => .error msg
+              | .ok restE =>
+                  if rest.isEmpty then .ok d
+                  else .ok (.seq ctx.spans.stmtSpan d restE)
+      | .ifOptThen _ cond name thenB elseB =>
+          match inferEncTy ctx cond with
+          | some (.optional elem) =>
+              match encodeEncExpr ctx false (some (.optional elem)) cond with
+              | .error msg => .error msg
+              | .ok (condE, condTy) =>
+                  if condTy != .optional elem then
+                    .error "optional if condition type mismatch in Z0 source encoder"
+                  else
+                    let boundId := ctx.next
+                    let ctxThen := { ctx with
+                      locals := (name, boundId, elem, .const) :: ctx.locals
+                      addrPointers := ctx.addrPointers.filter
+                        (fun p : String × LocalId × Ty => p.1 != name)
+                      next := ctx.next + 1 }
+                    let ctxRest := { ctx with next := ctx.next + 1 }
+                    match encodeEncBranch ctxThen thenB with
+                    | .error msg => .error msg
+                    | .ok thenS =>
+                        let elseEnc : Except String Stmt :=
+                          match elseB with
+                          | some eb => encodeEncBranch ctxRest eb
+                          | none => .ok (.skip ctx.spans.stmtSpan)
+                        match elseEnc with
+                        | .error msg => .error msg
+                        | .ok elseS =>
+                            let io : Stmt :=
+                              .ifOpt ctx.spans.stmtSpan condE boundId thenS elseS
+                            match encodeEncBlockStmts ctxRest rest with
+                            | .error msg => .error msg
+                            | .ok restE =>
+                                if rest.isEmpty then .ok io
+                                else .ok (.seq ctx.spans.stmtSpan io restE)
+          | _ =>
+              .error "optional if condition is not over an optional in Z0 source encoder"
       | .switchStmt _ scrut arms dflt =>
           match inferEncTy ctx scrut with
           | none => .error "cannot infer switch scrutinee type"

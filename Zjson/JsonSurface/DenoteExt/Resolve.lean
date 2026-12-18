@@ -812,6 +812,9 @@ mutual
         | .breakStmt sp => throw ⟨sp, .unsupportedStmt "break"⟩
         | .switchStmt sp _ _ _ => throw ⟨sp, .unsupportedStmt "switch"⟩
         | .sliceFor sp _ _ _ => throw ⟨sp, .unsupportedStmt "slice for-loop"⟩
+        | .deferStmt sp _ => throw ⟨sp, .unsupportedStmt "defer"⟩
+        | .ifOptThen sp _ _ _ _ =>
+            throw ⟨sp, .unsupportedStmt "optional if capture"⟩
   termination_by sizeOf ss
   decreasing_by all_goals (simp_wf; (try rw [sizeOf_toList]); try omega)
 
