@@ -1494,6 +1494,736 @@ def fusedDictFailNote (st : FusedDomState) (t : Invocation) (start : Nat)
     (outSlots : List (Option ObjId)) : FusedDomState :=
   (fusedSliceReplace st t start outSlots).noteInvDom Fail.pyError t
 
+/-! ## Key-cache-aware preservation helpers -/
+
+private theorem end_append_cancel_left {α : Type} {a x y : List α}
+    (h : a ++ x = a ++ y) : x = y := by
+  induction a generalizing x y with
+  | nil => simpa using h
+  | cons b bs ih =>
+      simp only [List.cons_append, List.cons.injEq] at h
+      exact ih h.2
+
+private theorem end_pushStack_tracked (st : FusedDomState)
+    (value : Option ObjId) (o : ObjId) :
+    (st.pushStack value).trackedOccurs o =
+      st.trackedOccurs o + pushTrackedInc value o := by
+  rw [end_tracked_eq (st.pushStack value) o, end_tracked_eq st o]
+  have hstack : (st.pushStack value).base.refs.stackIds =
+      st.base.refs.stackIds ++ [value].filterMap id := by
+    simp [FusedDomState.pushStack, FusedRefs.stackIds, List.filterMap_append]
+  have hroot : rootOccurs (st.pushStack value).base.refs.root o =
+      rootOccurs st.base.refs.root o := rfl
+  have hkc : (match (st.pushStack value).base.keyCache with
+      | none => 0
+      | some kc => kc.ids.occurs o) =
+      (match st.base.keyCache with
+      | none => 0
+      | some kc => kc.ids.occurs o) := rfl
+  rw [hstack, hroot, hkc, end_occurs_append]
+  cases value with
+  | none =>
+      have hz : ([none].filterMap id : List ObjId).occurs o = 0 := by
+        change ([] : List ObjId).occurs o = 0
+        exact end_occurs_nil o
+      simp only [pushTrackedInc, hz, Nat.add_zero]
+  | some a =>
+      have hocc : ([some a].filterMap id : List ObjId).occurs o =
+          (if a = o then 1 else 0) := by
+        rw [show ([some a].filterMap id : List ObjId) = [a] from rfl,
+          List.occurs_cons, end_occurs_nil, Nat.add_zero]
+      rw [hocc]
+      by_cases hao : a = o
+      · simp only [pushTrackedInc, hao, if_true]
+        omega
+      · simp only [pushTrackedInc, hao, if_false]
+        omega
+
+private theorem end_setRoot_tracked_le (st : FusedDomState)
+    (value : Option ObjId) (o : ObjId) :
+    (st.setRoot value).trackedOccurs o ≤
+      st.trackedOccurs o + pushTrackedInc value o := by
+  rw [end_tracked_eq (st.setRoot value) o, end_tracked_eq st o]
+  have hstack : (st.setRoot value).base.refs.stackIds =
+      st.base.refs.stackIds := by
+    simp [FusedDomState.setRoot, FusedRefs.stackIds]
+  have hroot : rootOccurs (st.setRoot value).base.refs.root o =
+      rootOccurs value o := by
+    simp [FusedDomState.setRoot]
+  have hkc : (match (st.setRoot value).base.keyCache with
+      | none => 0
+      | some kc => kc.ids.occurs o) =
+      (match st.base.keyCache with
+      | none => 0
+      | some kc => kc.ids.occurs o) := by
+    simp [FusedDomState.setRoot]
+  rw [hstack, hroot, hkc]
+  cases value with
+  | none =>
+      rw [end_rootOccurs_none]
+      simp only [pushTrackedInc]
+      omega
+  | some a =>
+      rw [end_rootOccurs_some]
+      by_cases hao : a = o
+      · simp only [pushTrackedInc, hao, if_true]
+        omega
+      · simp only [pushTrackedInc, hao, if_false]
+        omega
+
+private theorem end_push_bound_of_le
+    {st : FusedDomState} {value : Option ObjId} {st' : FusedDomState}
+    {kcIds : List ObjId}
+    (o : ObjId)
+    (hbound : st'.trackedOccurs o ≤
+      st.trackedOccurs o + pushTrackedInc value o)
+    (hownEq : ∀ o, st'.base.refs.inv.owned.occurs o =
+      st.base.refs.inv.owned.occurs o)
+    (hcomb : ∀ o, st.trackedOccurs o + kcIds.occurs o ≤
+      st.base.refs.inv.owned.occurs o)
+    (hslackKc : ∀ o, value = some o →
+      st.trackedOccurs o + 1 + kcIds.occurs o ≤
+        st.base.refs.inv.owned.occurs o) :
+    st'.trackedOccurs o + kcIds.occurs o ≤
+      st'.base.refs.inv.owned.occurs o := by
+  have hb := hbound
+  have ho := hownEq o
+  cases value with
+  | none =>
+      have hinc : pushTrackedInc none o = 0 := rfl
+      rw [hinc] at hb
+      have hc := hcomb o
+      omega
+  | some a =>
+      by_cases hao : a = o
+      · subst o
+        have hinc : pushTrackedInc (some a) a = 1 := by simp [pushTrackedInc]
+        have hs := hslackKc a rfl
+        rw [hinc] at hb
+        omega
+      · have hinc : pushTrackedInc (some a) o = 0 := by
+          simp [pushTrackedInc, hao]
+        rw [hinc] at hb
+        have hc := hcomb o
+        omega
+
+private theorem releaseTruncate_kc {S : Singletons} {m : Mem}
+    {st : FusedDomState} {start len : Nat}
+    (hst : FusedDomInv S m st)
+    (hlen : start + len = st.base.refs.stack.length)
+    (hready : ReleaseReady st.base.refs.inv
+      (rangeIds st.base.refs.stack start len))
+    (hstarts : ∀ g ∈ st.base.frames, g.start ≤ start)
+    (kcIds : List ObjId)
+    (hcomb : ∀ o, st.trackedOccurs o + kcIds.occurs o ≤
+      st.base.refs.inv.owned.occurs o)
+    (hdisj : ∀ o ∈ kcIds, o ∉ st.base.refs.inv.errRefs) :
+    FusedDomInv S m (fusedReleaseTruncate st start len) ∧
+      Invocation.MultiSafe S
+        (fusedReleaseTruncate st start len).base.refs.inv ∧
+      (∀ o, (fusedReleaseTruncate st start len).trackedOccurs o +
+        kcIds.occurs o ≤
+        (fusedReleaseTruncate st start len).base.refs.inv.owned.occurs o) ∧
+      (∀ o ∈ kcIds,
+        o ∉ (fusedReleaseTruncate st start len).base.refs.inv.errRefs) := by
+  let st' := fusedReleaseTruncate st start len
+  let ids := rangeIds st.base.refs.stack start len
+  let cleared := clearRange st.base.refs.stack start len
+  have hlenLe : start + len ≤ st.base.refs.stack.length := by omega
+  obtain ⟨hinvRel, hmultiRel, hoccRel, hstackLenRel, hinside, houtside⟩ :=
+    releaseRangeDom_contract (S := S) (m := m) hst hlenLe hready
+  have hstartLen : start ≤ cleared.length := by
+    have hcl := clearRange_length st.base.refs.stack start len
+    change start ≤ (clearRange st.base.refs.stack start len).length
+    rw [hcl]
+    omega
+  have hnone : ∀ i, start ≤ i → i < cleared.length →
+      cleared[i]? = some none := by
+    intro i hi1 hi2
+    have hi2' : i < start + len := by
+      have hcl := clearRange_length st.base.refs.stack start len
+      change i < (clearRange st.base.refs.stack start len).length at hi2
+      rw [hcl] at hi2
+      omega
+    exact hinside i ⟨hi1, hi2'⟩
+  have hfilter : (cleared.take start).filterMap id =
+      cleared.filterMap id :=
+    end_filterMap_take_eq_of_suffix_none cleared start hstartLen hnone
+  obtain ⟨hinv', hmulti', hstackLen', hframes', -⟩ :=
+    releaseTruncate_contract (S := S) (m := m) hst hlen hready hstarts
+  have htrRel : ∀ o, st'.trackedOccurs o + ids.occurs o =
+      st.trackedOccurs o := by
+    intro o
+    rw [end_tracked_eq st' o, end_tracked_eq st o]
+    have hstackIdsEq : st'.base.refs.stackIds = cleared.filterMap id := by
+      change (cleared.take start).filterMap id = cleared.filterMap id
+      exact hfilter
+    have hstackOcc : st'.base.refs.stackIds.occurs o + ids.occurs o =
+        st.base.refs.stackIds.occurs o := by
+      rw [hstackIdsEq]
+      have hc := end_clearRange_filterMap_occurs st.base.refs.stack start len o
+      simpa [ids, cleared, FusedRefs.stackIds] using hc
+    have hroot : rootOccurs st'.base.refs.root o =
+        rootOccurs st.base.refs.root o := rfl
+    have hkc : (match st'.base.keyCache with
+        | none => 0
+        | some kc => kc.ids.occurs o) =
+        (match st.base.keyCache with
+        | none => 0
+        | some kc => kc.ids.occurs o) := rfl
+    rw [hroot, hkc]
+    omega
+  have hRle : ∀ o, ids.occurs o ≤ st.base.refs.inv.owned.occurs o := by
+    intro o
+    have hsub : ids.occurs o ≤ st.base.refs.stackIds.occurs o :=
+      end_occurs_sublist (o := o)
+        (rangeIds_sublist_stackIds st start len)
+    have htr := end_tracked_eq st o
+    have hb := hst.trackedBound o
+    have hroot : 0 ≤ rootOccurs st.base.refs.root o := Nat.zero_le _
+    have hkc : 0 ≤ (match st.base.keyCache with
+        | none => 0
+        | some kc => kc.ids.occurs o) := by
+      cases st.base.keyCache <;> simp
+    change ids.occurs o ≤ st.base.refs.inv.owned.occurs o
+    omega
+  have hcomb' : ∀ o, st'.trackedOccurs o + kcIds.occurs o ≤
+      st'.base.refs.inv.owned.occurs o := by
+    intro o
+    have htr := htrRel o
+    have hc := hcomb o
+    have hR := hRle o
+    have hownEq : st'.base.refs.inv.owned.occurs o =
+        st.base.refs.inv.owned.occurs o - ids.occurs o := by
+      have hrel := hoccRel o
+      simpa [st', ids, fusedReleaseTruncate, FusedDomState.truncateStackDom]
+        using hrel
+    omega
+  have herrEq : st'.base.refs.inv.errRefs = st.base.refs.inv.errRefs := by
+    have hmultiSt : Invocation.MultiSafe S st.base.refs.inv := hst.valid.1.1
+    have hrelSafe := releaseOneAll_multiSafe (S := S)
+      (s := st.base.refs.inv) (ids := ids) hmultiSt hRle hready.1
+    have herrRel : (releaseOneAll st.base.refs.inv ids).err =
+        st.base.refs.inv.err := hrelSafe.2.2
+    have hinvEq : st'.base.refs.inv = releaseOneAll st.base.refs.inv ids := rfl
+    rw [hinvEq]
+    unfold Invocation.errRefs
+    rw [herrRel]
+  refine ⟨by simpa [st'] using hinv', by simpa [st'] using hmulti', hcomb', ?_⟩
+  intro o ho
+  rw [herrEq]
+  exact hdisj o ho
+
+private theorem buildPre_kc {S : Singletons} {m : Mem}
+    {st : FusedDomState} {t : Invocation} {start : Nat}
+    {L : List ObjId} {fresh : ObjId}
+    (hst : FusedDomInv S m st)
+    (hMulti : Invocation.MultiSafe S t)
+    (hstartLe : start ≤ st.base.refs.stack.length)
+    (hstarts : ∀ g ∈ st.base.frames, g.start ≤ start)
+    (hprefix : ∀ x, st.base.refs.stackIds.occurs x =
+      ((st.base.refs.stack.take start).filterMap id).occurs x + L.occurs x)
+    (hown : ∀ x, t.owned.occurs x =
+      st.base.refs.inv.owned.occurs x - L.occurs x +
+        (if x = fresh then 1 else 0))
+    (hfreshOld : st.base.refs.inv.owned.occurs fresh = 0)
+    (hLfresh : L.occurs fresh = 0)
+    (kcIds : List ObjId)
+    (hcomb : ∀ o, st.trackedOccurs o + kcIds.occurs o ≤
+      st.base.refs.inv.owned.occurs o)
+    (hErrT : ∀ o ∈ kcIds, o ∉ t.errRefs) :
+    let stPre := fusedBuildPre st t start
+    FusedDomInv S m stPre ∧ Invocation.MultiSafe S t ∧
+      (∀ x, stPre.trackedOccurs x + kcIds.occurs x ≤ t.owned.occurs x) ∧
+      (∀ x ∈ kcIds, x ∉ stPre.base.refs.inv.errRefs) ∧
+      stPre.trackedOccurs fresh = 0 ∧
+      (∀ x, fresh = x →
+        stPre.trackedOccurs x + 1 + kcIds.occurs x ≤ t.owned.occurs x) := by
+  intro stPre
+  obtain ⟨hinvPre, hMultiPre, -, hfreshTracked, hslackOld⟩ :=
+    buildPre_inv (S := S) (m := m) (st := st) (t := t) (start := start)
+      (L := L) (fresh := fresh) hst hMulti hstartLe hstarts hprefix hown
+      hfreshOld hLfresh
+  have htrRel : ∀ x, stPre.trackedOccurs x + L.occurs x =
+      st.trackedOccurs x := by
+    intro x
+    have h1 := end_tracked_eq stPre x
+    have h2 := end_tracked_eq st x
+    rw [h1, h2]
+    have hpre := hprefix x
+    change ((st.base.refs.stack.take start).filterMap id).occurs x +
+        rootOccurs st.base.refs.root x +
+        (match st.base.keyCache with
+         | none => 0
+         | some kc => kc.ids.occurs x) + L.occurs x =
+      st.base.refs.stackIds.occurs x +
+        rootOccurs st.base.refs.root x +
+        (match st.base.keyCache with
+         | none => 0
+         | some kc => kc.ids.occurs x)
+    rw [hpre]
+    omega
+  have hcombPre : ∀ x, stPre.trackedOccurs x + kcIds.occurs x ≤
+      t.owned.occurs x := by
+    intro x
+    have hrel := htrRel x
+    have hc := hcomb x
+    rw [hown x]
+    omega
+  have hdisjPre : ∀ x ∈ kcIds, x ∉ stPre.base.refs.inv.errRefs := by
+    intro x hx
+    have hEq : stPre.base.refs.inv.errRefs = t.errRefs := rfl
+    rw [hEq]
+    exact hErrT x hx
+  have hkcFresh : kcIds.occurs fresh = 0 := by
+    have hc := hcomb fresh
+    have hz := hfreshOld
+    omega
+  have hslackKc : ∀ x, fresh = x →
+      stPre.trackedOccurs x + 1 + kcIds.occurs x ≤ t.owned.occurs x := by
+    intro x hx
+    subst x
+    have hs := hslackOld fresh rfl
+    rw [hkcFresh]
+    simpa using hs
+  exact ⟨hinvPre, hMultiPre, hcombPre, hdisjPre, hfreshTracked, hslackKc⟩
+
+private theorem sliceReplace_kc {S : Singletons} {m : Mem}
+    {st : FusedDomState} {rest : List FusedFrame} {f : FusedFrame}
+    {t : Invocation} {start : Nat} {outSlots : List (Option ObjId)}
+    {removed : List ObjId}
+    (hst : FusedDomInv S m st)
+    (hframes : st.base.frames = rest ++ [f])
+    (hMulti : Invocation.MultiSafe S t)
+    (hstartLe : start ≤ st.base.refs.stack.length)
+    (houtLen : outSlots.length = st.base.refs.stack.length - start)
+    (hrestStarts : ∀ g ∈ rest, g.start ≤ start)
+    (hstackRel : ∀ x, st.base.refs.stackIds.occurs x =
+      ((st.base.refs.stack.take start ++ outSlots).filterMap id).occurs x +
+        removed.occurs x)
+    (hown : ∀ x, t.owned.occurs x =
+      st.base.refs.inv.owned.occurs x - removed.occurs x)
+    (kcIds : List ObjId)
+    (hcomb : ∀ o, st.trackedOccurs o + kcIds.occurs o ≤
+      st.base.refs.inv.owned.occurs o)
+    (hdisjT : ∀ o ∈ kcIds, o ∉ t.errRefs) :
+    FusedDomInv S m (fusedSliceReplace st t start outSlots) ∧
+      Invocation.MultiSafe S t ∧
+      (∀ x, (fusedSliceReplace st t start outSlots).trackedOccurs x +
+        kcIds.occurs x ≤ t.owned.occurs x) ∧
+      (∀ x ∈ kcIds,
+        x ∉ (fusedSliceReplace st t start outSlots).base.refs.inv.errRefs) := by
+  obtain ⟨hinvSw, hMultiSw⟩ :=
+    sliceReplace_inv (S := S) (m := m) (st := st) (rest := rest) (f := f)
+      (t := t) (start := start) (outSlots := outSlots) (removed := removed)
+      hst hframes hMulti hstartLe houtLen hrestStarts hstackRel hown
+  let sw := fusedSliceReplace st t start outSlots
+  have hswRoot : sw.base.refs.root = st.base.refs.root := rfl
+  have hswKey : sw.base.keyCache = st.base.keyCache := rfl
+  have htrRel : ∀ x, sw.trackedOccurs x + removed.occurs x =
+      st.trackedOccurs x := by
+    intro x
+    have h1 := end_tracked_eq sw x
+    have h2 := end_tracked_eq st x
+    rw [h1, h2, hswRoot, hswKey]
+    have hstackIdsSw : sw.base.refs.stackIds =
+        (st.base.refs.stack.take start ++ outSlots).filterMap id := rfl
+    rw [hstackIdsSw]
+    have hrel := hstackRel x
+    omega
+  have hcombSw : ∀ x, sw.trackedOccurs x + kcIds.occurs x ≤
+      t.owned.occurs x := by
+    intro x
+    have hrel := htrRel x
+    have hc := hcomb x
+    have ho := hown x
+    omega
+  have hdisjSw : ∀ x ∈ kcIds, x ∉ sw.base.refs.inv.errRefs := by
+    intro x hx
+    have hEq : sw.base.refs.inv.errRefs = t.errRefs := rfl
+    rw [hEq]
+    exact hdisjT x hx
+  exact ⟨by simpa [sw] using hinvSw, hMultiSw, hcombSw, hdisjSw⟩
+
+private theorem fusedPush_kc_ok {S : Singletons} {A : AllocOp} {E : Env}
+    {m : Mem} {st : FusedDomState} {value : Option ObjId}
+    {st' : FusedDomState} {m' : Mem} {kcIds : List ObjId}
+    (hA : A.Admissible) (hst : FusedDomInv S m st)
+    (hcomb : ∀ o, st.trackedOccurs o + kcIds.occurs o ≤
+      st.base.refs.inv.owned.occurs o)
+    (hdisj : ∀ o ∈ kcIds, o ∉ st.base.refs.inv.errRefs)
+    (herrVal : ∀ o, value = some o → o ∉ st.base.refs.inv.errRefs)
+    (hslackKc : ∀ o, value = some o →
+      st.trackedOccurs o + 1 + kcIds.occurs o ≤
+        st.base.refs.inv.owned.occurs o)
+    (hres : FusedPushDenotes A E m st value = .ok st' m') :
+    m'.WF ∧ FusedDomInv S m' st' ∧
+      Invocation.MultiSafe S st'.base.refs.inv ∧
+      (∀ o, st'.trackedOccurs o + kcIds.occurs o ≤
+        st'.base.refs.inv.owned.occurs o) ∧
+      (∀ o ∈ kcIds, o ∉ st'.base.refs.inv.errRefs) := by
+  have hslackOld : ∀ o, value = some o →
+      st.trackedOccurs o + 1 ≤ st.base.refs.inv.owned.occurs o := by
+    intro o hv
+    have hs := hslackKc o hv
+    omega
+  obtain ⟨hroot, hstack, hequal, hokAll, herrAll⟩ :=
+    Fused_push_contract (S := S) (A := A) (E := E) hA hst value herrVal
+      hslackOld
+  by_cases hframes : st.base.frames = []
+  · obtain ⟨hden, hinv, hmulti, hrootEq, hstackEq, hframesEq, hinvEq,
+      hkeyEq, hcptrEq⟩ := hroot hframes
+    rw [hden] at hres
+    injection hres with hstEq hmEq
+    rw [← hstEq, ← hmEq]
+    refine ⟨hst.wf, hinv, hmulti, ?_, ?_⟩
+    · intro o
+      have hle := end_setRoot_tracked_le st value o
+      have hownEq : ∀ x,
+          (st.setRoot value).base.refs.inv.owned.occurs x =
+            st.base.refs.inv.owned.occurs x := by
+        intro x
+        rw [hinvEq]
+      exact end_push_bound_of_le o hle hownEq hcomb hslackKc
+    · intro o ho
+      have herrEq : (st.setRoot value).base.refs.inv.errRefs =
+          st.base.refs.inv.errRefs := by rw [hinvEq]
+      rw [herrEq]
+      exact hdisj o ho
+  · by_cases hlt : st.base.refs.stack.length < st.base.stackCap
+    · obtain ⟨hden, hwf, hinv, hstackEq, hinvEq, hrootEq, hframesEq,
+        hmem, hheap, htracked⟩ := hstack hframes hlt
+      rw [hden] at hres
+      injection hres with hstEq hmEq
+      rw [← hstEq, ← hmEq]
+      refine ⟨hwf, hinv, ?_, ?_, ?_⟩
+      · rw [hinvEq]
+        exact hst.valid.1.1
+      · intro o
+        have hownEq : ∀ x,
+            (st.pushStack value).base.refs.inv.owned.occurs x =
+              st.base.refs.inv.owned.occurs x := by
+          intro x
+          rw [hinvEq]
+        exact end_push_bound_of_le o (by
+            rw [htracked o]
+            exact Nat.le_refl _)
+          hownEq hcomb hslackKc
+      · intro o ho
+        have herrEq : (st.pushStack value).base.refs.inv.errRefs =
+            st.base.refs.inv.errRefs := by rw [hinvEq]
+        rw [herrEq]
+        exact hdisj o ho
+    · have hlenLe := hst.valid.2.1
+      have heq : st.base.refs.stack.length = st.base.stackCap := by
+        omega
+      cases hEnsure : FusedEnsureDenotes A m st
+          (st.base.refs.stack.length + 1) with
+      | fail mf =>
+          exfalso
+          unfold FusedPushDenotes at hres
+          rw [if_neg hframes, if_neg hlt] at hres
+          dsimp only at hres
+          rw [hEnsure] at hres
+          cases value <;> simp at hres
+      | ok es me =>
+          obtain ⟨hden, hwf, hinv, hstackEq, hinvEq, hrootEq, hframesEq,
+            hcap, hon, hptr, hkey⟩ :=
+            (hequal hframes heq).1 es me hEnsure
+          rw [hden] at hres
+          injection hres with hstEq hmEq
+          rw [← hstEq, ← hmEq]
+          have hEns := Fused_ensure_contract (S := S) (A := A) hA
+            hst.wf hst (st.base.refs.stack.length + 1)
+          rw [hEnsure] at hEns
+          obtain ⟨hwfE, hinvE, hrefsE, hframesE, hpendingE, hscratchE,
+            hkeyE, hcacheEnE, hfitE, hinlE, hgrowE⟩ := hEns
+          have htrEs : ∀ o, es.trackedOccurs o = st.trackedOccurs o := by
+            intro o
+            rw [end_tracked_eq es o, end_tracked_eq st o]
+            rw [hrefsE, hkeyE]
+          have htracked' : ∀ o, (es.pushStack value).trackedOccurs o =
+              st.trackedOccurs o + pushTrackedInc value o := by
+            intro o
+            rw [end_pushStack_tracked es value o, htrEs o]
+          refine ⟨hwf, hinv, ?_, ?_, ?_⟩
+          · rw [hinvEq, hrefsE]
+            exact hst.valid.1.1
+          · intro o
+            have hownEq : ∀ x,
+                (es.pushStack value).base.refs.inv.owned.occurs x =
+                  st.base.refs.inv.owned.occurs x := by
+              intro x
+              rw [hinvEq, hrefsE]
+            exact end_push_bound_of_le o (by
+                rw [htracked' o]
+                exact Nat.le_refl _)
+              hownEq hcomb hslackKc
+          · intro o ho
+            have herrEq : (es.pushStack value).base.refs.inv.errRefs =
+                st.base.refs.inv.errRefs := by
+              rw [hinvEq, hrefsE]
+            rw [herrEq]
+            exact hdisj o ho
+
+private theorem fusedPush_kc_error {S : Singletons} {A : AllocOp} {E : Env}
+    {m : Mem} {st : FusedDomState} {value : Option ObjId}
+    {e : Fail} {st' : FusedDomState} {m' : Mem} {kcIds : List ObjId}
+    (hA : A.Admissible) (hst : FusedDomInv S m st)
+    (hcomb : ∀ o, st.trackedOccurs o + kcIds.occurs o ≤
+      st.base.refs.inv.owned.occurs o)
+    (hdisj : ∀ o ∈ kcIds, o ∉ st.base.refs.inv.errRefs)
+    (herrVal : ∀ o, value = some o → o ∉ st.base.refs.inv.errRefs)
+    (hslackKc : ∀ o, value = some o →
+      st.trackedOccurs o + 1 + kcIds.occurs o ≤
+        st.base.refs.inv.owned.occurs o)
+    (hres : FusedPushDenotes A E m st value = .error e st' m') :
+    (e = .badTape ∨ e = .noMemory) ∧ m' = m ∧
+      FusedDomInv S m' st' ∧
+      Invocation.MultiSafe S st'.base.refs.inv ∧
+      (∀ o, st'.trackedOccurs o + kcIds.occurs o ≤
+        st'.base.refs.inv.owned.occurs o) ∧
+      (∀ o ∈ kcIds, o ∉ st'.base.refs.inv.errRefs) := by
+  have hslackOld : ∀ o, value = some o →
+      st.trackedOccurs o + 1 ≤ st.base.refs.inv.owned.occurs o := by
+    intro o hv
+    have hs := hslackKc o hv
+    omega
+  obtain ⟨hroot, hstack, hequal, hokAll, herrAll⟩ :=
+    Fused_push_contract (S := S) (A := A) (E := E) hA hst value herrVal
+      hslackOld
+  by_cases hframes : st.base.frames = []
+  · obtain ⟨hden, -⟩ := hroot hframes
+    rw [hden] at hres
+    cases hres
+  · by_cases hlt : st.base.refs.stack.length < st.base.stackCap
+    · obtain ⟨hden, -⟩ := hstack hframes hlt
+      rw [hden] at hres
+      cases hres
+    · have hlenLe := hst.valid.2.1
+      have heq : st.base.refs.stack.length = st.base.stackCap := by
+        omega
+      cases hEnsure : FusedEnsureDenotes A m st
+          (st.base.refs.stack.length + 1) with
+      | ok es me =>
+          obtain ⟨hden, -⟩ := (hequal hframes heq).1 es me hEnsure
+          rw [hden] at hres
+          cases hres
+      | fail mf =>
+          obtain ⟨hmf, hnone, hsome⟩ := (hequal hframes heq).2 mf hEnsure
+          cases value with
+          | none =>
+              have hden := hnone rfl
+              rw [hden] at hres
+              injection hres with he hstEq hmEq
+              rw [← hstEq, ← hmEq, ← he]
+              exact ⟨Or.inr rfl, rfl, hst, hst.valid.1.1, hcomb, hdisj⟩
+          | some o =>
+              let t := st.base.refs.inv.releaseOne o
+              let stErr : FusedDomState :=
+                { st with base := { st.base with
+                    refs := { st.base.refs with inv := t } } }
+              obtain ⟨hpost, hdenPush, hsafe1, hinvErr, hoccEq, hoccNe⟩ :=
+                hsome o rfl
+              have hdenPush' : FusedPushDenotes A E m st (some o) =
+                  .error .noMemory stErr m := by
+                simpa [stErr, t] using hdenPush
+              rw [hdenPush'] at hres
+              injection hres with he hstEq hmEq
+              rw [← hstEq, ← hmEq, ← he]
+              have hinvErr' : FusedDomInv S m stErr := by
+                simpa [stErr, t] using hinvErr
+              have hsafe1' : Invocation.MultiSafe S stErr.base.refs.inv := by
+                simpa [stErr, t] using hsafe1
+              have hoccEq' : stErr.base.refs.inv.owned.occurs o =
+                  st.base.refs.inv.owned.occurs o - 1 := by
+                simpa [stErr, t] using hoccEq
+              have hoccNe' : ∀ x, x ≠ o →
+                  stErr.base.refs.inv.owned.occurs x =
+                    st.base.refs.inv.owned.occurs x := by
+                intro x hx
+                simpa [stErr, t] using hoccNe x hx
+              refine ⟨Or.inr rfl, rfl, hinvErr', hsafe1', ?_, ?_⟩
+              · intro x
+                have htr : stErr.trackedOccurs x = st.trackedOccurs x := rfl
+                rw [htr]
+                by_cases hxo : x = o
+                · subst x
+                  have hs := hslackKc o rfl
+                  have ho := hoccEq'
+                  omega
+                · have hc := hcomb x
+                  have ho := hoccNe' x hxo
+                  omega
+              · intro x hx
+                have herrEq : stErr.base.refs.inv.errRefs =
+                    st.base.refs.inv.errRefs := by
+                  simp [stErr, t, Invocation.releaseOne, Invocation.errRefs]
+                rw [herrEq]
+                exact hdisj x hx
+
+private theorem end_clearedPairsSlots_append
+    (ps₁ ps₂ : List (ObjId × ObjId)) :
+    clearedPairsSlots (ps₁ ++ ps₂) =
+      clearedPairsSlots ps₁ ++ clearedPairsSlots ps₂ := by
+  unfold clearedPairsSlots
+  rw [List.flatMap_append]
+
+private theorem end_dictFailTrace_out_ne
+    (pref rest : List (ObjId × ObjId)) (k v : ObjId) :
+    clearedPairsSlots pref ++ [some k, some v] ++ livePairSlots rest ≠
+      clearedPairsSlots (pref ++ (k, v) :: rest) := by
+  intro h
+  rw [end_clearedPairsSlots_append, List.append_assoc] at h
+  have hcs : clearedPairsSlots ((k, v) :: rest) =
+      none :: none :: clearedPairsSlots rest := by
+    simp [clearedPairsSlots]
+  rw [hcs] at h
+  have h2 := end_append_cancel_left h
+  simp only [List.cons_append] at h2
+  cases h2
+
+private theorem dictLoopTrace_cleared_err {E : Env} {S : Singletons} {d : ObjId} :
+    ∀ {s0 pairs sf out}, DictLoopTrace E S d s0 pairs sf out →
+      out = clearedPairsSlots pairs → sf.err = s0.err := by
+  intro s0 pairs sf out h
+  induction h with
+  | nil s =>
+      intro _
+      rfl
+  | success s0 s1 s2 sf k v cached hh rest outRest hcache hhash hpre hset
+      hrel hp hr ih =>
+      intro hout
+      have hcs : clearedPairsSlots ((k, v) :: rest) =
+          none :: none :: clearedPairsSlots rest := by
+        simp [clearedPairsSlots]
+      rw [hcs] at hout
+      have houtRest : outRest = clearedPairsSlots rest := by
+        simpa using congrArg (List.drop 2) hout
+      have htail := ih houtRest
+      have h1eq : s1.err = s0.err := by
+        obtain ⟨rK, outK, hpostSet⟩ := hset
+        unfold dictSetItemKnownHash at hpostSet
+        obtain ⟨-, htSet⟩ := hpostSet
+        unfold DictSetPost at htSet
+        rw [htSet]
+        exact end_dictUpsert_err s0 d k v
+      have h2eq : s2.err = s1.err := by
+        rcases hrel with ⟨-, -, -, -, hrelEq, -⟩
+        rw [hrelEq]
+        simp [Invocation.releaseOne]
+      rw [htail, h2eq, h1eq]
+  | hashFail s0 s1 k v rest cached rH outH e hcache hmiss hpostHash hp =>
+      intro hout
+      have hcs : clearedPairsSlots ((k, v) :: rest) =
+          none :: none :: clearedPairsSlots rest := by
+        simp [clearedPairsSlots]
+      rw [hcs] at hout
+      cases hout
+  | setFail s0 s1 k v rest h rK outK e hpostSet hp =>
+      intro hout
+      have hcs : clearedPairsSlots ((k, v) :: rest) =
+          none :: none :: clearedPairsSlots rest := by
+        simp [clearedPairsSlots]
+      rw [hcs] at hout
+      cases hout
+
+private theorem dictLoopTrace_errRefs_nil {E : Env} {S : Singletons} {d : ObjId} :
+    ∀ {s0 pairs sf out}, DictLoopTrace E S d s0 pairs sf out →
+      out ≠ clearedPairsSlots pairs → sf.errRefs = [] := by
+  intro s0 pairs sf out h
+  induction h with
+  | nil s =>
+      intro hne
+      exact absurd rfl hne
+  | success s0 s1 s2 sf k v cached hh rest outRest hcache hhash hpre hset
+      hrel hp hr ih =>
+      intro hne
+      apply ih
+      intro hrest
+      apply hne
+      have hcs : clearedPairsSlots ((k, v) :: rest) =
+          none :: none :: clearedPairsSlots rest := by
+        simp [clearedPairsSlots]
+      rw [hcs, hrest]
+  | hashFail s0 s1 k v rest cached rH outH e hcache hmiss hpostHash hp =>
+      intro _
+      unfold objectHash at hpostHash
+      obtain ⟨-, -, -, htHash⟩ := hpostHash
+      rw [htHash]
+      simp [Invocation.errRefs, Invocation.raise, Invocation.releaseOne]
+  | setFail s0 s1 k v rest h rK outK e hpostSet hp =>
+      intro _
+      unfold dictSetItemKnownHash at hpostSet
+      obtain ⟨-, -, -, htSet⟩ := hpostSet
+      rw [htSet]
+      simp [Invocation.errRefs, Invocation.raise, Invocation.releaseOne]
+
+private theorem newListFromRefs_null_errRefs_nil {E : Env} {s t : Invocation}
+    {slots : List (Option ObjId)} {r : ApiResult}
+    (hd : newListFromRefsDenotes E s slots r t) (hr : r = .null) :
+    t.errRefs = [] := by
+  rcases hd with ⟨out, e, herr⟩ | ⟨out, l, t0, hok, hcell, hdisj, ht, hrnew⟩
+  · unfold listNew at herr
+    obtain ⟨-, -, -, htEq⟩ := herr
+    rw [htEq]
+    simp [Invocation.raise, Invocation.errRefs]
+  · rw [hrnew] at hr
+    cases hr
+
+private theorem newDictFromRefs_null_errRefs_nil {S : Singletons} {E : Env}
+    {s t : Invocation} {slots : List (Option ObjId)} {r : ApiResult}
+    {outSlots : List (Option ObjId)}
+    (hd : newDictFromRefsDenotes S E s slots r t outSlots) (hr : r = .null) :
+    t.errRefs = [] := by
+  rcases hd with
+    ⟨out, e, hzero, hpost, hout⟩ |
+    ⟨out, e, hnz, hpost, hout⟩ |
+    ⟨sp, d, t0, t', out, hcre, hpairs, htrace, hrnew, ht, hout⟩ |
+    ⟨sp, pref, rest, k, v, d, t0, t', hsplit, hcre, hpairs, htrace, hrnew,
+      ht, hout⟩
+  · unfold dictNew at hpost
+    obtain ⟨-, -, -, htEq⟩ := hpost
+    rw [htEq]
+    simp [Invocation.raise, Invocation.errRefs]
+  · unfold dictNewPresized at hpost
+    obtain ⟨-, -, -, htEq⟩ := hpost
+    rw [htEq]
+    simp [Invocation.raise, Invocation.errRefs]
+  · rw [hrnew] at hr
+    cases hr
+  · have hne : (clearedPairsSlots pref ++ [some k, some v] ++
+        livePairSlots rest) ≠ clearedPairsSlots sp.pairs := by
+      rw [hsplit]
+      exact end_dictFailTrace_out_ne pref rest k v
+    rw [ht]
+    exact dictLoopTrace_errRefs_nil htrace hne
+
+private theorem newDictFromRefs_newRef_err {S : Singletons} {E : Env}
+    {s t : Invocation} {slots : List (Option ObjId)} {r : ApiResult}
+    {d : ObjId} {outSlots : List (Option ObjId)}
+    (hd : newDictFromRefsDenotes S E s slots r t outSlots)
+    (hr : r = .newRef d) : t.err = s.err := by
+  rcases hd with
+    ⟨out, e, hzero, hpost, hout⟩ |
+    ⟨out, e, hnz, hpost, hout⟩ |
+    ⟨sp, d0, t0, t', out, hcre, hpairs, htrace, hrnew, ht, hout⟩ |
+    ⟨sp, pref, rest, k, v, d0, t0, t', hsplit, hcre, hpairs, htrace, hrnew,
+      ht, hout⟩
+  · unfold dictNew at hpost
+    obtain ⟨hrnull, -, -, -⟩ := hpost
+    rw [hr] at hrnull
+    cases hrnull
+  · unfold dictNewPresized at hpost
+    obtain ⟨hrnull, -, -, -⟩ := hpost
+    rw [hr] at hrnull
+    cases hrnull
+  · have ht0 := (newDictCreationPost_facts hcre).2.2
+    have htr := dictLoopTrace_cleared_err htrace rfl
+    rw [ht, htr, ht0]
+  · rw [hr] at hrnew
+    cases hrnew
+
 /-! ## The source-branch denotation of `Fused.end` -/
 
 inductive FusedEndDenotes (S : Singletons) (A : AllocOp) (E : Env)
@@ -1581,28 +2311,51 @@ inductive FusedEndDenotes (S : Singletons) (A : AllocOp) (E : Env)
 
 /-! ## Main contract -/
 
-theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
+theorem Fused_end_contract_kc {S : Singletons} {A : AllocOp} {E : Env}
     {m : Mem} {st : FusedDomState} (isObject : Bool)
     (hA : A.Admissible) (hL : E.layout.sequence.Assumptions)
-    (hst : FusedDomInv S m st) :
+    (hst : FusedDomInv S m st)
+    (kcIds : List ObjId)
+    (hcomb : ∀ o, st.trackedOccurs o + kcIds.occurs o ≤
+      st.base.refs.inv.owned.occurs o)
+    (hdisj : ∀ o ∈ kcIds, o ∉ st.base.refs.inv.errRefs) :
     ∀ out : FusedEndResult, FusedEndDenotes S A E m st isObject out →
       match out with
       | .ok st' m' =>
           m'.WF ∧ FusedDomInv S m' st' ∧
           Invocation.MultiSafe S st'.base.refs.inv ∧
-          (∀ o, st'.trackedOccurs o ≤ st'.base.refs.inv.owned.occurs o)
+          (∀ o, st'.trackedOccurs o + kcIds.occurs o ≤
+            st'.base.refs.inv.owned.occurs o) ∧
+          (∀ o ∈ kcIds, o ∉ st'.base.refs.inv.errRefs)
       | .error e st' m' =>
           (e = .badTape ∨ e = .noMemory) ∧ m' = m ∧
-          (e = .noMemory → ∀ o,
-            st'.trackedOccurs o ≤ st'.base.refs.inv.owned.occurs o) := by
+          FusedDomInv S m' st' ∧
+          Invocation.MultiSafe S st'.base.refs.inv ∧
+          (∀ o, st'.trackedOccurs o + kcIds.occurs o ≤
+            st'.base.refs.inv.owned.occurs o) ∧
+          (∀ o ∈ kcIds, o ∉ st'.base.refs.inv.errRefs) := by
   intro out hden
   cases hden with
   | depthBad hf =>
-      exact ⟨Or.inl rfl, rfl, fun h => by cases h⟩
+      exact ⟨Or.inl rfl, rfl, hst, hst.valid.1.1, hcomb, hdisj⟩
   | frameMismatch rest f hf hne =>
-      exact ⟨Or.inl rfl, rfl, fun h => by cases h⟩
+      exact ⟨Or.inl rfl, rfl, hst, hst.valid.1.1, hcomb, hdisj⟩
   | oddObject rest f hf hmatch hisObj hfailed hodd =>
-      exact ⟨Or.inl rfl, rfl, fun h => by cases h⟩
+      have hpopInv : FusedDomInv S m (popLastFrame st) :=
+        popLastFrame_inv_of_split hst hf
+      have hpopComb : ∀ o, (popLastFrame st).trackedOccurs o +
+          kcIds.occurs o ≤
+          (popLastFrame st).base.refs.inv.owned.occurs o := by
+        intro o
+        have htr : (popLastFrame st).trackedOccurs o = st.trackedOccurs o := rfl
+        rw [htr]
+        exact hcomb o
+      have hpopDisj : ∀ o ∈ kcIds,
+          o ∉ (popLastFrame st).base.refs.inv.errRefs := by
+        intro o ho
+        simpa [popLastFrame] using hdisj o ho
+      exact ⟨Or.inl rfl, rfl, hpopInv,
+        by simpa [popLastFrame] using hst.valid.1.1, hpopComb, hpopDisj⟩
   | frameFailed rest f hf hmatch hfailed hready =>
       have hpopInv : FusedDomInv S m (popLastFrame st) :=
         popLastFrame_inv_of_split hst hf
@@ -1627,8 +2380,21 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
         show f.start + (st.base.refs.stack.length - f.start) =
           st.base.refs.stack.length
         omega
-      obtain ⟨hinvPre, hMultiPre, -, -, -⟩ :=
-        releaseTruncate_contract (S := S) (m := m) hpopInv hlen hready hstartsPop
+      have hpopComb : ∀ o, (popLastFrame st).trackedOccurs o +
+          kcIds.occurs o ≤
+          (popLastFrame st).base.refs.inv.owned.occurs o := by
+        intro o
+        have htr : (popLastFrame st).trackedOccurs o = st.trackedOccurs o := rfl
+        rw [htr]
+        exact hcomb o
+      have hpopDisj : ∀ o ∈ kcIds,
+          o ∉ (popLastFrame st).base.refs.inv.errRefs := by
+        intro o ho
+        simpa [popLastFrame] using hdisj o ho
+      obtain ⟨hinvPre, hMultiPre, hcombPre, hdisjPre⟩ :=
+        releaseTruncate_kc (S := S) (m := m) (st := popLastFrame st)
+          (start := f.start) (len := st.base.refs.stack.length - f.start)
+          hpopInv hlen hready hstartsPop kcIds hpopComb hpopDisj
       have herrPush : ∀ o, (none : Option ObjId) = some o →
           o ∉ (fusedReleaseTruncate (popLastFrame st) f.start
             (st.base.refs.stack.length - f.start)).base.refs.inv.errRefs := by
@@ -1636,7 +2402,8 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
         cases ho
       have hslackPush : ∀ o, (none : Option ObjId) = some o →
           (fusedReleaseTruncate (popLastFrame st) f.start
-            (st.base.refs.stack.length - f.start)).trackedOccurs o + 1 ≤
+            (st.base.refs.stack.length - f.start)).trackedOccurs o + 1 +
+              kcIds.occurs o ≤
           (fusedReleaseTruncate (popLastFrame st) f.start
             (st.base.refs.stack.length - f.start)).base.refs.inv.owned.occurs o := by
         intro o ho
@@ -1646,13 +2413,26 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
             (st.base.refs.stack.length - f.start)) none with
       | ok st' m' =>
           dsimp [FusedEndResult.ofPush]
-          exact fusedPush_ok_goal hA hinvPre herrPush hslackPush hpush
+          exact fusedPush_kc_ok hA hinvPre hcombPre hdisjPre herrPush
+            hslackPush hpush
       | error e st' m' =>
           dsimp [FusedEndResult.ofPush]
-          exact fusedPush_error_goal hA hinvPre herrPush hslackPush hpush
+          exact fusedPush_kc_error hA hinvPre hcombPre hdisjPre herrPush
+            hslackPush hpush
   | listOk rest f l t hf hobj hisObj hfailed hden =>
       have hpopInv : FusedDomInv S m (popLastFrame st) :=
         popLastFrame_inv_of_split hst hf
+      have hpopComb : ∀ o, (popLastFrame st).trackedOccurs o +
+          kcIds.occurs o ≤
+          (popLastFrame st).base.refs.inv.owned.occurs o := by
+        intro o
+        have htr : (popLastFrame st).trackedOccurs o = st.trackedOccurs o := rfl
+        rw [htr]
+        exact hcomb o
+      have hpopDisj : ∀ o ∈ kcIds,
+          o ∉ (popLastFrame st).base.refs.inv.errRefs := by
+        intro o ho
+        simpa [popLastFrame] using hdisj o ho
       have hstarts0 := hst.valid.2.2.2.2.1
       have hfmem : f ∈ st.base.frames := by rw [hf]; simp
       have hstartLe : f.start ≤ st.base.refs.stack.length := hstarts0 f hfmem
@@ -1687,6 +2467,14 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
           newListDenotes_newRef (E := E) (s := (popLastFrame st).base.refs.inv)
             (slots := fusedStackSlice (popLastFrame st).base f.start count)
             (l := l) (t := t) hden.2
+        have hErrT : ∀ x ∈ kcIds, x ∉ t.errRefs := by
+          intro x hx
+          have herrEq : t.errRefs =
+              (popLastFrame st).base.refs.inv.errRefs := by
+            unfold Invocation.errRefs
+            rw [htErr]
+          rw [herrEq]
+          exact hpopDisj x hx
         have hlNotErrT : l ∉ t.errRefs := by
           have hErrOld : l ∉ (popLastFrame st).base.refs.inv.errRefs := by
             intro hmem
@@ -1727,10 +2515,12 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
           List.occurs_eq_zero_of_not_mem hlNotOwn
         have hLfresh : L.occurs l = 0 :=
           List.occurs_eq_zero_of_not_mem (by simpa [L, count] using hlDisj)
-        obtain ⟨hinvPre, hMultiPre, htrackedPre, hfreshTracked, hslackPre⟩ :=
-          buildPre_inv (S := S) (m := m) (st := popLastFrame st)
+        obtain ⟨hinvPre, hMultiPre, hcombPre, hdisjPre, hfreshTracked,
+          hslackKcPre⟩ :=
+          buildPre_kc (S := S) (m := m) (st := popLastFrame st)
             (t := t) (start := f.start) (L := L) (fresh := l)
             hpopInv hMulti hstartLe hstartsPop hprefix hown hfreshOld hLfresh
+            kcIds hpopComb hErrT
         have herrPush : ∀ o, (some l : Option ObjId) = some o →
             o ∉ t.errRefs := by
           intro o ho
@@ -1738,22 +2528,35 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
           subst o
           exact hlNotErrT
         have hslackPush : ∀ o, (some l : Option ObjId) = some o →
-            (fusedBuildPre (popLastFrame st) t f.start).trackedOccurs o + 1 ≤
-              t.owned.occurs o := by
+            (fusedBuildPre (popLastFrame st) t f.start).trackedOccurs o + 1 +
+              kcIds.occurs o ≤ t.owned.occurs o := by
           intro o ho
           injection ho with h
-          exact hslackPre o h
+          exact hslackKcPre o h
         cases hpush : FusedPushDenotes A E m
             (fusedBuildPre (popLastFrame st) t f.start) (some l) with
         | ok st' m' =>
             dsimp [FusedEndResult.ofPush]
-            exact fusedPush_ok_goal hA hinvPre herrPush hslackPush hpush
+            exact fusedPush_kc_ok hA hinvPre hcombPre hdisjPre herrPush
+              hslackPush hpush
         | error e st' m' =>
             dsimp [FusedEndResult.ofPush]
-            exact fusedPush_error_goal hA hinvPre herrPush hslackPush hpush
+            exact fusedPush_kc_error hA hinvPre hcombPre hdisjPre herrPush
+              hslackPush hpush
   | listFail rest f t hf hobj hisObj hfailed hden hready =>
       have hpopInv : FusedDomInv S m (popLastFrame st) :=
         popLastFrame_inv_of_split hst hf
+      have hpopComb : ∀ o, (popLastFrame st).trackedOccurs o +
+          kcIds.occurs o ≤
+          (popLastFrame st).base.refs.inv.owned.occurs o := by
+        intro o
+        have htr : (popLastFrame st).trackedOccurs o = st.trackedOccurs o := rfl
+        rw [htr]
+        exact hcomb o
+      have hpopDisj : ∀ o ∈ kcIds,
+          o ∉ (popLastFrame st).base.refs.inv.errRefs := by
+        intro o ho
+        simpa [popLastFrame] using hdisj o ho
       have hstarts0 := hst.valid.2.2.2.2.1
       have hfmem : f ∈ st.base.frames := by rw [hf]; simp
       have hstartLe : f.start ≤ st.base.refs.stack.length := hstarts0 f hfmem
@@ -1783,6 +2586,31 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
           noteInv_inv (S := S) (m := m)
             (st := popLastFrame st) (t := t) (e := Fail.pyError)
             hpopInv hMulti hOwnedEq
+        have herrNull : t.errRefs = [] :=
+          newListFromRefs_null_errRefs_nil (E := E) hden.2 rfl
+        have hcombN : ∀ o, (fusedListFailNote st t).trackedOccurs o +
+            kcIds.occurs o ≤
+            (fusedListFailNote st t).base.refs.inv.owned.occurs o := by
+          intro o
+          have h := hpopComb o
+          have htr := htrackedN o
+          have hinvOwned : (fusedListFailNote st t).base.refs.inv.owned =
+              t.owned := by
+            simp [fusedListFailNote, FusedDomState.noteInvDom]
+          rw [hinvOwned, hOwnedEq]
+          change ((popLastFrame st).noteInvDom Fail.pyError t).trackedOccurs o +
+            kcIds.occurs o ≤ (popLastFrame st).base.refs.inv.owned.occurs o
+          rw [htr]
+          exact h
+        have hdisjN : ∀ x ∈ kcIds,
+            x ∉ (fusedListFailNote st t).base.refs.inv.errRefs := by
+          intro x hx
+          have herrN : (fusedListFailNote st t).base.refs.inv.errRefs = [] := by
+            have hinvEq : (fusedListFailNote st t).base.refs.inv = t := rfl
+            rw [hinvEq]
+            exact herrNull
+          rw [herrN]
+          simp
         have hstartsN : ∀ g ∈ (fusedListFailNote st t).base.frames,
             g.start ≤ f.start := by
           intro g hg
@@ -1803,8 +2631,11 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
               (st.base.refs.stack.length - f.start)) := by
           simpa [fusedListFailNote, FusedDomState.noteInvDom, FusedDomState.noteDom,
             FusedDomState.setInvDom, popLastFrame] using hready
-        obtain ⟨hinvPre, hMultiPre, -, -, -⟩ :=
-          releaseTruncate_contract (S := S) (m := m) hinvN hlenN hreadyN hstartsN
+        obtain ⟨hinvPre, hMultiPre, hcombPre, hdisjPre⟩ :=
+          releaseTruncate_kc (S := S) (m := m)
+            (st := fusedListFailNote st t) (start := f.start)
+            (len := st.base.refs.stack.length - f.start)
+            hinvN hlenN hreadyN hstartsN kcIds hcombN hdisjN
         have herrPush : ∀ o, (none : Option ObjId) = some o →
             o ∉ (fusedReleaseTruncate (fusedListFailNote st t) f.start
               (st.base.refs.stack.length - f.start)).base.refs.inv.errRefs := by
@@ -1812,7 +2643,8 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
           cases ho
         have hslackPush : ∀ o, (none : Option ObjId) = some o →
             (fusedReleaseTruncate (fusedListFailNote st t) f.start
-              (st.base.refs.stack.length - f.start)).trackedOccurs o + 1 ≤
+              (st.base.refs.stack.length - f.start)).trackedOccurs o + 1 +
+                kcIds.occurs o ≤
             (fusedReleaseTruncate (fusedListFailNote st t) f.start
               (st.base.refs.stack.length - f.start)).base.refs.inv.owned.occurs o := by
           intro o ho
@@ -1822,14 +2654,27 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
               (st.base.refs.stack.length - f.start)) none with
         | ok st' m' =>
             dsimp [FusedEndResult.ofPush]
-            exact fusedPush_ok_goal hA hinvPre herrPush hslackPush hpush
+            exact fusedPush_kc_ok hA hinvPre hcombPre hdisjPre herrPush
+              hslackPush hpush
         | error e st' m' =>
             dsimp [FusedEndResult.ofPush]
-            exact fusedPush_error_goal hA hinvPre herrPush hslackPush hpush
+            exact fusedPush_kc_error hA hinvPre hcombPre hdisjPre herrPush
+              hslackPush hpush
       · cases hr
   | dictOk rest f d t outSlots hf hobj hisObj hfailed heven hden houtlen =>
       have hpopInv : FusedDomInv S m (popLastFrame st) :=
         popLastFrame_inv_of_split hst hf
+      have hpopComb : ∀ o, (popLastFrame st).trackedOccurs o +
+          kcIds.occurs o ≤
+          (popLastFrame st).base.refs.inv.owned.occurs o := by
+        intro o
+        have htr : (popLastFrame st).trackedOccurs o = st.trackedOccurs o := rfl
+        rw [htr]
+        exact hcomb o
+      have hpopDisj : ∀ o ∈ kcIds,
+          o ∉ (popLastFrame st).base.refs.inv.errRefs := by
+        intro o ho
+        simpa [popLastFrame] using hdisj o ho
       have hstarts0 := hst.valid.2.2.2.2.1
       have hfmem : f ∈ st.base.frames := by rw [hf]; simp
       have hstartLe : f.start ≤ st.base.refs.stack.length := hstarts0 f hfmem
@@ -1912,6 +2757,21 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
               (d := d) (t := t) (outSlots := outSlots)
               (by simpa [popLastFrame] using hst.valid.1.1)
               (by simpa [count, pairs, fusedStackSlice, popLastFrame] using hden.2)
+          have htErr : t.err = (popLastFrame st).base.refs.inv.err :=
+            newDictFromRefs_newRef_err (S := S) (E := E)
+              (s := (popLastFrame st).base.refs.inv)
+              (slots := fusedStackSlice (popLastFrame st).base f.start (2 * pairs))
+              (r := .newRef d) (d := d) (t := t) (outSlots := outSlots)
+              (by simpa [count, pairs, fusedStackSlice, popLastFrame] using hden.2)
+              rfl
+          have hErrT : ∀ x ∈ kcIds, x ∉ t.errRefs := by
+            intro x hx
+            have herrEq : t.errRefs =
+                (popLastFrame st).base.refs.inv.errRefs := by
+              unfold Invocation.errRefs
+              rw [htErr]
+            rw [herrEq]
+            exact hpopDisj x hx
           have hpairD : (pairIds sp.pairs).occurs d = 0 := by
             apply List.occurs_eq_zero_of_not_mem
             intro hmem
@@ -1973,10 +2833,12 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
               exact hocc x hxd
           have hfreshOld : (popLastFrame st).base.refs.inv.owned.occurs d = 0 :=
             List.occurs_eq_zero_of_not_mem hdNotOwn
-          obtain ⟨hinvPre, hMultiPre, htrackedPre, hfreshTracked, hslackPre⟩ :=
-            buildPre_inv (S := S) (m := m) (st := popLastFrame st)
+          obtain ⟨hinvPre, hMultiPre, hcombPre, hdisjPre, hfreshTracked,
+            hslackKcPre⟩ :=
+            buildPre_kc (S := S) (m := m) (st := popLastFrame st)
               (t := t) (start := f.start) (L := pairIds sp.pairs) (fresh := d)
               hpopInv hMulti hstartLe hstartsPop hprefix hown hfreshOld hpairD
+              kcIds hpopComb hErrT
           have herrPush : ∀ o, (some d : Option ObjId) = some o →
               o ∉ t.errRefs := by
             intro o ho
@@ -1984,19 +2846,21 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
             subst o
             exact hdNotErrT
           have hslackPush : ∀ o, (some d : Option ObjId) = some o →
-              (fusedBuildPre (popLastFrame st) t f.start).trackedOccurs o + 1 ≤
-                t.owned.occurs o := by
+              (fusedBuildPre (popLastFrame st) t f.start).trackedOccurs o + 1 +
+                kcIds.occurs o ≤ t.owned.occurs o := by
             intro o ho
             injection ho with h
-            exact hslackPre o h
+            exact hslackKcPre o h
           cases hpush : FusedPushDenotes A E m
               (fusedBuildPre (popLastFrame st) t f.start) (some d) with
           | ok st' m' =>
               dsimp [FusedEndResult.ofPush]
-              exact fusedPush_ok_goal hA hinvPre herrPush hslackPush hpush
+              exact fusedPush_kc_ok hA hinvPre hcombPre hdisjPre herrPush
+                hslackPush hpush
           | error e st' m' =>
               dsimp [FusedEndResult.ofPush]
-              exact fusedPush_error_goal hA hinvPre herrPush hslackPush hpush
+              exact fusedPush_kc_error hA hinvPre hcombPre hdisjPre herrPush
+                hslackPush hpush
         · cases hrnull
   | dictFail rest f t outSlots hf hobj hisObj hfailed heven hden houtlen hready =>
       have hpopInv : FusedDomInv S m (popLastFrame st) :=
@@ -2024,6 +2888,12 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
         simpa [count, pairs] using hden
       obtain ⟨hbound, hMulti, hres⟩ :=
         Fused_buildDict_contract (S := S) (E := E) hpopInv.valid hden'
+      have hT : t.errRefs = [] :=
+        newDictFromRefs_null_errRefs_nil (S := S) (E := E) hden'.2 rfl
+      have hdisjT : ∀ x ∈ kcIds, x ∉ t.errRefs := by
+        intro x hx
+        rw [hT]
+        simp
       have h2p : 2 * pairs = count := by
         have hdm := Nat.div_add_mod count 2
         rw [heven, Nat.add_zero] at hdm
@@ -2039,15 +2909,45 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
         exact List.take_of_length_le (Nat.le_refl _)
       have hfinish : ∀ (hinvSw : FusedDomInv S m
           (fusedSliceReplace st t f.start outSlots)),
+          (∀ o, (fusedSliceReplace st t f.start outSlots).trackedOccurs o +
+            kcIds.occurs o ≤ t.owned.occurs o) →
+          (∀ o ∈ kcIds,
+            o ∉ (fusedSliceReplace st t f.start outSlots).base.refs.inv.errRefs) →
           FusedDomInv S m (fusedReleaseTruncate
             (fusedDictFailNote st t f.start outSlots) f.start count) ∧
           Invocation.MultiSafe S (fusedReleaseTruncate
-            (fusedDictFailNote st t f.start outSlots) f.start count).base.refs.inv := by
-        intro hinvSw
+            (fusedDictFailNote st t f.start outSlots) f.start count).base.refs.inv ∧
+          (∀ o, (fusedReleaseTruncate
+            (fusedDictFailNote st t f.start outSlots) f.start count).trackedOccurs o +
+            kcIds.occurs o ≤
+            (fusedReleaseTruncate
+              (fusedDictFailNote st t f.start outSlots) f.start count).base.refs.inv.owned.occurs o) ∧
+          (∀ o ∈ kcIds, o ∉ (fusedReleaseTruncate
+            (fusedDictFailNote st t f.start outSlots) f.start count).base.refs.inv.errRefs) := by
+        intro hinvSw hcombSw hdisjSw
         have hnote := noteInv_inv (S := S) (m := m)
           (st := fusedSliceReplace st t f.start outSlots) (t := t)
           (e := Fail.pyError) hinvSw hMulti rfl
         obtain ⟨hinvN, hMultiN, htrackedN⟩ := hnote
+        have hcombN : ∀ o, (fusedDictFailNote st t f.start outSlots).trackedOccurs o +
+            kcIds.occurs o ≤
+            (fusedDictFailNote st t f.start outSlots).base.refs.inv.owned.occurs o := by
+          intro o
+          have h := hcombSw o
+          have htr := htrackedN o
+          have hinvEq : (fusedDictFailNote st t f.start outSlots).base.refs.inv = t := rfl
+          rw [hinvEq]
+          change ((fusedSliceReplace st t f.start outSlots).noteInvDom Fail.pyError t).trackedOccurs o +
+            kcIds.occurs o ≤ t.owned.occurs o
+          rw [htr]
+          exact h
+        have hdisjN : ∀ x ∈ kcIds,
+            x ∉ (fusedDictFailNote st t f.start outSlots).base.refs.inv.errRefs := by
+          intro x hx
+          have hEq : (fusedDictFailNote st t f.start outSlots).base.refs.inv.errRefs =
+              (fusedSliceReplace st t f.start outSlots).base.refs.inv.errRefs := rfl
+          rw [hEq]
+          exact hdisjSw x hx
         have hstartsN : ∀ g ∈ (fusedDictFailNote st t f.start outSlots).base.frames,
             g.start ≤ f.start := by
           intro g hg
@@ -2073,9 +2973,12 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
           simpa [fusedDictFailNote, fusedSliceReplace, FusedDomState.noteInvDom,
             FusedDomState.noteDom, FusedDomState.setInvDom,
             FusedDomState.setStackDom] using hready
-        have hrt := releaseTruncate_contract (S := S) (m := m) hinvN hlenN
-          hreadyN hstartsN
-        exact ⟨hrt.1, hrt.2.1⟩
+        obtain ⟨hinvPre, hMultiPre, hcombPre, hdisjPre⟩ :=
+          releaseTruncate_kc (S := S) (m := m)
+            (st := fusedDictFailNote st t f.start outSlots)
+            (start := f.start) (len := st.base.refs.stack.length - f.start)
+            hinvN hlenN hreadyN hstartsN kcIds hcombN hdisjN
+        exact ⟨hinvPre, hMultiPre, hcombPre, hdisjPre⟩
       rcases hres with hAB | hCD
       · rcases hAB with ⟨out, e, hzero, hpost, howned, houtslots⟩ |
           ⟨out, e, hnz, hpost, howned, houtslots⟩
@@ -2099,12 +3002,12 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
               st.base.refs.inv.owned.occurs x - ([] : List ObjId).occurs x := by
             intro x
             rw [howned', end_occurs_nil, Nat.sub_zero]
-          obtain ⟨hinvSw, hMultiSw⟩ :=
-            sliceReplace_inv (S := S) (m := m) (st := st) (rest := rest)
+          obtain ⟨hinvSw, hMultiSw, hcombSw, hdisjSw⟩ :=
+            sliceReplace_kc (S := S) (m := m) (st := st) (rest := rest)
               (f := f) (t := t) (start := f.start) (outSlots := outSlots)
               (removed := []) hst hf hMulti hstartLe houtlen hrestStarts
-              hstackRel hown
-          have hpre := hfinish hinvSw
+              hstackRel hown kcIds hcomb hdisjT
+          have hpre := hfinish hinvSw hcombSw hdisjSw
           have herrPush : ∀ o, (none : Option ObjId) = some o →
               o ∉ (fusedReleaseTruncate (fusedDictFailNote st t f.start outSlots)
                 f.start count).base.refs.inv.errRefs := by
@@ -2112,7 +3015,7 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
             cases ho
           have hslackPush : ∀ o, (none : Option ObjId) = some o →
               (fusedReleaseTruncate (fusedDictFailNote st t f.start outSlots)
-                f.start count).trackedOccurs o + 1 ≤
+                f.start count).trackedOccurs o + 1 + kcIds.occurs o ≤
               (fusedReleaseTruncate (fusedDictFailNote st t f.start outSlots)
                 f.start count).base.refs.inv.owned.occurs o := by
             intro o ho
@@ -2122,10 +3025,12 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
                 f.start (st.base.refs.stack.length - f.start)) none with
           | ok st' m' =>
               dsimp [FusedEndResult.ofPush]
-              exact fusedPush_ok_goal hA hpre.1 herrPush hslackPush hpush
+              exact fusedPush_kc_ok hA hpre.1 hpre.2.2.1 hpre.2.2.2 herrPush
+                hslackPush hpush
           | error e st' m' =>
               dsimp [FusedEndResult.ofPush]
-              exact fusedPush_error_goal hA hpre.1 herrPush hslackPush hpush
+              exact fusedPush_kc_error hA hpre.1 hpre.2.2.1 hpre.2.2.2 herrPush
+                hslackPush hpush
         · have hstackEq : st.base.refs.stack.take f.start ++ outSlots =
               st.base.refs.stack := by
             rw [houtslots, hsliceEq]
@@ -2146,12 +3051,12 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
               st.base.refs.inv.owned.occurs x - ([] : List ObjId).occurs x := by
             intro x
             rw [howned', end_occurs_nil, Nat.sub_zero]
-          obtain ⟨hinvSw, hMultiSw⟩ :=
-            sliceReplace_inv (S := S) (m := m) (st := st) (rest := rest)
+          obtain ⟨hinvSw, hMultiSw, hcombSw, hdisjSw⟩ :=
+            sliceReplace_kc (S := S) (m := m) (st := st) (rest := rest)
               (f := f) (t := t) (start := f.start) (outSlots := outSlots)
               (removed := []) hst hf hMulti hstartLe houtlen hrestStarts
-              hstackRel hown
-          have hpre := hfinish hinvSw
+              hstackRel hown kcIds hcomb hdisjT
+          have hpre := hfinish hinvSw hcombSw hdisjSw
           have herrPush : ∀ o, (none : Option ObjId) = some o →
               o ∉ (fusedReleaseTruncate (fusedDictFailNote st t f.start outSlots)
                 f.start count).base.refs.inv.errRefs := by
@@ -2159,7 +3064,7 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
             cases ho
           have hslackPush : ∀ o, (none : Option ObjId) = some o →
               (fusedReleaseTruncate (fusedDictFailNote st t f.start outSlots)
-                f.start count).trackedOccurs o + 1 ≤
+                f.start count).trackedOccurs o + 1 + kcIds.occurs o ≤
               (fusedReleaseTruncate (fusedDictFailNote st t f.start outSlots)
                 f.start count).base.refs.inv.owned.occurs o := by
             intro o ho
@@ -2169,10 +3074,12 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
                 f.start (st.base.refs.stack.length - f.start)) none with
           | ok st' m' =>
               dsimp [FusedEndResult.ofPush]
-              exact fusedPush_ok_goal hA hpre.1 herrPush hslackPush hpush
+              exact fusedPush_kc_ok hA hpre.1 hpre.2.2.1 hpre.2.2.2 herrPush
+                hslackPush hpush
           | error e st' m' =>
               dsimp [FusedEndResult.ofPush]
-              exact fusedPush_error_goal hA hpre.1 herrPush hslackPush hpush
+              exact fusedPush_kc_error hA hpre.1 hpre.2.2.1 hpre.2.2.2 herrPush
+                hslackPush hpush
       · rcases hCD with ⟨sp, d0, c, es, hr, hlook, hcobj, hdocc, hocc, houtslots⟩ |
           ⟨sp, pref, restp, k, v, d0, hsplit, hdNotOwnS, hdNotOwnT, hoccOther,
             hkIn, hvIn, hrestIn, houtslots, hrnull⟩
@@ -2239,17 +3146,17 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
               have hdNotOwnS' : d0 ∉ st.base.refs.inv.owned := by
                 simpa [hPopEq] using hdNotOwnS
               have hOld := List.occurs_eq_zero_of_not_mem hdNotOwnS'
-              have hT := List.occurs_eq_zero_of_not_mem hdNotOwnT
-              rw [hOld, hT]
+              have hT0 := List.occurs_eq_zero_of_not_mem hdNotOwnT
+              rw [hOld, hT0]
               simp
             · have := hoccOther x hxd
               simpa [hPopEq] using this
-          obtain ⟨hinvSw, hMultiSw⟩ :=
-            sliceReplace_inv (S := S) (m := m) (st := st) (rest := rest)
+          obtain ⟨hinvSw, hMultiSw, hcombSw, hdisjSw⟩ :=
+            sliceReplace_kc (S := S) (m := m) (st := st) (rest := rest)
               (f := f) (t := t) (start := f.start) (outSlots := outSlots)
               (removed := pairIds pref) hst hf hMulti hstartLe houtlen
-              hrestStarts hstackRel hown
-          have hpre := hfinish hinvSw
+              hrestStarts hstackRel hown kcIds hcomb hdisjT
+          have hpre := hfinish hinvSw hcombSw hdisjSw
           have herrPush : ∀ o, (none : Option ObjId) = some o →
               o ∉ (fusedReleaseTruncate (fusedDictFailNote st t f.start outSlots)
                 f.start count).base.refs.inv.errRefs := by
@@ -2257,7 +3164,7 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
             cases ho
           have hslackPush : ∀ o, (none : Option ObjId) = some o →
               (fusedReleaseTruncate (fusedDictFailNote st t f.start outSlots)
-                f.start count).trackedOccurs o + 1 ≤
+                f.start count).trackedOccurs o + 1 + kcIds.occurs o ≤
               (fusedReleaseTruncate (fusedDictFailNote st t f.start outSlots)
                 f.start count).base.refs.inv.owned.occurs o := by
             intro o ho
@@ -2267,10 +3174,49 @@ theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
                 f.start (st.base.refs.stack.length - f.start)) none with
           | ok st' m' =>
               dsimp [FusedEndResult.ofPush]
-              exact fusedPush_ok_goal hA hpre.1 herrPush hslackPush hpush
+              exact fusedPush_kc_ok hA hpre.1 hpre.2.2.1 hpre.2.2.2 herrPush
+                hslackPush hpush
           | error e st' m' =>
               dsimp [FusedEndResult.ofPush]
-              exact fusedPush_error_goal hA hpre.1 herrPush hslackPush hpush
+              exact fusedPush_kc_error hA hpre.1 hpre.2.2.1 hpre.2.2.2 herrPush
+                hslackPush hpush
+
+theorem Fused_end_contract {S : Singletons} {A : AllocOp} {E : Env}
+    {m : Mem} {st : FusedDomState} (isObject : Bool)
+    (hA : A.Admissible) (hL : E.layout.sequence.Assumptions)
+    (hst : FusedDomInv S m st) :
+    ∀ out : FusedEndResult, FusedEndDenotes S A E m st isObject out →
+      match out with
+      | .ok st' m' =>
+          m'.WF ∧ FusedDomInv S m' st' ∧
+          Invocation.MultiSafe S st'.base.refs.inv ∧
+          (∀ o, st'.trackedOccurs o ≤ st'.base.refs.inv.owned.occurs o)
+      | .error e st' m' =>
+          (e = .badTape ∨ e = .noMemory) ∧ m' = m ∧
+          (e = .noMemory → ∀ o,
+            st'.trackedOccurs o ≤ st'.base.refs.inv.owned.occurs o) := by
+  intro out hden
+  have h := Fused_end_contract_kc (S := S) (A := A) (E := E) (m := m)
+    (st := st) isObject hA hL hst [] (by
+      intro o
+      rw [end_occurs_nil, Nat.add_zero]
+      exact hst.trackedBound o) (by
+      intro o ho
+      simp at ho) out hden
+  cases out with
+  | ok st' m' =>
+      refine ⟨h.1, h.2.1, h.2.2.1, ?_⟩
+      intro o
+      have hb := h.2.2.2.1 o
+      rw [end_occurs_nil, Nat.add_zero] at hb
+      exact hb
+  | error e st' m' =>
+      refine ⟨h.1, h.2.1, ?_⟩
+      intro _
+      intro o
+      have hb := h.2.2.2.2.1 o
+      rw [end_occurs_nil, Nat.add_zero] at hb
+      exact hb
 
 /-! ## Non-vacuity witnesses -/
 
@@ -3127,6 +4073,7 @@ theorem witness_Fused_end_push_failure :
 #print axioms FusedEndDenotes
 #print axioms releaseTruncate_contract
 #print axioms sliceReplace_inv
+#print axioms Fused_end_contract_kc
 #print axioms Fused_end_contract
 #print axioms witness_Fused_end_array_ok
 #print axioms witness_Fused_end_failed_frame_release
