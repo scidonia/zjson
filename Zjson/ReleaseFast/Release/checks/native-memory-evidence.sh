@@ -11,14 +11,21 @@
 # mutation summary (identical across lanes), and the pad-cut pair (the cut is
 # reported by ASan and otherwise clean).
 #
-# Preflight verifies the pinned tree against the repository's
-# `source-verification/SHA256SUMS` and against the tracked source-hash records
-# in `Zigolean/ReleaseFast/Differential/expected/metadata.txt` and
-# `Zigolean/ReleaseFast/Differential/expected-public/metadata.txt`.  The union
-# of those records must cover every source this script compiles, and the corpus
+# Preflight verifies the pinned tree against the tracked source-hash records
+# in `Zjson/ReleaseFast/Differential/expected/metadata.txt` and
+# `Zjson/ReleaseFast/Differential/expected-public/metadata.txt` (and the
+# historical `source-verification/SHA256SUMS` when present).  The union of
+# those records must cover every source this script compiles, and the corpus
 # table's own sha256 must match its recorded row.
 #
-#   bash Zigolean/ReleaseFast/Release/checks/native-memory-evidence.sh
+# In the `zjson` checkout the historical `source-verification/pin.env`,
+# `source-verification/SHA256SUMS` and the harness source
+# `native-memory-harness.c` were not carried over, and the pinned 89250da
+# kernel tree is not present.  The script reports those exact missing
+# historical prerequisites and exits 2 instead of fabricating them; see
+# `docs/RELEASE-VERIFICATION.md`.
+#
+#   bash Zjson/ReleaseFast/Release/checks/native-memory-evidence.sh
 #
 # Options:
 #   --preflight-only   run only the identity and toolchain checks, then exit 0
@@ -37,20 +44,10 @@ fail() { printf 'native-memory-evidence: FAIL gate=%s: %s\n' "$gate" "$*" >&2; e
 sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 
 pin_env=$root/source-verification/pin.env
-[ -f "$pin_env" ] || die "missing $pin_env"
-# shellcheck source=../../../../source-verification/pin.env
-. "$pin_env"
-
-src=${LEAN_LLVM_SRC:-${LEAN_LLVM_SRC_DEFAULT:-/tmp/llvm-json}}
-zig=${ZIG:-${ZIG_DEFAULT:-/nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig}}
-cc=${CC:-leanc}
-out=${OUT:-$(mktemp -d /tmp/m4-native-evidence.XXXXXX)}
-mutants=${MUTANTS:-4096}
-seed=${SEED:-1315423911}
 manifest=$root/source-verification/SHA256SUMS
-table=$root/Zigolean/ReleaseFast/Differential/cases.tsv
-tracked_expected=$root/Zigolean/ReleaseFast/Differential/expected/metadata.txt
-tracked_expected_public=$root/Zigolean/ReleaseFast/Differential/expected-public/metadata.txt
+table=$root/Zjson/ReleaseFast/Differential/cases.tsv
+tracked_expected=$root/Zjson/ReleaseFast/Differential/expected/metadata.txt
+tracked_expected_public=$root/Zjson/ReleaseFast/Differential/expected-public/metadata.txt
 harness=$here/native-memory-harness.c
 
 preflight_only=0
@@ -66,6 +63,37 @@ for arg in "$@"; do
     *) die "unknown argument: $arg" ;;
   esac
 done
+
+if [ -f "$pin_env" ]; then
+  # shellcheck source=../../../../source-verification/pin.env
+  . "$pin_env"
+fi
+
+src=${LEAN_LLVM_SRC:-${LEAN_LLVM_SRC_DEFAULT:-/tmp/llvm-json}}
+zig=${ZIG:-${ZIG_DEFAULT:-/nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig}}
+cc=${CC:-leanc}
+mutants=${MUTANTS:-4096}
+seed=${SEED:-1315423911}
+
+blocked=()
+[ -f "$pin_env" ] || blocked+=("source-verification/pin.env (89250da pin environment)")
+[ -f "$manifest" ] || blocked+=("source-verification/SHA256SUMS (kernel source manifest)")
+[ -f "$harness" ] || blocked+=("Zjson/ReleaseFast/Release/checks/native-memory-harness.c (harness source)")
+if [ ! -d "$src/kernel/json" ] || [ ! -f "$src/kernel/json/zig/walk_matched.zig" ]; then
+  blocked+=("pinned 89250da kernel/json tree at $src (set LEAN_LLVM_SRC to supply it)")
+fi
+if [ -f "$table" ] && [ ! -d "$root/Zigolean/ReleaseFast/Differential/corpus" ] &&
+   grep -q '^[^#].*Zigolean/ReleaseFast/Differential/corpus/' "$table"; then
+  blocked+=("corpus paths in Zjson/ReleaseFast/Differential/cases.tsv (recorded under the removed Zigolean/ReleaseFast/Differential/corpus/ tree; its bytes are pinned by expected/metadata.txt)")
+fi
+if [ "${#blocked[@]}" -gt 0 ]; then
+  printf 'native-memory-evidence: blocked: historical prerequisite(s) absent from this zjson checkout:\n' >&2
+  printf '  - %s\n' "${blocked[@]}" >&2
+  printf 'native-memory-evidence: the harness is not runnable without them; no artifact was fabricated\n' >&2
+  exit 2
+fi
+
+out=${OUT:-$(mktemp -d /tmp/m4-native-evidence.XXXXXX)}
 
 # The working directory must be outside the repository: only the pinned tree is
 # read, and every artifact is written below $OUT.
@@ -149,7 +177,7 @@ if ! ( cd "$src" && sha256sum -c --strict "$pinned_sources" ) \
   die "pinned kernel source hash mismatch: $failed"
 fi
 
-table_want=$(awk '$1 == "source.sha256" && $2 == "Zigolean/ReleaseFast/Differential/cases.tsv" { print $3 }' \
+table_want=$(awk '$1 == "source.sha256" && ($2 == "Zjson/ReleaseFast/Differential/cases.tsv" || $2 == "Zigolean/ReleaseFast/Differential/cases.tsv") { print $3 }' \
   "$tracked_expected" | sort -u)
 [ -n "$table_want" ] ||
   die "tracked metadata does not record the corpus table sha256"

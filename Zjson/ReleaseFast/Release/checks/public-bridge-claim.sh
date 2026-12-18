@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Consistency check for the public guarantee and the JSON proof North Star in
-# the five release documents.
+# the tracked release record (historically five release documents).
 #
 # The current guarantee is the all-input theorem
 # `publicTarget_of_realization : NativeObjectRealization → publicTarget`, with
@@ -21,22 +21,28 @@
 # the universal `clean` and `prefilter` facts are refuted and `NativeEntryBridge`
 # is uninhabited. The benchmark and executable differential are unaffected.
 # The JSON proof North Star is termination, soundness and bounded completeness
-# for the public entry. This check is split by document: the four release
-# documents must carry the 35 release literals and the handoff must carry its
-# 41 literals; all five documents are scanned for the 36 forbidden phrases. On
-# the final tree that is 181 required checks (140 release + 41 handoff) and 180
-# forbidden checks. Only literal (grep -F) matching is used: a missing required
-# literal or a present forbidden phrase is a failure. A forbidden claim reworded
-# away from its exact literal is not detected: only the written phrase is
-# matched, not its paraphrase.
+# for the public entry. In the historical `zigolean` tree this check covered
+# `Zigolean/ReleaseFast/Release/RELEASE.md` plus the planning/handoff documents
+# `docs/planning/ROADMAP.md`, `docs/planning/zigolean-current-handoff.md` and
+# `docs/planning/zigolean-json-proof-handoff-cd76e29.md`. In this `zjson`
+# checkout only the release record was carried over, at
+# `Zjson/ReleaseFast/Release/RELEASE.md`; the three planning/handoff documents
+# are absent and no synthetic copies are created. The check is therefore
+# narrowed to the tracked release record: it must carry the 35 release
+# literals and none of the 36 forbidden phrases. The historical handoff
+# self-sections (`## North Star`, `**Soundness.**`, `**Bounded completeness.**`,
+# `**Policy/string refinement.**` and `**Trust rows.**`) are not verifiable in
+# this checkout and their absence is recorded in `docs/RELEASE-VERIFICATION.md`.
+# Only literal (grep -F) matching is used: a missing required literal or a
+# present forbidden phrase is a failure. A forbidden claim reworded away from
+# its exact literal is not detected: only the written phrase is matched, not
+# its paraphrase.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 
 release_docs=(
-  "Zigolean/ReleaseFast/Release/RELEASE.md"
-  "docs/planning/ROADMAP.md"
-  "docs/planning/zigolean-current-handoff.md"
+  "Zjson/ReleaseFast/Release/RELEASE.md"
 )
 
 required_release=(
@@ -75,18 +81,6 @@ required_release=(
   'benchmark and the executable differential are unaffected'
   'North Star is termination, soundness and bounded completeness'
   'noncharBytes_pinnedWalk_aborted'
-)
-
-handoff_doc="docs/planning/zigolean-json-proof-handoff-cd76e29.md"
-
-required_handoff=(
-  "${required_release[@]}"
-  '## North Star'
-  'terminates and implements the existing JSON model'
-  '**Soundness.**'
-  '**Bounded completeness.**'
-  '**Policy/string refinement.**'
-  '**Trust rows.**'
 )
 
 forbidden=(
@@ -148,22 +142,6 @@ for rel in "${release_docs[@]}"; do
     fi
   done
 done
-
-file="$root/$handoff_doc"
-if [ ! -f "$file" ]; then
-  fail "not a file: $handoff_doc"
-else
-  for lit in "${required_handoff[@]}"; do
-    if ! grep -F -q -- "$lit" "$file"; then
-      fail "missing in $handoff_doc: $lit"
-    fi
-  done
-  for lit in "${forbidden[@]}"; do
-    if grep -F -q -- "$lit" "$file"; then
-      fail "forbidden in $handoff_doc: $lit"
-    fi
-  done
-fi
 
 if [ "$status" -ne 0 ]; then
   exit 1

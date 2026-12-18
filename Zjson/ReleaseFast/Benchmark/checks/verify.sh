@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Verify the ReleaseFast walk benchmark record against the repository.
 #
-#   bash Zigolean/ReleaseFast/Benchmark/checks/verify.sh
-#   bash Zigolean/ReleaseFast/Benchmark/checks/verify.sh --controls
+#   bash Zjson/ReleaseFast/Benchmark/checks/verify.sh
+#   bash Zjson/ReleaseFast/Benchmark/checks/verify.sh --controls
 #
 # This check needs the repository only: no pinned tree, no Zig, no network,
 # no harness run.  It re-derives the summary and both rate tables from the
@@ -16,7 +16,18 @@
 # ratios were physically measured; the raw capture bundle is the evidence for
 # those layers.
 #
-# Exit: 0 every check passed; 1 one or more checks or controls failed.
+# The historical prerequisites for the R7 record check live in the removed
+# zigolean trees: `source-verification/pin.env` and `SHA256SUMS`, the `perf/`
+# harness and analyzer (`perf/run.sh`, `perf/analyze.awk`, `perf/README.md`,
+# `perf/expected/manifest.tsv`, `perf/expected/refusals.tsv`,
+# `perf/expected/summary.tsv`) and
+# `docs/planning/zigolean-json-performance-decision.md`.  The zjson checkout
+# tracks the recorded `expected/` tables but not those artifacts, so the check
+# reports the missing prerequisites and exits 2 instead of fabricating them;
+# see `docs/RELEASE-VERIFICATION.md`.
+#
+# Exit: 0 every check passed; 1 one or more checks or controls failed; 2 a
+# historical prerequisite is absent or an argument is invalid.
 #
 # Internal options, used by the control matrix and not part of the advertised
 # route: `--expected DIR` checks another directory, `--controls` runs only the
@@ -60,6 +71,28 @@ while [ "$#" -gt 0 ]; do
     esac
     shift
 done
+
+historical_prereqs=(
+    source-verification/pin.env
+    source-verification/SHA256SUMS
+    perf/run.sh
+    perf/analyze.awk
+    perf/README.md
+    perf/expected/manifest.tsv
+    perf/expected/refusals.tsv
+    perf/expected/summary.tsv
+    docs/planning/zigolean-json-performance-decision.md
+)
+missing=()
+for p in "${historical_prereqs[@]}"; do
+    [ -e "$repo/$p" ] || missing+=("$p")
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+    printf 'verify: blocked: the R7 walk benchmark check requires historical artifacts absent from the zjson checkout:\n' >&2
+    printf '  - %s\n' "${missing[@]}" >&2
+    printf 'verify: the tracked expected/ record is retained; no historical artifact was fabricated\n' >&2
+    exit 2
+fi
 
 fails=0
 fail() {
@@ -186,7 +219,7 @@ while read -r h p; do
 done < "$sums"
 
 archive_recorded=$(awk '$1 == "source.pin.archive.recorded_sha256" { print $2; exit }' \
-    "$repo/Zigolean/ReleaseFast/Differential/expected/metadata.txt")
+    "$repo/Zjson/ReleaseFast/Differential/expected/metadata.txt")
 [ -n "$archive_recorded" ] ||
     fail "the repository carries no recorded R1 archive value"
 [ "$(meta source.archive.sha256)" = "$archive_recorded" ] ||

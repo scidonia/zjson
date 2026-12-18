@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Behavior contract for the public-entry bridge claim check.
 #
-# A maintainer runs `bash Zigolean/ReleaseFast/Release/checks/public-bridge-claim.sh`
-# at the repository root.  This scenario copies the real checker and the five
-# release documents into a temporary tree, then checks the two-sided binding:
-# the intact documents pass; removing one required literal from one document
-# fails and names that literal; injecting one forbidden phrase into one
-# document fails and names that phrase.  The matrix is:
+# A maintainer runs `bash Zjson/ReleaseFast/Release/checks/public-bridge-claim.sh`
+# at the repository root.  This scenario copies the real checker and the
+# tracked release record into a temporary tree, then checks the two-sided
+# binding: the intact record passes; removing one required literal fails and
+# names that literal; injecting one forbidden phrase fails and names that
+# phrase.  The historical planning/handoff documents were not carried into this
+# repository, so the checker is narrowed to the release record.  The matrix is:
 #   1 intact case;
-#   4 x 35 = 140 release-literal removals;
-#   1 x 41 = 41 handoff-literal removals;
-#   5 x 36 = 180 forbidden-phrase injections;
-#   362 cases in total.
+#   1 x 35 = 35 release-literal removals;
+#   1 x 36 = 36 forbidden-phrase injections;
+#   72 cases in total.
 #
 # Only bash, coreutils and grep are used; the checker is invoked as a process
 # and never an internal function.
@@ -19,12 +19,10 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 
-checker_rel="Zigolean/ReleaseFast/Release/checks/public-bridge-claim.sh"
+checker_rel="Zjson/ReleaseFast/Release/checks/public-bridge-claim.sh"
 
 release_docs=(
-  "Zigolean/ReleaseFast/Release/RELEASE.md"
-  "docs/planning/ROADMAP.md"
-  "docs/planning/zigolean-current-handoff.md"
+  "Zjson/ReleaseFast/Release/RELEASE.md"
 )
 
 required_release=(
@@ -63,18 +61,6 @@ required_release=(
   'benchmark and the executable differential are unaffected'
   'North Star is termination, soundness and bounded completeness'
   'noncharBytes_pinnedWalk_aborted'
-)
-
-handoff_doc="docs/planning/zigolean-json-proof-handoff-cd76e29.md"
-
-required_handoff=(
-  "${required_release[@]}"
-  '## North Star'
-  'terminates and implements the existing JSON model'
-  '**Soundness.**'
-  '**Bounded completeness.**'
-  '**Policy/string refinement.**'
-  '**Trust rows.**'
 )
 
 forbidden=(
@@ -118,7 +104,6 @@ forbidden=(
 
 docs=(
   "${release_docs[@]}"
-  "$handoff_doc"
 )
 
 work=$(mktemp -d)
@@ -217,12 +202,7 @@ for rel in "${release_docs[@]}"; do
   done
 done
 
-# (c) Removing one handoff literal from the handoff must fail.
-for lit in "${required_handoff[@]}"; do
-  removal_case "$handoff_doc" "$lit"
-done
-
-# (d) Injecting one forbidden phrase into one document must fail.
+# (c) Injecting one forbidden phrase into one document must fail.
 for rel in "${docs[@]}"; do
   for phrase in "${forbidden[@]}"; do
     injection_case "$rel" "$phrase"

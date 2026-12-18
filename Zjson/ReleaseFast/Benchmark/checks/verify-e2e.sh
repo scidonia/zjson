@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Verify the V2 end-to-end measurement record against the repository.
 #
-#   bash Zigolean/ReleaseFast/Benchmark/checks/verify-e2e.sh
-#   bash Zigolean/ReleaseFast/Benchmark/checks/verify-e2e.sh --controls
+#   bash Zjson/ReleaseFast/Benchmark/checks/verify-e2e.sh
+#   bash Zjson/ReleaseFast/Benchmark/checks/verify-e2e.sh --controls
 #
 # This check needs the repository only: no pinned tree, no Zig, no Lean, no
 # network and no capture.  It checks the frozen identity and declarations,
@@ -17,6 +17,19 @@
 # evidence for those layers.  It cannot decide that a ratio was physically
 # measured, only that the recorded rows derive it.
 #
+# In the zjson checkout the V2 source-identity inputs were recorded in the
+# historical zigolean tree:
+#   - `expected-v2/sources.sha256` names Zigolean/ReleaseFast/... paths.  This
+#     check maps them to Zjson/ReleaseFast/... and verifies every producer file
+#     still present.  `e2e-launch.c` is absent and the recorded hash of
+#     `verify-e2e.sh` is the historical zigolean checker, so those two rows are
+#     reported as explicit blockers rather than silently skipped.
+#   - `source-verification/SHA256SUMS` is absent, so its recorded hash is
+#     reported as an explicit blocker.
+#   - the frozen-path git list covers the surviving Zjson paths; the removed
+#     `perf/`, `source-verification/` and `docs/planning/ROADMAP.md` paths are
+#     absent from this checkout.
+#
 # Exit: 0 every check passed; 1 one or more checks or controls failed.
 #
 # Internal options, used by the control matrix and not part of the advertised
@@ -30,7 +43,7 @@ bench=$(cd "$here/.." && pwd)
 repo=$(cd "$bench/../../.." && pwd)
 exp=$bench/expected-v2
 record=$bench/RECORD-V2.md
-module=$repo/Zigolean/ReleaseFast/Public/Bench.lean
+module=$repo/Zjson/ReleaseFast/Public/Bench.lean
 hist=$bench/expected/historical.tsv
 analyzer=$bench/e2e-analyze.awk
 manifest=$bench/expected/manifest.tsv
@@ -179,11 +192,24 @@ fi
 
 # --- 3. producer sources ---------------------------------------------------
 
-( cd "$repo" && sha256sum --check --strict "$exp/sources.sha256" ) >/dev/null 2>&1 ||
-    fail "sources.sha256 does not verify against the repository"
 listed=$(awk 'NF == 2 { print $2 }' "$exp/sources.sha256" | LC_ALL=C sort | paste -sd, -)
 [ "$listed" = "Zigolean/ReleaseFast/Benchmark/checks/verify-e2e.sh,Zigolean/ReleaseFast/Benchmark/e2e-analyze.awk,Zigolean/ReleaseFast/Benchmark/e2e-cases.tsv,Zigolean/ReleaseFast/Benchmark/e2e-gates.txt,Zigolean/ReleaseFast/Benchmark/e2e-launch.c,Zigolean/ReleaseFast/Benchmark/e2e-run.sh" ] ||
-    fail "sources.sha256 does not name exactly the six producer paths"
+    fail "sources.sha256 does not name exactly the six recorded producer paths"
+while read -r want rel; do
+    [ -n "${want:-}" ] || continue
+    case $rel in
+        Zigolean/ReleaseFast/*) mapped="Zjson/ReleaseFast/${rel#Zigolean/ReleaseFast/}" ;;
+        *) mapped=$rel ;;
+    esac
+    if [ ! -f "$repo/$mapped" ]; then
+        fail "sources.sha256: blocked: historical source $rel (mapped to $mapped) is absent from the zjson checkout; recorded sha256 $want cannot be verified"
+        continue
+    fi
+    got=$(sha256sum "$repo/$mapped" | cut -d' ' -f1)
+    if [ "$got" != "$want" ]; then
+        fail "sources.sha256: blocked: historical source $rel (mapped to $mapped) bytes differ from the recorded V2 sha256 $want (got $got); the path-repaired zjson checker is not the historical zigolean producer"
+    fi
+done < "$exp/sources.sha256"
 
 # --- 4. identity -----------------------------------------------------------
 
@@ -239,8 +265,12 @@ listed=$(awk 'NF == 2 { print $2 }' "$exp/sources.sha256" | LC_ALL=C sort | past
     fail "metadata pinned-tree archive sha256 is not the recorded literal"
 [ "$(meta source.sha256sums.sha256)" = "$SHA256SUMS_SHA" ] ||
     fail "metadata SHA256SUMS sha256 is not the recorded literal"
-[ "$(sha256sum "$repo/source-verification/SHA256SUMS" | cut -d' ' -f1)" = "$SHA256SUMS_SHA" ] ||
-    fail "source-verification/SHA256SUMS does not hash to the recorded literal"
+if [ -f "$repo/source-verification/SHA256SUMS" ]; then
+    [ "$(sha256sum "$repo/source-verification/SHA256SUMS" | cut -d' ' -f1)" = "$SHA256SUMS_SHA" ] ||
+        fail "source-verification/SHA256SUMS does not hash to the recorded literal"
+else
+    fail "blocked: historical source-verification/SHA256SUMS is absent from the zjson checkout; recorded sha256 $SHA256SUMS_SHA cannot be verified"
+fi
 
 [ "$(ident response.sha256)" = "$RESPONSE_SHA" ] ||
     fail "identity response sha256 is not the recorded literal"
@@ -891,23 +921,23 @@ done
 
 if git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
     git -C "$repo" diff --exit-code --quiet -- \
-        Zigolean/ReleaseFast/Benchmark/RECORD.md \
-        Zigolean/ReleaseFast/Benchmark/COMPETITORS.md \
-        Zigolean/ReleaseFast/Benchmark/run.sh \
-        Zigolean/ReleaseFast/Benchmark/rate.awk \
-        Zigolean/ReleaseFast/Benchmark/expected \
-        Zigolean/ReleaseFast/Benchmark/checks/verify.sh \
-        Zigolean/ReleaseFast/Differential \
-        Zigolean/ReleaseFast/Public/Delivery.lean \
-        Zigolean/ReleaseFast/Public/Checks.lean \
-        Zigolean/ReleaseFast/Public/Target.lean \
-        Zigolean/ReleaseFast/Public/Freeze.lean \
-        Zigolean/ReleaseFast/Public/FREEZE.md \
-        Zigolean/ReleaseFast/Public/Output.lean \
-        Zigolean/ReleaseFast/Public/Staging.lean \
-        Zigolean/ReleaseFast/Public/Walk.lean \
-        Zigolean/ReleaseFast/Release \
-        lakefile.toml docs/planning/ROADMAP.md README.md docs perf source-verification ||
+        Zjson/ReleaseFast/Benchmark/RECORD.md \
+        Zjson/ReleaseFast/Benchmark/COMPETITORS.md \
+        Zjson/ReleaseFast/Benchmark/run.sh \
+        Zjson/ReleaseFast/Benchmark/rate.awk \
+        Zjson/ReleaseFast/Benchmark/expected \
+        Zjson/ReleaseFast/Benchmark/checks/verify.sh \
+        Zjson/ReleaseFast/Differential \
+        Zjson/ReleaseFast/Public/Delivery.lean \
+        Zjson/ReleaseFast/Public/Checks.lean \
+        Zjson/ReleaseFast/Public/Target.lean \
+        Zjson/ReleaseFast/Public/Freeze.lean \
+        Zjson/ReleaseFast/Public/FREEZE.md \
+        Zjson/ReleaseFast/Public/Output.lean \
+        Zjson/ReleaseFast/Public/Staging.lean \
+        Zjson/ReleaseFast/Public/Walk.lean \
+        Zjson/ReleaseFast/Release \
+        lakefile.toml README.md docs ||
         fail "a frozen path is not byte-identical under git"
 else
     printf 'verify-e2e: note: not a git checkout; skipped the frozen-path diff\n'
