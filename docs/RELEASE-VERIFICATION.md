@@ -6,7 +6,7 @@ The release/check script rows below were re-run on this tree; the Lean check,
 wheel build, wheel smoke, runtime source pin and synthetic benchmark rows are
 carried forward from the earlier `a070b93` observation recorded in this file
 and were not re-run by the path-repair pass. These are gate observations, not a
-release claim: the proof walls remain (parser 9, Z0 7, builder/input 1,
+release claim: the proof walls remain (parser 8, Z0 7, builder/input 1,
 encoder 1, raw/C3 0, float 4), the C6 performance gate is open
 (`docs/planning/north-star-performance-gate.md`), and Z7 still depends on
 Z2-Z6.
