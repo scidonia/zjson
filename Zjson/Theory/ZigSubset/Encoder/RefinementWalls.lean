@@ -59,12 +59,12 @@ the positive-vm trailing-zero control, the finite binary64 decimal-exponent
 bounds and special-exponent absence from the u64 endpoint range and the
 binary64 exponent-field range, the normalized-exponent bound, the source
 32-byte short-form bound, and the zero/negative-zero/below-`1e-9` short-form
-observation matches. Its residual `ZigFloatRealizationWall` and
-`floatRealizationResidualGaps` (five rows) name what remains: pinned Ryu table
-data and interval/round-trip/shortest-decimal correctness (including the table
-lower bounds giving positive trailing-flagged Step-3 `vm` endpoints, from which
-shortest-loop `vm` preservation yields trailing-loop control), X3 lowering to
-IEEE binary64 matching `Float.Model`, Lean `Float.round` opacity, and the remaining at-least-`1e15`/integral/candidate-search short-form observations. Source control flow and byte output remain pinned and denoted in `EncoderFloatKeySource`, `EncoderFloatSearchSource` and `EncoderFloatSource`.
+observation matches. `EncoderFloatRyuTables` pins the exact Zig 0.17.1 binary64
+tables and both `Backend64` computations, and `EncoderFloatRyuShape` proves
+both concrete backend shapes including the Step-3 trailing-endpoint lower bounds
+(with shortest-loop `vm` preservation yielding trailing-loop control). Its residual
+`ZigFloatRealizationWall` and `floatRealizationResidualGaps` (four rows) name
+what remains: interval/round-trip/shortest-decimal correctness, X3 lowering to IEEE binary64 matching `Float.Model`, Lean `Float.round` opacity, and the remaining at-least-`1e15`/integral/candidate-search short-form observations. Source control flow and byte output remain pinned and denoted in `EncoderFloatKeySource`, `EncoderFloatSearchSource` and `EncoderFloatSource`.
 The adapter traversal branch tree and container-copy capability branch are
 pinned and denoted over abstract CPython observations in
 `Zjson.CPython.AdapterTraversalSource` and
@@ -99,13 +99,13 @@ writer; no row is a theorem assumption.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRealization
+import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuShape
 import Zjson.Theory.ZigSubset.Encoder.EncoderEntrySource
 import Zjson.Theory.ZigSubset.Encoder.SliceLessThanSource
 import Zjson.Theory.ZigSubset.Encoder.EncoderSlotResolverSource
 import Zjson.Theory.ZigSubset.Encoder.EncoderSortedItemsSource
 import Zjson.Theory.ZigSubset.Encoder.EncoderSortedPairsSource
 import Zjson.Theory.ZigSubset.Encoder.EncoderSortedDictSource
-
 set_option autoImplicit false
 set_option linter.unusedVariables false
 set_option maxRecDepth 200000
@@ -121,7 +121,7 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "try self.appendBytes(text);"
       status := "wall"
-      reason := "statement wall (not proved): EncoderFloatBoundary.FloatRendererWall/FloatPrimitiveWall and floatRealizationGaps, refined by EncoderFloatRealization.ZigFloatRealizationWall and floatRealizationResidualGaps. Proved in EncoderFloatRealization: pinned float.zig slices, exact formatScientific grammar and 0e0/-0e0/special/zero forms, default-precision scientific spelling, buffer fit, unconditional Step-4 shortest-loop and tie control, positive-vm trailing-zero control from Step-3 endpoint positivity and shortest-loop vm preservation, finite binary64 decimal-exponent bounds and special-exponent absence from the u64 endpoint range and the binary64 exponent-field range, normalized-exponent bound from the mantissa bound, the concrete roundToInteger realization over the Lean primitive record, the Float/Model IEEE exponent-field absence of 2047, the source short-form 32-byte bound, and the zero/negative-zero/below-1e-9 short-form observation matches. Remaining named gaps (five residual rows): pinned Ryu 64-bit table data lines 765-1176 and interval containment/DecimalModel/shortest roundtrip including the table lower bounds giving positive trailing-flagged Step-3 vm endpoints, X3 f64 literal/operation lowering to IEEE binary64 matching Float.Model, Lean Float.round opacity at Float.lean line 525, and the remaining at-least-1e15/integral/candidate-search concrete integer-conversion short-form observations. Source control flow and bytes remain pinned and denoted in EncoderFloatKeySource, EncoderFloatSearchSource and EncoderFloatSource"
+      reason := "statement wall (not proved): EncoderFloatBoundary.FloatRendererWall/FloatPrimitiveWall and floatRealizationGaps, refined by EncoderFloatRealization.ZigFloatRealizationWall and floatRealizationResidualGaps. Proved in EncoderFloatRealization: pinned float.zig slices, exact formatScientific grammar and 0e0/-0e0/special/zero forms, default-precision scientific spelling, buffer fit, unconditional Step-4 shortest-loop and tie control, positive-vm trailing-zero control from Step-3 endpoint positivity and shortest-loop vm preservation, finite binary64 decimal-exponent bounds and special-exponent absence from the u64 endpoint range and the binary64 exponent-field range, normalized-exponent bound from the mantissa bound, the concrete roundToInteger realization over the Lean primitive record, the Float/Model IEEE exponent-field absence of 2047, the source short-form 32-byte bound, and the zero/negative-zero/below-1e-9 short-form observation matches. Proved in EncoderFloatRyuTables and EncoderFloatRyuShape: exact Zig 0.17.1 binary64 tables, both Backend64 computePow5/computeInvPow5/mulShift64 models with floor-scaling identity, and both concrete backend shapes including the table lower bounds giving positive Step-3 trailing-flagged vm endpoints. Remaining named gaps (four residual rows): interval containment/DecimalModel/shortest roundtrip, X3 f64 literal/operation lowering to IEEE binary64 matching Float.Model, Lean Float.round opacity at Float.lean line 525, and the remaining at-least-1e15/integral/candidate-search concrete integer-conversion short-form observations. Source control flow and bytes remain pinned and denoted in EncoderFloatKeySource, EncoderFloatSearchSource and EncoderFloatSource"
     }
   ]
 

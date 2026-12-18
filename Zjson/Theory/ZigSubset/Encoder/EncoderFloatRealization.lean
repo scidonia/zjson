@@ -28,12 +28,15 @@ formatting fact:
   base-10 logarithm estimates bound the Step-3 decimal exponent, so every
   finite decoded exponent lies in `[-2000, 2040]` and never equals the special
   exponent; the normalized exponent is in range once the selected mantissa is
-  below `10^17`.  The pinned table interval arithmetic (including the table
-  lower bounds giving positive Step-3 trailing-flagged `vm` endpoints), the
-  selected mantissa bound and the `DecimalModel` round trip remain named wall
-  facts; the Step-4 shortest loop preserves positive `vm` on trailing-flagged
-  states, so the trailing-loop control is unconditional once the entry
-  endpoint is positive.
+  below `10^17`.  The exact pinned Zig 0.17.1 binary64 table data and both
+  `Backend64_TablesFull`/`Backend64_TablesSmall` computations are modeled in
+  `EncoderFloatRyuTables`; their backend shapes, including the table lower
+  bounds giving positive Step-3 trailing-flagged `vm` endpoints, are proved
+  in `EncoderFloatRyuShape`.  The interval containment, selected mantissa
+  bound, `DecimalModel` round trip and shortest-digit correctness remain
+  named wall facts; the Step-4 shortest loop preserves positive `vm` on
+  trailing-flagged states, so the trailing-loop control is unconditional once
+  the entry endpoint is positive.
 * The concrete `roundToInteger` and `writeShortFloat` branch models over a
   primitive operation record coincide with the pinned `EncoderFloatSearchSource`
   branch model when the primitive wall holds, so the primitive obligation is
@@ -41,12 +44,13 @@ formatting fact:
   assumption about the branch shape.
 
 `ZigFloatRealizationWall` carries the still-open facts (alongside the supplied
-renderer identities and policies): the pinned Ryu backend table/interval
-correctness (including the table lower bounds giving positive Step-3
-trailing-flagged `vm` endpoints), the selected mantissa bound and DecimalModel
-round trip, the short-form observation bridge, the X3 compiler lowering
-between Zig f64 operations/literals and Lean's `Float.Model`, and Lean
-`Float.round`'s opacity.  The concrete `roundToInteger` source is realized
+renderer identities and policies): Ryu table interval containment, the
+selected mantissa bound, DecimalModel round trip and shortest-digit
+correctness (the pinned table data and concrete backend shapes are proved in
+`EncoderFloatRyuTables` and `EncoderFloatRyuShape`), the short-form
+observation bridge, the X3 compiler lowering between Zig f64
+operations/literals and Lean's `Float.Model`, and Lean `Float.round`'s
+opacity.  The concrete `roundToInteger` source is realized
 over the Lean primitive record
 (`zigRoundToIntegerFromOps_lean_realization`), the Step-4 shortest loop
 preserves positive trailing-`vm` (`zigFloatRealization_trailing_vm_positive`),
@@ -57,6 +61,7 @@ Float/Model bit-field absence of exponent 2047 is proved
 `EncoderFloatSearchSource` are unchanged.
 -/
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatBoundary
+import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuTables
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatSource
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatKeySource
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatSearchSource
@@ -736,14 +741,6 @@ theorem zigFormatScientificPlain_eq_spelling (d : ZigFloatDecimal)
 
 /-! ## Ryu helper arithmetic and `binaryToDecimal` source model -/
 
-/-- The source `log10Pow2` integer estimate for `e ≤ 2^15`. -/
-def zigLog10Pow2 (e : Nat) : Nat := (e * 169464822037455) / 2 ^ 49
-
-/-- The source `log10Pow5` integer estimate for `e ≤ 2^15`. -/
-def zigLog10Pow5 (e : Nat) : Nat := (e * 196742565691928) / 2 ^ 48
-
-/-- The source `pow5Bits` integer estimate for `e ≤ 2^15`. -/
-def zigPow5Bits (e : Nat) : Nat := ((e * 163391164108059) / 2 ^ 46) + 1
 
 /-- The source `pow5Factor` loop; note the source returns `0` at `value = 0`. -/
 def zigPow5Factor (value : Nat) : Nat :=
@@ -768,47 +765,6 @@ def zigMultipleOfPowerOf5 (value p : Nat) : Bool :=
 /-- The source `multipleOfPowerOf2` bitmask predicate, written as a modulus. -/
 def zigMultipleOfPowerOf2 (value p : Nat) : Bool :=
   decide (value % 2 ^ p = 0)
-
-/-- The `[2]u64`-valued power table entry as a pair. -/
-abbrev ZigU64Pair := Nat × Nat
-
-/-- The source `mulShift64` on a `[2]u64` table entry: exact products are kept
-in `Nat`, with the final `u64` cast modeled as reduction modulo `2^64`. -/
-def zigMulShift64 (m : Nat) (mul : ZigU64Pair) (j : Int) : Nat :=
-  if j < 128 then
-    if 64 ≤ j then
-      let shift : Nat := (j - 64).toNat
-      let b0 : Nat := m * mul.1
-      let b2 : Nat := m * mul.2
-      ((((b0 / 2 ^ 64) + b2) / 2 ^ shift) % 2 ^ 64)
-    else 0
-  else 0
-
-/-- The source `mulShift64` returns a `u64`, so every shift result is below
-`2^64`. -/
-theorem zigMulShift64_lt (m : Nat) (mul : ZigU64Pair) (j : Int) :
-    zigMulShift64 m mul j < 2 ^ 64 := by
-  unfold zigMulShift64
-  by_cases h1 : j < 128
-  · by_cases h2 : 64 ≤ j
-    · simp only [if_pos h1, if_pos h2]
-      exact Nat.mod_lt _ (by decide)
-    · simp only [if_pos h1, if_neg h2]
-      exact Nat.two_pow_pos 64
-  · simp only [if_neg h1]
-    exact Nat.two_pow_pos 64
-
-/-- The pinned backend interface used by `binaryToDecimal` for `T = u64`. -/
-structure ZigRyu64Backend where
-  Pow5 : Type
-  pow5InvBitCount : Nat
-  pow5BitCount : Nat
-  bound1 : Nat
-  bound2 : Nat
-  adjustQ : Bool
-  computeInvPow5 : Nat → Pow5
-  computePow5 : Nat → Pow5
-  mulShift : Nat → Pow5 → Int → Nat
 
 /-- The IEEE-754 binary64 sign, mantissa and exponent fields of a bit pattern,
 as extracted by the pinned `binaryToDecimal` source for `T = u64`. -/
@@ -870,8 +826,10 @@ deriving Repr, DecidableEq
 
 /-- The pinned compile-time `tables` dispatch split: `render` chooses
 `Backend64_TablesFull` outside `.small` and `Backend64_TablesSmall` in `.small`.
-Both share the same structural shape; the exact table data and interval proof
-are the residual backend facts. -/
+Both share the same structural shape; the exact table data and concrete
+backend shapes are proved in `EncoderFloatRyuTables`/`EncoderFloatRyuShape`,
+while the interval containment/round-trip/shortest-digit correctness remains
+the residual backend fact. -/
 def zigStep3Finite (t : ZigRyu64Backend) (d : ZigDecodedF64) : ZigRyuInterval :=
   let mv := 4 * d.m2
   let mmShift := d.mmShift
@@ -2723,14 +2681,7 @@ deriving Repr, DecidableEq
 
 /-- The remaining facts outside the proved renderer boundary. -/
 def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
-  [ { gap := "zig-ryu64-table-data"
-      source := zigFloatSourcePath
-      sourceSha256 := zigFloatSourceSha256
-      lineStart := 765
-      lineEnd := 1176
-      lineAnchor := "const FLOAT64_POW5_TABLE: [26]u64 = .{"
-      missing := "exact FLOAT64_POW5_TABLE, FLOAT64_POW5_SPLIT/SPLIT2, FLOAT64_POW5_INV_SPLIT/SPLIT2 and offsets; that Backend64_TablesFull/Small computePow5/computeInvPow5 and mulShift64 implement the pinned binary64 interval arithmetic, including the table lower bounds giving positive Step-3 trailing-flagged vm endpoints" },
-    { gap := "zig-ryu64-interval-roundtrip"
+  [ { gap := "zig-ryu64-interval-roundtrip"
       source := zigFloatSourcePath
       sourceSha256 := zigFloatSourceSha256
       lineStart := 361
@@ -2760,7 +2711,7 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       missing := "the zero, negative-zero and below-1e-9 ShortObsMatches observations are proved in zigShortObsFromOps_zero_matches and zigShortObsFromOps_belowMin_matches; remaining observations of roundToInteger/@intFromFloat/@floatFromInt and /pow10_f64 for the at-least-1e15, integral and candidate-search branches matching ShortObsMatches and ShortRoundTrips (including Float.Model.toUInt64/ofUInt64 and the DecimalModel value of m/10^k), so the concrete branch model matches the D1 short-form policy observations" } ]
 
 theorem floatRealizationResidualGaps_shape :
-    floatRealizationResidualGaps.length = 5 ∧
+    floatRealizationResidualGaps.length = 4 ∧
       floatRealizationResidualGaps.all (fun r =>
         !r.gap.isEmpty && !r.source.isEmpty &&
           decide (r.sourceSha256.length = 64) &&
@@ -2776,7 +2727,9 @@ def zigStep4Entry (t : ZigRyu64Backend) (bits : UInt64) : ZigStep4State :=
 /-- The refined residual float-renderer wall.  Every field is a named missing
 fact or a renderer/policy equality; the proved source composition and
 formatting lemmas above transport these facts to the exact shipped spelling,
-`0e0`/`-0e0`, tie/trailing-zero control and `ScientificRenderSpec`. -/
+`0e0`/`-0e0`, tie/trailing-zero control and `ScientificRenderSpec`.  The
+`backend_shape` field is instantiated for the concrete shipped backends by
+`zigRyu64FullBackend_shape` and `zigRyu64SmallBackend_shape`. -/
 structure ZigFloatRealizationWall (t : ZigRyu64Backend)
     (ops : FloatPrimitiveOps) (r : FloatRenderers) : Prop where
   machine : FloatPrimitiveMachineWall ops
