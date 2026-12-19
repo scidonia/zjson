@@ -312,14 +312,14 @@ def floatRealizationGaps : List FloatRealizationGapRow :=
       lineStart := 361
       lineEnd := 496
       lineAnchor := "pub fn binaryToDecimal(comptime T: type, bits: T, mantissa_bits: std.math.Log2Int(T), exponent_bits: u5, explicit_leading_bit: bool, comptime tables: anytype) FloatDecimal(T) {"
-      missing := "Ryu table interval selection and containment at lines 462-495, the selected mantissa bound below 100000000000000000, the DecimalModel roundtrip of the selected decimal and the shortest-digit clause; the exact table data and lower bounds giving positive trailing-flagged Step-3 vm endpoints are proved in EncoderFloatRyuTables and EncoderFloatRyuShape, the Step-4 shortest-loop and tie control is unconditional, the Step-4 shortest loop preserves positive trailing-flagged vm and thereby the trailing-zero loop control, and the Step-3/Step-4 decimal-exponent range is proved in EncoderFloatRealization" },
+      missing := "Ryu table interval selection and containment at lines 462-495, the DecimalModel roundtrip of the selected decimal and the shortest-digit clause; the selected mantissa bound below 100000000000000000 is proved for both concrete backends in EncoderFloatRyuInterval (zigRyu64FullBackend_mantissa_lt, zigRyu64SmallBackend_mantissa_lt), the exact table data and lower bounds giving positive trailing-flagged Step-3 vm endpoints are proved in EncoderFloatRyuTables and EncoderFloatRyuShape, the Step-4 shortest-loop and tie control is unconditional, the Step-4 shortest loop preserves positive trailing-flagged vm and thereby the trailing-zero loop control, and the Step-3/Step-4 decimal-exponent range is proved in EncoderFloatRealization" },
     { gap := "f64-short-form"
       source := "python/src/zigolean_dumps.zig"
       sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
       lineStart := 485
       lineEnd := 535
       lineAnchor := "fn writeShortFloat(p: [*]u8, value: f64) ?usize {"
-      missing := "concrete roundToInteger/@intFromFloat/@floatFromInt//pow10_f64 observations for the at-least-1e15, integral and candidate-search branches matching ShortObsMatches and ShortFormPolicy; the zero and below-1e-9 observation matches are proved in EncoderFloatRealization (zigShortObsFromOps_zero_matches, zigShortObsFromOps_belowMin_matches), the zero Form boundary bridge in EncoderFloatBoundary, and the source short-form 32-byte bound in EncoderFloatRealization (zigShortFormBytes_bound)" },
+      missing := "concrete roundToInteger/@intFromFloat/@floatFromInt//pow10_f64 observations for the integral and candidate-search branches matching ShortObsMatches and ShortFormPolicy; the zero and below-1e-9 observation matches are proved in EncoderFloatRealization (zigShortObsFromOps_zero_matches, zigShortObsFromOps_belowMin_matches), the at-least-1e15 observation is proved under FloatPrimitiveWall in EncoderFloatShortObs (zigShortObsFromOps_atLeastMax_matches), the zero Form boundary bridge in EncoderFloatBoundary, and the source short-form 32-byte bound in EncoderFloatRealization (zigShortFormBytes_bound)" },
     { gap := "zig-primitive-lowering"
       source := "python/src/zigolean_dumps.zig"
       sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
@@ -328,6 +328,7 @@ def floatRealizationGaps : List FloatRealizationGapRow :=
       lineAnchor := "return @round(value);"
       missing := "X3 compiler/builtin lowering to IEEE-754 binary64/Float.Model and the Z0 f64 payload-only boundary" } ]
 
+set_option maxHeartbeats 1000000 in
 /-- Every gap row has nonempty fields, a 64-character digest, and an ordered
 line range. -/
 theorem floatRealizationGaps_fields :

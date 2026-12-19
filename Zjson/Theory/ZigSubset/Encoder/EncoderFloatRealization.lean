@@ -2687,7 +2687,7 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       lineStart := 361
       lineEnd := 496
       lineAnchor := "pub fn binaryToDecimal(comptime T: type, bits: T, mantissa_bits: std.math.Log2Int(T), exponent_bits: u5, explicit_leading_bit: bool, comptime tables: anytype) FloatDecimal(T) {"
-      missing := "the Step-4 selected mantissa upper bound (< 100000000000000000) required by decimalLength, table interval containment, the DecimalModel round trip of the Step-4 selected decimal, and that Step-4 rejects every shorter spelling (ScientificRenderSpec shortest-digit clause); the Step-4 shortest-loop and tie control is unconditional, the trailing-zero loop control is proved under positive-vm termination, and the Step-3/Step-4 decimal-exponent range is proved" },
+      missing := "table interval containment, the DecimalModel round trip of the Step-4 selected decimal, and that Step-4 rejects every shorter spelling (ScientificRenderSpec shortest-digit clause); the Step-4 selected mantissa upper bound (< 100000000000000000) required by decimalLength is proved for both concrete backends in EncoderFloatRyuInterval (zigRyu64FullBackend_mantissa_lt, zigRyu64SmallBackend_mantissa_lt), the Step-4 shortest-loop and tie control is unconditional, the trailing-zero loop control is proved under positive-vm termination, and the Step-3/Step-4 decimal-exponent range is proved" },
     { gap := "zig-f64-literal-operation-lowering"
       source := "python/src/zigolean_dumps.zig"
       sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
@@ -2708,7 +2708,7 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       lineStart := 485
       lineEnd := 535
       lineAnchor := "fn writeShortFloat(p: [*]u8, value: f64) ?usize {"
-      missing := "the zero, negative-zero and below-1e-9 ShortObsMatches observations are proved in zigShortObsFromOps_zero_matches and zigShortObsFromOps_belowMin_matches; remaining observations of roundToInteger/@intFromFloat/@floatFromInt and /pow10_f64 for the at-least-1e15, integral and candidate-search branches matching ShortObsMatches and ShortRoundTrips (including Float.Model.toUInt64/ofUInt64 and the DecimalModel value of m/10^k), so the concrete branch model matches the D1 short-form policy observations" } ]
+      missing := "the zero, negative-zero and below-1e-9 ShortObsMatches observations are proved in zigShortObsFromOps_zero_matches and zigShortObsFromOps_belowMin_matches, and the at-least-1e15 observation is proved under FloatPrimitiveWall in EncoderFloatShortObs (zigShortObsFromOps_atLeastMax_matches); remaining observations of roundToInteger/@intFromFloat/@floatFromInt and /pow10_f64 for the integral and candidate-search branches matching ShortObsMatches and ShortRoundTrips (including Float.Model.toUInt64/ofUInt64 and the DecimalModel value of m/10^k), so the concrete branch model matches the D1 short-form policy observations" } ]
 
 theorem floatRealizationResidualGaps_shape :
     floatRealizationResidualGaps.length = 4 ∧
