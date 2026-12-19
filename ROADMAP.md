@@ -18,6 +18,87 @@ explicit and is not weakened by these lanes.
 ```json
 {
   "version": 2,
+  "amendments": [
+    {
+      "revision": 2,
+      "source": "#proposal",
+      "reason": "Wall reductions require updating the central integration count assertions so each lane can run the whole-project kernel check before handoff; conductor resolves textual conflicts and re-gates.",
+      "changes": [
+        {
+          "item": "P1",
+          "field": "ownedPaths",
+          "kind": "scope",
+          "from": [
+            "Zjson/ParserProof/FusedRefinement/SourceWalls",
+            "Zjson/ParserProof/FusedRefinement/SourceParser.lean",
+            "Zjson/Theory/ZigSubset/SourceClosure/Walls",
+            "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean"
+          ],
+          "to": [
+            "Zjson/ParserProof/FusedRefinement/SourceWalls",
+            "Zjson/ParserProof/FusedRefinement/SourceParser.lean",
+            "Zjson/Theory/ZigSubset/SourceClosure/Walls",
+            "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean",
+            "Zjson/Integration/Walls.lean",
+            "Zjson/Integration/Checks.lean",
+            "Zjson/Integration/FinalNorthStar.lean",
+            "Zjson/Integration/ShippedMemorySafety.lean",
+            "Zjson/Integration/ShippedRefinement.lean"
+          ]
+        },
+        {
+          "item": "M1",
+          "field": "ownedPaths",
+          "kind": "scope",
+          "from": [
+            "Zjson/MemoryBridge/BuilderSourceWalls",
+            "Zjson/MemoryBridge/BuilderSourceWalls.lean",
+            "Zjson/MemoryBridge/BuilderSourceContracts.lean",
+            "Zjson/MemoryBridge/FusedExtSourceContracts.lean",
+            "Zjson/MemoryBridge/TinyCoreClient.lean",
+            "Zjson/MemoryBridge/TinyRunCore.lean",
+            "Zjson/MemoryBridge/TinySlots.lean",
+            "Zjson/MemoryBridge/TinyKeyCache.lean",
+            "Zjson/MemoryBridge/TinySourcePilot.lean",
+            "Zjson/MemoryBridge/TinyBuilderCore.lean"
+          ],
+          "to": [
+            "Zjson/MemoryBridge/BuilderSourceWalls",
+            "Zjson/MemoryBridge/BuilderSourceWalls.lean",
+            "Zjson/MemoryBridge/BuilderSourceContracts.lean",
+            "Zjson/MemoryBridge/FusedExtSourceContracts.lean",
+            "Zjson/MemoryBridge/TinyCoreClient.lean",
+            "Zjson/MemoryBridge/TinyRunCore.lean",
+            "Zjson/MemoryBridge/TinySlots.lean",
+            "Zjson/MemoryBridge/TinyKeyCache.lean",
+            "Zjson/MemoryBridge/TinySourcePilot.lean",
+            "Zjson/MemoryBridge/TinyBuilderCore.lean",
+            "Zjson/Integration/Walls.lean",
+            "Zjson/Integration/Checks.lean",
+            "Zjson/Integration/FinalNorthStar.lean",
+            "Zjson/Integration/ShippedMemorySafety.lean",
+            "Zjson/Integration/ShippedRefinement.lean"
+          ]
+        },
+        {
+          "item": "E1",
+          "field": "ownedPaths",
+          "kind": "scope",
+          "from": [
+            "Zjson/Theory/ZigSubset/Encoder"
+          ],
+          "to": [
+            "Zjson/Theory/ZigSubset/Encoder",
+            "Zjson/Integration/Walls.lean",
+            "Zjson/Integration/Checks.lean",
+            "Zjson/Integration/FinalNorthStar.lean",
+            "Zjson/Integration/ShippedMemorySafety.lean",
+            "Zjson/Integration/ShippedRefinement.lean"
+          ]
+        }
+      ]
+    }
+  ],
   "collector": "dag/zjson-active",
   "base": "2121b37b3ca4a4da04fd756fb027c62404b5aad1",
   "merge": "merge",
@@ -33,10 +114,15 @@ explicit and is not weakened by these lanes.
       "outcome": "The eight parser source walls and seven Z0 feature/source walls are closed with kernel-checked, non-vacuous, axiom-clean proofs, or any unclosable row is reduced to an exact named wall with its source anchor and feature census, and the wall manifests and counts state the result.",
       "dependsOn": [],
       "ownedPaths": [
-        "Zjson/ParserProof/FusedRefinement/SourceWalls/",
+        "Zjson/ParserProof/FusedRefinement/SourceWalls",
         "Zjson/ParserProof/FusedRefinement/SourceParser.lean",
-        "Zjson/Theory/ZigSubset/SourceClosure/Walls/",
-        "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean"
+        "Zjson/Theory/ZigSubset/SourceClosure/Walls",
+        "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean",
+        "Zjson/Integration/Walls.lean",
+        "Zjson/Integration/Checks.lean",
+        "Zjson/Integration/FinalNorthStar.lean",
+        "Zjson/Integration/ShippedMemorySafety.lean",
+        "Zjson/Integration/ShippedRefinement.lean"
       ],
       "profile": "Assurance",
       "workflow": "lean-proof",
@@ -55,7 +141,7 @@ explicit and is not weakened by these lanes.
       "outcome": "The remaining builder/input source wall `zigolean_tiny_materialize` is closed with complete source semantics, ownership and lifetime obligations, and a non-vacuity witness, or reduced to an exact named wall; the builder/input manifest and residual feature census state the result with kernel-checked, axiom-clean proofs.",
       "dependsOn": [],
       "ownedPaths": [
-        "Zjson/MemoryBridge/BuilderSourceWalls/",
+        "Zjson/MemoryBridge/BuilderSourceWalls",
         "Zjson/MemoryBridge/BuilderSourceWalls.lean",
         "Zjson/MemoryBridge/BuilderSourceContracts.lean",
         "Zjson/MemoryBridge/FusedExtSourceContracts.lean",
@@ -64,7 +150,12 @@ explicit and is not weakened by these lanes.
         "Zjson/MemoryBridge/TinySlots.lean",
         "Zjson/MemoryBridge/TinyKeyCache.lean",
         "Zjson/MemoryBridge/TinySourcePilot.lean",
-        "Zjson/MemoryBridge/TinyBuilderCore.lean"
+        "Zjson/MemoryBridge/TinyBuilderCore.lean",
+        "Zjson/Integration/Walls.lean",
+        "Zjson/Integration/Checks.lean",
+        "Zjson/Integration/FinalNorthStar.lean",
+        "Zjson/Integration/ShippedMemorySafety.lean",
+        "Zjson/Integration/ShippedRefinement.lean"
       ],
       "profile": "Assurance",
       "workflow": "lean-proof",
@@ -83,7 +174,12 @@ explicit and is not weakened by these lanes.
       "outcome": "The remaining encoder source/CPython wall and four float-realization gaps are closed with kernel-checked, non-vacuous, axiom-clean proofs, or reduced to exact named residual walls; the encoder wall and float-gap manifests state the result.",
       "dependsOn": [],
       "ownedPaths": [
-        "Zjson/Theory/ZigSubset/Encoder/"
+        "Zjson/Theory/ZigSubset/Encoder",
+        "Zjson/Integration/Walls.lean",
+        "Zjson/Integration/Checks.lean",
+        "Zjson/Integration/FinalNorthStar.lean",
+        "Zjson/Integration/ShippedMemorySafety.lean",
+        "Zjson/Integration/ShippedRefinement.lean"
       ],
       "profile": "Assurance",
       "workflow": "lean-proof",
