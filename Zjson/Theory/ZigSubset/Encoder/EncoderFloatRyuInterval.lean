@@ -1144,7 +1144,7 @@ private theorem endpointFacts_of_neg_bounds
 /-- For any backend whose inverse and power table pairs satisfy the checked
 scaled-power approximation bounds, every finite binary64 bit pattern yields a
 selected decimal mantissa below `10^17`. -/
-theorem zigBinaryToDecimalF64_mantissa_lt_mk
+private theorem zigBinaryToDecimalF64_mantissa_lt_mk
     (inv pow : Nat → ZigU64Pair)
     (hinv : ∀ q : Nat, q < 342 → zigInvPow5PairApprox q (inv q))
     (hpow : ∀ i : Nat, i < 326 → zigPow5PairApprox i (pow i))
@@ -1214,7 +1214,7 @@ theorem zigBinaryToDecimalF64_mantissa_lt_mk
 
 /-- The pinned `Backend64_TablesFull` Ryu backend selects mantissas below
 `10^17` for every finite binary64 bit pattern. -/
-theorem zigRyu64FullBackend_mantissa_lt :
+private theorem zigRyu64FullBackend_mantissa_lt :
     ∀ bits : UInt64, Float.isFinite (Float.ofBits bits) = true →
       (zigBinaryToDecimalF64 zigRyu64FullBackend bits).mantissa <
         100000000000000000 :=
@@ -1224,13 +1224,174 @@ theorem zigRyu64FullBackend_mantissa_lt :
 
 /-- The pinned `Backend64_TablesSmall` Ryu backend selects mantissas below
 `10^17` for every finite binary64 bit pattern. -/
-theorem zigRyu64SmallBackend_mantissa_lt :
+private theorem zigRyu64SmallBackend_mantissa_lt :
     ∀ bits : UInt64, Float.isFinite (Float.ofBits bits) = true →
       (zigBinaryToDecimalF64 zigRyu64SmallBackend bits).mantissa <
         100000000000000000 :=
   fun bits hfin => zigBinaryToDecimalF64_mantissa_lt_mk
     zigSmallComputeInvPow5 zigSmallComputePow5
     zigSmallInvPow5PairApprox zigSmallPow5PairApprox bits hfin
+
+private theorem int_sub_shift_of_add_eq {a b c : Int}
+    (h : a + c - 1 = b) : a = b - (c - 1) := by
+  omega
+
+private theorem int_add_sub_shift_self (a c : Int) :
+    (a + c - 1) - (c - 1) = a := by
+  omega
+
+/-- `parseDecimal?` reads a restricted scientific spelling as the decimal
+`±m × 10^(exp - (digitCount m - 1))` denoted by the normalized spelling. -/
+private theorem parseDecimal_zigScientificSpelling {neg : Bool} {m : Nat} {exp : Int}
+    {sci : List UInt8} (h : ZigScientificSpelling neg m exp sci) :
+    Zjson.Python.Dumps.parseDecimal?
+        (LeanLLVM.JSON.ByteString.literal sci) =
+      some (neg, m,
+        exp - (Int.ofNat (Zjson.Python.Dumps.digitCount m) - 1)) := by
+  have hk := ScientificSpelling_keyParts (h.toScientificSpelling)
+  unfold Zjson.Python.Dumps.keyParts? at hk
+  cases hd : Zjson.Python.Dumps.parseDecimal?
+      (LeanLLVM.JSON.ByteString.literal sci) with
+  | none =>
+      simp only [hd] at hk ⊢
+      cases hk
+  | some p =>
+      rcases p with ⟨neg', m', e'⟩
+      simp only [hd] at hk ⊢
+      simp only [Option.some.injEq, Prod.mk.injEq] at hk
+      rcases hk with ⟨hneg, hm, hexp⟩
+      subst hneg
+      subst hm
+      exact congrArg some (Prod.ext rfl (Prod.ext rfl
+        (int_sub_shift_of_add_eq hexp)))
+
+/-- `parseDecimal?` reads the default-precision finite scientific bytes of a
+decimal as exactly that decimal's sign, mantissa and exponent. -/
+private theorem parseDecimal_zigFormatScientificPlain (d : ZigFloatDecimal)
+    (hm : d.mantissa < 100000000000000000)
+    (hexp : (d.exponent +
+      (Zjson.Python.Dumps.digitCount d.mantissa : Int) - 1).natAbs <
+        100000000000000000) :
+    Zjson.Python.Dumps.parseDecimal?
+        (LeanLLVM.JSON.ByteString.literal (zigFormatScientificPlain d)) =
+      some (d.sign, d.mantissa, d.exponent) := by
+  have hsp := zigFormatScientificPlain_scientificSpelling d hm hexp
+  have hp := parseDecimal_zigScientificSpelling hsp
+  rw [hp]
+  have hidx : (d.exponent +
+        (Zjson.Python.Dumps.digitCount d.mantissa : Int) - 1) -
+      (Int.ofNat (Zjson.Python.Dumps.digitCount d.mantissa) - 1) =
+        d.exponent := by
+    rw [show (Zjson.Python.Dumps.digitCount d.mantissa : Int) =
+        Int.ofNat (Zjson.Python.Dumps.digitCount d.mantissa) from rfl]
+    exact int_add_sub_shift_self d.exponent
+      (Int.ofNat (Zjson.Python.Dumps.digitCount d.mantissa))
+  rw [hidx]
+
+/-- Byte-level `DecimalModel` of the default-precision scientific bytes is the
+exact `Float.Model.ofScientific` model equation for the parsed decimal. -/
+private theorem decimalModel_zigFormatScientificPlain_iff
+    (d : ZigFloatDecimal) (f : Float)
+    (hm : d.mantissa < 100000000000000000)
+    (hexp : (d.exponent +
+      (Zjson.Python.Dumps.digitCount d.mantissa : Int) - 1).natAbs <
+        100000000000000000) :
+    Zjson.Python.Dumps.DecimalModel
+        (LeanLLVM.JSON.ByteString.literal (zigFormatScientificPlain d)) f ↔
+      (if d.sign then
+         -(Float.ofModel (Float.Model.ofScientific d.mantissa d.exponent))
+       else
+         Float.ofModel (Float.Model.ofScientific d.mantissa d.exponent)).toModel =
+        f.toModel := by
+  unfold Zjson.Python.Dumps.DecimalModel
+  rw [parseDecimal_zigFormatScientificPlain d hm hexp]
+
+/-- Byte-level `DecimalModel` of a restricted scientific spelling is the
+`Float.Model.ofScientific` equation for its normalized mantissa and exponent. -/
+private theorem decimalModel_zigScientificSpelling_iff
+    {neg : Bool} {m : Nat} {exp : Int} {sci : List UInt8}
+    (hsci : ZigScientificSpelling neg m exp sci) (f : Float) :
+    Zjson.Python.Dumps.DecimalModel (LeanLLVM.JSON.ByteString.literal sci) f ↔
+      (if neg then
+         -(Float.ofModel (Float.Model.ofScientific m
+           (exp - (Int.ofNat (Zjson.Python.Dumps.digitCount m) - 1))))
+       else
+         Float.ofModel (Float.Model.ofScientific m
+           (exp - (Int.ofNat (Zjson.Python.Dumps.digitCount m) - 1)))).toModel =
+        f.toModel := by
+  unfold Zjson.Python.Dumps.DecimalModel
+  rw [parseDecimal_zigScientificSpelling hsci]
+
+/-! ## Concrete scientific witnesses -/
+
+open Zjson.Python.Dumps
+open LeanLLVM.JSON.ByteString
+
+private theorem zigBinaryToDecimalF64_zero_backend (t : ZigRyu64Backend) :
+    zigBinaryToDecimalF64 t 0 =
+      { mantissa := 0, exponent := 0, sign := false } := by
+  unfold zigBinaryToDecimalF64
+  have hs : zigIeeeSign 0 = false := by decide
+  have hm : zigIeeeMantissa 0 = 0 := by decide
+  have he : zigIeeeExponent 0 = 0 := by decide
+  simp [hs, hm, he]
+
+private theorem zigRenderScientific_zero_bytes (t : ZigRyu64Backend) :
+    zigRenderScientific t (Float.ofBits 0) =
+      literal [0x30, 0x65, 0x30] := by
+  apply eq_of_data_toList_eq
+  have hbits : Float.toBits (Float.ofBits 0) = 0 := by decide
+  simp only [zigRenderScientific, data_toList_literal, hbits,
+    zigBinaryToDecimalF64_zero_backend]
+  decide
+
+private theorem zigRenderScientific_zero_spec (t : ZigRyu64Backend) :
+    ScientificRenderSpec (zigRenderScientific t (Float.ofBits 0))
+      (Float.ofBits 0) := by
+  have hbytes := zigRenderScientific_zero_bytes t
+  unfold ScientificRenderSpec
+  refine ⟨false, 0, 0, ?_, ?_, ?_⟩
+  · have hlist : (zigRenderScientific t (Float.ofBits 0)).data.toList =
+        [0x30, 0x65, 0x30] := by
+      rw [hbytes]
+      rfl
+    rw [hlist]
+    unfold ZigScientificSpelling
+    decide
+  · rw [hbytes]
+    unfold DecimalModel
+    rw [show parseDecimal? (literal [0x30, 0x65, 0x30]) =
+      some (false, 0, 0) by decide]
+    decide
+  · intro neg' m' exp' sci' _ _
+    have hd0 : digitCount 0 = 1 := by
+      rw [digitCount, ← decSpelling_eq_decimalDigitList,
+        decSpelling_lt 0 (by decide)]
+      simp
+    have hpos : 1 ≤ digitCount m' := by
+      rw [digitCount, ← decSpelling_eq_decimalDigitList]
+      exact List.length_pos_iff.mpr (decSpelling_spec m').1
+    omega
+
+theorem witness_zigRyu64Full_zero_scientific :
+    Float.isFinite (Float.ofBits 0) = true ∧
+      zigRenderScientific zigRyu64FullBackend (Float.ofBits 0) =
+        literal [0x30, 0x65, 0x30] ∧
+      ScientificRenderSpec (zigRenderScientific zigRyu64FullBackend
+        (Float.ofBits 0)) (Float.ofBits 0) :=
+  ⟨by decide,
+    zigRenderScientific_zero_bytes zigRyu64FullBackend,
+    zigRenderScientific_zero_spec zigRyu64FullBackend⟩
+
+theorem witness_zigRyu64Small_zero_scientific :
+    Float.isFinite (Float.ofBits 0) = true ∧
+      zigRenderScientific zigRyu64SmallBackend (Float.ofBits 0) =
+        literal [0x30, 0x65, 0x30] ∧
+      ScientificRenderSpec (zigRenderScientific zigRyu64SmallBackend
+        (Float.ofBits 0)) (Float.ofBits 0) :=
+  ⟨by decide,
+    zigRenderScientific_zero_bytes zigRyu64SmallBackend,
+    zigRenderScientific_zero_spec zigRyu64SmallBackend⟩
 
 #print axioms zigPow5Factor_dvd
 #print axioms zigMultipleOfPowerOf5_dvd
@@ -1254,5 +1415,13 @@ theorem zigRyu64SmallBackend_mantissa_lt :
 #print axioms zigBinaryToDecimalF64_mantissa_lt_mk
 #print axioms zigRyu64FullBackend_mantissa_lt
 #print axioms zigRyu64SmallBackend_mantissa_lt
+#print axioms witness_zigRyu64Full_zero_scientific
+#print axioms witness_zigRyu64Small_zero_scientific
+#print axioms int_sub_shift_of_add_eq
+#print axioms int_add_sub_shift_self
+#print axioms parseDecimal_zigScientificSpelling
+#print axioms parseDecimal_zigFormatScientificPlain
+#print axioms decimalModel_zigFormatScientificPlain_iff
+#print axioms decimalModel_zigScientificSpelling_iff
 
 end Zjson.Theory.ZigSubset.Encoder
