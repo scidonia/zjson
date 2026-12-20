@@ -12,9 +12,11 @@ return) into `TinyRunContract`, and derives admissibility of the cache-free
 
 Blockers for closing `zigolean_tiny_materialize`:
 * shipped source denotations and body source pins for `Tiny.array`,
-  `Tiny.object`, `Tiny.string`/`escapedString`, `Tiny.number`, and the
-  helper tables (`hex4At`, `hex_nibble`, `pow10`), satisfying
-  `TinyMethodSound` (the only witness here is rejection-path-only);
+  `Tiny.object`, `Tiny.string`/`escapedString`, and `Tiny.number` and their
+  full method composition, satisfying `TinyMethodSound` (the only witness
+  here is rejection-path-only); standalone helper denotations exist in
+  `TinySourcePilot`, but their integration into full method semantics
+  remains open;
 * the `TinyKeyClientState`/`GlobalKeyCache` state bridge through
   `TinyMethodOps`/`TinyRunCore` and the key-cache lookup/retain/store call
   sites inside `Tiny.string(true)` (`zigolean_tiny_ext.zig:238-245`);
