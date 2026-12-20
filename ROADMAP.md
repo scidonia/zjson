@@ -71,6 +71,7 @@ boundary `X3`–`X5` remains explicit.
         "Zjson/MemoryBridge/TinySlots.lean",
         "Zjson/MemoryBridge/TinyKeyCache.lean",
         "Zjson/MemoryBridge/TinySourcePilot.lean",
+        "Zjson/MemoryBridge/TinyLiteralPilot.lean",
         "Zjson/MemoryBridge/TinyBuilderCore.lean",
         "Zjson/Integration/Walls.lean",
         "Zjson/Integration/Checks.lean",
