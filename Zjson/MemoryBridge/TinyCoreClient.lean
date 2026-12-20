@@ -22,7 +22,12 @@ Not proved here (blockers for `zigolean_tiny_materialize`):
 * carrying `TinyKeyClientState` through the method interface and invoking the
   standalone `zigolean_keycache_begin(n)` contract inside the materialize
   wrapper (`zigolean_tiny_ext.zig:531`);
-* source denotations for the five tiny methods and their helper tables.
+* source denotations and source-faithful composition for the non-literal tiny
+  methods and the full builder; `TinyLiteralPilot` models `Tiny.literal` as a
+  literal-only slice of `Tiny.run`/`Tiny.value` and proves acceptance of
+  `true`, distinct from the still-open full builder. Standalone scalar helper
+  denotations exist in `TinySourcePilot`, but their integration into full
+  method semantics remains open.
 -/
 import Zjson.MemoryBridge.TinySlots
 import Zjson.ParserProof.FusedRefinement.KeyCacheSource

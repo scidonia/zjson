@@ -3,14 +3,21 @@ Source-level ABI and call contract for `zigolean_tiny_materialize`.
 
 The extern declaration in `python/src/zigolean_fused_ext.zig:64` is matched
 against the hidden `callconv(.c)` export `materializeTiny` in
-`python/src/zigolean_tiny_ext.zig:527-545`, its source-level guard and unwind
-behavior, the `tiny_bound` value (`python/src/zigolean_fused_ext.zig:67`,
-`python/src/zigolean_dom.zig:23`), and the guarded call in `materializeInner`
+`python/src/zigolean_tiny_ext.zig:527-545`, the `tiny_bound` value
+(`python/src/zigolean_fused_ext.zig:67`, `python/src/zigolean_dom.zig:23`),
+and the guarded call in `materializeInner`
 (`python/src/zigolean_fused_ext.zig:1534-1540`).  The module proves the ABI
 match, the call-site precondition (including the callee's own wider-offer
-guard), and the memory/ownership consequences of a successful value or of the
-accept-only fallback. The contract is conditional on
-`TinyMaterializeOps.Admissible`; because the shipped `zigolean_tiny_ext.zig`
+guard), and the modeled `Option Ptr × Mem` result: conditional on
+`TinyMaterializeOps.Admissible`, assuming `m.WF` and readable input bytes
+(`∀ i, i < n → doc.Readable m i`), a nonempty offer of at most 64 bytes has
+well-formed post-call memory, preserves the document cell, and any returned
+pointer is a model-level live pointer whose allocation ID differs from the
+input cell's and has a matching-generation `Cell` in post-call memory.  The
+modeled result carries only the optional returned pointer and post-call
+memory; error
+clearing and caller continuation or control flow on `none` are unmodeled;
+because the shipped `zigolean_tiny_ext.zig`
 builder body has no residual source row in the parser wall manifest, the
 `zigolean_tiny_materialize` wall row is retained in
 `BuilderSourceWalls/FusedExt.lean`.
@@ -133,16 +140,17 @@ def tinyDocumentBytes : Nat := 64
 
 /-- The memory/ownership observation of one `zigolean_tiny_materialize` call. -/
 structure TinyMaterializeOps where
-  /-- Returns the accepted value (a new reference owned by the caller) or
-  `none` after unwinding and clearing its error, together with the post-call
-  memory. -/
+  /-- Models an optional returned pointer and the post-call memory only. Error
+  clearing and caller continuation are not represented by this result. -/
   call : Mem → Ptr → Nat → Option Ptr × Mem
 
-/-- What a bounded direct builder call guarantees, matching the exported
-`materializeTiny` guard and the accept-only unwind contract.  The CPython
-error-clearing side effect of the `catch` unwind is outside this M1 cell
-contract; on `none` no value is handed back and the caller's single pass
-continues with the preserved memory. -/
+/-- The conditional model obligations for the exported-entry guard and
+post-call memory/ownership observations.  For `n > 64`, `call` returns
+`(none, m)`; for `n ≤ 64`, assuming `m.WF` and readable input bytes
+(`∀ i, i < n → doc.Readable m i`), the result preserves well-formed memory and
+the document cell, and any successful pointer is live and distinct from the
+input.  The result type is only `Option Ptr × Mem`; it does not model error
+clearing or caller continuation on `none`. -/
 def TinyMaterializeOps.Admissible (op : TinyMaterializeOps) : Prop :=
   -- The exported entry guards a wider offer itself and returns null untouched.
   (∀ (m : Mem) (doc : Ptr) (n : Nat), 64 < n → op.call m doc n = (none, m)) ∧
@@ -166,11 +174,15 @@ def materializeInnerTinyCall (op : TinyMaterializeOps) (m : Mem) (doc : Ptr)
     (n : Nat) : Option Ptr × Mem :=
   if n > 0 ∧ n ≤ tinyDocumentBytes then op.call m doc n else (none, m)
 
-/-- The tiny-materialize declaration/call contract: the export and declaration
-ABIs agree; `materializeInner`'s guard is the callee's precondition; on a
-non-null result the value is handed back as a new reference and the document
-cell is preserved; on null the accept-only builder has unwound and cleared its
-error and the single pass continues with well-formed memory. -/
+/-- The modeled tiny-materialize contract: the export and declaration ABIs
+agree; assuming `m.WF` and readable input bytes
+(`∀ i, i < n → doc.Readable m i`), for a nonempty offer of at most 64 bytes
+the modeled call-site guard enables the abstract operation; admissibility
+preserves well-formed post-call memory and the document cell, and any returned
+pointer is a model-level live pointer whose allocation ID differs from the
+input cell's and has a matching-generation `Cell` in post-call memory. The
+`Option Ptr × Mem` result has no error-state or caller-control-flow component,
+so error clearing and continuation on `none` are not proved here. -/
 theorem zigolean_tiny_materialize_contract
     (op : TinyMaterializeOps) (h : op.Admissible)
     (m : Mem) (doc : Ptr) (n : Nat)
