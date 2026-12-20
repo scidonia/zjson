@@ -17,15 +17,15 @@ Blockers for closing `zigolean_tiny_materialize`:
   here is rejection-path-only); standalone helper denotations exist in
   `TinySourcePilot`, but their integration into full method semantics
   remains open;
-* the `TinyKeyClientState`/`GlobalKeyCache` state bridge through
-  `TinyMethodOps`/`TinyRunCore` and the key-cache lookup/retain/store call
-  sites inside `Tiny.string(true)` (`zigolean_tiny_ext.zig:238-245`);
-* invoking `zigolean_keycache_begin(n)` (`zigolean_tiny_ext.zig:531`) inside
-  `tinyMaterializeCoreOps` (the standalone begin contract is in
-  `TinyCoreClient.tinyKeyBegin_contract`);
+* carrying `TinyKeyClientState`/`GlobalKeyCache` through the cache-free
+  `TinyMethodOps`/`TinyRunCore` interface and composing the standalone
+  `TinyCoreClient` contracts (`tinyMaterializeKeyBegin_contract`,
+  `tinyKeyStore_invariant_nonempty`, `tinyStringKeyedAsciiStep_contract`) into
+  `Tiny.string(true)` and `tinyMaterializeCoreOps`;
+* concrete `dom.newAsciiString(body, len)` realization for the
+  `TinyAsciiStringClientSound` constructor boundary;
 * recursive item-frame framing around nested `self.value()` calls in
-  `Tiny.array`/`Tiny.object`, and the key-store non-empty-frame `hkeep`
-  derivation recorded in `TinyCoreClient`.
+  `Tiny.array`/`Tiny.object`.
 -/
 import Zjson.MemoryBridge.TinyCoreClient
 import Zjson.MemoryBridge.TinyLiteralPilot

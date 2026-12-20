@@ -281,4 +281,16 @@ theorem memoryBridge_keyCache_closed :
   ⟨Zjson.MemoryBridge.closedBuilderKeyCacheLayoutWalls_count,
     Zjson.MemoryBridge.builderInputWalls_count⟩
 
+/-- The narrowed 13-feature residual census for the 1-row builder/input
+manifest, with the named `zigolean_tiny_materialize` row retained. -/
+theorem builderInputResidual_census : (Zjson.MemoryBridge.builderInputWallZ0FeaturesFusedExt.map Prod.snd).flatten = ["tiny-materialize-full-wrapper", "tiny-run-full-source-composition", "tiny-value-method-dispatch-composition", "tiny-array-full-method", "tiny-object-full-method", "tiny-string-full-method", "tiny-escaped-string-full-method", "tiny-number-full-method", "tiny-helper-denotation-integration", "tiny-method-to-constructor-composition", "tiny-recursive-item-frame", "tiny-error-unwind-clearError-composition", "tiny-materialize-result-ownership-lifetime"] ∧ Zjson.MemoryBridge.builderInputWalls.length = 1 ∧ (∃ w ∈ Zjson.MemoryBridge.builderInputWalls, w.symbol = "zigolean_tiny_materialize") := by
+  refine ⟨?_, Zjson.MemoryBridge.builderInputWalls_count, ?_⟩
+  · rw [Zjson.MemoryBridge.builderInputWallZ0FeaturesFusedExt_residual]
+    rfl
+  · have h : Zjson.MemoryBridge.builderInputWalls.any
+        (fun w => decide (w.symbol = "zigolean_tiny_materialize")) = true := by
+      decide
+    obtain ⟨w, hw, hsym⟩ := List.any_eq_true.mp h
+    exact ⟨w, hw, of_decide_eq_true hsym⟩
+
 end Zjson.Integration

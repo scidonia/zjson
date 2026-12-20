@@ -10,26 +10,38 @@ Proved here:
 * pure key-cache lookup (`tinyKeyLookupStep`, no caller retain), the separate
   caller `retainCached` step (`tinyKeyRetainStep`), lookup-hit/miss and
   initial/begin/clear/clear-error contracts, the gate-aware store contract,
-  and an unconditional store invariant only for an empty parent item frame
-  (`tinyKeyStore_contract_empty`);
-* a conditional store invariant for a non-empty parent item frame, requiring
-  the post-store combined slot-plus-cache bound `hkeep` explicitly.
+  an unconditional store invariant for an empty parent item frame
+  (`tinyKeyStore_contract_empty`), and the non-empty-frame store invariant
+  (`tinyKeyStore_invariant_nonempty`) bridged through `TinyCacheState` to
+  `TinyKeyCache.tinyCacheStore_invariant`;
+* the exported `materializeTiny` wider-offer guard and
+  `zigolean_keycache_begin(n)` entry contract (`tinyMaterializeKeyBegin_contract`)
+  over the cache-paired initial client state;
+* the exact keyed ASCII string lookup/retain/store branch
+  (`tinyStringKeyedAsciiStep_contract`) at
+  `python/src/zigolean_tiny_ext.zig:236-247`, conditional on the explicit
+  `TinyAsciiStringClientSound` constructor boundary for
+  `dom.newAsciiString(body, len)`.
 
 Not proved here (blockers for `zigolean_tiny_materialize`):
-* deriving `hkeep` from `KeyCacheStorePost` for the shipped
-  `Tiny.object`/`Tiny.string(true)` call site (`zigolean_tiny_ext.zig:191,
-  238-245`), where the parent item frame is non-empty;
-* carrying `TinyKeyClientState` through the method interface and invoking the
-  standalone `zigolean_keycache_begin(n)` contract inside the materialize
-  wrapper (`zigolean_tiny_ext.zig:531`);
+* concrete `dom.newAsciiString(body, len)` realization inside
+  `TinyKeyClientState`: `TinyAsciiStringClientSound` is an explicit interface
+  boundary whose non-vacuity witness (`witness_tinyAsciiStringClientSound`) is
+  an error-preserving stub, not a shipping constructor;
+* carrying `TinyKeyClientState` through the cache-free `TinyMethodOps`/
+  `TinyRunCore` method interface and composing the standalone begin/store/branch
+  contracts here into full `Tiny.run`/`Tiny.value` dispatch;
 * source denotations and source-faithful composition for the non-literal tiny
   methods and the full builder; `TinyLiteralPilot` models `Tiny.literal` as a
   literal-only slice of `Tiny.run`/`Tiny.value` and proves acceptance of
   `true`, distinct from the still-open full builder. Standalone scalar helper
   denotations exist in `TinySourcePilot`, but their integration into full
-  method semantics remains open.
+  method semantics remains open;
+* full wrapper result ownership/lifetime and recursive item-frame composition.
 -/
 import Zjson.MemoryBridge.TinySlots
+import Zjson.MemoryBridge.TinyKeyCache
+import Zjson.MemoryBridge.TinyLiteralPilot
 import Zjson.ParserProof.FusedRefinement.KeyCacheSource
 
 set_option autoImplicit false
@@ -459,10 +471,10 @@ theorem tinyKeyStore_contract {S : Singletons} {m0 : Mem}
 
 /-- Conditional key-cache store contract: preserving the full joined invariant
 for a non-empty parent item frame requires the post-store combined
-slot-plus-cache occurrence bound `hkeep` as an explicit premise. The only
-unconditional store-composition theorem is `tinyKeyStore_contract_empty`
-(empty parent item frame). Deriving `hkeep` from `KeyCacheStorePost` for the
-non-empty `Tiny.object`/`Tiny.string(true)` call-site is a recorded blocker. -/
+slot-plus-cache occurrence bound `hkeep` as an explicit premise. This is the
+explicit-`hkeep` variant; the unconditional non-empty-frame store invariant is
+`tinyKeyStore_invariant_nonempty`, bridged to `TinyKeyCache.tinyCacheStore_invariant`,
+which discharges the non-empty-frame `hkeep` blocker. -/
 theorem tinyKeyStore_invariant {S : Singletons} {m0 : Mem}
     {ks : TinyKeyClientState} (hinv : TinyKeyInvariant S m0 ks)
     {bytes : List UInt8} {len : Nat} {obj : ObjId}
@@ -700,6 +712,487 @@ theorem tinyKeyErrorPath_contract {S : Singletons} {m0 : Mem}
         using hEq
     rw [h2, hocc1 o]
 
+/-! ## Non-empty-frame store, exported entry guard, and keyed ASCII branch -/
+
+/-- Bridge the client-paired state into the cache-paired state used by
+`TinyKeyCache`; the two invariants have the same three fields. -/
+def tinyKeyClientToCache (ks : TinyKeyClientState) : TinyCacheState :=
+  { base := ks.st, cache := ks.kc }
+
+private theorem tinyKeyClientToCache_invariant {S : Singletons} {m0 : Mem}
+    {ks : TinyKeyClientState} (hinv : TinyKeyInvariant S m0 ks) :
+    TinyCacheInvariant S m0 (tinyKeyClientToCache ks) :=
+  ⟨hinv.tiny, hinv.cache, hinv.combined⟩
+
+/-- Concrete non-empty-frame builder state for the key-store witness:
+`Mem.empty`, the initial heap, a non-empty owned list holding the `none`
+singleton, and one occupied `items` slot. -/
+def tinyNonEmptyClientStart : TinyBuilderState :=
+  { tinyLiteralStart Mem.empty (tinyDocArena []).1 0 with
+      inv := { heap := tinyInitialHeap, owned := [tinySingletons.none],
+               borrowed := [], err := none },
+      items := [some tinySingletons.none] }
+
+/-- The exported `materializeTiny` entry: the wider-offer guard returns `none`
+without calling `begin`; otherwise it invokes `zigolean_keycache_begin(n)` on
+the initial client-paired state. -/
+def tinyMaterializeKeyBegin (ks : TinyKeyClientState) (n : Nat) :
+    Option TinyKeyClientState :=
+  if tinyBoundBytes < n then none else some (tinyKeyBeginState n ks)
+
+/-- The constructor boundary for `dom.newAsciiString(body, len)` inside the
+keyed ASCII string branch: failure preserves the invariant and frame; success
+returns one fresh live, error-free object with one extra owned occurrence and
+leaves the cache unchanged. -/
+def TinyAsciiStringClientSound (S : Singletons) (m0 : Mem)
+    (newAscii : TinyKeyClientState → List UInt8 → Nat →
+      Except Fail ObjId × TinyKeyClientState) : Prop :=
+  ∀ ks, TinyKeyInvariant S m0 ks → ∀ bytes len,
+    let out := newAscii ks bytes len;
+    (∀ f st', out = (.error f, st') →
+      TinyKeyInvariant S m0 st' ∧
+        st'.st.mem = ks.st.mem ∧ st'.st.doc = ks.st.doc ∧
+        st'.st.cur = ks.st.cur ∧ st'.st.items = ks.st.items ∧
+        st'.st.codes = ks.st.codes ∧ st'.kc = ks.kc) ∧
+    (∀ obj st', out = (.ok obj, st') →
+      TinyKeyInvariant S m0 st' ∧
+        st'.st.mem = ks.st.mem ∧ st'.st.doc = ks.st.doc ∧
+        st'.st.cur = ks.st.cur ∧ st'.st.items = ks.st.items ∧
+        st'.st.codes = ks.st.codes ∧ st'.kc = ks.kc ∧
+        st'.st.inv.heap.live obj = true ∧ obj ∉ st'.st.inv.errRefs ∧
+        (∀ x, st'.st.inv.owned.occurs x =
+          ks.st.inv.owned.occurs x + (if x = obj then 1 else 0)))
+
+/-- The exact keyed ASCII string branch of `Tiny.string(true)` at
+`python/src/zigolean_tiny_ext.zig:236-247`. -/
+def tinyStringKeyedAsciiStep
+    (newAscii : TinyKeyClientState → List UInt8 → Nat →
+      Except Fail ObjId × TinyKeyClientState)
+    (isKey : Bool) (bytes : List UInt8) (len : Nat)
+    (ks : TinyKeyClientState) : TinyResult ObjId × TinyKeyClientState :=
+  let gated := isKey && decide (len ≤ keyCacheMaxLen)
+  if gated then
+    let lk := tinyKeyLookupStep ks bytes len
+    match lk.1 with
+    | some key => (.ok key, tinyKeyRetainStep lk.2 key)
+    | none =>
+        match newAscii lk.2 bytes len with
+        | (.error f, ks') => (.error (.fail f), ks')
+        | (.ok obj, ks') => (.ok obj, tinyKeyStoreState ks' bytes len obj)
+  else
+    match newAscii ks bytes len with
+    | (.error f, ks') => (.error (.fail f), ks')
+    | (.ok obj, ks') => (.ok obj, ks')
+
+/-- Always-error constructor used for the branch model's non-vacuity witness. -/
+def tinyWitnessAsciiError (ks : TinyKeyClientState) (_bytes : List UInt8)
+    (_len : Nat) : Except Fail ObjId × TinyKeyClientState :=
+  (.error .pyError, ks)
+
+private theorem tinyKeyLookupStep_st (ks : TinyKeyClientState)
+    (bytes : List UInt8) (len : Nat) :
+    (tinyKeyLookupStep ks bytes len).2.st = ks.st := by
+  unfold tinyKeyLookupStep
+  dsimp only
+  split <;> rfl
+
+private theorem tinyKeyRetainStep_st_mem (ks : TinyKeyClientState) (obj : ObjId) :
+    (tinyKeyRetainStep ks obj).st.mem = ks.st.mem := rfl
+
+private theorem tinyKeyRetainStep_st_doc (ks : TinyKeyClientState) (obj : ObjId) :
+    (tinyKeyRetainStep ks obj).st.doc = ks.st.doc := rfl
+
+private theorem tinyKeyRetainStep_st_cur (ks : TinyKeyClientState) (obj : ObjId) :
+    (tinyKeyRetainStep ks obj).st.cur = ks.st.cur := rfl
+
+private theorem tinyKeyRetainStep_st_items (ks : TinyKeyClientState) (obj : ObjId) :
+    (tinyKeyRetainStep ks obj).st.items = ks.st.items := rfl
+
+private theorem tinyKeyRetainStep_st_codes (ks : TinyKeyClientState) (obj : ObjId) :
+    (tinyKeyRetainStep ks obj).st.codes = ks.st.codes := rfl
+
+private theorem tinyKeyStoreState_st_mem (ks : TinyKeyClientState)
+    (bytes : List UInt8) (len : Nat) (obj : ObjId) :
+    (tinyKeyStoreState ks bytes len obj).st.mem = ks.st.mem := rfl
+
+private theorem tinyKeyStoreState_st_doc (ks : TinyKeyClientState)
+    (bytes : List UInt8) (len : Nat) (obj : ObjId) :
+    (tinyKeyStoreState ks bytes len obj).st.doc = ks.st.doc := rfl
+
+private theorem tinyKeyStoreState_st_cur (ks : TinyKeyClientState)
+    (bytes : List UInt8) (len : Nat) (obj : ObjId) :
+    (tinyKeyStoreState ks bytes len obj).st.cur = ks.st.cur := rfl
+
+private theorem tinyKeyStoreState_st_items (ks : TinyKeyClientState)
+    (bytes : List UInt8) (len : Nat) (obj : ObjId) :
+    (tinyKeyStoreState ks bytes len obj).st.items = ks.st.items := rfl
+
+private theorem tinyKeyStoreState_st_codes (ks : TinyKeyClientState)
+    (bytes : List UInt8) (len : Nat) (obj : ObjId) :
+    (tinyKeyStoreState ks bytes len obj).st.codes = ks.st.codes := rfl
+
+theorem tinyKeyStore_invariant_nonempty {S : Singletons} {m0 : Mem} {ks : TinyKeyClientState} (hinv : TinyKeyInvariant S m0 ks) {bytes : List UInt8} {len : Nat} {obj : ObjId} (hlen : len ≤ bytes.length) (hlive : ks.kc.enabled = true → len ≤ keyCacheMaxLen → ks.st.inv.heap.live obj = true) (herrObj : ks.kc.enabled = true → len ≤ keyCacheMaxLen → obj ∉ ks.st.inv.errRefs) : TinyKeyInvariant S m0 (tinyKeyStoreState ks bytes len obj) ∧ Invocation.MultiSafe S (tinyKeyStoreState ks bytes len obj).st.inv ∧ ks.st.inv.owned.occurs obj ≤ (tinyKeyStoreState ks bytes len obj).st.inv.owned.occurs obj := by
+  have hc : TinyCacheInvariant S m0 (tinyKeyClientToCache ks) :=
+    tinyKeyClientToCache_invariant (S := S) (m0 := m0) hinv
+  have hInvCache :
+      TinyCacheInvariant S m0
+        (tinyCacheStore (tinyKeyClientToCache ks) bytes len obj) :=
+    (tinyCacheStore_invariant (S := S) (m0 := m0)
+      (st := tinyKeyClientToCache ks) hc hlen hlive herrObj).1
+  have hbridge : tinyKeyClientToCache (tinyKeyStoreState ks bytes len obj) =
+      tinyCacheStore (tinyKeyClientToCache ks) bytes len obj := rfl
+  have hCachePost :
+      TinyCacheInvariant S m0
+        (tinyKeyClientToCache (tinyKeyStoreState ks bytes len obj)) := by
+    rw [hbridge]
+    exact hInvCache
+  have hInvKey : TinyKeyInvariant S m0 (tinyKeyStoreState ks bytes len obj) :=
+    ⟨hCachePost.baseInv, hCachePost.cacheValid, hCachePost.slotAvail⟩
+  have hpost := keyCacheStore_contract (S := S) (kc := ks.kc)
+    (inv := ks.st.inv) (bytes := bytes) (len := len) (obj := obj)
+    hinv.cache hlen hlive herrObj
+  unfold KeyCacheStorePost at hpost
+  dsimp only at hpost
+  rcases hpost with ⟨-, -, -, -, -, -, -, hgate, henabled⟩
+  have hmono : ks.st.inv.owned.occurs obj ≤
+      (tinyKeyStoreState ks bytes len obj).st.inv.owned.occurs obj := by
+    show ks.st.inv.owned.occurs obj ≤
+      (keyCacheStore ks.kc ks.st.inv bytes len obj).2.owned.occurs obj
+    by_cases hg : ks.kc.enabled = false ∨ keyCacheMaxLen < len
+    · have hout := hgate hg
+      rw [hout]
+      exact Nat.le_refl _
+    · have hen : ks.kc.enabled = true := by
+        cases h : ks.kc.enabled with
+        | false => exact absurd (Or.inl h) hg
+        | true => rfl
+      have hlenMax : len ≤ keyCacheMaxLen := by
+        have hnot : ¬ keyCacheMaxLen < len := fun hh => hg (Or.inr hh)
+        omega
+      obtain ⟨-, -, hdedup, hnon⟩ := henabled hen hlenMax
+      by_cases hold : keyCacheStoreOld ks.kc bytes len = some obj
+      · have hout := hdedup hold
+        rw [hout]
+        exact Nat.le_refl _
+      · obtain ⟨hoccEq, -⟩ := hnon hold
+        have hpos : (keyCacheStore ks.kc ks.st.inv bytes len obj).2.owned.occurs obj =
+            ks.st.inv.owned.occurs obj + 1 := by
+          rw [hoccEq obj]
+          simp only [if_pos rfl]
+          cases hOld : keyCacheStoreOld ks.kc bytes len with
+          | none => simp
+          | some o =>
+              have hne : ¬ obj = o := by
+                intro hEq
+                apply hold
+                rw [hOld, hEq]
+              simp [hOld, hne]
+        rw [hpos]
+        omega
+  exact ⟨hInvKey, hInvKey.tiny.multiSafe, hmono⟩
+
+theorem witness_tinyKeyStore_nonempty : let ks := tinyKeyInitialState tinyNonEmptyClientStart; TinyKeyInvariant tinySingletons Mem.empty ks ∧ Invocation.MultiSafe tinySingletons ks.st.inv ∧ ks.st.items ≠ [] ∧ ks.st.inv.owned ≠ [] ∧ TinyKeyInvariant tinySingletons Mem.empty (tinyKeyStoreState ks [0x61] 1 tinySingletons.none) ∧ Invocation.MultiSafe tinySingletons (tinyKeyStoreState ks [0x61] 1 tinySingletons.none).st.inv ∧ (tinyKeyStoreState ks [0x61] 1 tinySingletons.none).st.items ≠ [] ∧ (tinyKeyStoreState ks [0x61] 1 tinySingletons.none).st.inv.owned ≠ [] := by
+  dsimp only
+  let ks := tinyKeyInitialState tinyNonEmptyClientStart
+  have hms : Invocation.MultiSafe tinySingletons tinyNonEmptyClientStart.inv := by
+    decide
+  have hread : ∀ k, k < tinyNonEmptyClientStart.cur.n →
+      tinyNonEmptyClientStart.doc.Readable tinyNonEmptyClientStart.mem k := by
+    intro k hk
+    dsimp [tinyNonEmptyClientStart, tinyLiteralStart, tinyCursorOfMem] at hk
+    exact absurd hk (Nat.not_lt_zero k)
+  have hbytes : ∀ k, k < tinyNonEmptyClientStart.cur.n →
+      tinyNonEmptyClientStart.cur.bytes k =
+        utf8MemByte tinyNonEmptyClientStart.doc tinyNonEmptyClientStart.mem k := by
+    intro k hk
+    dsimp [tinyNonEmptyClientStart, tinyLiteralStart, tinyCursorOfMem] at hk
+    exact absurd hk (Nat.not_lt_zero k)
+  have hslotBound : ∀ x, (slotIds tinyNonEmptyClientStart.items).occurs x ≤
+      tinyNonEmptyClientStart.inv.owned.occurs x := by
+    intro x
+    change (slotIds ([some tinySingletons.none] : List (Option ObjId))).occurs x ≤
+      ([tinySingletons.none] : List ObjId).occurs x
+    rw [slotIds_singleton]
+    exact Nat.le_refl _
+  have hslotErr : ∀ o ∈ slotIds tinyNonEmptyClientStart.items,
+      o ∉ tinyNonEmptyClientStart.inv.errRefs := by
+    intro o ho
+    simp [tinyNonEmptyClientStart, Invocation.errRefs]
+  have hstart : TinyInvariant tinySingletons Mem.empty tinyNonEmptyClientStart := by
+    refine ⟨hms, Mem.empty_WF, rfl, hread, hbytes, ?_, ?_, ?_, hslotBound, hslotErr⟩
+    · dsimp [tinyNonEmptyClientStart, tinyLiteralStart, tinyCursorOfMem]
+      omega
+    · change ([some tinySingletons.none] : List (Option ObjId)).length ≤
+        tinyItemCapacity
+      decide
+    · change ([] : List Nat).length ≤ tinyCodeCapacity
+      decide
+  have hinit : TinyKeyInvariant tinySingletons Mem.empty ks :=
+    tinyKeyInitial_invariant (S := tinySingletons) (m0 := Mem.empty) hstart
+  have hitemsPre : ks.st.items ≠ [] := by
+    simp [ks, tinyKeyInitialState, tinyNonEmptyClientStart]
+  have hownedPre : ks.st.inv.owned ≠ [] := by
+    simp [ks, tinyKeyInitialState, tinyNonEmptyClientStart]
+  have hlive : ks.kc.enabled = true → 1 ≤ keyCacheMaxLen →
+      ks.st.inv.heap.live tinySingletons.none = true := by
+    intro _ _
+    exact multiSafe_none_live (S := tinySingletons) hinit.tiny.multiSafe
+  have herrObj : ks.kc.enabled = true → 1 ≤ keyCacheMaxLen →
+      tinySingletons.none ∉ ks.st.inv.errRefs := by
+    intro _ _
+    simp [ks, tinyKeyInitialState, tinyNonEmptyClientStart, Invocation.errRefs]
+  have hstore := tinyKeyStore_invariant_nonempty (S := tinySingletons)
+    (m0 := Mem.empty) (ks := ks) (hinv := hinit)
+    (bytes := [0x61]) (len := 1) (obj := tinySingletons.none)
+    (hlen := by decide) (hlive := hlive) (herrObj := herrObj)
+  obtain ⟨hInvPost, hMSPost, hmono⟩ := hstore
+  have hitemsPost :
+      (tinyKeyStoreState ks [0x61] 1 tinySingletons.none).st.items ≠ [] := by
+    rw [tinyKeyStoreState_st_items]
+    exact hitemsPre
+  have hpreOcc : ks.st.inv.owned.occurs tinySingletons.none = 1 := by
+    have hown : ks.st.inv.owned = [tinySingletons.none] := by
+      simp [ks, tinyKeyInitialState, tinyNonEmptyClientStart]
+    rw [hown, occurs_singleton_local]
+    simp
+  have hpostPos : 0 <
+      (tinyKeyStoreState ks [0x61] 1 tinySingletons.none).st.inv.owned.occurs
+        tinySingletons.none := by
+    omega
+  have hownedPost :
+      (tinyKeyStoreState ks [0x61] 1 tinySingletons.none).st.inv.owned ≠ [] := by
+    intro hnil
+    have hm := mem_of_occurs_pos_local hpostPos
+    rw [hnil] at hm
+    cases hm
+  exact ⟨hinit, hinit.tiny.multiSafe, hitemsPre, hownedPre,
+    hInvPost, hMSPost, hitemsPost, hownedPost⟩
+
+theorem tinyMaterializeKeyBegin_contract {S : Singletons} {m0 : Mem} {st : TinyBuilderState} (hinv : TinyInvariant S m0 st) (n : Nat) : let ks := tinyKeyInitialState st; (tinyBoundBytes < n → tinyMaterializeKeyBegin ks n = none) ∧ (¬ tinyBoundBytes < n → ∃ ks', tinyMaterializeKeyBegin ks n = some ks') ∧ (∀ ks', tinyMaterializeKeyBegin ks n = some ks' → TinyKeyInvariant S m0 ks' ∧ Invocation.MultiSafe S ks'.st.inv ∧ ks'.st = st ∧ ks'.kc.single = ks.kc.single ∧ ks'.kc.table = ks.kc.table ∧ ks'.kc.ids = ks.kc.ids ∧ ks'.kc.tornDown = ks.kc.tornDown ∧ ks'.kc.misses = 0 ∧ (ks.kc.tornDown = true → ks'.kc.enabled = false) ∧ (ks.kc.tornDown = false → ks'.kc.enabled = decide (n ≤ keyCacheDocLimit))) := by
+  dsimp only
+  constructor
+  · intro hlt
+    unfold tinyMaterializeKeyBegin
+    rw [if_pos hlt]
+  constructor
+  · intro hge
+    refine ⟨tinyKeyBeginState n (tinyKeyInitialState st), ?_⟩
+    unfold tinyMaterializeKeyBegin
+    rw [if_neg hge]
+  · intro ks' hsome
+    have hltFalse : ¬ tinyBoundBytes < n := by
+      intro hlt
+      have hnone : tinyMaterializeKeyBegin (tinyKeyInitialState st) n = none := by
+        unfold tinyMaterializeKeyBegin
+        rw [if_pos hlt]
+      rw [hnone] at hsome
+      cases hsome
+    have hks' : tinyKeyBeginState n (tinyKeyInitialState st) = ks' := by
+      unfold tinyMaterializeKeyBegin at hsome
+      rw [if_neg hltFalse] at hsome
+      exact Option.some.inj hsome
+    subst ks'
+    have hinit : TinyKeyInvariant S m0 (tinyKeyInitialState st) :=
+      tinyKeyInitial_invariant (S := S) (m0 := m0) hinv
+    have hb := tinyKeyBegin_contract (S := S) (m0 := m0) hinit n
+    dsimp only at hb
+    rcases hb with ⟨hInv, hsingle, htable, hids, htd, hmiss, htdT, htdF, hst⟩
+    exact ⟨hInv, hInv.tiny.multiSafe, hst, hsingle, htable, hids, htd,
+      hmiss, htdT, htdF⟩
+
+theorem witness_tinyMaterializeKeyBegin : let m := (tinyDocArena []).2; let st := tinyLiteralStart m (tinyDocArena []).1 0; let ks := tinyKeyInitialState st; ∃ ks', tinyMaterializeKeyBegin ks 0 = some ks' ∧ TinyKeyInvariant tinySingletons m ks' ∧ ks'.kc.enabled = true := by
+  dsimp only
+  let m := (tinyDocArena []).2
+  let st := tinyLiteralStart m (tinyDocArena []).1 0
+  let ks := tinyKeyInitialState st
+  have hwf : m.WF := tinyDocArena_wf []
+  have hread : ∀ i, i < 0 → (tinyDocArena []).1.Readable m i := by
+    intro i hi
+    exact absurd hi (Nat.not_lt_zero i)
+  have hstart : TinyInvariant tinySingletons m st :=
+    tinyLiteralStart_invariant (m := m) (doc := (tinyDocArena []).1) (n := 0)
+      hwf hread
+  have hinit : TinyKeyInvariant tinySingletons m ks :=
+    tinyKeyInitial_invariant (S := tinySingletons) (m0 := m) hstart
+  have hb := tinyKeyBegin_contract (S := tinySingletons) (m0 := m)
+    (ks := ks) hinit 0
+  dsimp only at hb
+  refine ⟨tinyKeyBeginState 0 ks, ?_, hb.1, ?_⟩
+  · unfold tinyMaterializeKeyBegin
+    rw [if_neg (Nat.not_lt_zero tinyBoundBytes)]
+  · rcases hb with ⟨-, -, -, -, -, -, -, htdF, -⟩
+    have htd0 : ks.kc.tornDown = false := rfl
+    have hen := htdF htd0
+    have hdec : decide (0 ≤ keyCacheDocLimit) = true := by decide
+    rw [hen, hdec]
+
+theorem witness_tinyAsciiStringClientSound (S : Singletons) (m0 : Mem) : TinyAsciiStringClientSound S m0 tinyWitnessAsciiError := by
+  unfold TinyAsciiStringClientSound
+  intro ks hinv bytes len
+  dsimp only [tinyWitnessAsciiError]
+  constructor
+  · intro f st' h
+    injection h with _ hst
+    have hst' : st' = ks := hst.symm
+    subst st'
+    exact ⟨hinv, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · intro obj st' h
+    injection h with hf hst
+    cases hf
+
+theorem tinyStringKeyedAsciiStep_contract {S : Singletons} {m0 : Mem} {newAscii : TinyKeyClientState → List UInt8 → Nat → Except Fail ObjId × TinyKeyClientState} (hnew : TinyAsciiStringClientSound S m0 newAscii) {ks : TinyKeyClientState} (hinv : TinyKeyInvariant S m0 ks) {bytes : List UInt8} {len : Nat} (hlen : len ≤ bytes.length) (isKey : Bool) : let out := tinyStringKeyedAsciiStep newAscii isKey bytes len ks; TinyKeyInvariant S m0 out.2 ∧ Invocation.MultiSafe S out.2.st.inv ∧ out.2.st.mem = ks.st.mem ∧ out.2.st.doc = ks.st.doc ∧ out.2.st.cur = ks.st.cur ∧ out.2.st.items = ks.st.items ∧ out.2.st.codes = ks.st.codes ∧ ((∃ e : TinySourceError, out.1 = .error e) ∨ ∃ o : ObjId, out.1 = .ok o) ∧ (∀ o : ObjId, out.1 = .ok o → o ∈ out.2.st.inv.owned ∧ o ∉ out.2.st.inv.errRefs) := by
+  unfold tinyStringKeyedAsciiStep
+  dsimp only
+  by_cases hg : (isKey && decide (len ≤ keyCacheMaxLen)) = true
+  · rw [if_pos hg]
+    have hlk := tinyKeyLookupStep_contract (S := S) (m0 := m0)
+      (ks := ks) hinv hlen
+    dsimp only at hlk
+    cases hlookup : tinyKeyLookupStep ks bytes len with
+    | mk hit lk2 =>
+      have hlk2st : lk2.st = ks.st := by
+        simpa [hlookup] using tinyKeyLookupStep_st ks bytes len
+      simp only [hlookup] at hlk
+      rcases hlk with ⟨hInvLk, hMSLk, hHit, hMiss⟩
+      simp only [hlookup]
+      cases hit with
+      | some key =>
+        dsimp only
+        obtain ⟨hkeyIds, -, hidsLk, -, -⟩ := hHit key rfl
+        have hkeyIdsLk : key ∈ lk2.kc.ids := by
+          rw [hidsLk]
+          exact hkeyIds
+        have hret := tinyKeyRetainStep_contract (S := S) (m0 := m0)
+          (ks := lk2) hInvLk hkeyIdsLk
+        obtain ⟨hInvRet, hMSRet, hoccRet, herrRet⟩ := hret
+        refine ⟨hInvRet, hMSRet, ?_, ?_, ?_, ?_, ?_, Or.inr ⟨key, rfl⟩, ?_⟩
+        · rw [tinyKeyRetainStep_st_mem, hlk2st]
+        · rw [tinyKeyRetainStep_st_doc, hlk2st]
+        · rw [tinyKeyRetainStep_st_cur, hlk2st]
+        · rw [tinyKeyRetainStep_st_items, hlk2st]
+        · rw [tinyKeyRetainStep_st_codes, hlk2st]
+        · intro o ho
+          injection ho with hko
+          have hko' : o = key := hko.symm
+          subst o
+          constructor
+          · apply mem_of_occurs_pos_local
+            rw [hoccRet]
+            omega
+          · intro herr
+            rw [herrRet, hlk2st] at herr
+            exact hinv.cache.err_disjoint key hkeyIds herr
+      | none =>
+        dsimp only
+        have hnewLk := hnew lk2 hInvLk bytes len
+        dsimp only at hnewLk
+        cases hr : newAscii lk2 bytes len with
+        | mk res st' =>
+          cases res with
+          | error f =>
+            dsimp only
+            obtain ⟨hInv', hmem', hdoc', hcur', hitems', hcodes', hkc'⟩ :=
+              hnewLk.1 f st' hr
+            refine ⟨hInv', hInv'.tiny.multiSafe, ?_, ?_, ?_, ?_, ?_,
+              Or.inl ⟨.fail f, rfl⟩, ?_⟩
+            · rw [hmem', hlk2st]
+            · rw [hdoc', hlk2st]
+            · rw [hcur', hlk2st]
+            · rw [hitems', hlk2st]
+            · rw [hcodes', hlk2st]
+            · intro o ho
+              cases ho
+          | ok obj =>
+            dsimp only
+            obtain ⟨hInvS, hmemS, hdocS, hcurS, hitemsS, hcodesS, hkcS,
+              hliveS, herrS, hoccS⟩ := hnewLk.2 obj st' hr
+            have hstore := tinyKeyStore_invariant_nonempty (S := S) (m0 := m0)
+              (ks := st') (bytes := bytes) (len := len) (obj := obj)
+              hInvS hlen (fun _ _ => hliveS) (fun _ _ => herrS)
+            obtain ⟨hInvPost, hMSPost, hMono⟩ := hstore
+            refine ⟨hInvPost, hMSPost, ?_, ?_, ?_, ?_, ?_,
+              Or.inr ⟨obj, rfl⟩, ?_⟩
+            · rw [tinyKeyStoreState_st_mem, hmemS, hlk2st]
+            · rw [tinyKeyStoreState_st_doc, hdocS, hlk2st]
+            · rw [tinyKeyStoreState_st_cur, hcurS, hlk2st]
+            · rw [tinyKeyStoreState_st_items, hitemsS, hlk2st]
+            · rw [tinyKeyStoreState_st_codes, hcodesS, hlk2st]
+            · intro o ho
+              injection ho with hko
+              have hko' : o = obj := hko.symm
+              subst o
+              constructor
+              · apply mem_of_occurs_pos_local
+                have hoccPos : 0 < st'.st.inv.owned.occurs obj := by
+                  rw [hoccS obj]
+                  have hif : (if obj = obj then (1 : Nat) else 0) = 1 := by
+                    simp
+                  rw [hif]
+                  omega
+                omega
+              · intro herr
+                have herrEq : (tinyKeyStoreState st' bytes len obj).st.inv.err =
+                    st'.st.inv.err := by
+                  unfold tinyKeyStoreState
+                  dsimp only
+                  exact keyCacheStore_err_eq st'.kc st'.st.inv bytes len obj
+                have herrRefs :
+                    (tinyKeyStoreState st' bytes len obj).st.inv.errRefs =
+                      st'.st.inv.errRefs := by
+                  unfold Invocation.errRefs
+                  rw [herrEq]
+                rw [herrRefs] at herr
+                exact herrS herr
+  · rw [if_neg hg]
+    have hnewKs := hnew ks hinv bytes len
+    dsimp only at hnewKs
+    cases hr : newAscii ks bytes len with
+    | mk res st' =>
+      cases res with
+      | error f =>
+        dsimp only
+        obtain ⟨hInv', hmem', hdoc', hcur', hitems', hcodes', hkc'⟩ :=
+          hnewKs.1 f st' hr
+        refine ⟨hInv', hInv'.tiny.multiSafe, hmem', hdoc', hcur', hitems',
+          hcodes', Or.inl ⟨.fail f, rfl⟩, ?_⟩
+        intro o ho
+        cases ho
+      | ok obj =>
+        dsimp only
+        obtain ⟨hInvS, hmemS, hdocS, hcurS, hitemsS, hcodesS, hkcS,
+          hliveS, herrS, hoccS⟩ := hnewKs.2 obj st' hr
+        refine ⟨hInvS, hInvS.tiny.multiSafe, hmemS, hdocS, hcurS, hitemsS,
+          hcodesS, Or.inr ⟨obj, rfl⟩, ?_⟩
+        intro o ho
+        injection ho with hko
+        have hko' : o = obj := hko.symm
+        subst o
+        constructor
+        · apply mem_of_occurs_pos_local
+          rw [hoccS obj]
+          have hif : (if obj = obj then (1 : Nat) else 0) = 1 := by simp
+          rw [hif]
+          omega
+        · exact herrS
+
+theorem witness_tinyStringKeyedAsciiStep : let m := (tinyDocArena []).2; let ks := tinyKeyInitialState (tinyLiteralStart m (tinyDocArena []).1 0); let out := tinyStringKeyedAsciiStep tinyWitnessAsciiError false [] 0 ks; (∃ e : TinySourceError, out.1 = .error e) ∧ TinyKeyInvariant tinySingletons m out.2 := by
+  dsimp only
+  let m := (tinyDocArena []).2
+  let st := tinyLiteralStart m (tinyDocArena []).1 0
+  let ks := tinyKeyInitialState st
+  have hwf : m.WF := tinyDocArena_wf []
+  have hread : ∀ i, i < 0 → (tinyDocArena []).1.Readable m i := by
+    intro i hi
+    exact absurd hi (Nat.not_lt_zero i)
+  have hstart : TinyInvariant tinySingletons m st :=
+    tinyLiteralStart_invariant (m := m) (doc := (tinyDocArena []).1) (n := 0)
+      hwf hread
+  have hinit : TinyKeyInvariant tinySingletons m ks :=
+    tinyKeyInitial_invariant (S := tinySingletons) (m0 := m) hstart
+  refine ⟨⟨.fail .pyError, ?_⟩, ?_⟩
+  · rfl
+  · exact hinit
+
 /-! ## Exact source call-site pins -/
 
 def tinyKeyCacheCallSiteSourceText : String :=
@@ -785,5 +1278,12 @@ private def tinyCoreSliceText? (src : String) (startLine endLine : Nat) :
 #print axioms tinyKeyClear_contract
 #print axioms tinyKeyClearError_contract
 #print axioms tinyKeyErrorPath_contract
+#print axioms tinyKeyStore_invariant_nonempty
+#print axioms witness_tinyKeyStore_nonempty
+#print axioms tinyMaterializeKeyBegin_contract
+#print axioms witness_tinyMaterializeKeyBegin
+#print axioms witness_tinyAsciiStringClientSound
+#print axioms tinyStringKeyedAsciiStep_contract
+#print axioms witness_tinyStringKeyedAsciiStep
 
 end Zjson.MemoryBridge

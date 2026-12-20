@@ -191,4 +191,9 @@ private def findAnchorLine? (src anchor : String) : Option Nat :=
             s!"Builder source wall anchor line out of range: {w.source}:{n} not in [{w.startLine}, {w.endLine}] :: {w.lineAnchor}")
   IO.println s!"Builder/input source walls: {builderInputWalls.length} rows, all anchors and line ranges present"
 
+/-- The narrowed 13-feature residual census for the remaining
+`zigolean_tiny_materialize` row after closing the ABI/call and key-cache
+features. -/
+theorem builderInputWallZ0FeaturesFusedExt_residual : builderInputWallZ0FeaturesFusedExt = [⟨"zigolean_tiny_materialize", ["tiny-materialize-full-wrapper", "tiny-run-full-source-composition", "tiny-value-method-dispatch-composition", "tiny-array-full-method", "tiny-object-full-method", "tiny-string-full-method", "tiny-escaped-string-full-method", "tiny-number-full-method", "tiny-helper-denotation-integration", "tiny-method-to-constructor-composition", "tiny-recursive-item-frame", "tiny-error-unwind-clearError-composition", "tiny-materialize-result-ownership-lifetime"]⟩] := by decide
+
 end Zjson.MemoryBridge
