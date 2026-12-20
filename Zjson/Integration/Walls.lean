@@ -26,7 +26,7 @@ The package records four independent groups:
 * encoder closure: `r8Walls` (1 row,
   `Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean:118,134`) and
   `floatRealizationGaps` (4 rows,
-  `Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean:301,342`);
+  `Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean:301,343`);
 * external boundary: the five `Zjson.MemoryBridge.externalAssumptions`
   entries and the `Zjson.CPython.externalBoundary` list (including the
   open X4/X5 entries and the refuted raw-hash agreement).
@@ -133,7 +133,7 @@ def wallLines : List WallLine :=
       "Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean", 301,
       "4 float renderer realization/primitive gaps"⟩,
     ⟨"encoder-source", "floatRealizationGaps_length",
-      "Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean", 342,
+      "Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean", 343,
       "float realization gap cardinality 4"⟩,
     ⟨"memory-register", "obligations_not_all_unproved",
       "Zjson/MemoryBridge/Register.lean", 177,

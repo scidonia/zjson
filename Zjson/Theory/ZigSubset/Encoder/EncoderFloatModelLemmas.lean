@@ -768,6 +768,271 @@ def FloatDivPow10OfScientificIdentity : Prop :=
     Float.div (m.toUInt64.toFloat) (zigPow10F64 k) =
       Float.ofModel (Float.Model.ofScientific m (-(k : Int)))
 
+/-- Left-shifting the numerator and denominator of `accuracyOfFraction` by the
+same positive factor does not change the recorded accuracy. -/
+private theorem accuracyOfFraction_mul_right (num den c : Nat) (hc : 0 < c) :
+    accuracyOfFraction (num * c) (den * c) = accuracyOfFraction num den := by
+  unfold accuracyOfFraction
+  by_cases hnum : num = 0
+  · subst num
+    simp
+  · have hnumc : num * c ≠ 0 := by
+      intro h
+      exact hnum ((Nat.mul_eq_zero.mp h).resolve_right (Nat.ne_of_gt hc))
+    rw [if_neg hnumc, if_neg hnum]
+    congr 1
+    have hmul : 2 * (num * c) = (2 * num) * c := by
+      rw [Nat.mul_assoc]
+    simp only [compare, compareOfLessAndEq, hmul]
+    have hltIff : (2 * num) * c < den * c ↔ 2 * num < den := by
+      by_cases hlt : 2 * num < den
+      · exact iff_of_true (Nat.mul_lt_mul_of_pos_right hlt hc) hlt
+      · have hle : den ≤ 2 * num := Nat.le_of_not_lt hlt
+        have hle' : den * c ≤ (2 * num) * c :=
+          (Nat.mul_le_mul_right_iff hc).mpr hle
+        exact iff_of_false (fun h => (Nat.not_lt.mpr hle') h) hlt
+    by_cases hlt : 2 * num < den
+    · have hltc : (2 * num) * c < den * c := hltIff.mpr hlt
+      rw [if_pos hltc, if_pos hlt]
+    · have hltc : ¬ (2 * num) * c < den * c := fun h =>
+        hlt (hltIff.mp h)
+      rw [if_neg hltc, if_neg hlt]
+      by_cases heq : 2 * num = den
+      · have heqc : (2 * num) * c = den * c := by rw [heq]
+        rw [if_pos heqc, if_pos heq]
+      · have heqc : ¬ ((2 * num) * c = den * c) := by
+          intro h
+          exact heq (Nat.eq_of_mul_eq_mul_right hc h)
+        rw [if_neg heqc, if_neg heq]
+
+/-- The division core is unchanged when both positive finite operands are
+replaced by their canonical `binary64` unpacked forms. -/
+private theorem divCore_canonical_eq (m d : Nat)
+    (hm0 : 0 < m) (hm : m < 2^53)
+    (hd0 : 0 < d) (hd : d < 2^53) :
+    divCore Format.binary64 (m <<< (52 - m.log2)) ((m.log2 : Int) - 52)
+        (d <<< (52 - d.log2)) ((d.log2 : Int) - 52) =
+      divCore Format.binary64 m 0 d 0 := by
+  let T : Int := Format.targetExponent Format.binary64
+    ((m.log2 : Int) - (d.log2 : Int))
+  let U : Nat := (-T).toNat
+  let Δ : Nat := (((m.log2 : Int) - (d.log2 : Int)) - T).toNat
+  have hLmLe : m.log2 ≤ 52 := by
+    have hlt := (Nat.log2_lt (n := m) (by omega)).mpr hm
+    omega
+  have hLdLe : d.log2 ≤ 52 := by
+    have hlt := (Nat.log2_lt (n := d) (by omega)).mpr hd
+    omega
+  have htotM : Float.Model.totalExponent (m <<< (52 - m.log2))
+      ((m.log2 : Int) - 52) = (m.log2 : Int) + 1 := by
+    unfold Float.Model.totalExponent
+    rw [Zjson.Python.FloatGlue.log2_shiftLeft_52 hm0 hm]
+    omega
+  have htotD : Float.Model.totalExponent (d <<< (52 - d.log2))
+      ((d.log2 : Int) - 52) = (d.log2 : Int) + 1 := by
+    unfold Float.Model.totalExponent
+    rw [Zjson.Python.FloatGlue.log2_shiftLeft_52 hd0 hd]
+    omega
+  have hbias : Format.binary64.mantissaBits = 53 := by decide
+  have hminE : Format.binary64.minExponent = -1074 := by decide
+  have hdiffLe : ((m.log2 : Int) - (d.log2 : Int)) ≤ 52 := by omega
+  have hdiffGe : (-52 : Int) ≤ (m.log2 : Int) - (d.log2 : Int) := by omega
+  have hTle : T ≤ 0 := by
+    simp only [T]
+    unfold Format.targetExponent
+    rw [hbias, hminE, Int.max_def]
+    by_cases hmax : ((m.log2 : Int) - (d.log2 : Int)) - ((53 : Nat) : Int) ≤ -1074
+    · rw [if_pos hmax]
+      omega
+    · rw [if_neg hmax]
+      omega
+  have hTleDiff : T ≤ (m.log2 : Int) - (d.log2 : Int) := by
+    simp only [T]
+    unfold Format.targetExponent
+    rw [hbias, hminE, Int.max_def]
+    by_cases hmax : ((m.log2 : Int) - (d.log2 : Int)) - ((53 : Nat) : Int) ≤ -1074
+    · rw [if_pos hmax]
+      omega
+    · rw [if_neg hmax]
+      omega
+  have hdiffCan : ((m.log2 : Int) - 52) - ((d.log2 : Int) - 52)
+      = (m.log2 : Int) - (d.log2 : Int) := by omega
+  have hminCan : min (((m.log2 : Int) - 52) - ((d.log2 : Int) - 52))
+      (Format.targetExponent Format.binary64
+        (Float.Model.totalExponent (m <<< (52 - m.log2)) ((m.log2 : Int) - 52) -
+         Float.Model.totalExponent (d <<< (52 - d.log2)) ((d.log2 : Int) - 52)))
+      = T := by
+    rw [htotM, htotD]
+    have harg : ((m.log2 : Int) + 1) - ((d.log2 : Int) + 1)
+        = (m.log2 : Int) - (d.log2 : Int) := by omega
+    rw [harg, hdiffCan]
+    simp only [T]
+    exact Int.min_eq_right hTleDiff
+  have hminUn : min (0 - (0 : Int))
+      (Format.targetExponent Format.binary64
+        (Float.Model.totalExponent m 0 - Float.Model.totalExponent d 0))
+      = T := by
+    have harg : Float.Model.totalExponent m 0 - Float.Model.totalExponent d 0
+        = (m.log2 : Int) - (d.log2 : Int) := by
+      unfold Float.Model.totalExponent
+      omega
+    rw [harg]
+    simp only [T, Int.sub_self]
+    exact Int.min_eq_right hTle
+  have hUI : (U : Int) = -T := by
+    simp only [U]
+    exact Int.toNat_of_nonneg (by omega)
+  have hΔI : (Δ : Int) = ((m.log2 : Int) - (d.log2 : Int)) - T := by
+    simp only [Δ]
+    exact Int.toNat_of_nonneg (by omega)
+  have hsmI : ((52 - m.log2 : Nat) : Int) = 52 - (m.log2 : Int) :=
+    Int.natCast_sub hLmLe
+  have hsdI : ((52 - d.log2 : Nat) : Int) = 52 - (d.log2 : Int) :=
+    Int.natCast_sub hLdLe
+  have hshiftNat : (52 - m.log2) + Δ = U + (52 - d.log2) := by
+    apply Int.ofNat.inj
+    simp only [Int.ofNat_eq_natCast]
+    rw [Int.natCast_add, Int.natCast_add, hsmI, hsdI, hΔI, hUI]
+    omega
+  have hmul : (m * 2 ^ (52 - m.log2)) * 2 ^ Δ =
+      (m * 2 ^ U) * 2 ^ (52 - d.log2) := by
+    calc (m * 2 ^ (52 - m.log2)) * 2 ^ Δ
+        = m * (2 ^ (52 - m.log2) * 2 ^ Δ) := by rw [Nat.mul_assoc]
+      _ = m * 2 ^ ((52 - m.log2) + Δ) := by rw [← Nat.pow_add]
+      _ = m * 2 ^ (U + (52 - d.log2)) := by rw [hshiftNat]
+      _ = m * (2 ^ U * 2 ^ (52 - d.log2)) := by rw [Nat.pow_add]
+      _ = (m * 2 ^ U) * 2 ^ (52 - d.log2) := by rw [Nat.mul_assoc]
+  have hshiftCan : ((((m.log2 : Int) - 52) - ((d.log2 : Int) - 52)) - T).toNat
+      = Δ := by
+    simp only [Δ, hdiffCan]
+  have hshiftUn : (0 - (0 : Int) - T).toNat = U := by
+    have hzero : (0 - (0 : Int) - T) = -T := by omega
+    rw [hzero]
+  have hdiv : (m * 2 ^ U) * 2 ^ (52 - d.log2) /
+        (d * 2 ^ (52 - d.log2)) = (m * 2 ^ U) / d :=
+    Nat.mul_div_mul_right (m := 2 ^ (52 - d.log2))
+      (m * 2 ^ U) d (Nat.two_pow_pos (52 - d.log2))
+  have hmod : ((m * 2 ^ U) * 2 ^ (52 - d.log2)) %
+        (d * 2 ^ (52 - d.log2)) =
+      ((m * 2 ^ U) % d) * 2 ^ (52 - d.log2) :=
+    Nat.mul_mod_mul_right (2 ^ (52 - d.log2)) (m * 2 ^ U) d
+  have hacc : accuracyOfFraction
+        (((m * 2 ^ U) % d) * 2 ^ (52 - d.log2))
+        (d * 2 ^ (52 - d.log2))
+      = accuracyOfFraction ((m * 2 ^ U) % d) d :=
+    accuracyOfFraction_mul_right ((m * 2 ^ U) % d) d
+      (2 ^ (52 - d.log2)) (Nat.two_pow_pos (52 - d.log2))
+  unfold divCore
+  simp only [hminCan, hminUn]
+  simp only [hshiftCan, hshiftUn]
+  simp only [Nat.shiftLeft_eq, hmul, hdiv, hmod, hacc] <;> rfl
+
+/-- The `UnpackedFloat.div` branch for two positive finite operands, written
+through the three components of its `divCore` result. -/
+private theorem div_finite_positive_formula (m1 : Nat) (e1 : Int) (m2 : Nat) (e2 : Int)
+    (hm1 : 0 < m1) (hm2 : 0 < m2) :
+    UnpackedFloat.div Format.binary64
+        (.finite .positive m1 e1 hm1)
+        (.finite .positive m2 e2 hm2) =
+      roundWithAccuracy Format.binary64 (.positive / .positive)
+        (divCore Format.binary64 m1 e1 m2 e2).1
+        (divCore Format.binary64 m1 e1 m2 e2).2.1
+        (divCore Format.binary64 m1 e1 m2 e2).2.2 := by
+  unfold UnpackedFloat.div divCore
+  dsimp only <;> rfl
+
+/-- Dividing canonical positive finite binary64 operands equals dividing the
+unnormalized finite operands used by `UnpackedFloat.ofScientific`. -/
+private theorem div_canonical_eq_div_unnormalized (m d : Nat)
+    (hm0 : 0 < m) (hm : m < 2^53) (hd0 : 0 < d) (hd : d < 2^53) :
+    UnpackedFloat.div Format.binary64
+        (.finite .positive (m <<< (52 - m.log2)) ((m.log2 : Int) - 52)
+          (Nat.shiftLeft_pos_iff.mpr hm0))
+        (.finite .positive (d <<< (52 - d.log2)) ((d.log2 : Int) - 52)
+          (Nat.shiftLeft_pos_iff.mpr hd0)) =
+      UnpackedFloat.div Format.binary64
+        (.finite .positive m 0 hm0)
+        (.finite .positive d 0 hd0) := by
+  rw [div_finite_positive_formula
+        (m <<< (52 - m.log2)) ((m.log2 : Int) - 52)
+        (d <<< (52 - d.log2)) ((d.log2 : Int) - 52)
+        (Nat.shiftLeft_pos_iff.mpr hm0) (Nat.shiftLeft_pos_iff.mpr hd0),
+    div_finite_positive_formula m 0 d 0 hm0 hd0]
+  simp only [divCore_canonical_eq m d hm0 hm hd0 hd] <;> rfl
+
+/-- The division-by-`10^k` identity for a short-form candidate:
+`Float.div (m.toUInt64.toFloat) (zigPow10F64 k)` equals
+`Float.ofModel (Float.Model.ofScientific m (-(k : Int)))` on the candidate range
+`1 ≤ m ≤ 2^53`, `1 ≤ k ≤ 9`. -/
+theorem floatDivPow10OfScientificIdentity_proved :
+    ∀ (m k : Nat), 1 ≤ m → m ≤ 2^53 → 1 ≤ k → k ≤ 9 →
+      Float.div (m.toUInt64.toFloat) (zigPow10F64 k) =
+        Float.ofModel (Float.Model.ofScientific m (-(k : Int))) := by
+  intro m k hm1 hm hk1 hk9
+  by_cases hmLt : m < 2^53
+  · have hm0 : 0 < m := by omega
+    have hd0 : 0 < 10 ^ k := Nat.pow_pos (by decide)
+    have hpow10Le : 10 ^ k ≤ 10 ^ 9 :=
+      Nat.pow_le_pow_right (by decide) hk9
+    have hdLt : 10 ^ k < 2^53 := by
+      have h : 10 ^ 9 < 2 ^ 53 := by decide
+      omega
+    have hkCases : k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨
+        k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 := by omega
+    have hpow10Model : (zigPow10F64 k).toModel = Float.Model.ofNat (10 ^ k) := by
+      rcases hkCases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        decide
+    have hofsci : UnpackedFloat.ofScientific Format.binary64 m (-(k : Int))
+        = UnpackedFloat.div Format.binary64
+            (.finite .positive m 0 hm0)
+            (.finite .positive (10 ^ k) 0 (Nat.pow_pos (by decide))) := by
+      unfold UnpackedFloat.ofScientific
+      rw [dif_neg (by omega : ¬ m = 0)]
+      have hpowExp : (2 : Int) ^ Format.binary64.exponentBits = 2048 := by decide
+      have hguard1 : ¬ (-(k : Int) > 2 ^ Format.binary64.exponentBits) := by
+        rw [hpowExp]
+        omega
+      have hguard2 : ¬ (-(k : Int) <
+          -((2 : Int) ^ Format.binary64.exponentBits + (m.log2 : Int))) := by
+        rw [hpowExp]
+        have hlog0 : 0 ≤ (m.log2 : Int) := Int.natCast_nonneg _
+        omega
+      have hnonneg : ¬ ((0 : Int) ≤ -(k : Int)) := by omega
+      rw [if_neg hguard1, if_neg hguard2, if_neg hnonneg]
+      have hexp : (-(-(k : Int))).toNat = k := by
+        rw [show -(-(k : Int)) = (k : Int) from by omega, Int.toNat_natCast]
+      simp only [hexp]
+    show Float.ofModel (Float.Model.div (m.toUInt64.toFloat).toModel
+        (zigPow10F64 k).toModel)
+      = Float.ofModel (Float.Model.ofScientific m (-(k : Int)))
+    unfold Float.Model.div Float.Model.ofScientific
+    rw [Zjson.Python.FloatGlue.toUInt64_toFloat_toModel_of_lt_two_pow53 hmLt]
+    rw [hpow10Model]
+    rw [model_ofNat_unpack m hmLt]
+    rw [model_ofNat_unpack (10 ^ k) hdLt]
+    obtain ⟨_, hmForm⟩ :=
+      Zjson.Python.FloatGlue.ofNat_unpacked_formula m hm0 hmLt
+    obtain ⟨_, hdForm⟩ :=
+      Zjson.Python.FloatGlue.ofNat_unpacked_formula (10 ^ k) hd0 hdLt
+    rw [hmForm, hdForm, hofsci]
+    rw [div_canonical_eq_div_unnormalized m (10 ^ k) hm0 hmLt hd0 hdLt]
+  · have hmEq : m = 2^53 := by omega
+    subst m
+    have hkCases : k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨
+        k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 := by omega
+    rcases hkCases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      decide
+
+/-- The `m = 1`, `k = 1` instance of `FloatDivPow10OfScientificIdentity`:
+the range conditions hold, and `Float.div 1 (zigPow10F64 1)` equals
+`Float.ofModel (Float.Model.ofScientific 1 (-1))`. -/
+theorem floatDivPow10OfScientificIdentity_witness_m1_k1 :
+    1 ≤ 1 ∧ 1 ≤ 2^53 ∧ 1 ≤ 1 ∧ 1 ≤ 9 ∧
+      Float.div (1 : Float) (zigPow10F64 1) =
+        Float.ofModel (Float.Model.ofScientific 1 (-1)) := by
+  refine ⟨by decide, by decide, by decide, by decide, ?_⟩
+  decide
+
 /-- Exact model arithmetic obligation that a rounded short-form candidate in
 the accepted range is an exact binary64 integer whose `toUInt64` natural is
 its value.  This covers the rounding/integrality of the concrete `add`/`sub`
@@ -801,10 +1066,6 @@ def floatModelResiduals : List FloatModelResidual :=
       kind := .opaqueRound
       statement := "FloatRoundLargeIntegralIdentity"
       missing := "Float.round is opaque; no equation proves that finite values at or above 2^52 are fixed.  zigRoundToIntegerFromOps_lean_eq_short_iff_round shows this equation is exactly equivalent to full finite roundToInteger agreement" },
-    { gap := "float-model-div-pow10"
-      kind := .internalModelLemma
-      statement := "FloatDivPow10OfScientificIdentity"
-      missing := "agreement of Float.div of UInt64.toFloat m by pow10_f64 k with Float.Model.ofScientific m (-k) for 1 ≤ m ≤ 2^53 and 1 ≤ k ≤ 9; division of canonical binary64 operands versus the unnormalised finite operands of Model.ofScientific" },
     { gap := "float-model-short-candidate-integrality"
       kind := .internalModelLemma
       statement := "FloatShortCandidateIntegrality"
@@ -815,7 +1076,7 @@ def floatModelResiduals : List FloatModelResidual :=
       missing := "X3 lowering of shipped Zig f64 literal/operator syntax to the Lean Float/Float.Model primitives; a compiler boundary, not a model lemma" } ]
 
 theorem floatModelResiduals_shape :
-    floatModelResiduals.length = 4 ∧
+    floatModelResiduals.length = 3 ∧
       floatModelResiduals.all (fun r =>
         !r.gap.isEmpty && !r.statement.isEmpty && !r.missing.isEmpty) = true := by
   decide
@@ -883,5 +1144,12 @@ theorem zigShortObsFromOps_integer_fields_of_wall
 #print axioms zigRoundToIntegerFromOps_lean_eq_short_iff_round
 #print axioms floatModelResiduals_shape
 #print axioms zigShortObsFromOps_integer_fields_of_wall
+#print axioms floatDivPow10OfScientificIdentity_proved
+#print axioms floatDivPow10OfScientificIdentity_witness_m1_k1
+
+#print axioms accuracyOfFraction_mul_right
+#print axioms divCore_canonical_eq
+#print axioms div_finite_positive_formula
+#print axioms div_canonical_eq_div_unnormalized
 
 end Zjson.Theory.ZigSubset.Encoder
