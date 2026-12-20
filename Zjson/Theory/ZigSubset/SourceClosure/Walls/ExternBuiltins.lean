@@ -33,4 +33,25 @@ def wallRowsExternBuiltins : List WallRow :=
       status := "wall"
       reason := "declaration source-encoded as ExternDecl in ExternDecls; CPython object-boundary call semantics remain the explicit ExternOracle boundary (X4 interpreter/ABI)" } ]
 
+def wallRowSpansExternBuiltins : List WallRowSpan :=
+  [ ⟨"fused.leanllvm_json_utf8", "python/src/zigolean_fused_ext.zig",
+      "extern fn leanllvm_json_utf8(b: [*]const u8, n: u64, ungated: c_int) u64;", 56, 56⟩,
+    ⟨"dumps.malloc", "python/src/zigolean_dumps.zig",
+      "extern fn malloc(n: usize) ?*anyopaque;", 17, 17⟩,
+    ⟨"fused.zigolean_tiny_materialize", "python/src/zigolean_fused_ext.zig",
+      "extern fn zigolean_tiny_materialize(doc: [*]const u8, n: u64) ?*PyObject;", 64, 64⟩ ]
+
+def wallRowFeaturesExternBuiltins : List (String × List String) :=
+  [ ("fused.leanllvm_json_utf8",
+      ["extern-declaration-source-encoded", "extern-call-semantics",
+       "externOracle-boundary", "llvm-utf8-helper", "x3-compiler-llvm"]),
+    ("dumps.malloc",
+      ["extern-declaration-not-source-encoded", "malloc-call-semantics",
+       "free-call-semantics", "allocator-semantics",
+       "buffer-growth-allocation-boundary", "x5-libc-allocator"]),
+    ("fused.zigolean_tiny_materialize",
+      ["extern-declaration-source-encoded", "extern-call-semantics",
+       "externOracle-boundary", "cpython-object-builder-boundary",
+       "x4-cpython-interpreter-abi"]) ]
+
 end Zjson.Theory.ZigSubset.SourceClosure
