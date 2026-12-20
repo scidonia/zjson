@@ -2687,14 +2687,14 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       lineStart := 361
       lineEnd := 496
       lineAnchor := "pub fn binaryToDecimal(comptime T: type, bits: T, mantissa_bits: std.math.Log2Int(T), exponent_bits: u5, explicit_leading_bit: bool, comptime tables: anytype) FloatDecimal(T) {"
-      missing := "exactly three named gaps remain: (a) arbitrary-exponent Float.Model.ofScientific nearest-even interval semantics; (b) exact Step-3/Step-4 selected-decimal containment, including the minimum-normal mm_true = 1 versus mmShift = 0 mismatch and exact tie/flag semantics for vrIsTrailingZeros, vmIsTrailingZeros, lastRemovedDigit and acceptBounds (the existing Step-3 bounds are one-unit floor bands and the Step-4 summaries are operational only); (c) all-exponent shortest-digit minimality (no exact-interval digitCount theorem for arbitrary normalized exponents and no proof that Step-4 trimming rejects every shorter spelling); the parser reductions parseDecimal_zigScientificSpelling/parseDecimal_zigFormatScientificPlain and decimalModel_zigFormatScientificPlain_iff/decimalModel_zigScientificSpelling_iff, the Step-4 selected mantissa upper bound (< 100000000000000000) required by decimalLength for both concrete backends in EncoderFloatRyuInterval (zigRyu64FullBackend_mantissa_lt, zigRyu64SmallBackend_mantissa_lt), the Step-4 shortest-loop and tie control, the trailing-zero loop control under positive-vm termination, and the Step-3/Step-4 decimal-exponent range are proved" },
+      missing := "the three named residuals are formalized in EncoderFloatRyuResidual: FloatModelOfScientificInterval (a), ZigRyuExactIntervalContainment plus ZigRyuTieFlagSpec including the min-normal mm_true = 1 versus mmShift = 0 mismatch (b), and ZigRyuDecimalModel plus ZigRyuShortestDecimal (c); the parser decimal reductions, selected mantissa bound for both concrete backends, Step-4 shortest-loop/tie/trailing-zero control, decimal-exponent range, table data and backend shapes remain proved" },
     { gap := "zig-f64-literal-operation-lowering"
       source := "python/src/zigolean_dumps.zig"
       sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
       lineStart := 461
       lineEnd := 535
       lineAnchor := "inline fn roundToInteger(value: f64) f64 {"
-      missing := "X3 lowering of every Zig f64 operator, comparison, @abs, the exact literals 2^52/0.5/1e-9/1e15/9007199254740992.0 and pow10_f64 entries to IEEE-754 binary64 matching Lean Float/Model, and @round to Lean Float.round" },
+      missing := "X3 lowering remains the named ZigF64OperationLowering residual over arbitrary FloatPrimitiveOps; the Lean-side literal denotations (zigF64LiteralDenotation_proved), the implication to FloatPrimitiveWall (floatPrimitiveWall_of_operationLowering), the concrete roundToInteger realization, and the Lean instantiation witness (zigF64Lowering_lean, zigF64Lowering_boundary_witness) are proved" },
     { gap := "lean-float-round-opaque"
       source := "Init/Data/Float/Float.lean"
       sourceSha256 := "f2f8ac59421cbe52453ef4962101d81db27cb6fa805a782d9a83032d20ae4983"
@@ -2708,7 +2708,7 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       lineStart := 485
       lineEnd := 535
       lineAnchor := "fn writeShortFloat(p: [*]u8, value: f64) ?usize {"
-      missing := "the zero, negative-zero and below-1e-9 ShortObsMatches observations are proved in zigShortObsFromOps_zero_matches and zigShortObsFromOps_belowMin_matches, and the at-least-1e15 observation is proved under FloatPrimitiveWall in EncoderFloatShortObs (zigShortObsFromOps_atLeastMax_matches); remaining observations of roundToInteger/@intFromFloat/@floatFromInt and /pow10_f64 for the integral and candidate-search branches matching ShortObsMatches and ShortRoundTrips (including Float.Model.toUInt64/ofUInt64), so the concrete branch model matches the D1 short-form policy observations" } ]
+      missing := "zero, negative-zero and below-1e-9 observations are proved in zigShortObsFromOps_{zero,belowMin}_matches, at-least-1e15 under FloatPrimitiveWall in EncoderFloatShortObs.zigShortObsFromOps_atLeastMax_matches, the integer range clause is proved unconditionally under FloatPrimitiveWall by EncoderFloatShortResidual.zigShortObsFromOps_integer_matches_of_wall_range, and the remaining candidate/no-form observations are reduced by zigShortObsFromOps_matches_of_residual to FloatShortScaledFinite, FloatShortCandidateSelection, FloatShortCandidateCompleteness, FloatShortSourceHitConverse, FloatShortIntegerMatchCompleteness, FloatShortOpsIntegerMatchBridge ops, FloatShortOpsCandidateBridge ops and FloatRoundLargeIntegralIdentity (FloatShortCandidateIntegrality is the ingredient for the source-hit converse)" } ]
 
 set_option maxHeartbeats 1000000 in
 theorem floatRealizationResidualGaps_shape :
