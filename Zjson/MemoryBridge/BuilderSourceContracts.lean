@@ -25,10 +25,13 @@ pins include the Unicode writer slices and the Fused control slices closed by
 `UnicodeSourceContracts` and `FusedControlContracts`.  `FusedCacheContracts`
 closes `Fused.findKey`, `Fused.rememberKey` and `Fused.keyCache` over
 `KeyCacheState` and the local allocator.  `JsonExtSourceContracts` closes the
-`zigolean_json_ext.zig` rows; `FusedExtSourceContracts` records a conditional
-ABI/call contract for `zigolean_tiny_materialize`, whose row remains because the
-shipped `zigolean_tiny_ext.zig` builder body has no residual parser-manifest
-row.  The canonical residual Z0 feature census for the remaining 1 row is
+`zigolean_json_ext.zig` rows; `FusedExtSourceContracts` records the extern
+declaration pin, ABI match and call-site guard for `zigolean_tiny_materialize`
+plus the guarded-call contract over `TinyMaterializeOps.Admissible`, whose row
+remains for the narrowed 13-feature builder-body residual (`TinyCoreClient`
+closes the key-cache begin entry guard, non-empty-frame store invariant, and
+keyed ASCII lookup/retain/store branch).  The canonical residual Z0 feature
+census for the remaining 1 row is
 `BuilderSourceWalls.builderInputWallZ0Features`.
 -/
 import Zjson.MemoryBridge.DictMultiplicity
@@ -840,13 +843,16 @@ theorem witness_newUtf8String_denotation {S : Singletons} {E : Env}
 /-! ## Residual Z0 feature walls
 
 The canonical residual feature census for the remaining 1 wall row lives in
-`BuilderSourceWalls.builderInputWallZ0Features`; this module keeps only the
-source-level semantic contracts above, while `RefcountLane` carries the
-refcount-lane closures, `FusedCacheContracts` and `KeyCacheClosure` carry the
-key-cache closures,
+`BuilderSourceWalls.builderInputWallZ0Features` and narrows to 13 features after
+closing the ABI/call features (`FusedExtSourceContracts`) and the key-cache
+begin, non-empty-frame store, and keyed ASCII lookup/retain/store features
+(`TinyCoreClient`).  This module keeps only the source-level semantic contracts
+above, while `RefcountLane` carries the refcount-lane closures,
+`FusedCacheContracts` and `KeyCacheClosure` carry the key-cache closures,
 `JsonExtSourceContracts` carries the JSON-extension closures, and
-`FusedExtSourceContracts` carries the conditional tiny-materialize extern
-contract while its row remains.
+`FusedExtSourceContracts` carries the tiny-materialize extern pin, ABI match,
+call guard, and guarded-call contract while the builder-body residual row
+remains.
 -/
 
 /-! ## Axiom census -/

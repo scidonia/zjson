@@ -7,20 +7,24 @@ against the hidden `callconv(.c)` export `materializeTiny` in
 (`python/src/zigolean_fused_ext.zig:67`, `python/src/zigolean_dom.zig:23`),
 and the guarded call in `materializeInner`
 (`python/src/zigolean_fused_ext.zig:1534-1540`).  The module proves the ABI
-match, the call-site precondition (including the callee's own wider-offer
-guard), and the modeled `Option Ptr × Mem` result: conditional on
+match (`tiny_materialize_abi_match`), the unconditional call-site guard
+(`zigolean_tiny_materialize_call_guard`), the wider-offer guard
+(`zigolean_tiny_materialize_wider_offer`), and the modeled `Option Ptr × Mem`
+result (`zigolean_tiny_materialize_contract`): over
 `TinyMaterializeOps.Admissible`, assuming `m.WF` and readable input bytes
 (`∀ i, i < n → doc.Readable m i`), a nonempty offer of at most 64 bytes has
 well-formed post-call memory, preserves the document cell, and any returned
 pointer is a model-level live pointer whose allocation ID differs from the
 input cell's and has a matching-generation `Cell` in post-call memory.  The
 modeled result carries only the optional returned pointer and post-call
-memory; error
-clearing and caller continuation or control flow on `none` are unmodeled;
-because the shipped `zigolean_tiny_ext.zig`
-builder body has no residual source row in the parser wall manifest, the
-`zigolean_tiny_materialize` wall row is retained in
-`BuilderSourceWalls/FusedExt.lean`.
+memory; error clearing and caller continuation or control flow on `none` are
+unmodeled.  The `extern-fn-decl`, `extern-call`, and `abi-boundary` census
+features are closed.  The `zigolean_tiny_materialize` wall row remains in
+`BuilderSourceWalls/FusedExt.lean` for the narrowed 13-feature builder-body
+residual (concrete method semantics/wrapper/ownership and the
+`TinyAsciiStringClientSound` constructor boundary), beside the key-cache
+contracts in `TinyCoreClient` (`tinyMaterializeKeyBegin_contract`,
+`tinyKeyStore_invariant_nonempty`, `tinyStringKeyedAsciiStep_contract`).
 -/
 import Zjson.MemoryBridge.InputBuffer
 
