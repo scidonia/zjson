@@ -44,4 +44,20 @@ def wallRowsSourceForms : List WallRow :=
       status := "wall"
       reason := "@floatFromInt/@intFromFloat, f64 arithmetic/comparison, and the surrounding `@as(f64, ...) / pow10_f64[k] == abs` round-trip check are not modeled; Z0 carries f64 only as a bit pattern (EncoderFloatBoundary f64-short-form/zig-primitive-lowering gaps)" } ]
 
+def wallRowSpansSourceForms : List WallRowSpan :=
+  [ ⟨"dumps.floatRenderScientific", "python/src/zigolean_dumps.zig",
+      "std.fmt.float.render(&sci_buf, value, .{ .mode = .scientific }) catch", 274, 274⟩,
+    ⟨"dumps.floatFromInt", "python/src/zigolean_dumps.zig",
+      "@floatFromInt(m)", 518, 518⟩ ]
+
+def wallRowFeaturesSourceForms : List (String × List String) :=
+  [ ("dumps.floatRenderScientific",
+      ["std-library-semantics", "std-fmt-float-render", "scientific-formatting",
+       "std-scientific-render-gap", "std-shortest-decimal-gap",
+       "f64-formatting-unmodeled", "f64-bit-pattern-only"]),
+    ("dumps.floatFromInt",
+      ["floatFromInt-builtin", "intFromFloat-builtin", "zig-primitive-lowering",
+       "f64-arithmetic-comparison", "round-trip-scaling-check", "pow10-f64-table-index",
+       "f64-short-form-gap", "f64-bit-pattern-only"]) ]
+
 end Zjson.Theory.ZigSubset.SourceClosure

@@ -28,4 +28,19 @@ def wallRowsLayoutAbi : List WallRow :=
       status := "wall"
       reason := "declaration is not source-encoded and CPython DOM extern-function boundary semantics are not modeled; PyUnicode_New's call and compact-string layout are part of the external X4 interpreter/ABI boundary (the PyObject record layout is source-derived in LayoutClosure)" } ]
 
+def wallRowSpansLayoutAbi : List WallRowSpan :=
+  [ ⟨"fused.stdImport", "python/src/zigolean_fused_ext.zig",
+      "const std = @import(\"std\");", 48, 48⟩,
+    ⟨"dom.PyUnicode_New", "python/src/zigolean_dom.zig",
+      "extern fn PyUnicode_New(size: isize, maxchar: u32) ?*PyObject;", 62, 62⟩ ]
+
+def wallRowFeaturesLayoutAbi : List (String × List String) :=
+  [ ("fused.stdImport",
+      ["import-directive", "cross-file-module-resolution",
+       "compile-time-import-form", "std-library-semantics"]),
+    ("dom.PyUnicode_New",
+      ["extern-declaration-not-source-encoded", "cpython-dom-extern-boundary",
+       "PyUnicode_New-call-semantics", "compact-string-layout-external",
+       "x4-cpython-interpreter-abi"]) ]
+
 end Zjson.Theory.ZigSubset.SourceClosure

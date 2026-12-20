@@ -27,4 +27,21 @@ structure WallRow where
   reason : String
 deriving Repr, DecidableEq
 
+structure WallRowSpan where
+  symbol : String
+  source : String
+  lineAnchor : String
+  startLine : Nat
+  endLine : Nat
+deriving Repr, DecidableEq
+
+def wallRowSpanMatches (s : WallRowSpan) (symbol source lineAnchor : String)
+    (startLine endLine : Nat) : Bool :=
+  s.symbol == symbol && s.source == source && s.lineAnchor == lineAnchor &&
+    s.startLine == startLine && s.endLine == endLine
+
+def z0FeatureRowMatches (p : String × List String) (symbol : String)
+    (features : List String) : Bool :=
+  p.1 == symbol && p.2 == features
+
 end Zjson.Theory.ZigSubset.SourceClosure

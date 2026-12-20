@@ -22,4 +22,10 @@ def parserSourceWallsSinkWalk : List ParserSourceWall := []
 theorem parserSourceWallsSinkWalk_empty :
     parserSourceWallsSinkWalk = [] := rfl
 
+/-- The SinkWalk row family contributes no residual feature rows. -/
+def parserSourceWallZ0FeaturesSinkWalk : List (String × List String) := []
+
+theorem parserSourceWallZ0FeaturesSinkWalk_empty :
+    parserSourceWallZ0FeaturesSinkWalk = [] := by rfl
+
 end Zjson.ParserProof.FusedRefinement

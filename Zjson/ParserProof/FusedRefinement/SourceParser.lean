@@ -439,4 +439,193 @@ theorem parserSourceWalls_count : parserSourceWalls.length = 8 := by
       throw (IO.userError s!"Parser source wall anchor missing: {w.source} :: {w.lineAnchor}")
   IO.println s!"Parser source walls: {parserSourceWalls.length} slices, all anchors present"
 
+/-- The per-row residual feature census for the parser wall manifest, in
+manifest order. -/
+def parserSourceWallZ0Features : List (String × List String) :=
+  parserSourceWallZ0FeaturesParserMethods ++
+    parserSourceWallZ0FeaturesFusedEntry ++
+    parserSourceWallZ0FeaturesSinkEntry ++
+    parserSourceWallZ0FeaturesSinkWalk
+
+theorem parserSourceWallZ0Features_cover :
+    (parserSourceWallZ0Features.map Prod.fst) = parserSourceWalls.map (fun w => w.symbol) := by
+  decide
+
+theorem parserSourceWallZ0Features_count : parserSourceWallZ0Features.length = 8 := by
+  decide
+
+theorem parserSourceWallZ0Features_nonempty :
+    parserSourceWallZ0Features.all (fun p => decide (0 < p.2.length)) = true := by
+  decide
+
+theorem parserSourceWalls_fields :
+    parserSourceWalls.all (fun w => !w.symbol.isEmpty && !w.source.isEmpty &&
+      !w.lineAnchor.isEmpty && decide (0 < w.startLine) &&
+      decide (w.startLine ≤ w.endLine) && !w.blocker.isEmpty &&
+      !w.reason.isEmpty) = true := by
+  decide +kernel
+
+theorem parserSourceWalls_coordinates :
+    parserSourceWalls.map (fun w => (w.symbol, w.source, w.startLine, w.endLine)) =
+      [("Parser.run", "python/src/zigolean_fused_ext.zig", 233, 240),
+       ("Parser.parseValueHere", "python/src/zigolean_fused_ext.zig", 244, 269),
+       ("Parser.parseArray", "python/src/zigolean_fused_ext.zig", 271, 336),
+       ("Parser.parseObject", "python/src/zigolean_fused_ext.zig", 338, 441),
+       ("Parser.parseString", "python/src/zigolean_fused_ext.zig", 659, 767),
+       ("Parser.parseNumber", "python/src/zigolean_fused_ext.zig", 1215, 1231),
+       ("materializeInner", "python/src/zigolean_fused_ext.zig", 1490, 1575),
+       ("sink.materializeWith", "python/src/zigolean_sink.zig", 756, 934)] := by
+  decide
+
+theorem parserSourceWall_witness_parser_run :
+    parserSourceWalls.any (fun w => parserSourceWallMatches w "Parser.run"
+        "python/src/zigolean_fused_ext.zig"
+        "fn run(self: *Parser) ScanError!void {"
+        "errorSetUnionSource" 233 240) = true ∧
+      parserSourceWallZ0Features.any (fun p => featureRowMatches p "Parser.run"
+        ["full-parseString-source-adapter", "full-parseNumber-source-adapter",
+         "DOM-push-policy-keycache-effects", "exact-refusal-ownership-semantics",
+         "successful-DOM-construction-run-witness",
+         "combined-document-invocation-payload-memory-image",
+         "errorSetUnionSource"]) = true := by
+  decide
+
+theorem parserSourceWall_witness_parser_parseValueHere :
+    parserSourceWalls.any (fun w => parserSourceWallMatches w "Parser.parseValueHere"
+        "python/src/zigolean_fused_ext.zig"
+        "inline fn parseValueHere(self: *Parser, depth: u64) ScanError!void {"
+        "methodReceiver" 244 269) = true ∧
+      parserSourceWallZ0Features.any (fun p => featureRowMatches p "Parser.parseValueHere"
+        ["method-receiver-dispatch", "full-parseString-source-adapter",
+         "full-parseNumber-source-adapter", "parseString-DOM-construction-push-keycache",
+         "parseNumber-numeric-result-exact-refusal",
+         "empty-frame-parseLiteralRun-source-path",
+         "full-source-helper-run-witness"]) = true := by
+  decide
+
+theorem parserSourceWall_witness_parser_parseArray :
+    parserSourceWalls.any (fun w => parserSourceWallMatches w "Parser.parseArray"
+        "python/src/zigolean_fused_ext.zig"
+        "fn parseArray(self: *Parser, depth: u64) ScanError!void {"
+        "methodReceiver" 271 336) = true ∧
+      parserSourceWallZ0Features.any (fun p => featureRowMatches p "Parser.parseArray"
+        ["method-receiver-dispatch", "full-parseString-source-adapter",
+         "full-parseNumber-source-adapter",
+         "parseString-exact-error-keycache-ownership",
+         "parseNumber-exact-error-keycache-ownership",
+         "empty-frame-parseLiteralRun-source-path",
+         "successful-array-DOM-push-root-witness"]) = true := by
+  decide
+
+theorem parserSourceWall_witness_parser_parseObject :
+    parserSourceWalls.any (fun w => parserSourceWallMatches w "Parser.parseObject"
+        "python/src/zigolean_fused_ext.zig"
+        "fn parseObject(self: *Parser, depth: u64) ScanError!void {"
+        "methodReceiver" 338 441) = true ∧
+      parserSourceWallZ0Features.any (fun p => featureRowMatches p "Parser.parseObject"
+        ["method-receiver-dispatch", "full-parseString-true-false-source-adapter",
+         "full-parseNumber-source-adapter",
+         "key-cache-lookup-remember-DOM-ownership", "exact-refusal-semantics",
+         "empty-frame-parseLiteralRun-source-path",
+         "successful-object-DOM-push-run-witness"]) = true := by
+  decide
+
+theorem parserSourceWall_witness_parser_parseString :
+    parserSourceWalls.any (fun w => parserSourceWallMatches w "Parser.parseString"
+        "python/src/zigolean_fused_ext.zig"
+        "inline fn parseString(self: *Parser, comptime cache_keys: bool) ScanError!void {"
+        "comptime cache_keys: bool" 659 767) = true ∧
+      parserSourceWallZ0Features.any (fun p => featureRowMatches p "Parser.parseString"
+        ["comptime-cache_keys-bool", "comptime-cache_keys-specialization",
+         "parseString-full-source-model", "fastEscaped-source-model",
+         "parseStringHigh-source-model", "parseEscapedStaged-source-model",
+         "vector-32-byte-load-reduce-ctz-scan",
+         "DOM-newAsciiString-newUnicodeKnown-newUnicodeFromCodes-construction",
+         "pushBuilt-pushCached-composition", "key-cache-lookup-store-update",
+         "policyCheck-noncharacter-composition",
+         "Unicode-ownership-lifetime-composition",
+         "combined-document-invocation-payload-memory-image",
+         "exact-source-refusal-payloads",
+         "high-escaped-cached-keycache-nonvacuity-witnesses"]) = true := by
+  decide
+
+theorem parserSourceWall_witness_parser_parseNumber :
+    parserSourceWalls.any (fun w => parserSourceWallMatches w "Parser.parseNumber"
+        "python/src/zigolean_fused_ext.zig"
+        "inline fn parseNumber(self: *Parser) ScanError!void {"
+        "floatFormat" 1215 1231) = true ∧
+      parserSourceWallZ0Features.any (fun p => featureRowMatches p "Parser.parseNumber"
+        ["floatFormat",
+         "full-source-model-fastNumberAt-parseNumber-parseNumberGeneral-FastNumber",
+         "pow10-pow10u-tables", "std-math-semantics",
+         "floatFromInt-intFromFloat-primitive-lowering",
+         "f64-arithmetic-and-comparison", "overflow-and-exp_big-branches",
+         "byte-to-number-denotation-signed-unsigned-float-bigint-lexeme",
+         "DOM-newSigned-newUnsigned-newFloat-newBigInt-newFloatLexeme-and-pushBuilt-composition",
+         "exact-bad_number-refusal-payloads", "ownership-lifetime-threading",
+         "integer-floating-bigint-lexeme-acceptance-refusal-witnesses"]) = true := by
+  decide
+
+theorem parserSourceWall_witness_fused_materializeInner :
+    parserSourceWalls.any (fun w => parserSourceWallMatches w "materializeInner"
+        "python/src/zigolean_fused_ext.zig"
+        "fn materializeInner(doc: [*]const u8, n: u64, out: *sink.Outcome) Fail!?*PyObject {"
+        "pointerFieldWrite" 1490 1575) = true ∧
+      parserSourceWallZ0Features.any (fun p => featureRowMatches p "materializeInner"
+        ["pointerFieldWrite", "error-union-catch-switch", "defer-snk-deinit",
+         "optional-pointer-captures", "extern-call-zigolean_tiny_materialize",
+         "extern-call-leanllvm_json_utf8-via-validUtf8",
+         "dom-constructor-and-Fused-setup-deinit-finishValue-calls",
+         "outcome-pointer-field-writes", "tiny-form-pre-scan-and-BOM-refusal",
+         "whole-document-UTF8-recheck-refusal-mapping",
+         "ownership-lifetime-of-snk-and-document"]) = true := by
+  decide
+
+theorem parserSourceWall_witness_sink_materializeWith :
+    parserSourceWalls.any (fun w => parserSourceWallMatches w "sink.materializeWith"
+        "python/src/zigolean_sink.zig"
+        "pub fn materializeWith(comptime S: type, doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {"
+        "comptimeType" 756 934) = true ∧
+      parserSourceWallZ0Features.any (fun p => featureRowMatches p "sink.materializeWith"
+        ["comptimeType", "comptime-S-type-parameter", "anytype-sink-methods",
+         "error-union-catch-optional-forms",
+         "extern-calls-leanllvm_json_s1_masks-leanllvm_json_escape_list-leanllvm_json_entry_auto-leanllvm_json_utf8",
+         "allocator-malloc-free-and-pointer-int-casts",
+         "staged-region-layout-and-vector-block-loop",
+         "Sink-init-deinit-walk-finishValue-source-composition",
+         "refusal-status-mapping-and-ownership-lifetime"]) = true := by
+  decide
+
+private def findAnchorLineFrom? (lines : List String) (lineAnchor : String)
+    (lineNo : Nat) : Option Nat :=
+  match lines with
+  | [] => none
+  | line :: rest =>
+      if lineAnchor.length > 0 && (line.splitOn lineAnchor).length > 1 then
+        some lineNo
+      else
+        findAnchorLineFrom? rest lineAnchor (lineNo + 1)
+
+private def findAnchorLine? (src lineAnchor : String) : Option Nat :=
+  findAnchorLineFrom? (src.splitOn "\n") lineAnchor 1
+
+-- Every parser wall anchor occurs verbatim at a line within its recorded range.
+#eval do
+  for w in parserSourceWalls do
+    let src ← IO.FS.readFile w.source
+    if w.symbol.isEmpty || w.source.isEmpty || w.lineAnchor.isEmpty ||
+        w.startLine == 0 || w.endLine < w.startLine ||
+        w.blocker.isEmpty || w.reason.isEmpty then
+      throw (IO.userError
+        s!"Parser source wall field/range mismatch: {w.symbol} in {w.source}")
+    match findAnchorLine? src w.lineAnchor with
+    | none =>
+        throw (IO.userError
+          s!"Parser source wall anchor missing: {w.source} :: {w.lineAnchor} (expected lines {w.startLine}-{w.endLine})")
+    | some lineNo =>
+        if lineNo < w.startLine || lineNo > w.endLine then
+          throw (IO.userError
+            s!"Parser source wall anchor out of range: {w.symbol} in {w.source} at line {lineNo}, expected {w.startLine}-{w.endLine}")
+  IO.println s!"Parser source wall range check: {parserSourceWalls.length} slices, all fields valid and anchors within recorded ranges"
+
 end Zjson.ParserProof.FusedRefinement
