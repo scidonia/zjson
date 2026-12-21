@@ -98,6 +98,7 @@ its kernel receipt and `#print axioms` evidence.
       "dependsOn": [],
       "ownedPaths": [
         "Zjson/Theory/ZigSubset/Encoder",
+        "Zjson/Integration/EncoderClosure.lean",
         "Zjson/Integration/Walls.lean",
         "Zjson/Integration/Checks.lean",
         "Zjson/Integration/FinalNorthStar.lean",
