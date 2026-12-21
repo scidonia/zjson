@@ -36,6 +36,7 @@ counts and docs, and runs the full collector gate before advancing dependent ite
         "Zjson/Theory/ZigSubset/SourceClosure/Walls",
         "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean",
         "Zjson/Theory/ZigSubset/SourceClosure/Checks.lean",
+        "Zjson/MemoryBridge/DictOwnership.lean",
         "Zjson/Integration/EndToEnd.lean",
         "Zjson/Integration/Walls.lean",
         "Zjson/Integration/Checks.lean",
