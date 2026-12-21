@@ -78,7 +78,7 @@ def r4bObligations : List R4bObligation :=
   , ⟨"R4b-WALL-1", "refcounts", "external",
       "MultiRelease.c3_decRef_not_oneOccurrence / bufferRelease_token_oneOccurrence (one-occurrence discharge under token release; unique-token active-record removal is closed by BufferTokenProvenance under the unique-token contract precondition)"⟩
   , ⟨"R4b-WALL-2", "ffiBoundary", "proved",
-      "C3Model.releaseOne_erases_cell_wall and BuilderSourceWalls.builderInputWalls (1 anchored row after the refcount-lane, source-contract, builder-ownership, Unicode/Fused control, key-cache, JsonExt, FusedDom, FusedDomEnd, FusedDomDeinit, BuilderByteSourceContracts and KeyCacheClosure closures; zigolean_tiny_materialize remains a wall)"⟩
+      "C3Model.releaseOne_erases_cell_wall and BuilderSourceWalls.builderInputWalls (0 anchored rows after the refcount-lane, source-contract, builder-ownership, Unicode/Fused control, key-cache, JsonExt, FusedDom, FusedDomEnd, FusedDomDeinit, BuilderByteSourceContracts and KeyCacheClosure closures and the BuilderSourceWalls/TinyRunClosure closure, which records zigolean_tiny_materialize in closedBuilderTinyMaterializeWalls)"⟩
   , ⟨"R4b-WALL-3", "inputBuffer", "proved",
       "lastReferenceRelease and arbitraryC3Pointer are closed: Invocation.ExportSurvival makes active-export cells survive release, rawPayload_release_contract proves the cell-image correspondence (RawPayloadCellImage / rawPayloadCellImage_cells / ofInvocationBuffers_releaseBufferToken_eq), and releaseBufferOnePostOk_realization / releaseBufferPostOk_realization_oneView preserve the cell image; C3Model.getBufferPostOk_realization returns Ptr.bufferPtr d.dataOwner d.offset with derived Ptr.rawRepr acq.ptr = d.ptr, and RawPayloadBridge.rawPayload_getBuffer_realization instantiates it without an assumed hptr. arbitraryC3Token remains closed by the unique-token precondition and BufferTokenProvenance. C3Model.releaseOne_erases_cell_wall remains a counterexample outside ImageInvariant"⟩ ]
 
@@ -611,10 +611,8 @@ theorem witness_parser_alloc :
     exact ⟨[(1, .cpython)], rfl⟩
 
 theorem witness_source_walls :
-    0 < builderInputWalls.length ∧ builderInputWalls.length = 1 := by
-  refine ⟨?_, builderInputWalls_count⟩
-  rw [builderInputWalls_count]
-  decide
+    builderInputWalls = [] ∧ builderInputWalls.length = 0 := by
+  exact ⟨builderInputWalls_eq_nil, builderInputWalls_count⟩
 
 /-! ### Axiom census -/
 
@@ -719,7 +717,7 @@ theorem witness_source_walls :
 
 #print axioms BuilderSourceWall
 #print axioms builderInputWalls
-#print axioms builderInputWalls_nonempty
+#print axioms builderInputWalls_eq_nil
 #print axioms builderInputWalls_count
 
 #print axioms R4bObligation

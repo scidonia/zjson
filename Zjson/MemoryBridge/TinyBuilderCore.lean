@@ -28,11 +28,16 @@ supplies the reusable composition layer those contracts lacked:
   `TinyContainerPortfolio`, `TinyStringPortfolio`, `TinyNumberPortfolio`):
   the leaf component has a concrete `TinyLeafOps` adapter whose contract is
   proved from the shipped `BuilderSourceContracts`/`ReleaseInline` theorems,
-  while the container/string/number components are typed schemas for the
-  remaining tiny methods.
+  while the container/string/number components are typed schemas; the complete
+  tiny-builder semantics in `BuilderSourceWalls/TinyRunClosure.lean`
+  instantiate them for every tiny method and close the
+  `zigolean_tiny_materialize` row with an empty builder/input manifest and
+  empty `builderInputWallZ0Features` census.
 
 The module is the core-enrichment layer; `TinyLiteralPilot.lean` supplies the
-first exact source-pinned slice and its M1/CPython witness using this layer.
+first exact source-pinned slice and its M1/CPython witness using this layer,
+and `BuilderSourceWalls/TinyRunClosure.lean` composes the full builder
+semantics that close the `zigolean_tiny_materialize` row.
 -/
 import Zjson.MemoryBridge.FusedExtSourceContracts
 import Zjson.MemoryBridge.FusedSourceContracts

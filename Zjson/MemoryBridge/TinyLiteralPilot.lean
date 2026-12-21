@@ -17,15 +17,17 @@ the model where the source dispatches to `array`, `object`, `string` or
 exported `TinyMaterializeOps` operation is a concrete M1 operation with its
 admissibility proved.
 
-This closes no wall row by itself: the remaining tiny methods (`array`,
-`object`, `string`, `escapedString`, `number`), the concrete
-`dom.newAsciiString` constructor realization and full builder/key-cache
-integration, and the remaining constructor portfolios still need their source
-denotations before `BuilderSourceWalls/FusedExt.lean` can drop
-`zigolean_tiny_materialize`.  The standalone key-cache begin entry guard,
-non-empty-frame store invariant, and keyed ASCII lookup/retain/store branch are
-closed in `TinyCoreClient` (conditional on the explicit
-`TinyAsciiStringClientSound` constructor boundary).
+This module is the literal-only pilot composed into the complete tiny-builder
+semantics in `BuilderSourceWalls/TinyRunClosure.lean`, where the remaining
+tiny methods (`array`, `object`, `string`, `escapedString`, `number`), the
+concrete `dom.newAsciiString` constructor realization, and the full
+builder/key-cache integration and constructor portfolios supply the source
+denotations closing the `zigolean_tiny_materialize` row with an empty
+builder/input manifest and empty `builderInputWallZ0Features` census.  The
+standalone key-cache begin entry guard, non-empty-frame store invariant, and
+keyed ASCII lookup/retain/store branch are stated in `TinyCoreClient`
+(conditional on the explicit `TinyAsciiStringClientSound` constructor
+boundary).
 -/
 import Zjson.MemoryBridge.TinyBuilderCore
 

@@ -13,8 +13,10 @@ The package records four independent groups:
   `Zjson/ParserProof/FusedRefinement/SourceParser.lean:421,431`) and the
   Z0 source-closure `wallRows` (7 rows,
   `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:48,87`);
-* builder/input and memory boundary: `builderInputWalls` (1 row,
-  `Zjson/MemoryBridge/BuilderSourceWalls.lean:70,141`); the raw-payload
+* builder/input and memory boundary: `builderInputWalls` is empty (0 rows;
+  the former `zigolean_tiny_materialize` row is closed by
+  `BuilderSourceWalls/TinyRunClosure.lean` and recorded in
+  `closedBuilderTinyMaterializeWalls`); the raw-payload
   residual list is empty (its former `lastReferenceRelease` and
   `arbitraryC3Pointer` rows are closed by active-export survival and the
   descriptor-aware pointer realization), and the named memory/input
@@ -40,6 +42,7 @@ import Zjson.ParserProof.FusedRefinement.Completion
 import Zjson.ParserProof.FusedRefinement.Witnesses
 import Zjson.Theory.ZigSubset.SourceClosure.Walls
 import Zjson.MemoryBridge.BuilderSourceWalls
+import Zjson.MemoryBridge.BuilderSourceWalls.TinyRunClosure
 import Zjson.MemoryBridge.JsonExtSourceContracts
 import Zjson.MemoryBridge.FusedExtSourceContracts
 import Zjson.MemoryBridge.KeyCacheClosure
@@ -84,12 +87,6 @@ def wallLines : List WallLine :=
     ⟨"z0-source", "wallRows_length",
       "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 87,
       "Z0 wall manifest cardinality 7"⟩,
-    ⟨"builder-input", "builderInputWalls",
-      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 70,
-      "1 shipped builder/input/parser source wall row"⟩,
-    ⟨"builder-input", "builderInputWalls_count",
-      "Zjson/MemoryBridge/BuilderSourceWalls.lean", 141,
-      "builder/input wall manifest cardinality 1"⟩,
     ⟨"memory-input", "parserAdmissible_not_automatic",
       "Zjson/MemoryBridge/BoundaryWalls.lean", 31,
       "ParserAdmissible is not entailed by an input boundary"⟩,
@@ -151,7 +148,7 @@ def wallLines : List WallLine :=
       "Zjson/CPython/Private.lean", 797,
       "the raw model hash does not agree with the runtime Py_hash_t"⟩ ]
 
-theorem wallLines_length : wallLines.length = 26 := by decide
+theorem wallLines_length : wallLines.length = 24 := by decide
 
 theorem wallLines_lines_nonzero : wallLines.all (fun w => 0 < w.line) = true := by
   decide
@@ -176,7 +173,7 @@ def wallCounts : WallCounts :=
 
 theorem wallCounts_exact :
     wallCounts =
-      { parserSource := 8, z0Source := 7, builderInput := 1,
+      { parserSource := 8, z0Source := 7, builderInput := 0,
         encoderSource := 1, rawPayload := 0, floatGaps := 4 } := by
   unfold wallCounts
   rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
@@ -188,8 +185,7 @@ theorem wallCounts_exact :
 
 theorem wallCounts_positive :
     0 < wallCounts.parserSource ∧ 0 < wallCounts.z0Source ∧
-    0 < wallCounts.builderInput ∧ 0 < wallCounts.encoderSource ∧
-    0 < wallCounts.floatGaps := by
+    0 < wallCounts.encoderSource ∧ 0 < wallCounts.floatGaps := by
   rw [wallCounts_exact]
   decide
 
@@ -219,9 +215,9 @@ theorem cpython_externalBoundary_open_and_refuted :
 /-- The kernel-checked wall package carried by the integration layer. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
-    { parserSource := 8, z0Source := 7, builderInput := 1,
+    { parserSource := 8, z0Source := 7, builderInput := 0,
       encoderSource := 1, rawPayload := 0, floatGaps := 4 }
-  lines_length : wallLines.length = 26
+  lines_length : wallLines.length = 24
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
   memory_has_unproved_obligation :
     (Zjson.MemoryBridge.obligations.any
@@ -261,36 +257,54 @@ theorem memoryBridge_sourceSlices_count :
   Zjson.MemoryBridge.sourceSlices_nonempty
 
 /-- The JSON-extension closures and the conditional tiny-materialize ABI/call
-contract are present in the integration closure, while `zigolean_tiny_materialize`
-is the 1-row builder/input manifest; the KeyCache aggregate row is closed by
+contract are present in the integration closure, while the builder/input
+manifest is empty (0 rows) and `closedBuilderTinyMaterializeWalls` records the
+closed `zigolean_tiny_materialize` row; the KeyCache aggregate row is closed by
 the `KeyCacheClosure` pins, layout fact, byte/pointer invariant, operation
 simulations and witnesses. -/
 theorem memoryBridge_jsonExt_fusedExt_contracts :
     Zjson.MemoryBridge.fusedMaterializeAbiMatch ∧
       Zjson.MemoryBridge.tinyMaterializeAbiMatch ∧
-      Zjson.MemoryBridge.builderInputWalls.length = 1 :=
+      Zjson.MemoryBridge.builderInputWalls.length = 0 :=
   ⟨Zjson.MemoryBridge.fused_materialize_abi_match,
     Zjson.MemoryBridge.tiny_materialize_abi_match,
     Zjson.MemoryBridge.builderInputWalls_count⟩
 
-/-- The closed KeyCache aggregate contract is present beside the 1-row
+/-- The closed KeyCache aggregate contract is present beside the empty
 builder/input manifest. -/
 theorem memoryBridge_keyCache_closed :
     Zjson.MemoryBridge.closedBuilderKeyCacheLayoutWalls.length = 1 ∧
-      Zjson.MemoryBridge.builderInputWalls.length = 1 :=
+      Zjson.MemoryBridge.builderInputWalls.length = 0 :=
   ⟨Zjson.MemoryBridge.closedBuilderKeyCacheLayoutWalls_count,
     Zjson.MemoryBridge.builderInputWalls_count⟩
 
-/-- The narrowed 13-feature residual census for the 1-row builder/input
-manifest, with the named `zigolean_tiny_materialize` row retained. -/
-theorem builderInputResidual_census : (Zjson.MemoryBridge.builderInputWallZ0FeaturesFusedExt.map Prod.snd).flatten = ["tiny-materialize-full-wrapper", "tiny-run-full-source-composition", "tiny-value-method-dispatch-composition", "tiny-array-full-method", "tiny-object-full-method", "tiny-string-full-method", "tiny-escaped-string-full-method", "tiny-number-full-method", "tiny-helper-denotation-integration", "tiny-method-to-constructor-composition", "tiny-recursive-item-frame", "tiny-error-unwind-clearError-composition", "tiny-materialize-result-ownership-lifetime"] ∧ Zjson.MemoryBridge.builderInputWalls.length = 1 ∧ (∃ w ∈ Zjson.MemoryBridge.builderInputWalls, w.symbol = "zigolean_tiny_materialize") := by
-  refine ⟨?_, Zjson.MemoryBridge.builderInputWalls_count, ?_⟩
-  · rw [Zjson.MemoryBridge.builderInputWallZ0FeaturesFusedExt_residual]
-    rfl
-  · have h : Zjson.MemoryBridge.builderInputWalls.any
-        (fun w => decide (w.symbol = "zigolean_tiny_materialize")) = true := by
-      decide
-    obtain ⟨w, hw, hsym⟩ := List.any_eq_true.mp h
-    exact ⟨w, hw, of_decide_eq_true hsym⟩
+/-- The builder/input residual census is empty, the builder/input manifest is
+empty (0 rows), and the former `zigolean_tiny_materialize` row is recorded in
+`closedBuilderTinyMaterializeWalls`. -/
+theorem builderInputResidual_census :
+    Zjson.MemoryBridge.builderInputWallZ0Features = [] ∧
+    Zjson.MemoryBridge.builderInputWalls = [] ∧
+    Zjson.MemoryBridge.builderInputWalls.length = 0 ∧
+    Zjson.MemoryBridge.closedBuilderTinyMaterializeWalls = ["zigolean_tiny_materialize"] := by
+  decide
+
+/-- The complete tiny-builder closure theorem from
+`BuilderSourceWalls/TinyRunClosure.lean` closes the `zigolean_tiny_materialize`
+row, empties the builder/input manifest and residual census, and records the
+closed row beside the admissible full `materializeTiny` wrapper. -/
+theorem memoryBridge_tinyBuilder_source_closed
+    {S : Zjson.CPython.Singletons} {E : Zjson.CPython.Env}
+    {ops : Zjson.MemoryBridge.TinyConstructorOps S E}
+    (hspec : Zjson.MemoryBridge.TinyConstructorOps.Spec S E ops)
+    {inv0 : Zjson.CPython.Invocation}
+    (hms : Zjson.CPython.Invocation.MultiSafe S inv0)
+    (herr : inv0.err = none) :
+    (Zjson.MemoryBridge.tinyMaterializeFullOps S E ops inv0).Admissible ∧
+      Zjson.MemoryBridge.builderInputWalls = [] ∧
+      Zjson.MemoryBridge.builderInputWalls.length = 0 ∧
+      Zjson.MemoryBridge.builderInputWallZ0Features = [] ∧
+      Zjson.MemoryBridge.closedBuilderTinyMaterializeWalls =
+        ["zigolean_tiny_materialize"] :=
+  Zjson.MemoryBridge.tinyBuilderWall_closed hspec hms herr
 
 end Zjson.Integration

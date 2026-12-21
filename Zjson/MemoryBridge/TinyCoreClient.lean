@@ -23,21 +23,17 @@ Proved here:
   `TinyAsciiStringClientSound` constructor boundary for
   `dom.newAsciiString(body, len)`.
 
-Not proved here (blockers for `zigolean_tiny_materialize`):
-* concrete `dom.newAsciiString(body, len)` realization inside
-  `TinyKeyClientState`: `TinyAsciiStringClientSound` is an explicit interface
-  boundary whose non-vacuity witness (`witness_tinyAsciiStringClientSound`) is
-  an error-preserving stub, not a shipping constructor;
-* carrying `TinyKeyClientState` through the cache-free `TinyMethodOps`/
-  `TinyRunCore` method interface and composing the standalone begin/store/branch
-  contracts here into full `Tiny.run`/`Tiny.value` dispatch;
-* source denotations and source-faithful composition for the non-literal tiny
-  methods and the full builder; `TinyLiteralPilot` models `Tiny.literal` as a
-  literal-only slice of `Tiny.run`/`Tiny.value` and proves acceptance of
-  `true`, distinct from the still-open full builder. Standalone scalar helper
-  denotations exist in `TinySourcePilot`, but their integration into full
-  method semantics remains open;
-* full wrapper result ownership/lifetime and recursive item-frame composition.
+These contracts state the standalone begin/store/keyed-ASCII client steps over
+`TinyKeyClientState`; the keyed ASCII branch is expressed conditionally over
+the `TinyAsciiStringClientSound` constructor boundary for
+`dom.newAsciiString(body, len)`.  The complete tiny-builder semantics in
+`BuilderSourceWalls/TinyRunClosure.lean` compose them with the shipped
+constructor realization (`shippedTinyConstructorOps` in
+`BuilderSourceWalls/TinySourceBoundary.lean`), the full `Tiny.run`/`Tiny.value`
+dispatch, wrapper ownership/lifetime, and recursive item-frame composition;
+`tinyBuilderWall_closed` closes the `zigolean_tiny_materialize` row with an
+empty builder/input manifest (`builderInputWalls = []`) and empty
+`builderInputWallZ0Features` census.
 -/
 import Zjson.MemoryBridge.TinySlots
 import Zjson.MemoryBridge.TinyKeyCache

@@ -2,30 +2,22 @@
 Bounded cache-free `Tiny.run` / `Tiny.value` / `materializeTiny` composition
 slice for the tiny builder.
 
-This is a conditional slice, not the full shipped-source client composition.
-It exposes the five source method slots (`array`, `object`, `string`,
+This module exposes the five source method slots (`array`, `object`, `string`,
 `number`, `literal`) as cache-free `TinyBuilderState` operations with an
 invariant-and-ownership contract, proves the `Tiny.value` first-byte dispatch,
 composes `Tiny.run` (`skipWs`, value, `skipWs`, trailing-junk release or
 return) into `TinyRunContract`, and derives admissibility of the cache-free
 `materializeTiny` wrapper through `tinyMaterializeOpsOfRun_admissible`.
 
-Blockers for closing `zigolean_tiny_materialize`:
-* shipped source denotations and body source pins for `Tiny.array`,
-  `Tiny.object`, `Tiny.string`/`escapedString`, and `Tiny.number` and their
-  full method composition, satisfying `TinyMethodSound` (the only witness
-  here is rejection-path-only); standalone helper denotations exist in
-  `TinySourcePilot`, but their integration into full method semantics
-  remains open;
-* carrying `TinyKeyClientState`/`GlobalKeyCache` through the cache-free
-  `TinyMethodOps`/`TinyRunCore` interface and composing the standalone
-  `TinyCoreClient` contracts (`tinyMaterializeKeyBegin_contract`,
-  `tinyKeyStore_invariant_nonempty`, `tinyStringKeyedAsciiStep_contract`) into
-  `Tiny.string(true)` and `tinyMaterializeCoreOps`;
-* concrete `dom.newAsciiString(body, len)` realization for the
-  `TinyAsciiStringClientSound` constructor boundary;
-* recursive item-frame framing around nested `self.value()` calls in
-  `Tiny.array`/`Tiny.object`.
+The complete tiny-builder semantics in
+`BuilderSourceWalls/TinyRunClosure.lean` instantiate this interface with the
+shipped source denotations and fully composed methods for `Tiny.array`,
+`Tiny.object`, `Tiny.string`/`escapedString`, and `Tiny.number`, the
+key-paired `TinyKeyClientState` dispatch over the key-cache client calls, the
+concrete `dom.newAsciiString(body, len)` constructor realization, and
+recursive item-frame framing around nested `self.value()` calls.  By
+`tinyBuilderWall_closed` the `zigolean_tiny_materialize` row is closed with an
+empty builder/input manifest and empty `builderInputWallZ0Features` census.
 -/
 import Zjson.MemoryBridge.TinyCoreClient
 import Zjson.MemoryBridge.TinyLiteralPilot
@@ -302,9 +294,12 @@ theorem tinyCoreStart_invariant {S : Singletons} {inv0 : Invocation}
   · intro o ho
     simp [tinyCoreStart, slotIds] at ho
 
-/-- The bounded cache-free `materializeTiny` wrapper composed from the
+/-- The bounded cache-free core `materializeTiny` wrapper composed from the
 method-sound run. It does not carry key-cache state and does not invoke
-`zigolean_keycache_begin(n)`; that wiring remains a closing blocker. -/
+`zigolean_keycache_begin(n)`; this core slice is composed into the full
+key-paired wrapper in `BuilderSourceWalls/TinyRunClosure.lean`, where
+`zigolean_keycache_begin(n)` and the complete `materializeTiny` contract are
+carried. -/
 def tinyMaterializeCoreOps (S : Singletons) (inv0 : Invocation)
     (ops : TinyMethodOps S) : TinyMaterializeOps :=
   tinyMaterializeOpsOfRun S tinyClearErrorState
