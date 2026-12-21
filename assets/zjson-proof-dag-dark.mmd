@@ -1,27 +1,16 @@
 flowchart TD
  subgraph done["Complete / landed"]
   D0["Proof corpus + Lean tooling"]:::done
-  D1["Parser closures: 8 parser walls remain (valueAtToken closed)"]:::done
-  D2["Z0 closures: 7 Z0 walls remain"]:::done
-  D3["Memory closures: raw/C3 0; KeyCache closed; tiny gap recorded (1 builder wall)"]:::done
-  D4["W14CoreTiny + W14CoreSemantics + W14TinyRest pilots"]:::done
-  D5["W14EncoderRyu: Ryu table-data closed (4 internal residuals remain)"]:::done
-  D6["W14EncoderLowering + W14EncoderModel float modules"]:::done
-  D7["W14FinalAssembly conditional package"]:::done
-  D8["Release verification + legacy check repairs"]:::done
+  D1["Parser source closures: 8 parser walls remain (exact anchors/census)"]:::done
+  D2["Z0 closures: 3 Z0 walls remain (4 extern rows discharged)"]:::done
+  D3["Memory closures: builder/input 0 (tiny wall closed); raw/C3 0"]:::done
+  D4["Encoder closures: X3 lowering discharged; short-form policy refuted; 1 encoder wall + 3 float gaps remain"]:::done
+  D5["Conditional north-star assembly: FinalNorthStar / ShippedRefinement"]:::done
+  D6["Release verification + legacy check repairs"]:::done
  end
 
- subgraph pending["Proved / pending integration"]
-  P1["Parser helper source models (worktree, unmerged)"]:::active
- end
-
- subgraph active["Active W14 lanes (remote)"]
-  A0["W14EncoderInterval: Ryu interval/round-trip + shortest decimal"]:::active
-  A1["W14CoreClient: core semantics applied to tiny builder"]:::active
- end
-
- subgraph blocked["Blocked on remaining walls / external"]
-  U["Unconditional shipped correctness + memory-safety theorem"]:::blocked
+ subgraph blocked["Blocked on residual walls / external"]
+  U["Unconditional shipped correctness + memory-safety theorem (Z4-Z5)"]:::blocked
   R["Final release sign-off (C6 performance gate open)"]:::blocked
  end
 
@@ -31,23 +20,22 @@ flowchart TD
   X3["libc / allocator / machine (X5)"]:::external
  end
 
- D0 --> P1
- D0 --> A0
- D0 --> A1
- P1 --> U
- A0 --> U
- A1 --> U
+ D0 --> D1
+ D0 --> D2
+ D0 --> D3
+ D0 --> D4
+ D0 --> D5
+ D1 --> U
+ D2 --> U
+ D3 --> U
  D4 --> U
  D5 --> U
- D6 --> U
- D7 --> U
- D8 --> R
+ D6 --> R
  X1 --> U
  X2 --> U
  X3 --> U
  U --> R
 
  classDef done fill:#173d2b,stroke:#4ade80,color:#e6edf5
- classDef active fill:#3b2f12,stroke:#fbbf24,color:#e6edf5
  classDef blocked fill:#26262e,stroke:#64748b,color:#e6edf5
  classDef external fill:#2b1d3d,stroke:#c084fc,color:#e6edf5

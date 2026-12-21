@@ -1,6 +1,7 @@
 # zjson proof closure DAG
 
-**Status:** proof corpus migrated; wall closure active. The zjson proof corpus
+**Status:** proof corpus migrated; wall closure active with 15 named residual walls
+(parser 8, Z0 3, builder/input 0, encoder 1, raw/C3 0, float 3). The zjson proof corpus
 lives in this repository; the runtime implementation remains the zigolean
 library pinned by `flake.nix`.
 
@@ -17,11 +18,11 @@ Mathlib and the pinned build toolchain), not another repository's proof corpus.
 flowchart TD
   Z0["Z0: move proof corpus into zjson"]:::done
   Z1["Z1: toolchain-only proof imports + exact implementation pin"]:::done
-  Z2["Z2: close parser source walls (8) + feature walls (7)"]:::active
-  Z3["Z3: close memory walls (1 builder/input + 0 raw/C3)"]:::active
-  Z4["Z4: close encoder/CPython walls (1) + float walls (4)"]:::active
+  Z2["Z2: parser source walls (8 parser + 3 Z0)"]:::active
+  Z3["Z3: memory walls (0 builder/input + 0 raw/C3)"]:::done
+  Z4["Z4: encoder/CPython wall (1) + float walls (3)"]:::active
 
-  subgraph W2["Wave 2 active lanes"]
+  subgraph W2["Wave 2 lane map (historical)"]
     P2A["W2-ParserA: FusedEntry + SinkEntry (6 rows)"]:::active
     P2B["W2-ParserB: ParserMethods (6 rows remaining)"]:::active
     P2C["W2-ParserC: SinkWalk (7 rows)"]:::active
@@ -68,9 +69,9 @@ flowchart TD
 |---|---|---|
 | **Z0** | Move the Lean proof corpus into `zjson` (currently under `zigolean/Zigolean/`), including its proof modules, source-slice metadata, checks, and theorem specifications. | Every proof module referenced by `lean/ZjsonSpec.lean` is a tracked file in `zjson`; no zjson Lean import resolves to a `Zigolean` proof module. |
 | **Z1** | Import only proof tooling. Pin Lean 4.35, Zig 0.17.1, LeanLLVM `dcfcb07`, and the pinned Mathlib/lake dependency closure in `zjson`; keep zigolean only as the implementation/library dependency. | `scripts/check-lean.sh` builds zjson-owned modules with tooling-only imports; `flake.lock` records all inputs; source/wheel pins are exact. |
-| **Z2** | Close remaining parser source walls: 8 remaining parser source walls and 7 Z0 feature walls, including `findClose`, pointer/local-binding cases, and unsupported Zig forms where tractable. | Wall lists shrink with exact proofs or named, non-vacuous walls; no removed row without a theorem. |
-| **Z3** | Close memory obligations: 1 builder/input source wall; complete `MultiSafe`, `InputOps.Admissible`, `ParserAdmissible`, and shipped fault-freedom interfaces. | Memory theorem covers every shipped `loads`/`dumps` path; no UAF, double-free, OOB, or invalid-free path under the stated model. |
-| **Z4** | Close encoder/CPython source walls: 1 encoder/CPython wall and 4 float-renderer realization walls remain. | Encoder source semantics/float realization are proved or recorded as exact remaining walls. |
+| **Z2** | Close remaining parser source walls: 8 parser source walls and 3 Z0 feature walls remain, with exact anchors, per-row feature census, and kernel-checked missing-premise theorems. | Wall lists shrink with exact proofs or named, non-vacuous walls; no removed row without a theorem. |
+| **Z3** | Close memory obligations: 0 builder/input source walls remain (the former `zigolean_tiny_materialize` row is closed and removed); complete `MultiSafe`, `InputOps.Admissible`, `ParserAdmissible`, and shipped fault-freedom interfaces. | Memory theorem covers every shipped `loads`/`dumps` path; no UAF, double-free, OOB, or invalid-free path under the stated model. |
+| **Z4** | Close encoder/CPython source walls: 1 encoder/CPython wall and 3 float-renderer realization walls remain; the X3 lowering boundary is discharged. | Encoder source semantics/float realization are proved or recorded as exact remaining walls. |
 | **Z5** | Instantiate shipped parser/encoder refinement (`RefinesSource`, `materialize`) and remove the source-transcription-only caveat. | Shipped implementation refines the JSON/CPython models, with exact source hashes in the proof record. |
 | **Z6** | Prove unconditional memory safety for shipped `loads`/`dumps` and CPython-facing code. | Kernel-checked no-UAF/double-free/OOB/invalid-free theorem, with only explicitly recorded external assumptions. |
 | **Z7** | Assemble end-to-end `loads_dumps` / `dumps_loads` for supported Python values, options, adapters, input types, limits, UTF-8, surrogates, and refusal precedence. | End-to-end theorems are stated over the shipped package, not only the model; no unconditional hole. |
@@ -82,11 +83,12 @@ flowchart TD
 ## Current proof inventory (zigolean `0092d21`)
 
 - Parser source walls: **8**
-- Z0 feature walls: **7**
-- Builder/input memory walls: **1**
+- Z0 feature walls: **3**
+- Builder/input memory walls: **0**
 - Raw-payload / C3 walls: **0**
 - Encoder/CPython walls: **1**
-- Float-renderer realization walls: **4**
+- Float-renderer realization walls: **3**
+- Residual line package: `wallLines.length = 24`; `finalBlockerRows.length = 11`.
 - The proof corpus is now tracked under `Zjson/` and checked by `lean/ZjsonSpec.lean`; the implementation pin is `zigolean@0092d2110362f4f168e01266a33868613e96b864`.
 
 ## Release rule

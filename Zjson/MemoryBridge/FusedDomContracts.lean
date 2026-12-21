@@ -15,9 +15,11 @@ allocation cells, and states the source-branch denotations and
 memory/reference/ownership contracts for the five closed rows.  The `KeyCache`
 aggregate layout is closed by `KeyCacheSourceContracts` and `KeyCacheClosure`
 (over the supplied x86-64 layout fact, document-relative pointer codec,
-operation/deinit simulations and concrete M1 witnesses); the only remaining
-builder/input wall is `zigolean_tiny_materialize` in
-`BuilderSourceWalls/FusedExt.lean`.  `Fused.end` and `Fused.deinit` are closed
+operation/deinit simulations and concrete M1 witnesses); the former
+builder/input wall row `zigolean_tiny_materialize` is closed by
+`BuilderSourceWalls/TinyRunClosure` and recorded in
+`closedBuilderTinyMaterializeWalls`; no builder/input wall row remains.
+`Fused.end` and `Fused.deinit` are closed
 by `FusedDomEndContracts` and `FusedDomDeinitContracts`.
 -/
 import Zjson.MemoryBridge.FusedCacheContracts

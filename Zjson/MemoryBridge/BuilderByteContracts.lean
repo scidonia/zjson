@@ -7,9 +7,11 @@ denotations for the three constructors and proves memory-safety consequences
 (with the float sibling also carrying the ownership post), without claiming
 to discharge the CPython implementation.  The source-level contracts that
 close the `newBigInt`, `newFloatLexeme` and `newUtf8String` rows against the
-M1 `Mem`/`Ptr` image live in `BuilderByteSourceContracts`; the one remaining
-builder/input wall row is `zigolean_tiny_materialize`, while `KeyCache` is
-closed by `KeyCacheSourceContracts` and `KeyCacheClosure`.
+M1 `Mem`/`Ptr` image live in `BuilderByteSourceContracts`; the former
+builder/input wall row `zigolean_tiny_materialize` is closed by
+`BuilderSourceWalls/TinyRunClosure` and recorded in
+`closedBuilderTinyMaterializeWalls`, while `KeyCache` is closed by
+`KeyCacheSourceContracts` and `KeyCacheClosure`.
 
 The three prerequisite constructor models are:
 

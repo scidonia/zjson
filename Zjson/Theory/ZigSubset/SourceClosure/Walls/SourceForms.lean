@@ -46,7 +46,7 @@ def wallRowsSourceForms : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "@floatFromInt(m)"
       status := "wall"
-      reason := "@floatFromInt/@intFromFloat, f64 arithmetic/comparison, and the surrounding `@as(f64, ...) / pow10_f64[k] == abs` round-trip check are not modeled; Z0 carries f64 only as a bit pattern (EncoderFloatBoundary f64-short-form/zig-primitive-lowering gaps)" } ]
+      reason := "@floatFromInt/@intFromFloat, f64 arithmetic/comparison, and the surrounding `@as(f64, ...) / pow10_f64[k] == abs` round-trip check are not modeled; Z0 carries f64 only as a bit pattern (EncoderFloatBoundary f64-short-form gap; primitive lowering is discharged via EncoderFloatExternalBoundary)" } ]
 
 def wallRowSpansSourceForms : List WallRowSpan :=
   [ ⟨"dumps.floatRenderScientific", "python/src/zigolean_dumps.zig",

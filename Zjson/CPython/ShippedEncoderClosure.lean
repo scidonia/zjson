@@ -23,11 +23,13 @@ Explicit boundaries and non-claims:
   `lib/zig/std/fmt/float.zig` (sha256
   `f7b3a6f4d28eceb55a0f54bef14f3fcfe0881f108711839491fbde591f4c9a2c`) `render`
   lines 55-80, `formatScientific` lines 195-259 and `binaryToDecimal` lines
-  361-496, and the concrete IEEE-754 f64 primitives behind `roundToInteger`
-  and `writeShortFloat` (Lean `Float.round` is opaque, `Float.Model` has no
-  operation lemmas, and the concrete `roundToInteger` source realization over
-  the Lean primitive record is proved in `EncoderFloatRealization`).  No wall
-  fact is added as a field of `ShippedEncoderSourceClosure`, and
+  361-496, and the remaining Ryu, opaque-round and short-form residuals behind
+  `roundToInteger` and `writeShortFloat`.  The concrete `roundToInteger` source
+  realization is proved in `EncoderFloatRealization`, the lowering/ops bridges
+  are proved in `EncoderFloatShortResidual`, primitive lowering is discharged
+  via `EncoderFloatExternalBoundary`, and the D1 short-form completeness/policy
+  claims are refuted by kernel-checked counterexamples.  No wall fact is added
+  as a field of `ShippedEncoderSourceClosure`, and
   `shippedEncoder_source_closure` does not assume any of them.
 * This is not a `RefinesSource` instance for the whole recursive walk or the
   CPython ABI calls; it composes the pinned branch and snapshot denotations.
@@ -91,8 +93,12 @@ explicit statement wall in `Encoder.RefinementWalls`, stated unproved as
 `EncoderFloatBoundary.FloatRendererWall`/`FloatPrimitiveWall` with the missing
 Zig 0.17.1 `lib/zig/std/fmt/float.zig` sha256
 `f7b3a6f4d28eceb55a0f54bef14f3fcfe0881f108711839491fbde591f4c9a2c` scientific
-slices and the concrete IEEE-754 f64 primitives named in
-`EncoderFloatBoundary.floatRealizationGaps`.  No wall fact is added as a field
+slices and the remaining Ryu, opaque-round and short-form residuals named in
+`EncoderFloatBoundary.floatRealizationGaps`; concrete `roundToInteger` is
+proved in `EncoderFloatRealization`, lowering/ops bridges are proved, primitive
+lowering is discharged via `EncoderFloatExternalBoundary`, and the D1
+short-form completeness/policy claims are refuted by kernel-checked
+counterexamples.  No wall fact is added as a field
 of `ShippedEncoderSourceClosure`, and `shippedEncoder_source_closure` does not
 assume it.  No `RefinesSource` instance for
 the whole recursive walk is claimed. -/
