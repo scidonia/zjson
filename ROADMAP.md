@@ -32,8 +32,11 @@ counts and docs, and runs the full collector gate before advancing dependent ite
       "ownedPaths": [
         "Zjson/ParserProof/FusedRefinement/SourceWalls",
         "Zjson/ParserProof/FusedRefinement/SourceParser.lean",
+        "Zjson/ParserProof/FusedRefinement/Axioms.lean",
         "Zjson/Theory/ZigSubset/SourceClosure/Walls",
         "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean",
+        "Zjson/Theory/ZigSubset/SourceClosure/Checks.lean",
+        "Zjson/Integration/EndToEnd.lean",
         "Zjson/Integration/Walls.lean",
         "Zjson/Integration/Checks.lean",
         "Zjson/Integration/FinalNorthStar.lean",
