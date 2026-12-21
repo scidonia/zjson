@@ -75,6 +75,7 @@ its kernel receipt and `#print axioms` evidence.
         "Zjson/MemoryBridge/R4bChecks.lean",
         "Zjson/MemoryBridge/R4cChecks.lean",
         "Zjson/Integration/Walls.lean",
+        "Zjson/Integration/EndToEnd.lean",
         "Zjson/Integration/Checks.lean",
         "Zjson/Integration/FinalNorthStar.lean",
         "Zjson/Integration/ShippedMemorySafety.lean",
