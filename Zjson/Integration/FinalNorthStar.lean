@@ -13,10 +13,12 @@ The terminal statement is stated over the shipped-implementation carriers
 conditional on exactly these four named packages:
 
 * `RemainingWallPredicate` — the exact remaining wall family counts (parser
-  source 8, Z0 source 3, builder/input 1, encoder source 1, raw-payload/C3 0,
-  float gaps 3); the derived `WallPredicateInterface` adds the 26-wall-line
-  package, the named `zigolean_tiny_materialize` row, the empty raw/C3 residual
-  list and the key-cache/ABI prerequisite facts;
+  source 8, Z0 source 3, builder/input 0, encoder source 1, raw-payload/C3 0,
+  float gaps 3); the derived `WallPredicateInterface` adds the 24-wall-line
+  package, the closed builder/input named row (`closedBuilderTinyMaterializeWalls`
+  records `zigolean_tiny_materialize`, closed by
+  `BuilderSourceWalls/TinyRunClosure.lean`), the empty raw/C3 residual list and
+  the key-cache/ABI prerequisite facts;
 * `ShippedRefinementInterface` — the parser source refinement
   (`RefinesSource`), input boundary (`InputOps.Admissible`), materialize frame
   (`ParserAdmissible` / `MaterializeTransitionAdmissible`), builder/input
@@ -57,7 +59,7 @@ per the reduction; it is not an unconditional proof of the shipped source.
 ## What remains open at this base
 
 `FinalNorthStarBlockers` records the kernel-checked blocker subset: the six
-wall-family counts, the 26 `wallLines` coordinates (positive line anchors), the
+wall-family counts, the 24 `wallLines` coordinates (positive line anchors), the
 unproved memory-bridge obligation register and the concrete M2/M3/M4
 statuses, the five external assumptions and the five-entry CPython boundary
 with four open entries plus the refuted `X4-hash` entry, and the open C6
@@ -157,7 +159,7 @@ theorem WallPredicateInterface.ofRemainingWallPredicate
     (h : RemainingWallPredicate) : WallPredicateInterface where
   counts := h
   wall_package := remainingWallPackage
-  builder_rows := builderInputWalls_named_rows
+  builder_rows := closedBuilderTinyMaterializeWalls_named
   raw_c3_empty := h.2.2.2.2.1
   raw_c3_length := (rawC3WallPredicate_iff_length).mp h.2.2.2.2.1
   keycache_layout_prerequisite :=
@@ -659,10 +661,10 @@ structure FinalNorthStarBlockers : Prop where
   wall_interface : WallPredicateInterface
   wall_counts_exact :
     wallCounts =
-      ({ parserSource := 8, z0Source := 3, builderInput := 1,
+      ({ parserSource := 8, z0Source := 3, builderInput := 0,
          encoderSource := 1, rawPayload := 0, floatGaps := 3 } :
         WallCounts)
-  wall_lines_length : wallLines.length = 26
+  wall_lines_length : wallLines.length = 24
   wall_lines_coordinates :
     wallLines.all (fun w => 0 < w.line) = true
   parser_source_rows :
@@ -670,16 +672,18 @@ structure FinalNorthStarBlockers : Prop where
   z0_source_rows :
     Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 3
   builder_input_rows :
-    Zjson.MemoryBridge.builderInputWalls.length = 1
+    Zjson.MemoryBridge.builderInputWalls.length = 0
   encoder_source_rows :
     Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 1
   raw_c3_empty :
     Zjson.MemoryBridge.rawPayloadResidualWalls = []
   float_gap_rows :
     Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 3
-  builder_row_named :
-    ∃ w ∈ Zjson.MemoryBridge.builderInputWalls,
-      w.symbol = "zigolean_tiny_materialize"
+  builder_wall_closed :
+    Zjson.MemoryBridge.builderInputWalls = [] ∧
+    Zjson.MemoryBridge.builderInputWallZ0Features = [] ∧
+    Zjson.MemoryBridge.closedBuilderTinyMaterializeWalls =
+      ["zigolean_tiny_materialize"]
   memory_bridge_unproved :
     (Zjson.MemoryBridge.obligations.any
       (fun o => o.status != .proved)) = true
@@ -730,7 +734,8 @@ theorem finalNorthStarBlockers : FinalNorthStarBlockers where
   raw_c3_empty := rfl
   float_gap_rows :=
     Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps_length
-  builder_row_named := builderInputWalls_named_rows
+  builder_wall_closed := ⟨Zjson.MemoryBridge.builderInputWalls_eq_nil,
+    by decide, by decide⟩
   memory_bridge_unproved := memoryBridge_has_unproved_obligation
   memory_bridge_north_star_incomplete := memoryBridge_northStar_incomplete
   memory_bridge_M2_partial := rfl
@@ -763,8 +768,6 @@ def finalBlockerRows : List FinalBlockerRow :=
       "parserSourceWalls at Zjson/ParserProof/FusedRefinement/SourceParser.lean:424; parserSourceWalls_count at :434"⟩,
     ⟨"z0-source-walls", "3 rows remaining",
       "wallRows at Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:56; wallRows_length at :95"⟩,
-    ⟨"builder-input-walls", "1 row remaining (zigolean_tiny_materialize)",
-      "builderInputWalls at Zjson/MemoryBridge/BuilderSourceWalls.lean:70; builderInputWalls_count at :141"⟩,
     ⟨"encoder-source-walls", "1 row remaining (float-format statement wall)",
       "r8Walls at Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean:118; r8Walls_length at :134"⟩,
     ⟨"float-realization-gaps", "3 rows remaining",
@@ -784,7 +787,7 @@ def finalBlockerRows : List FinalBlockerRow :=
     ⟨"release-z8-closure-z7", "blocked",
       "Release verification waits on Z2-Z7 closure and exact wheel/Lean/audit/pin evidence; release-record.sh and release-record-contract.sh now pass, while other legacy release checks still reference removed Zigolean/, source-verification/ and perf/ trees; remote check-lean/wheel/smoke checks are observations, not a release claim"⟩ ]
 
-theorem finalBlockerRows_length : finalBlockerRows.length = 12 := by decide
+theorem finalBlockerRows_length : finalBlockerRows.length = 11 := by decide
 
 theorem finalBlockerRows_ids_distinct :
     (finalBlockerRows.map (fun r => r.id)).Nodup := by decide

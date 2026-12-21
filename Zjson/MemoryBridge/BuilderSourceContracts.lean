@@ -27,12 +27,15 @@ closes `Fused.findKey`, `Fused.rememberKey` and `Fused.keyCache` over
 `KeyCacheState` and the local allocator.  `JsonExtSourceContracts` closes the
 `zigolean_json_ext.zig` rows; `FusedExtSourceContracts` records the extern
 declaration pin, ABI match and call-site guard for `zigolean_tiny_materialize`
-plus the guarded-call contract over `TinyMaterializeOps.Admissible`, whose row
-remains for the narrowed 13-feature builder-body residual (`TinyCoreClient`
-closes the key-cache begin entry guard, non-empty-frame store invariant, and
-keyed ASCII lookup/retain/store branch).  The canonical residual Z0 feature
-census for the remaining 1 row is
-`BuilderSourceWalls.builderInputWallZ0Features`.
+plus the guarded-call contract over `TinyMaterializeOps.Admissible`.  The
+`zigolean_tiny_materialize` builder/input wall row is closed and removed by the
+complete tiny-builder source semantics, ownership/lifetime obligations and
+non-vacuity witnesses in
+`BuilderSourceWalls/TinyRunClosure.lean` (`TinyCoreClient` and
+`FusedExtSourceContracts` remain as supporting history for the earlier
+ABI/call, key-cache begin entry guard, non-empty-frame store invariant, and
+keyed ASCII lookup/retain/store contracts).  The builder/input residual feature
+census is empty (`BuilderSourceWalls.builderInputWallZ0Features = []`).
 -/
 import Zjson.MemoryBridge.DictMultiplicity
 import Zjson.MemoryBridge.RawPayloadBridge
@@ -842,17 +845,19 @@ theorem witness_newUtf8String_denotation {S : Singletons} {E : Env}
 
 /-! ## Residual Z0 feature walls
 
-The canonical residual feature census for the remaining 1 wall row lives in
-`BuilderSourceWalls.builderInputWallZ0Features` and narrows to 13 features after
-closing the ABI/call features (`FusedExtSourceContracts`) and the key-cache
-begin, non-empty-frame store, and keyed ASCII lookup/retain/store features
-(`TinyCoreClient`).  This module keeps only the source-level semantic contracts
-above, while `RefcountLane` carries the refcount-lane closures,
+The `zigolean_tiny_materialize` builder/input wall row is closed and removed by
+the complete tiny-builder source semantics, ownership/lifetime obligations and
+non-vacuity witnesses in `BuilderSourceWalls/TinyRunClosure.lean`.  The
+builder/input residual feature census is empty
+(`BuilderSourceWalls.builderInputWallZ0Features = []`).  The earlier ABI/call
+contracts (`FusedExtSourceContracts`) and key-cache begin, non-empty-frame
+store, and keyed ASCII lookup/retain/store contracts (`TinyCoreClient`) remain
+as supporting history.  This module keeps only the source-level semantic
+contracts above, while `RefcountLane` carries the refcount-lane closures,
 `FusedCacheContracts` and `KeyCacheClosure` carry the key-cache closures,
 `JsonExtSourceContracts` carries the JSON-extension closures, and
 `FusedExtSourceContracts` carries the tiny-materialize extern pin, ABI match,
-call guard, and guarded-call contract while the builder-body residual row
-remains.
+call guard, and guarded-call contract.
 -/
 
 /-! ## Axiom census -/

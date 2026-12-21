@@ -19,12 +19,13 @@ input cell's and has a matching-generation `Cell` in post-call memory.  The
 modeled result carries only the optional returned pointer and post-call
 memory; error clearing and caller continuation or control flow on `none` are
 unmodeled.  The `extern-fn-decl`, `extern-call`, and `abi-boundary` census
-features are closed.  The `zigolean_tiny_materialize` wall row remains in
-`BuilderSourceWalls/FusedExt.lean` for the narrowed 13-feature builder-body
-residual (concrete method semantics/wrapper/ownership and the
-`TinyAsciiStringClientSound` constructor boundary), beside the key-cache
-contracts in `TinyCoreClient` (`tinyMaterializeKeyBegin_contract`,
-`tinyKeyStore_invariant_nonempty`, `tinyStringKeyedAsciiStep_contract`).
+features are closed.  The `zigolean_tiny_materialize` wall row is closed and
+removed by `BuilderSourceWalls/TinyRunClosure.lean`, leaving the builder/input
+manifest and its residual feature census empty, while this module keeps the
+extern declaration pin, ABI match, call guard, wider-offer guard, and
+guarded-call contract facts beside the key-cache contracts in `TinyCoreClient`
+(`tinyMaterializeKeyBegin_contract`, `tinyKeyStore_invariant_nonempty`,
+`tinyStringKeyedAsciiStep_contract`).
 -/
 import Zjson.MemoryBridge.InputBuffer
 

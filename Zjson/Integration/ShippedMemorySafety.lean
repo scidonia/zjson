@@ -9,13 +9,15 @@ any wall row and does not change the wall manifests or their counts.
 ## Exact remaining wall predicate
 
 `RemainingWallPredicate` names the exact current package: parser source 8,
-Z0 source 3, builder/input 1, encoder 1, raw-payload/C3 0, float gaps 3.  Its
+Z0 source 3, builder/input 0, encoder 1, raw-payload/C3 0, float gaps 3.  Its
 proof `remainingWallPredicate_holds` records the existing manifest cardinality
 theorems, `remainingWallPredicate_iff_wallCounts` identifies it with
-`Zjson.Integration.wallCounts`, and `WallPredicateInterface` adds the single
-named builder/input residual row (`zigolean_tiny_materialize`), the empty raw/C3
-residual list, the wall-line
-package, and the open/refuted external entries.  No manifest is edited here.
+`Zjson.Integration.wallCounts`, and `WallPredicateInterface` adds the closed
+builder/input named row (`closedBuilderTinyMaterializeWalls` contains
+`zigolean_tiny_materialize`, closed by
+`BuilderSourceWalls/TinyRunClosure.lean`), the empty raw/C3 residual list, the
+wall-line package, and the open/refuted external entries.  No manifest is
+edited here.
 
 ## External X3-X5 boundary
 
@@ -93,9 +95,9 @@ def ParserWallPredicate : Prop :=
 def Z0WallPredicate : Prop :=
   Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 3
 
-/-- The builder/input manifest keeps its 1 remaining row. -/
+/-- The builder/input manifest is empty (0 remaining rows). -/
 def BuilderInputWallPredicate : Prop :=
-  Zjson.MemoryBridge.builderInputWalls.length = 1
+  Zjson.MemoryBridge.builderInputWalls.length = 0
 
 /-- The encoder source manifest keeps its 1 remaining row. -/
 def EncoderWallPredicate : Prop :=
@@ -153,7 +155,7 @@ equivalent to `wallCounts` being exactly the current six cardinalities. -/
 theorem remainingWallPredicate_iff_wallCounts :
     RemainingWallPredicate ↔
       wallCounts =
-        ({ parserSource := 8, z0Source := 3, builderInput := 1,
+        ({ parserSource := 8, z0Source := 3, builderInput := 0,
            encoderSource := 1, rawPayload := 0, floatGaps := 3 } :
           WallCounts) := by
   constructor
@@ -174,24 +176,24 @@ theorem remainingWallPredicate_iff_wallCounts :
     · have h := congrArg (fun c : WallCounts => c.floatGaps) hc
       simpa [FloatGapPredicate, wallCounts] using h
 
-/-- Witness for the single remaining named builder/input residual row. -/
-theorem builderInputWalls_named_rows :
-    (∃ w ∈ Zjson.MemoryBridge.builderInputWalls,
-      w.symbol = "zigolean_tiny_materialize") := by
-  have h : Zjson.MemoryBridge.builderInputWalls.any
-      (fun w => decide (w.symbol = "zigolean_tiny_materialize")) = true := by
+/-- Witness for the closed named builder/input row. -/
+theorem closedBuilderTinyMaterializeWalls_named :
+    ∃ s ∈ Zjson.MemoryBridge.closedBuilderTinyMaterializeWalls,
+      s = "zigolean_tiny_materialize" := by
+  have h : Zjson.MemoryBridge.closedBuilderTinyMaterializeWalls.any
+      (fun s => decide (s = "zigolean_tiny_materialize")) = true := by
     decide
-  obtain ⟨w, hw, hsym⟩ := List.any_eq_true.mp h
-  exact ⟨w, hw, of_decide_eq_true hsym⟩
+  obtain ⟨s, hs, hsym⟩ := List.any_eq_true.mp h
+  exact ⟨s, hs, of_decide_eq_true hsym⟩
 
-/-- The explicit wall-predicate interface: exact family predicates, the named
-remaining builder rows, the empty raw/C3 residual list, and the existing
+/-- The explicit wall-predicate interface: exact family predicates, the closed
+builder/input named row, the empty raw/C3 residual list, and the existing
 integration wall package. -/
 structure WallPredicateInterface : Prop where
   counts : RemainingWallPredicate
   wall_package : RemainingWallPackage
-  builder_rows : (∃ w ∈ Zjson.MemoryBridge.builderInputWalls,
-      w.symbol = "zigolean_tiny_materialize")
+  builder_rows : (∃ s ∈ Zjson.MemoryBridge.closedBuilderTinyMaterializeWalls,
+      s = "zigolean_tiny_materialize")
   raw_c3_empty : RawC3WallPredicate
   raw_c3_length : Zjson.MemoryBridge.rawPayloadResidualWalls.length = 0
   keycache_layout_prerequisite :
@@ -202,7 +204,7 @@ structure WallPredicateInterface : Prop where
 theorem wallPredicateInterface_holds : WallPredicateInterface where
   counts := remainingWallPredicate_holds
   wall_package := remainingWallPackage
-  builder_rows := builderInputWalls_named_rows
+  builder_rows := closedBuilderTinyMaterializeWalls_named
   raw_c3_empty := rawC3WallPredicate_holds
   raw_c3_length := Zjson.MemoryBridge.rawPayloadResidualWalls_length
   keycache_layout_prerequisite :=
@@ -212,7 +214,7 @@ theorem wallPredicateInterface_holds : WallPredicateInterface where
 /-- Adequacy of the interface for the integration count record. -/
 theorem wallPredicateInterface_wallCounts (h : WallPredicateInterface) :
     wallCounts =
-      ({ parserSource := 8, z0Source := 3, builderInput := 1,
+      ({ parserSource := 8, z0Source := 3, builderInput := 0,
          encoderSource := 1, rawPayload := 0, floatGaps := 3 } :
         WallCounts) :=
   remainingWallPredicate_iff_wallCounts.mp h.counts
@@ -970,7 +972,7 @@ theorem witness_shipped_memory_safety_certificate :
 #print axioms floatGapPredicate_holds
 #print axioms remainingWallPredicate_holds
 #print axioms remainingWallPredicate_iff_wallCounts
-#print axioms builderInputWalls_named_rows
+#print axioms closedBuilderTinyMaterializeWalls_named
 #print axioms wallPredicateInterface_holds
 #print axioms wallPredicateInterface_wallCounts
 #print axioms raw_payload_residual_closed

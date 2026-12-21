@@ -1,6 +1,6 @@
 /-
 Source pins and pure denotations for the `zigolean_tiny_ext.zig` scalar helper
-functions used by the remaining tiny-builder methods: `isDigit`, `isRunEnd`,
+functions used by the tiny-builder methods: `isDigit`, `isRunEnd`,
 `isNoncharacter`, the `hex_nibble` table, `hex4At` and the `pow10` table.
 
 The helper predicates reuse the existing source-closure models for the shared

@@ -36,11 +36,14 @@ branch denotations and memory/reference/ownership contracts in
 `JsonExtSourceContracts` (conditional on the explicit `InputOps.Admissible` and
 `FusedLoadsOps` source-operation boundaries). `FusedExtSourceContracts` records
 the conditional ABI and guarded call contract for `zigolean_tiny_materialize`
-over `TinyMaterializeOps.Admissible`; that extern row remains in
-`BuilderSourceWalls/FusedExt.lean` because the shipped `zigolean_tiny_ext.zig`
-builder body has no residual source row in the parser wall manifest. The
-shipped `materializeInner` body remains in the parser wall manifest, and these
-contracts do not supply an unconditional M1 source-semantics theorem for it.
+over `TinyMaterializeOps.Admissible`. The `zigolean_tiny_materialize` row is
+closed by the complete tiny-builder source semantics in
+`BuilderSourceWalls/TinyRunClosure.lean` (`tinyBuilderWall_closed`) and is
+recorded in `closedBuilderTinyMaterializeWalls`; no builder/input source wall
+rows remain in the manifest, and the `builderInputWallZ0Features` residual
+census is empty. The shipped `materializeInner` body remains in the parser
+wall manifest, and these contracts do not supply an unconditional M1
+source-semantics theorem for it.
 `Fused.end` and `Fused.deinit` are closed by exact pins and source-level contracts
 and witnesses in `FusedDomEndContracts` and `FusedDomDeinitContracts`.  The three
 builder byte-conversion rows `newBigInt`, `newFloatLexeme` and `newUtf8String`
@@ -49,10 +52,7 @@ provenance and concrete M1-backed witnesses in `BuilderByteSourceContracts`;
 `KeyCache` is closed by exact source pins, the supplied x86-64 declaration
 layout fact, the document-relative pointer codec, the byte-level slot/scalar
 validity model, the layout-level allocation/findKey/rememberKey/deinit
-simulations and concrete M1 witnesses in `KeyCacheClosure`;
-`zigolean_tiny_materialize` is the remaining 1 wall row.  The rows below name
-the remaining missing source features; the `builderInputWallZ0Features` census
-lists only the features those rows require (same exclusions as the C1d feature forms).
+simulations and concrete M1 witnesses in `KeyCacheClosure`.
 -/
 import Zjson.MemoryBridge.BuilderSourceWalls.Types
 import Zjson.MemoryBridge.BuilderSourceWalls.DomConstructors
@@ -135,16 +135,16 @@ def closedBuilderByteConstructorWalls : List String :=
 theorem closedBuilderByteConstructorWalls_count :
     closedBuilderByteConstructorWalls.length = 3 := by decide
 
-theorem builderInputWalls_nonempty : builderInputWalls.length > 0 := by
+theorem builderInputWalls_count : builderInputWalls.length = 0 := by
   decide
 
-theorem builderInputWalls_count : builderInputWalls.length = 1 := by
+theorem builderInputWalls_eq_nil : builderInputWalls = [] := by
   decide
 
 /-- Exact Z0 source-model features still required by each remaining
 builder/input/parser wall row.  This is the residual feature census reported to
-the parser/source closure lane for the 1 anchored row still in
-`builderInputWalls`, aggregated in exact base order across the per-family
+the parser/source closure lane; no anchored rows remain in `builderInputWalls`,
+so the census is empty, aggregated in exact base order across the per-family
 modules. -/
 def builderInputWallZ0Features : List (String × List String) :=
   builderInputWallZ0FeaturesDomConstructors ++
@@ -157,7 +157,7 @@ theorem builderInputWallZ0Features_cover :
       builderInputWalls.map (fun w => w.symbol) := by decide
 
 theorem builderInputWallZ0Features_count :
-    builderInputWallZ0Features.length = 1 := by decide
+    builderInputWallZ0Features.length = 0 := by decide
 
 /-- The seven fused-builder method rows closed by the source contracts in
 `FusedDomContracts`, `FusedDomEndContracts` and `FusedDomDeinitContracts`. -/
@@ -189,11 +189,19 @@ private def findAnchorLine? (src anchor : String) : Option Nat :=
         if n < w.startLine || w.endLine < n then
           throw (IO.userError
             s!"Builder source wall anchor line out of range: {w.source}:{n} not in [{w.startLine}, {w.endLine}] :: {w.lineAnchor}")
-  IO.println s!"Builder/input source walls: {builderInputWalls.length} rows, all anchors and line ranges present"
+  IO.println s!"Builder/input source walls: {builderInputWalls.length} rows (manifest closed), all anchors and line ranges present"
 
-/-- The narrowed 13-feature residual census for the remaining
-`zigolean_tiny_materialize` row after closing the ABI/call and key-cache
-features. -/
-theorem builderInputWallZ0FeaturesFusedExt_residual : builderInputWallZ0FeaturesFusedExt = [⟨"zigolean_tiny_materialize", ["tiny-materialize-full-wrapper", "tiny-run-full-source-composition", "tiny-value-method-dispatch-composition", "tiny-array-full-method", "tiny-object-full-method", "tiny-string-full-method", "tiny-escaped-string-full-method", "tiny-number-full-method", "tiny-helper-denotation-integration", "tiny-method-to-constructor-composition", "tiny-recursive-item-frame", "tiny-error-unwind-clearError-composition", "tiny-materialize-result-ownership-lifetime"]⟩] := by decide
+/-- The fused-extension residual census is empty after the complete
+tiny-builder closure. -/
+theorem builderInputWallZ0FeaturesFusedExt_eq_nil :
+    builderInputWallZ0FeaturesFusedExt = [] := by decide
+
+/-- The builder `materializeTiny` wall row closed by the complete source
+semantics in `BuilderSourceWalls/TinyRunClosure.lean`. -/
+def closedBuilderTinyMaterializeWalls : List String :=
+  ["zigolean_tiny_materialize"]
+
+theorem closedBuilderTinyMaterializeWalls_count :
+    closedBuilderTinyMaterializeWalls.length = 1 := by decide
 
 end Zjson.MemoryBridge
