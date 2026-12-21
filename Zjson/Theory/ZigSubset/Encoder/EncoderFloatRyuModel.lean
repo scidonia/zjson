@@ -18,6 +18,11 @@ open Zjson.Python.FloatGlue
 
 attribute [local simp] Rat.intCast_natCast Rat.intCast_ofNat
 
+/-- Exact binary64 overflow threshold `(2^55 - 2) * 2^969`, the midpoint
+between the largest finite binary64 and `2^1024`. -/
+def overflowBoundary : ExactRat :=
+  exactBinaryScaled (Int.ofNat (2^55 - 2)) 969
+
 /-! ## Rational bridge and exact-rational arithmetic -/
 
 private def exactRatToRat (a : ExactRat) : Rat :=
@@ -499,7 +504,7 @@ private theorem rp2_two_le_of_pos {d : Int} (h : 0 < d) : 2 ≤ rp2 d := by
       rw [Int.negSucc_eq] at h
       omega
 
-private theorem canonical_nonneg_cases {u : UnpackedFloat}
+theorem canonical_nonneg_cases {u : UnpackedFloat}
     (hcan : CanonicalBinary64 u) (hfin : u.isFinite = true)
     (hnn : unpackedNonneg u) :
     u = .zero .positive ∨
@@ -1090,6 +1095,137 @@ private theorem succ_mul_eq (m : Nat) (u : Rat) :
   rw [Rat.natCast_add, Rat.add_mul]
   simp
 
+private def overflowBoundaryRat : Rat :=
+  ((2^55 - 2 : Nat) : Rat) * rp2 969
+
+private theorem overflowBoundary_toRat :
+    exactRatToRat overflowBoundary = overflowBoundaryRat := by
+  unfold overflowBoundary overflowBoundaryRat
+  rw [exactBinaryScaled_toRat, int_ofNat_cast_rat]
+
+private theorem overflowBoundary_scaled_toRat :
+    exactRatToRat (exactBinaryScaled (Int.ofNat (2^55 - 2)) 969) = overflowBoundaryRat := by
+  unfold overflowBoundaryRat
+  rw [exactBinaryScaled_toRat, int_ofNat_cast_rat]
+
+private theorem two_pow_971_eq_969_mul_four : (2^971 : Nat) = 4 * 2^969 := by
+  rw [show (971 : Nat) = 969 + 2 by decide, Nat.pow_add]
+  rw [show (2 ^ 2 : Nat) = 4 by decide, Nat.mul_comm]
+
+private theorem two_pow_970_eq_969_mul_two : (2^970 : Nat) = 2 * 2^969 := by
+  rw [show (970 : Nat) = 969 + 1 by decide, Nat.pow_add]
+  rw [show (2 ^ 1 : Nat) = 2 by decide, Nat.mul_comm]
+
+private theorem maxValue_nat_add_half_eq_overflow :
+    (2^53 - 1) * 2^971 + 2^970 = (2^55 - 2) * 2^969 := by
+  rw [two_pow_971_eq_969_mul_four, two_pow_970_eq_969_mul_two]
+  rw [← Nat.mul_assoc (2^53 - 1) 4 (2^969), ← Nat.add_mul]
+
+private theorem maxValueRat_add_half_rp2 :
+    maxValueRat + rp2 970 = overflowBoundaryRat := by
+  unfold maxValueRat overflowBoundaryRat
+  have hr971 : rp2 (971 : Int) = ((2^971 : Nat) : Rat) := rp2_natCast_eq 971
+  have hr969 : rp2 (969 : Int) = ((2^969 : Nat) : Rat) := rp2_natCast_eq 969
+  have hhalf : rp2 (970 : Int) = ((2^970 : Nat) : Rat) := rp2_natCast_eq 970
+  have hmax : ((2^53 - 1 : Nat) : Rat) * rp2 971 =
+      (((2^53 - 1) * 2^971 : Nat) : Rat) := by
+    calc ((2^53 - 1 : Nat) : Rat) * rp2 971
+        = ((2^53 - 1 : Nat) : Rat) * ((2^971 : Nat) : Rat) :=
+          congrArg (fun x : Rat => ((2^53 - 1 : Nat) : Rat) * x) hr971
+      _ = (((2^53 - 1) * 2^971 : Nat) : Rat) := (Rat.natCast_mul _ _).symm
+  have hbound : ((2^55 - 2 : Nat) : Rat) * rp2 969 =
+      (((2^55 - 2) * 2^969 : Nat) : Rat) := by
+    calc ((2^55 - 2 : Nat) : Rat) * rp2 969
+        = ((2^55 - 2 : Nat) : Rat) * ((2^969 : Nat) : Rat) :=
+          congrArg (fun x : Rat => ((2^55 - 2 : Nat) : Rat) * x) hr969
+      _ = (((2^55 - 2) * 2^969 : Nat) : Rat) := (Rat.natCast_mul _ _).symm
+  calc ((2^53 - 1 : Nat) : Rat) * rp2 971 + rp2 970
+      = (((2^53 - 1) * 2^971 : Nat) : Rat) + ((2^970 : Nat) : Rat) := by
+        rw [hmax, hhalf]
+    _ = (((2^53 - 1) * 2^971 + 2^970 : Nat) : Rat) :=
+        (Rat.natCast_add _ _).symm
+    _ = (((2^55 - 2) * 2^969 : Nat) : Rat) := by
+        rw [maxValue_nat_add_half_eq_overflow]
+    _ = ((2^55 - 2 : Nat) : Rat) * rp2 969 := hbound.symm
+
+private theorem maxValueRat_lt_overflowBoundaryRat :
+    maxValueRat < overflowBoundaryRat := by
+  rw [← maxValueRat_add_half_rp2]
+  exact rat_lt_add_of_pos (rp2_pos 970)
+
+private theorem overflowBoundaryRat_pos : 0 < overflowBoundaryRat := by
+  exact rat_lt_of_le_of_lt (Rat.le_of_lt maxValueRat_pos)
+    maxValueRat_lt_overflowBoundaryRat
+
+private theorem rp2_1023_lt_maxValueRat : rp2 (1023 : Int) < maxValueRat := by
+  have hpow : rp2 (1023 : Int) = ((2^52 : Nat) : Rat) * rp2 971 := by
+    calc rp2 (1023 : Int)
+        = rp2 (52 + 971) := congrArg rp2 (by omega : (1023 : Int) = 52 + 971)
+      _ = rp2 52 * rp2 971 := rp2_add 52 971
+      _ = ((2^52 : Nat) : Rat) * rp2 971 :=
+          congrArg (fun x : Rat => x * rp2 971) (rp2_natCast_eq 52)
+  rw [hpow]
+  unfold maxValueRat
+  apply Rat.mul_lt_mul_of_pos_right _ (rp2_pos 971)
+  apply Rat.natCast_lt_natCast.mpr
+  decide
+
+private theorem overflowBoundaryRat_lt_rp2_1024 :
+    overflowBoundaryRat < rp2 (1024 : Int) := by
+  unfold overflowBoundaryRat
+  have hr969 : rp2 (969 : Int) = ((2^969 : Nat) : Rat) := rp2_natCast_eq 969
+  have hr971 : rp2 (971 : Int) = ((2^971 : Nat) : Rat) := rp2_natCast_eq 971
+  have hbound : ((2^55 - 2 : Nat) : Rat) * rp2 969 =
+      (((2^55 - 2) * 2^969 : Nat) : Rat) := by
+    calc ((2^55 - 2 : Nat) : Rat) * rp2 969
+        = ((2^55 - 2 : Nat) : Rat) * ((2^969 : Nat) : Rat) :=
+          congrArg (fun x : Rat => ((2^55 - 2 : Nat) : Rat) * x) hr969
+      _ = (((2^55 - 2) * 2^969 : Nat) : Rat) := (Rat.natCast_mul _ _).symm
+  have h1024 : rp2 (1024 : Int) = ((2^53 : Nat) : Rat) * rp2 971 := by
+    calc rp2 (1024 : Int)
+        = rp2 (53 + 971) := congrArg rp2 (by omega : (1024 : Int) = 53 + 971)
+      _ = rp2 53 * rp2 971 := rp2_add 53 971
+      _ = ((2^53 : Nat) : Rat) * rp2 971 :=
+          congrArg (fun x : Rat => x * rp2 971) (rp2_natCast_eq 53)
+  have hright : ((2^53 : Nat) : Rat) * rp2 971 =
+      (((2^53) * 2^971 : Nat) : Rat) := by
+    calc ((2^53 : Nat) : Rat) * rp2 971
+        = ((2^53 : Nat) : Rat) * ((2^971 : Nat) : Rat) :=
+          congrArg (fun x : Rat => ((2^53 : Nat) : Rat) * x) hr971
+      _ = (((2^53) * 2^971 : Nat) : Rat) := (Rat.natCast_mul _ _).symm
+  rw [hbound, h1024, hright]
+  apply Rat.natCast_lt_natCast.mpr
+  rw [two_pow_971_eq_969_mul_four, ← Nat.mul_assoc (2^53) 4 (2^969)]
+  have hsmall : (2^55 - 2 : Nat) < 2^53 * 4 := by
+    have hlt : 2^55 - 2 < 2^55 :=
+      Nat.sub_lt (Nat.two_pow_pos 55) (by decide : 0 < 2)
+    have heq : (2^55 : Nat) = 2^53 * 4 := by
+      rw [show (55 : Nat) = 53 + 2 by decide, Nat.pow_add]
+    rw [← heq]
+    exact hlt
+  exact Nat.mul_lt_mul_of_pos_right hsmall (Nat.two_pow_pos 969)
+
+private theorem overflowBoundaryRat_gt_one : (1 : Rat) < overflowBoundaryRat := by
+  have hmax_ge1 : (1 : Rat) ≤ maxValueRat := by
+    unfold maxValueRat
+    have hM : (1 : Rat) ≤ ((2^53 - 1 : Nat) : Rat) := by
+      rw [← rat_natCast_one]
+      exact Rat.natCast_le_natCast.mpr (by decide : 1 ≤ 2^53 - 1)
+    have hR : (1 : Rat) ≤ rp2 971 := by
+      have h0 : (1 : Rat) = rp2 (0 : Int) := by
+        unfold rp2
+        exact (Rat.zpow_zero (2 : Rat)).symm
+      rw [h0]
+      exact rp2_le_of_le (by omega : (0 : Int) ≤ 971)
+    have h1 : (1 : Rat) ≤ ((2^53 - 1 : Nat) : Rat) * 1 := by
+      rw [Rat.mul_one]
+      exact hM
+    have h2 : ((2^53 - 1 : Nat) : Rat) * 1 ≤
+        ((2^53 - 1 : Nat) : Rat) * rp2 971 :=
+      Rat.mul_le_mul_of_nonneg_left hR Rat.natCast_nonneg
+    exact Rat.le_trans h1 h2
+  exact rat_lt_of_le_of_lt hmax_ge1 maxValueRat_lt_overflowBoundaryRat
+
 private theorem fixed_target_succ {m : Nat} {T : Int}
     (hTlow : -1074 ≤ T) (hmlt : m < 2^53)
     (hfix : Format.targetExponent Format.binary64
@@ -1285,6 +1421,45 @@ private theorem nearestEvenRat_unique {r : Rat} {u v : UnpackedFloat}
     · exact h.symm
     · exact absurd hev hnot
 
+theorem nearestEvenBinary64_unique {a : ExactRat} {u v : Float.Model.UnpackedFloat}
+    (hu : NearestEvenBinary64 a u) (hv : NearestEvenBinary64 a v) : u = v := by
+  by_cases ha : 0 < a.2
+  · exact nearestEvenRat_unique
+      ((nearestEvenBinary64_iff_nearestEvenRat a u ha).mp hu)
+      ((nearestEvenBinary64_iff_nearestEvenRat a v ha).mp hv)
+  · exfalso
+    have ha0 : a.2 = 0 := by omega
+    have hleDist : ∀ p q : UnpackedFloat,
+        exactRatLe (exactRatDist a (exactUnpackedValue p))
+          (exactRatDist a (exactUnpackedValue q)) := by
+      intro p q
+      unfold exactRatLe exactRatDist
+      simp [ha0]
+    have hEvenOne : unpackedEven oneUnpacked := by
+      unfold oneUnpacked unpackedEven
+      decide
+    by_cases hu_one : u = oneUnpacked
+    · let w : UnpackedFloat := .zero .positive
+      have hwc : CanonicalBinary64 w := by
+        change CanonicalBinary64 (.zero .positive)
+        exact trivial
+      have hwf : w.isFinite = true := rfl
+      have hwn : unpackedNonneg w := trivial
+      have hclose := hu.2.2.2.2 w hwc hwf hwn (hleDist w u)
+      rcases hclose with h | ⟨_, hnot⟩
+      · have hne : oneUnpacked ≠ w := by
+          intro heq
+          unfold w oneUnpacked at heq
+          cases heq
+        exact hne (by rw [hu_one] at h; exact h)
+      · have hEvenW : unpackedEven w := trivial
+        exact hnot hEvenW
+    · have hclose := hu.2.2.2.2 oneUnpacked oneUnpacked_canonical
+        (by rfl : oneUnpacked.isFinite = true) trivial (hleDist oneUnpacked u)
+      rcases hclose with h | ⟨_, hnot⟩
+      · exact hu_one h
+      · exact hnot hEvenOne
+
 private theorem rat_dist_le_of_le_lower {r q x : Rat} (hxq : x ≤ q) (hqr : q ≤ r) :
     (r - q).abs ≤ (r - x).abs := by
   have h1 : 0 ≤ r - q := (Rat.le_iff_sub_nonneg q r).mp hqr
@@ -1338,7 +1513,7 @@ private theorem nearestEven_of_grid_bracket {m m' : Nat} {T : Int} {r : Rat}
     (hfix : Format.targetExponent Format.binary64
       (Float.Model.totalExponent m T) = T)
     (hm'le : m' = m ∨ m' = m + 1)
-    (hrmax : r ≤ maxValueRat)
+    (hlt : r < overflowBoundaryRat)
     (hbr :
       (m' = m ∧ (m : Rat) * rp2 T ≤ r ∧
         r ≤ (m : Rat) * rp2 T + rp2 (T - 1) ∧
@@ -1376,10 +1551,15 @@ private theorem nearestEven_of_grid_bracket {m m' : Nat} {T : Int} {r : Rat}
             rw [hT971, hm_eq]
             unfold maxValueRat
             rfl
-          have hq_lt_r : (m : Rat) * rp2 T < r :=
-            rat_lt_of_lt_of_le (rat_lt_add_of_pos hhalf_pos) hU.2.1
-          rw [hqmax] at hq_lt_r
-          exact (Rat.not_le.mpr hq_lt_r) hrmax
+          have hhalf_eq : rp2 (T - 1) = rp2 970 := by
+            have hsub : T - 1 = (970 : Int) := by omega
+            rw [hsub]
+          have hqhalf : (m : Rat) * rp2 T + rp2 (T - 1) = overflowBoundaryRat := by
+            rw [hhalf_eq, hqmax, maxValueRat_add_half_rp2]
+          have hboundary_le_r : overflowBoundaryRat ≤ r := by
+            rw [← hqhalf]
+            exact hU.2.1
+          exact (Rat.not_le.mpr hlt) hboundary_le_r
   have hcAll := roundedCanonical_canonical hTlow hTle hm'le53 hfixM' hover
   rcases hcAll with ⟨hcCanon, hcFin, hcNonneg⟩
   have hcVal : unpackedRat (roundedCanonical m' T) = (m' : Rat) * rp2 T :=
@@ -1931,7 +2111,7 @@ private theorem roundedCanonical_nearestEven {em : ExtendedMantissa} {T : Int} {
     (hmlt : em.mantissa < 2^53)
     (hfix : Format.targetExponent Format.binary64
       (Float.Model.totalExponent em.mantissa T) = T)
-    (hAcc : AccRep em T r) (hrmax : r ≤ maxValueRat) :
+    (hAcc : AccRep em T r) (hlt : r < overflowBoundaryRat) :
     NearestEvenRat r (roundedCanonical em.roundedMantissa T) := by
   cases em with
   | mk m rb sb =>
@@ -1942,7 +2122,7 @@ private theorem roundedCanonical_nearestEven {em : ExtendedMantissa} {T : Int} {
             simp [AccRep, accRepWith] at hAcc
             change NearestEvenRat r (roundedCanonical m T)
             apply nearestEven_of_grid_bracket (m' := m) hTlow hTle hmlt hfix
-              (Or.inl rfl) hrmax
+              (Or.inl rfl) hlt
             left
             refine ⟨rfl, ?_, ?_, ?_⟩
             · rw [hAcc]
@@ -1959,7 +2139,7 @@ private theorem roundedCanonical_nearestEven {em : ExtendedMantissa} {T : Int} {
             simp [AccRep, accRepWith] at hAcc
             change NearestEvenRat r (roundedCanonical m T)
             apply nearestEven_of_grid_bracket (m' := m) hTlow hTle hmlt hfix
-              (Or.inl rfl) hrmax
+              (Or.inl rfl) hlt
             left
             refine ⟨rfl, Rat.le_of_lt hAcc.1, Rat.le_of_lt hAcc.2, ?_⟩
             intro ht
@@ -1978,7 +2158,7 @@ private theorem roundedCanonical_nearestEven {em : ExtendedMantissa} {T : Int} {
                 (ExtendedMantissa.mk m true false).roundedMantissa T)
               rw [hM]
               apply nearestEven_of_grid_bracket (m' := m) hTlow hTle hmlt hfix
-                (Or.inl rfl) hrmax
+                (Or.inl rfl) hlt
               left
               refine ⟨rfl, ?_, ?_, ?_⟩
               · rw [hAcc]
@@ -1994,7 +2174,7 @@ private theorem roundedCanonical_nearestEven {em : ExtendedMantissa} {T : Int} {
                 (ExtendedMantissa.mk m true false).roundedMantissa T)
               rw [hM]
               apply nearestEven_of_grid_bracket (m' := m + 1) hTlow hTle hmlt hfix
-                (Or.inr rfl) hrmax
+                (Or.inr rfl) hlt
               right
               refine ⟨rfl, ?_, ?_, ?_⟩
               · rw [hAcc]
@@ -2009,7 +2189,7 @@ private theorem roundedCanonical_nearestEven {em : ExtendedMantissa} {T : Int} {
             simp [AccRep, accRepWith] at hAcc
             change NearestEvenRat r (roundedCanonical (m + 1) T)
             apply nearestEven_of_grid_bracket (m' := m + 1) hTlow hTle hmlt hfix
-              (Or.inr rfl) hrmax
+              (Or.inr rfl) hlt
             right
             refine ⟨rfl, Rat.le_of_lt hAcc.1, hAcc.2, ?_⟩
             intro ht
@@ -2355,7 +2535,7 @@ private theorem divCore_target_le {m d : Nat} (hm : 0 < m) (hd : 0 < d) :
       · rw [int_max_eq_left hle]
         omega
 
-private theorem pack_inj_of_canonical {u v : UnpackedFloat}
+theorem pack_inj_of_canonical {u v : Float.Model.UnpackedFloat}
     (hu : CanonicalBinary64 u) (hv : CanonicalBinary64 v)
     (h : Float.Model.pack u = Float.Model.pack v) : u = v := by
   have hun := congrArg Float.Model.unpack h
@@ -2450,7 +2630,7 @@ private theorem targetExponent_le_971_of_accRep {q0 : Nat} {E0 : Int}
     {acc : Accuracy} {r : Rat}
     (hE0le : E0 ≤ 0) (hAcc : AccRep
       (ExtendedMantissa.ofMantissaAndAccuracy q0 acc) E0 r)
-    (hrmax : r ≤ maxValueRat) :
+    (hlt : r < overflowBoundaryRat) :
     Format.targetExponent Format.binary64
       (Float.Model.totalExponent q0 E0) ≤ 971 := by
   have hge := accRep_ge hAcc
@@ -2479,25 +2659,434 @@ private theorem targetExponent_le_971_of_accRep {q0 : Nat} {E0 : Int}
           refine Rat.le_trans hmono ?_
           rw [rp2_add]
           exact Rat.le_trans hprod_le hge
-        have hle := Rat.le_trans hchain hrmax
-        exact (Rat.not_le.mpr rp2_1024_gt_maxValueRat) hle
+        have hrlt : r < rp2 (1024 : Int) :=
+          rat_lt_of_lt_of_le hlt (Rat.le_of_lt overflowBoundaryRat_lt_rp2_1024)
+        exact (Rat.not_le.mpr hrlt) hchain
     rw [targetExponent_def_max]
     unfold Float.Model.totalExponent
     by_cases hle : ((q0.log2 : Int) + 1 + E0 - ((53 : Nat) : Int) ≤ -1074)
     · rw [int_max_eq_right hle]; omega
     · rw [int_max_eq_left hle]; omega
 
-theorem floatModelOfScientificInterval_proved :
-    FloatModelOfScientificInterval := by
-  intro m e hm hbound u hcan hfin
+private theorem accRep_lt_rp2_of_mantissa_zero {em : ExtendedMantissa} {E : Int} {r : Rat}
+    (hAcc : AccRep em E r) (hm0 : em.mantissa = 0) : r < rp2 E := by
+  cases em with
+  | mk m rb sb =>
+    have hm : m = 0 := hm0
+    subst m
+    cases rb with
+    | false =>
+      cases sb
+      · simp [AccRep, accRepWith] at hAcc
+        rw [hAcc]
+        simpa using rp2_pos E
+      · simp [AccRep, accRepWith] at hAcc
+        have hlt : r < rp2 (E - 1) := by simpa [Rat.zero_add] using hAcc.2
+        exact rat_lt_of_lt_of_le hlt
+          (Rat.le_of_lt (rp2_lt_of_lt (by omega : E - 1 < E)))
+    | true =>
+      cases sb
+      · simp [AccRep, accRepWith] at hAcc
+        have hhalf_lt : rp2 (E - 1) < rp2 E := rp2_lt_of_lt (by omega)
+        rw [hAcc]
+        simpa [Rat.zero_add] using hhalf_lt
+      · simp [AccRep, accRepWith] at hAcc
+        have hlt : r < rp2 E := by simpa [Rat.zero_add] using hAcc.2
+        exact hlt
+
+private theorem roundedMantissa_eq_zero_mantissa {em : ExtendedMantissa}
+    (h : em.roundedMantissa = 0) : em.mantissa = 0 := by
+  cases em with
+  | mk m rb sb =>
+    change m = 0
+    cases rb with
+    | false =>
+      cases sb
+      · simp [ExtendedMantissa.roundedMantissa, ExtendedMantissa.accuracy,
+          Accuracy.roundToNearestEven] at h
+        exact h
+      · simp [ExtendedMantissa.roundedMantissa, ExtendedMantissa.accuracy,
+          Accuracy.roundToNearestEven] at h
+        exact h
+    | true =>
+      cases sb
+      · simp [ExtendedMantissa.roundedMantissa, ExtendedMantissa.accuracy,
+          Accuracy.roundToNearestEven] at h
+        rcases Nat.mod_two_eq_zero_or_one m with hm2 | hm2 <;>
+          rw [hm2] at h <;> omega
+      · simp [ExtendedMantissa.roundedMantissa, ExtendedMantissa.accuracy,
+          Accuracy.roundToNearestEven] at h <;> omega
+
+private theorem accRep_lt_one_of_mantissa_zero_fixed {em : ExtendedMantissa} {T : Int} {r : Rat}
+    (hfix : Format.targetExponent Format.binary64
+      (Float.Model.totalExponent em.mantissa T) = T)
+    (hAcc : AccRep em T r) (hm0 : em.mantissa = 0) : r < (1 : Rat) := by
+  have hfix0 : Format.targetExponent Format.binary64
+      (Float.Model.totalExponent 0 T) = T := by
+    rw [hm0] at hfix
+    exact hfix
+  have hT : T = -1074 := fixed_target_zero hfix0
+  have hlt := accRep_lt_rp2_of_mantissa_zero hAcc hm0
+  have hle : rp2 T ≤ rp2 (0 : Int) := rp2_le_of_le (by omega)
+  have h0 : rp2 (0 : Int) = (1 : Rat) := by
+    unfold rp2
+    exact Rat.zpow_zero (2 : Rat)
+  rw [h0] at hle
+  exact rat_lt_of_lt_of_le hlt hle
+
+private theorem nat_le_pred_of_add_mod_two_lt {m : Nat}
+    (h : m + m % 2 < 2^53) : m ≤ 2^53 - 2 := by
+  rcases Nat.mod_two_eq_zero_or_one m with hm | hm <;> rw [hm] at h <;> omega
+
+private theorem accRep_lt_overflow_of_T_le_970 {em : ExtendedMantissa} {T : Int} {r : Rat}
+    (hAcc : AccRep em T r) (hmlt : em.mantissa < 2^53) (hTle : T ≤ 970) :
+    r < overflowBoundaryRat := by
+  have hltBound : rp2 (1023 : Int) < overflowBoundaryRat :=
+    rat_lt_of_lt_of_le rp2_1023_lt_maxValueRat
+      (Rat.le_of_lt maxValueRat_lt_overflowBoundaryRat)
+  have hpow1023 : ((2^53 : Nat) : Rat) * rp2 970 = rp2 (1023 : Int) := by
+    calc ((2^53 : Nat) : Rat) * rp2 970
+        = rp2 53 * rp2 970 :=
+          congrArg (fun x : Rat => x * rp2 970) (rp2_natCast_eq 53).symm
+      _ = rp2 (53 + 970) := (rp2_add 53 970).symm
+      _ = rp2 (1023 : Int) := congrArg rp2 (by omega : (53 : Int) + 970 = 1023)
+  have hmle : em.mantissa ≤ 2^53 - 1 := by omega
+  have hqle : (em.mantissa : Rat) * rp2 T ≤
+      ((2^53 - 1 : Nat) : Rat) * rp2 970 := by
+    have h1 : (em.mantissa : Rat) ≤ ((2^53 - 1 : Nat) : Rat) :=
+      Rat.natCast_le_natCast.mpr hmle
+    have hm1 := Rat.mul_le_mul_of_nonneg_right h1 (Rat.le_of_lt (rp2_pos T))
+    have h2 : rp2 T ≤ rp2 970 := rp2_le_of_le hTle
+    have hm2 : ((2^53 - 1 : Nat) : Rat) * rp2 T ≤
+        ((2^53 - 1 : Nat) : Rat) * rp2 970 :=
+      Rat.mul_le_mul_of_nonneg_left h2
+        (Rat.natCast_nonneg : (0 : Rat) ≤ ((2^53 - 1 : Nat) : Rat))
+    exact Rat.le_trans hm1 hm2
+  have hm1le : em.mantissa + 1 ≤ 2^53 := by omega
+  have hule : ((em.mantissa + 1 : Nat) : Rat) * rp2 T ≤ rp2 (1023 : Int) := by
+    have h1 : ((em.mantissa + 1 : Nat) : Rat) ≤ ((2^53 : Nat) : Rat) :=
+      Rat.natCast_le_natCast.mpr hm1le
+    have hm1 := Rat.mul_le_mul_of_nonneg_right h1 (Rat.le_of_lt (rp2_pos T))
+    have h2 : rp2 T ≤ rp2 970 := rp2_le_of_le hTle
+    have hm2 : ((2^53 : Nat) : Rat) * rp2 T ≤ ((2^53 : Nat) : Rat) * rp2 970 :=
+      Rat.mul_le_mul_of_nonneg_left h2
+        (Rat.natCast_nonneg : (0 : Rat) ≤ ((2^53 : Nat) : Rat))
+    rw [hpow1023] at hm2
+    exact Rat.le_trans hm1 hm2
+  have hmid : ((2^53 - 1 : Nat) : Rat) * rp2 970 ≤ rp2 (1023 : Int) := by
+    rw [← hpow1023]
+    exact Rat.mul_le_mul_of_nonneg_right
+      (Rat.natCast_le_natCast.mpr (Nat.sub_le (2^53) 1)) (Rat.le_of_lt (rp2_pos 970))
+  cases em with
+  | mk m rb sb =>
+    cases rb with
+    | false =>
+      cases sb
+      · simp [AccRep, accRepWith] at hAcc
+        rw [hAcc]
+        exact rat_lt_of_le_of_lt (Rat.le_trans hqle hmid) hltBound
+      · simp [AccRep, accRepWith] at hAcc
+        have hhalf : rp2 (T - 1) < rp2 T := rp2_lt_of_lt (by omega)
+        have hrit : r < ((m + 1 : Nat) : Rat) * rp2 T := by
+          rw [succ_mul_eq m (rp2 T)]
+          apply rat_lt_of_lt_of_le hAcc.2
+          have h2 := (Rat.add_lt_add_left (c := (m : Rat) * rp2 T)
+            (a := rp2 (T - 1)) (b := rp2 T)).mpr hhalf
+          exact Rat.le_of_lt h2
+        exact rat_lt_of_lt_of_le hrit
+          (Rat.le_trans hule (Rat.le_of_lt hltBound))
+    | true =>
+      cases sb
+      · simp [AccRep, accRepWith] at hAcc
+        have hhalf_le : rp2 (T - 1) ≤ rp2 T :=
+          Rat.le_of_lt (rp2_lt_of_lt (by omega))
+        have hupper : (m : Rat) * rp2 T + rp2 (T - 1) ≤
+            ((m + 1 : Nat) : Rat) * rp2 T := by
+          have h := (Rat.add_le_add_left (c := (m : Rat) * rp2 T)
+            (a := rp2 (T - 1)) (b := rp2 T)).mpr hhalf_le
+          rwa [← succ_mul_eq m (rp2 T)] at h
+        rw [hAcc]
+        exact rat_lt_of_le_of_lt (Rat.le_trans hupper hule) hltBound
+      · simp [AccRep, accRepWith] at hAcc
+        have hru : r < ((m + 1 : Nat) : Rat) * rp2 T := by
+          have h := hAcc.2
+          rw [succ_mul_eq m (rp2 T)]
+          exact h
+        exact rat_lt_of_lt_of_le hru
+          (Rat.le_trans hule (Rat.le_of_lt hltBound))
+
+private theorem accRep_lt_overflow_of_roundedMantissa_lt_top
+    {em : ExtendedMantissa} {T : Int} {r : Rat}
+    (hAcc : AccRep em T r) (hmlt : em.mantissa < 2^53)
+    (hTle : T ≤ 971) (hMlt : em.roundedMantissa < 2^53) :
+    r < overflowBoundaryRat := by
+  by_cases hT970 : T ≤ 970
+  · exact accRep_lt_overflow_of_T_le_970 hAcc hmlt hT970
+  · have hT : T = 971 := by omega
+    subst T
+    have hltBound := maxValueRat_lt_overflowBoundaryRat
+    cases em with
+    | mk m rb sb =>
+      have hmlt' : m < 2^53 := hmlt
+      have hmle : m ≤ 2^53 - 1 := by omega
+      have hqle : (m : Rat) * rp2 971 ≤ maxValueRat := by
+        unfold maxValueRat
+        exact Rat.mul_le_mul_of_nonneg_right
+          (Rat.natCast_le_natCast.mpr hmle) (Rat.le_of_lt (rp2_pos 971))
+      cases rb with
+      | false =>
+        cases sb
+        · simp [AccRep, accRepWith] at hAcc
+          rw [hAcc]
+          exact rat_lt_of_le_of_lt hqle hltBound
+        · simp [AccRep, accRepWith] at hAcc
+          have hrt : r < (m : Rat) * rp2 971 + rp2 970 := by
+            simpa using hAcc.2
+          have hle0 : (m : Rat) * rp2 971 + rp2 970 ≤
+              maxValueRat + rp2 970 :=
+            (Rat.add_le_add_right (c := rp2 970)).mpr hqle
+          have hle1 : (m : Rat) * rp2 971 + rp2 970 ≤ overflowBoundaryRat := by
+            rw [← maxValueRat_add_half_rp2]
+            exact hle0
+          exact rat_lt_of_lt_of_le hrt hle1
+      | true =>
+        cases sb
+        · simp [AccRep, accRepWith] at hAcc
+          have hAcc' : r = (m : Rat) * rp2 971 + rp2 970 := by
+            simpa using hAcc
+          have hMdef : (ExtendedMantissa.mk m true false).roundedMantissa =
+              m + m % 2 := by
+            simp [ExtendedMantissa.roundedMantissa, ExtendedMantissa.accuracy,
+              Accuracy.roundToNearestEven]
+          have hMlt' : m + m % 2 < 2^53 := by
+            simpa [hMdef] using hMlt
+          have hmle2 : m ≤ 2^53 - 2 := nat_le_pred_of_add_mod_two_lt hMlt'
+          have hqle2 : (m : Rat) * rp2 971 ≤
+              ((2^53 - 2 : Nat) : Rat) * rp2 971 :=
+            Rat.mul_le_mul_of_nonneg_right
+              (Rat.natCast_le_natCast.mpr hmle2) (Rat.le_of_lt (rp2_pos 971))
+          have hrmid : (m : Rat) * rp2 971 + rp2 970 ≤
+              ((2^53 - 2 : Nat) : Rat) * rp2 971 + rp2 970 :=
+            (Rat.add_le_add_right (c := rp2 970)).mpr hqle2
+          have hstrict :
+              ((2^53 - 2 : Nat) : Rat) * rp2 971 + rp2 970 <
+                overflowBoundaryRat := by
+            rw [← maxValueRat_add_half_rp2]
+            apply (Rat.add_lt_add_right (c := rp2 970)).mpr
+            unfold maxValueRat
+            apply Rat.mul_lt_mul_of_pos_right _ (rp2_pos 971)
+            apply Rat.natCast_lt_natCast.mpr
+            decide
+          rw [hAcc']
+          exact rat_lt_of_le_of_lt hrmid hstrict
+        · simp [AccRep, accRepWith] at hAcc
+          have hMdef : (ExtendedMantissa.mk m true true).roundedMantissa =
+              m + 1 := by
+            simp [ExtendedMantissa.roundedMantissa, ExtendedMantissa.accuracy,
+              Accuracy.roundToNearestEven]
+          have hMlt' : m + 1 < 2^53 := by
+            simpa [hMdef] using hMlt
+          have hmle1 : m + 1 ≤ 2^53 - 1 := by omega
+          have hltq : r < ((m + 1 : Nat) : Rat) * rp2 971 := by
+            rw [succ_mul_eq m (rp2 971)]
+            exact hAcc.2
+          have hqleM : ((m + 1 : Nat) : Rat) * rp2 971 ≤ maxValueRat := by
+            unfold maxValueRat
+            exact Rat.mul_le_mul_of_nonneg_right
+              (Rat.natCast_le_natCast.mpr hmle1) (Rat.le_of_lt (rp2_pos 971))
+          exact rat_lt_of_lt_of_le hltq
+            (Rat.le_trans hqleM (Rat.le_of_lt hltBound))
+
+private theorem unpacked_pack_finite_eq_packedInfinity (s : Sign) (m : Nat) (e : Int)
+    (hm : 0 < m) (hge : 972 ≤ e) :
+    UnpackedFloat.pack Format.binary64 (.finite s m e hm) =
+      UnpackedFloat.packedInfinity Format.binary64 s := by
+  unfold UnpackedFloat.pack
+  simp only [Format.binary64, Format.mantissaBits, Format.exponentBits,
+    Format.exponentBias, Format.mantissaBitsWithoutImplicit]
+  have hbias : 2 ^ (11 - 1) - 1 = 1023 := by decide
+  have hp2048 : 2 ^ 11 = 2048 := by decide
+  simp only [hbias, hp2048]
+  have hcond : 2048 ≤ (e + ↑(1023 : Nat) + ↑(52 : Nat)).toNat + 1 := by
+    have hnon : 0 ≤ e + ↑(1023 : Nat) + ↑(52 : Nat) := by omega
+    have hto : (((e + ↑(1023 : Nat) + ↑(52 : Nat)).toNat) : Int) =
+        e + ↑(1023 : Nat) + ↑(52 : Nat) := Int.toNat_of_nonneg hnon
+    have hle_int : (2048 : Int) ≤
+        (((e + ↑(1023 : Nat) + ↑(52 : Nat)).toNat) : Int) + 1 := by
+      rw [hto]
+      omega
+    exact Int.ofNat_le.mp (by simpa [Int.natCast_add] using hle_int)
+  simp only [hcond, if_true] <;> rfl
+
+private theorem model_pack_finite_eq_inf_of_exp_ge (m : Nat) (e : Int) (hm : 0 < m)
+    (hge : 972 ≤ e) :
+    Float.Model.pack (.finite .positive m e hm) = Float.Model.inf := by
+  have hp := unpacked_pack_finite_eq_packedInfinity .positive m e hm hge
+  have hun : (Float.Model.pack (.finite .positive m e hm)).unpack =
+      .infinity .positive := by
+    rw [model_unpack_pack_apply, hp]
+    exact unpack_packedInfinity .positive
+  calc Float.Model.pack (.finite .positive m e hm)
+      = Float.Model.pack (Float.Model.pack (.finite .positive m e hm)).unpack :=
+        (model_pack_unpack _).symm
+    _ = Float.Model.pack (.infinity .positive) := by rw [hun]
+    _ = Float.Model.inf := rfl
+
+private theorem pack_roundedCanonical_top_eq_inf {T : Int} (hT : 971 ≤ T) :
+    Float.Model.pack (roundedCanonical (2^53) T) = Float.Model.inf := by
+  have hT' : 972 ≤ T + 1 := by omega
+  have hres : roundedCanonical (2^53) T =
+      .finite .positive (2^52) (T + 1) (by decide) := by
+    unfold roundedCanonical
+    have h0 : ¬ ((2^53 : Nat) = 0) := by decide
+    have h2 : ((2^53 : Nat) = 2^53) := rfl
+    simp only [dif_neg h0, dif_pos h2] <;> rfl
+  rw [hres]
+  exact model_pack_finite_eq_inf_of_exp_ge (2^52) (T + 1) (by decide) hT'
+
+private theorem pack_roundedCanonical_mid_eq_inf {M : Nat} {T : Int}
+    (hMpos : 0 < M) (hMlt : M < 2^53) (hT : 972 ≤ T) :
+    Float.Model.pack (roundedCanonical M T) = Float.Model.inf := by
+  have hres : roundedCanonical M T = .finite .positive M T hMpos := by
+    unfold roundedCanonical
+    have h0 : ¬ (M = 0) := by omega
+    have h2 : ¬ (M = 2^53) := by omega
+    simp only [dif_neg h0, dif_neg h2] <;> rfl
+  rw [hres]
+  exact model_pack_finite_eq_inf_of_exp_ge M T hMpos hT
+
+private theorem roundWithAccuracy_pack_eq_inf_of_ge_overflow
+    (q0 : Nat) (E0 : Int) (acc : Accuracy) (r : Rat)
+    (hAcc : AccRep (ExtendedMantissa.ofMantissaAndAccuracy q0 acc) E0 r)
+    (hup : E0 ≤ Format.targetExponent Format.binary64
+      (Float.Model.totalExponent q0 E0))
+    (hge : overflowBoundaryRat ≤ r) :
+    Float.Model.pack
+      (UnpackedFloat.roundWithAccuracy Format.binary64 .positive q0 E0 acc)
+      = Float.Model.inf := by
+  let T : Int := Format.targetExponent Format.binary64
+    (Float.Model.totalExponent q0 E0)
+  let em1 : ExtendedMantissa :=
+    (UnpackedFloat.shiftToTargetExponent Format.binary64 q0 E0 acc).1
+  let M : Nat := em1.roundedMantissa
+  have htargetAcc := shiftToTargetExponent_accRep q0 E0 acc r hAcc hup
+  have hAcc1 : AccRep em1 T r := htargetAcc.1
+  have hmant : em1.mantissa = q0 / 2 ^ ((T - E0).toNat) :=
+    shiftToTargetExponent_mantissa_eq q0 E0 acc
+  have hsf := shifted_target_facts q0 E0 T rfl hup
+  have hm1lt : em1.mantissa < 2^53 := by
+    rw [hmant]
+    exact hsf.1
+  have hfix1 : Format.targetExponent Format.binary64
+      (Float.Model.totalExponent em1.mantissa T) = T := by
+    rw [hmant]
+    exact hsf.2
+  have hMcases : M = em1.mantissa ∨ M = em1.mantissa + 1 :=
+    roundedMantissa_eq_self_or_succ em1
+  have hMle : M ≤ 2^53 := by
+    rcases hMcases with hMcase | hMcase <;> omega
+  have hres : UnpackedFloat.roundWithAccuracy Format.binary64 .positive q0 E0 acc
+      = roundedCanonical M T :=
+    roundWithAccuracy_eq_roundedCanonical q0 E0 acc r hAcc hup
+  rw [hres]
+  by_cases hM0 : M = 0
+  · exfalso
+    have hm0' : em1.mantissa = 0 :=
+      roundedMantissa_eq_zero_mantissa (by
+        change M = 0
+        exact hM0)
+    have hlt1 := accRep_lt_one_of_mantissa_zero_fixed hfix1 hAcc1 hm0'
+    have hboundary_lt_one : overflowBoundaryRat < (1 : Rat) :=
+      rat_lt_of_le_of_lt hge hlt1
+    have hltlt : overflowBoundaryRat < overflowBoundaryRat :=
+      rat_lt_of_le_of_lt (Rat.le_of_lt hboundary_lt_one)
+        overflowBoundaryRat_gt_one
+    exact Rat.lt_irrefl hltlt
+  · by_cases hMtop : M = 2^53
+    · have hTge : 971 ≤ T := by
+        by_cases hTge' : 971 ≤ T
+        · exact hTge'
+        · exfalso
+          have hTle : T ≤ 970 := by omega
+          have hlt := accRep_lt_overflow_of_T_le_970 hAcc1 hm1lt hTle
+          exact (Rat.not_le.mpr hlt) hge
+      rw [hMtop]
+      exact pack_roundedCanonical_top_eq_inf hTge
+    · have hMlt : M < 2^53 := by omega
+      have hMpos : 0 < M := Nat.pos_of_ne_zero hM0
+      have hMlt' : em1.roundedMantissa < 2^53 := by
+        change M < 2^53
+        exact hMlt
+      have hTge : 972 ≤ T := by
+        by_cases hTge' : 972 ≤ T
+        · exact hTge'
+        · exfalso
+          have hTle : T ≤ 971 := by omega
+          have hlt := accRep_lt_overflow_of_roundedMantissa_lt_top
+            hAcc1 hm1lt hTle hMlt'
+          exact (Rat.not_le.mpr hlt) hge
+      exact pack_roundedCanonical_mid_eq_inf hMpos hMlt hTge
+
+private theorem exactDecimalValue_lt_rp2_neg1075_of_guard
+    (m : Nat) (e : Int)
+    (hg2 : e < -((2048 : Int) + (m.log2 : Int))) :
+    exactRatToRat (exactDecimalValue m e) < rp2 (-1075) := by
+  have hrRat : exactRatToRat (exactDecimalValue m e) =
+      (m : Rat) * (10 : Rat) ^ e := exactDecimalValue_toRat m e
+  have hmL0 : (0 : Int) ≤ (m.log2 : Int) := Int.natCast_nonneg _
+  have he_lt0 : e < 0 := by omega
+  let k : Nat := (-e).toNat
+  have hkInt : (k : Int) = -e := by
+    dsimp [k]
+    exact Int.toNat_of_nonneg (by omega)
+  have hk_ge_int : ((m.log2 : Nat) : Int) + 2049 ≤ (k : Int) := by
+    omega
+  have hk_ge : m.log2 + 2049 ≤ k := by
+    exact Int.ofNat_le.mp (by simpa [Int.natCast_add] using hk_ge_int)
+  have hNatIneq : m * 2^1075 < 10^k := by
+    have hm_lt : m < 2 ^ (m.log2 + 1) := Nat.lt_log2_self (n := m)
+    have h1 : m * 2^1075 < 2 ^ (m.log2 + 1) * 2^1075 :=
+      Nat.mul_lt_mul_of_pos_right hm_lt (Nat.two_pow_pos 1075)
+    have h2 : 2 ^ (m.log2 + 1) * 2^1075 = 2 ^ (m.log2 + 1076) := by
+      rw [← Nat.pow_add]
+    have h3 : 2 ^ (m.log2 + 1076) < 2 ^ (m.log2 + 2049) :=
+      Nat.pow_lt_pow_right (by decide : 1 < 2) (by omega)
+    have h4 : 2 ^ (m.log2 + 2049) ≤ 2 ^ k :=
+      Nat.pow_le_pow_right (n := 2) (by decide : 0 < 2) hk_ge
+    have h5 : 2 ^ k ≤ 10 ^ k :=
+      Nat.pow_le_pow_left (by decide : 2 ≤ 10) k
+    rw [h2] at h1
+    exact Nat.lt_of_lt_of_le h1
+      (Nat.le_trans (Nat.le_of_lt h3) (Nat.le_trans h4 h5))
+  have hek : e = -((k : Nat) : Int) := by omega
+  have hrdiv : exactRatToRat (exactDecimalValue m e) =
+      (m : Rat) / ((10 ^ k : Nat) : Rat) := by
+    rw [hrRat, hek, Rat.zpow_neg, Rat.zpow_natCast, rat_pow_ten_nat k, Rat.div_def] <;> rfl
+  have hrp : rp2 (-1075) = (1 : Rat) / ((2 ^ 1075 : Nat) : Rat) := by
+    unfold rp2
+    rw [show (-1075 : Int) = -((1075 : Nat) : Int) by omega,
+      Rat.zpow_neg, Rat.zpow_natCast, rat_pow_two_nat 1075, Rat.div_def, Rat.one_mul] <;> rfl
+  rw [hrdiv, hrp]
+  apply (rat_div_lt_div_iff
+    (Rat.natCast_pos.mpr (Nat.pow_pos (by decide : 0 < 10)))
+    (Rat.natCast_pos.mpr (Nat.two_pow_pos 1075))).mpr
+  have h := Rat.natCast_lt_natCast.mpr hNatIneq
+  rw [Rat.natCast_mul] at h
+  simpa [Rat.one_mul] using h
+
+theorem floatModelOfScientificInterval_lt_overflowBoundary
+    (m : Nat) (e : Int) (hm : 0 < m)
+    (hlt : exactRatLt (exactDecimalValue m e) overflowBoundary) :
+    ∀ u : Float.Model.UnpackedFloat,
+      Zjson.Python.FloatGlue.CanonicalBinary64 u → u.isFinite = true →
+      (Float.Model.pack u = Float.Model.ofScientific m e ↔
+        NearestEvenBinary64 (exactDecimalValue m e) u) := by
+  intro u hcan hfin
   have hm0 : ¬ (m = 0) := by omega
-  have hboundRat : exactRatToRat (exactDecimalValue m e) ≤ maxValueRat := by
-    have h := (exactRatLe_iff_toRat_le (exactDecimalValue_den_pos m e)
-      (exactBinaryScaled_den_pos ((2^53 - 1 : Nat) : Int) 971)).mp hbound
-    have hEq : exactRatToRat
-        (exactBinaryScaled ((2^53 - 1 : Nat) : Int) 971) = maxValueRat := by
-      simpa [maxValueExact] using maxValueExact_toRat
-    rwa [hEq] at h
+  have hltRat : exactRatToRat (exactDecimalValue m e) < overflowBoundaryRat := by
+    have h := (exactRatLt_iff_toRat_lt (exactDecimalValue_den_pos m e)
+      (exactBinaryScaled_den_pos (Int.ofNat (2^55 - 2)) 969)).mp hlt
+    rwa [overflowBoundary_scaled_toRat] at h
   have hrRat : exactRatToRat (exactDecimalValue m e) =
       (m : Rat) * (10 : Rat) ^ e := exactDecimalValue_toRat m e
   have hrpos : 0 < exactRatToRat (exactDecimalValue m e) := by
@@ -2534,10 +3123,12 @@ theorem floatModelOfScientificInterval_proved :
     have hlow : rp2 (e.toNat : Int) ≤ exactRatToRat (exactDecimalValue m e) := by
       rw [hrRat]
       exact Rat.le_trans h10ge2 (by simpa using hmul)
-    have hgt : maxValueRat < exactRatToRat (exactDecimalValue m e) :=
-      rat_lt_of_lt_of_le
-        (maxValueRat_lt_rp2_pow (k := e.toNat) (by omega : 1024 < e.toNat)) hlow
-    exact (Rat.not_le.mpr hgt) hboundRat
+    have hgt2 : overflowBoundaryRat < rp2 (e.toNat : Int) :=
+      rat_lt_of_lt_of_le overflowBoundaryRat_lt_rp2_1024
+        (rp2_le_of_le (by omega : (1024 : Int) ≤ (e.toNat : Int)))
+    have hgt : overflowBoundaryRat < exactRatToRat (exactDecimalValue m e) :=
+      rat_lt_of_lt_of_le hgt2 hlow
+    exact (Rat.not_le.mpr hgt) (Rat.le_of_lt hltRat)
   have hNE0 : NearestEvenRat (exactRatToRat (exactDecimalValue m e)) u0 := by
     by_cases hg2 : e < -((2 : Int) ^ Format.binary64.exponentBits +
         (m.log2 : Int))
@@ -2547,47 +3138,7 @@ theorem floatModelOfScientificInterval_proved :
         rw [dif_neg hm0, if_neg hg1false, if_pos hg2]
       have hg2' : e < -((2048 : Int) + (m.log2 : Int)) := by
         rwa [hpowExp] at hg2
-      have hmL0 : (0 : Int) ≤ (m.log2 : Int) := Int.natCast_nonneg _
-      have he_lt0 : e < 0 := by omega
-      let k : Nat := (-e).toNat
-      have hkInt : (k : Int) = -e := by
-        dsimp [k]
-        exact Int.toNat_of_nonneg (by omega)
-      have hk_ge_int : ((m.log2 : Nat) : Int) + 2049 ≤ (k : Int) := by
-        omega
-      have hk_ge : m.log2 + 2049 ≤ k := by
-        exact Int.ofNat_le.mp (by simpa [Int.natCast_add] using hk_ge_int)
-      have hNatIneq : m * 2^1075 < 10^k := by
-        have hm_lt : m < 2 ^ (m.log2 + 1) := Nat.lt_log2_self (n := m)
-        have h1 : m * 2^1075 < 2 ^ (m.log2 + 1) * 2^1075 :=
-          Nat.mul_lt_mul_of_pos_right hm_lt (Nat.two_pow_pos 1075)
-        have h2 : 2 ^ (m.log2 + 1) * 2^1075 = 2 ^ (m.log2 + 1076) := by
-          rw [← Nat.pow_add]
-        have h3 : 2 ^ (m.log2 + 1076) < 2 ^ (m.log2 + 2049) :=
-          Nat.pow_lt_pow_right (by decide : 1 < 2) (by omega)
-        have h4 : 2 ^ (m.log2 + 2049) ≤ 2 ^ k :=
-          Nat.pow_le_pow_right (n := 2) (by decide : 0 < 2) hk_ge
-        have h5 : 2 ^ k ≤ 10 ^ k :=
-          Nat.pow_le_pow_left (by decide : 2 ≤ 10) k
-        rw [h2] at h1
-        exact Nat.lt_of_lt_of_le h1
-          (Nat.le_trans (Nat.le_of_lt h3) (Nat.le_trans h4 h5))
-      have hltMin : exactRatToRat (exactDecimalValue m e) < rp2 (-1075) := by
-        have hek : e = -((k : Nat) : Int) := by omega
-        have hrdiv : exactRatToRat (exactDecimalValue m e) =
-            (m : Rat) / ((10 ^ k : Nat) : Rat) := by
-          rw [hrRat, hek, Rat.zpow_neg, Rat.zpow_natCast, rat_pow_ten_nat k, Rat.div_def] <;> rfl
-        have hrp : rp2 (-1075) = (1 : Rat) / ((2 ^ 1075 : Nat) : Rat) := by
-          unfold rp2
-          rw [show (-1075 : Int) = -((1075 : Nat) : Int) by omega,
-            Rat.zpow_neg, Rat.zpow_natCast, rat_pow_two_nat 1075, Rat.div_def, Rat.one_mul] <;> rfl
-        rw [hrdiv, hrp]
-        apply (rat_div_lt_div_iff
-          (Rat.natCast_pos.mpr (Nat.pow_pos (by decide : 0 < 10)))
-          (Rat.natCast_pos.mpr (Nat.two_pow_pos 1075))).mpr
-        have h := Rat.natCast_lt_natCast.mpr hNatIneq
-        rw [Rat.natCast_mul] at h
-        simpa [Rat.one_mul] using h
+      have hltMin := exactDecimalValue_lt_rp2_neg1075_of_guard m e hg2'
       have hzero := nearestEven_zero_of_lt_minSubnormal hrpos hltMin
       rw [hu0]
       exact hzero
@@ -2675,7 +3226,7 @@ theorem floatModelOfScientificInterval_proved :
           targetExponent_low q0 (-53)
         have hTleMul : Format.targetExponent Format.binary64
             (Float.Model.totalExponent q0 (-53)) ≤ 971 :=
-          targetExponent_le_971_of_accRep (by omega) hAccMul hboundRat
+          targetExponent_le_971_of_accRep (by omega) hAccMul hltRat
         have hAcc1 : AccRep
             (UnpackedFloat.shiftToTargetExponent Format.binary64 q0 (-53)
               Accuracy.exact).1
@@ -2703,7 +3254,7 @@ theorem floatModelOfScientificInterval_proved :
           rw [hmant]
           exact hsf.2
         have hNEgrid := roundedCanonical_nearestEven hTlowMul hTleMul hm1lt
-          hfix1 hAcc1 hboundRat
+          hfix1 hAcc1 hltRat
         have hres : u0 = roundedCanonical
             ((UnpackedFloat.shiftToTargetExponent Format.binary64 q0 (-53)
               Accuracy.exact).1.roundedMantissa)
@@ -2778,7 +3329,7 @@ theorem floatModelOfScientificInterval_proved :
             (Float.Model.totalExponent
               (UnpackedFloat.divCore Format.binary64 m 0 d 0).1
               (UnpackedFloat.divCore Format.binary64 m 0 d 0).2.1) ≤ 971 :=
-          targetExponent_le_971_of_accRep hE0le hAccDiv hboundRat
+          targetExponent_le_971_of_accRep hE0le hAccDiv hltRat
         have hAcc1 : AccRep
             (UnpackedFloat.shiftToTargetExponent Format.binary64
               (UnpackedFloat.divCore Format.binary64 m 0 d 0).1
@@ -2830,7 +3381,7 @@ theorem floatModelOfScientificInterval_proved :
           rw [hmant]
           exact hsf.2
         have hNEgrid := roundedCanonical_nearestEven hTlowDiv hTleDiv hm1lt
-          hfix1 hAcc1 hboundRat
+          hfix1 hAcc1 hltRat
         have hres : u0 = roundedCanonical
             ((UnpackedFloat.shiftToTargetExponent Format.binary64
               (UnpackedFloat.divCore Format.binary64 m 0 d 0).1
@@ -2867,6 +3418,350 @@ theorem floatModelOfScientificInterval_proved :
   · intro hNEu
     exact (nearestEvenRat_unique hNE0 hNEu).symm
 
+theorem floatModelOfScientific_eq_inf_of_ge_overflowBoundary
+    (m : Nat) (e : Int) (hm : 0 < m)
+    (hge : exactRatLe overflowBoundary (exactDecimalValue m e)) :
+    Float.Model.ofScientific m e = Float.Model.inf := by
+  have hm0 : ¬ (m = 0) := by omega
+  have hrRat : exactRatToRat (exactDecimalValue m e) =
+      (m : Rat) * (10 : Rat) ^ e := exactDecimalValue_toRat m e
+  have hgeRat : overflowBoundaryRat ≤ exactRatToRat (exactDecimalValue m e) := by
+    have h := (exactRatLe_iff_toRat_le
+      (exactBinaryScaled_den_pos (Int.ofNat (2^55 - 2)) 969)
+      (exactDecimalValue_den_pos m e)).mp hge
+    rwa [overflowBoundary_scaled_toRat] at h
+  let u0 : UnpackedFloat := UnpackedFloat.ofScientific Format.binary64 m e
+  change Float.Model.pack u0 = Float.Model.inf
+  have hpowExp : (2 : Int) ^ Format.binary64.exponentBits = 2048 := by decide
+  by_cases hg1 : e > (2 : Int) ^ Format.binary64.exponentBits
+  · have hu0 : u0 = .infinity .positive := by
+      unfold u0 UnpackedFloat.ofScientific
+      rw [dif_neg hm0, if_pos hg1]
+    rw [hu0]
+    rfl
+  · by_cases hg2 : e < -((2 : Int) ^ Format.binary64.exponentBits +
+        (m.log2 : Int))
+    · exfalso
+      have hg2' : e < -((2048 : Int) + (m.log2 : Int)) := by
+        rwa [hpowExp] at hg2
+      have hltMin := exactDecimalValue_lt_rp2_neg1075_of_guard m e hg2'
+      have hmin_lt_one : rp2 (-1075 : Int) < (1 : Rat) := by
+        have h0 : rp2 (0 : Int) = (1 : Rat) := by
+          unfold rp2
+          exact Rat.zpow_zero (2 : Rat)
+        rw [← h0]
+        exact rp2_lt_of_lt (by omega : (-1075 : Int) < 0)
+      have hmin_lt_bound : rp2 (-1075 : Int) < overflowBoundaryRat :=
+        rat_lt_of_lt_of_le hmin_lt_one (Rat.le_of_lt overflowBoundaryRat_gt_one)
+      have hltR : exactRatToRat (exactDecimalValue m e) < overflowBoundaryRat :=
+        rat_lt_of_lt_of_le hltMin (Rat.le_of_lt hmin_lt_bound)
+      exact (Rat.not_le.mpr hltR) hgeRat
+    · by_cases hge0 : 0 ≤ e
+      · -- mul branch
+        have hetoNat : (e.toNat : Int) = e := Int.toNat_of_nonneg hge0
+        let q0 : Nat := (m <<< 53) * (10 ^ e.toNat)
+        have hu0 : u0 = UnpackedFloat.roundWithAccuracy Format.binary64 .positive
+            q0 (-53) Accuracy.exact := by
+          unfold u0 UnpackedFloat.ofScientific UnpackedFloat.mul
+          rw [dif_neg hm0, if_neg hg1, if_neg hg2, if_pos hge0]
+          simp only [Format.binary64, Format.mantissaBits,
+            Format.mantissaBitsWithoutImplicit, Int.add_zero]
+          change UnpackedFloat.roundWithAccuracy Format.binary64
+            (.positive * .positive) ((m <<< 53) * 10 ^ e.toNat)
+            (-53) Accuracy.exact =
+            UnpackedFloat.roundWithAccuracy Format.binary64
+              .positive q0 (-53) Accuracy.exact
+          rfl
+        have hq0_eq : q0 = (m * 10 ^ e.toNat) * 2^53 := by
+          dsimp [q0]
+          rw [Nat.shiftLeft_eq]
+          rw [Nat.mul_assoc, Nat.mul_comm (2^53) (10 ^ e.toNat), ← Nat.mul_assoc]
+        have hlogq0 : q0.log2 = (m * 10 ^ e.toNat).log2 + 53 := by
+          rw [hq0_eq]
+          exact Zjson.Python.FloatGlue.log2_mul_two_pow
+            (Nat.mul_ne_zero (Nat.ne_of_gt hm)
+              (Nat.ne_of_gt (Nat.pow_pos (by decide : 0 < 10))))
+        have h2pow53 : ((2^53 : Nat) : Rat) * rp2 (-53) = 1 := by
+          have h53 : ((2^53 : Nat) : Rat) = rp2 (53 : Int) :=
+            (rp2_natCast_eq 53).symm
+          rw [h53, ← rp2_add]
+          have hzero : (53 : Int) + (-53) = 0 := by omega
+          rw [hzero]
+          unfold rp2
+          rw [Rat.zpow_zero]
+        have hq0val : ((q0 : Nat) : Rat) * rp2 (-53) =
+            (m : Rat) * (10 : Rat) ^ e := by
+          have h10pow : (10 : Rat) ^ e = ((10 ^ e.toNat : Nat) : Rat) := by
+            calc (10 : Rat) ^ e
+                = (10 : Rat) ^ ((e.toNat : Nat) : Int) := by
+                    congr 1
+                    exact hetoNat.symm
+              _ = (10 : Rat) ^ e.toNat := Rat.zpow_natCast (10 : Rat) e.toNat
+              _ = ((10 ^ e.toNat : Nat) : Rat) :=
+                    rat_pow_ten_nat e.toNat
+          have hq0cast : (q0 : Rat) = ((m <<< 53 : Nat) : Rat) *
+              ((10 ^ e.toNat : Nat) : Rat) := by
+            dsimp [q0]
+            rw [Rat.natCast_mul]
+          have hshiftRat : ((m <<< 53 : Nat) : Rat) =
+              (m : Rat) * ((2^53 : Nat) : Rat) := by
+            rw [Nat.shiftLeft_eq, Rat.natCast_mul]
+          rw [h10pow, hq0cast, hshiftRat]
+          have hrearr : ((m : Rat) * ((2^53 : Nat) : Rat) *
+              ((10 ^ e.toNat : Nat) : Rat)) * rp2 (-53) =
+              (m : Rat) * ((10 ^ e.toNat : Nat) : Rat) *
+                (((2^53 : Nat) : Rat) * rp2 (-53)) := by
+            grind
+          rw [hrearr, h2pow53, Rat.mul_one]
+        have hAccMul : AccRep
+            (ExtendedMantissa.ofMantissaAndAccuracy q0 Accuracy.exact)
+            (-53) (exactRatToRat (exactDecimalValue m e)) := by
+          change exactRatToRat (exactDecimalValue m e) =
+            (q0 : Rat) * rp2 (-53)
+          rw [hrRat, hq0val]
+        have hupMul : (-53 : Int) ≤ Format.targetExponent Format.binary64
+            (Float.Model.totalExponent q0 (-53)) := by
+          rw [targetExponent_def_max]
+          unfold Float.Model.totalExponent
+          rw [hlogq0, Int.natCast_add]
+          simp only [Int.cast_ofNat_Int]
+          have hlogI : (0 : Int) ≤ ((m * 10 ^ e.toNat).log2 : Int) :=
+            Int.natCast_nonneg _
+          have harg : (-53 : Int) ≤
+              ((m * 10 ^ e.toNat).log2 : Int) + 53 + 1 + (-53) - 53 := by omega
+          exact Int.le_trans harg (Int.le_max_left _ _)
+        have hpack := roundWithAccuracy_pack_eq_inf_of_ge_overflow q0 (-53)
+          Accuracy.exact (exactRatToRat (exactDecimalValue m e))
+          hAccMul hupMul hgeRat
+        rw [hu0]
+        exact hpack
+      · -- div branch
+        have he_lt0 : e < 0 := by omega
+        let k : Nat := (-e).toNat
+        have hkInt : (k : Int) = -e := by
+          dsimp [k]
+          exact Int.toNat_of_nonneg (by omega)
+        let d : Nat := 10 ^ k
+        have hd : 0 < d := by
+          dsimp [d]
+          exact Nat.pow_pos (by decide : 0 < 10)
+        have hu0 : u0 = UnpackedFloat.roundWithAccuracy Format.binary64 .positive
+            (UnpackedFloat.divCore Format.binary64 m 0 d 0).1
+            (UnpackedFloat.divCore Format.binary64 m 0 d 0).2.1
+            (UnpackedFloat.divCore Format.binary64 m 0 d 0).2.2 := by
+          unfold u0 UnpackedFloat.ofScientific UnpackedFloat.div
+          rw [dif_neg hm0, if_neg hg1, if_neg hg2, if_neg hge0]
+          change UnpackedFloat.roundWithAccuracy Format.binary64
+            (.positive / .positive)
+            (UnpackedFloat.divCore Format.binary64 m 0 d 0).1
+            (UnpackedFloat.divCore Format.binary64 m 0 d 0).2.1
+            (UnpackedFloat.divCore Format.binary64 m 0 d 0).2.2 =
+            UnpackedFloat.roundWithAccuracy Format.binary64 .positive
+              (UnpackedFloat.divCore Format.binary64 m 0 d 0).1
+              (UnpackedFloat.divCore Format.binary64 m 0 d 0).2.1
+              (UnpackedFloat.divCore Format.binary64 m 0 d 0).2.2
+          rfl
+        have hrd : (m : Rat) / (d : Rat) = (m : Rat) * (10 : Rat) ^ e := by
+          have h10pow : (10 : Rat) ^ e = ((d : Nat) : Rat)⁻¹ := by
+            have hek : e = -((k : Nat) : Int) := by omega
+            calc (10 : Rat) ^ e
+                = (10 : Rat) ^ (-((k : Nat) : Int)) := by rw [hek]
+              _ = ((10 : Rat) ^ k)⁻¹ := by rw [Rat.zpow_neg, Rat.zpow_natCast]
+              _ = (((10 ^ k : Nat) : Rat))⁻¹ := by
+                    exact congrArg (fun x : Rat => x⁻¹) (rat_pow_ten_nat k)
+              _ = ((d : Nat) : Rat)⁻¹ := rfl
+          rw [h10pow, Rat.div_def] <;> rfl
+        have hAccDiv0 := divCore_AccRep (m := m) (d := d) hm hd
+        have hAccDiv : AccRep
+            (ExtendedMantissa.ofMantissaAndAccuracy
+              (UnpackedFloat.divCore Format.binary64 m 0 d 0).1
+              (UnpackedFloat.divCore Format.binary64 m 0 d 0).2.2)
+            (UnpackedFloat.divCore Format.binary64 m 0 d 0).2.1
+            (exactRatToRat (exactDecimalValue m e)) := by
+          rw [hrRat, ← hrd]
+          exact hAccDiv0
+        have hupDiv : (UnpackedFloat.divCore Format.binary64 m 0 d 0).2.1 ≤
+            Format.targetExponent Format.binary64
+              (Float.Model.totalExponent
+                (UnpackedFloat.divCore Format.binary64 m 0 d 0).1
+                (UnpackedFloat.divCore Format.binary64 m 0 d 0).2.1) :=
+          divCore_target_le (m := m) (d := d) hm hd
+        have hpack := roundWithAccuracy_pack_eq_inf_of_ge_overflow
+          (UnpackedFloat.divCore Format.binary64 m 0 d 0).1
+          (UnpackedFloat.divCore Format.binary64 m 0 d 0).2.1
+          (UnpackedFloat.divCore Format.binary64 m 0 d 0).2.2
+          (exactRatToRat (exactDecimalValue m e)) hAccDiv hupDiv hgeRat
+        rw [hu0]
+        exact hpack
+
+private theorem roundWithAccuracy_positive_shape (q0 : Nat) (E0 : Int)
+    (acc : Accuracy) :
+    UnpackedFloat.roundWithAccuracy Format.binary64 .positive q0 E0 acc = .zero .positive ∨
+      ∃ m e hm, UnpackedFloat.roundWithAccuracy Format.binary64 .positive q0 E0 acc =
+        .finite .positive m e hm := by
+  let r := UnpackedFloat.roundWithAccuracy Format.binary64 .positive q0 E0 acc
+  change r = .zero .positive ∨ ∃ m e hm, r = .finite .positive m e hm
+  have hr : r = UnpackedFloat.roundWithAccuracy Format.binary64 .positive q0 E0 acc := rfl
+  unfold UnpackedFloat.roundWithAccuracy at hr
+  dsimp only at hr
+  split at hr
+  · exact Or.inl hr
+  · exact Or.inr ⟨_, _, _, hr⟩
+
+private theorem unpack_packComponents_positive_abs_fixed
+    (exp : BitVec 11) (mant : BitVec 52) :
+    (UnpackedFloat.unpack Format.binary64
+      (UnpackedFloat.packComponents Format.binary64 .positive exp mant)).abs =
+    UnpackedFloat.unpack Format.binary64
+      (UnpackedFloat.packComponents Format.binary64 .positive exp mant) := by
+  let b := UnpackedFloat.packComponents Format.binary64 .positive exp mant
+  have h := unpack_packComponents_positive b
+  simpa [b] using h.symm
+
+private theorem unpack_pack_finite_positive_abs_fixed
+    (m : Nat) (e : Int) (hm : 0 < m) :
+    (UnpackedFloat.unpack Format.binary64
+      (UnpackedFloat.pack Format.binary64 (.finite .positive m e hm))).abs =
+    UnpackedFloat.unpack Format.binary64
+      (UnpackedFloat.pack Format.binary64 (.finite .positive m e hm)) := by
+  unfold UnpackedFloat.pack
+  simp only [Format.binary64, Format.exponentBits, Format.exponentBias,
+    Format.mantissaBitsWithoutImplicit, Format.mantissaBits]
+  simp only [show (2 : Nat) ^ 11 = 2048 from by decide,
+    show (2 ^ (11 - 1) - 1 : Nat) = 1023 from by decide]
+  by_cases hov : 2048 ≤
+      (e + ((1023 : Nat) : Int) + ((52 : Nat) : Int)).toNat + 1
+  · rw [if_pos hov]
+    simp only [unpack_packedInfinity .positive]
+    rfl
+  · rw [if_neg hov]
+    by_cases hnorm : m.log2 + 1 = (1 + 52 : Nat)
+    · rw [if_pos hnorm]
+      exact unpack_packComponents_positive_abs_fixed _ _
+    · rw [if_neg hnorm]
+      exact unpack_packComponents_positive_abs_fixed _ _
+
+private theorem unpack_pack_positive_abs_fixed {u : UnpackedFloat}
+    (hu : u = .zero .positive ∨ u = .infinity .positive ∨
+      ∃ m e hm, u = .finite .positive m e hm) :
+    (UnpackedFloat.unpack Format.binary64
+      (UnpackedFloat.pack Format.binary64 u)).abs =
+    UnpackedFloat.unpack Format.binary64
+      (UnpackedFloat.pack Format.binary64 u) := by
+  rcases hu with rfl | rfl | ⟨m, e, hm, rfl⟩
+  · have h : UnpackedFloat.unpack Format.binary64
+        (UnpackedFloat.pack Format.binary64 (.zero .positive)) = .zero .positive := by
+      change UnpackedFloat.unpack Format.binary64
+        (UnpackedFloat.packedZero Format.binary64 .positive) = .zero .positive
+      exact UnpackedFloat.unpack_packedZero
+    simp only [h]
+    rfl
+  · have h : UnpackedFloat.unpack Format.binary64
+        (UnpackedFloat.pack Format.binary64 (.infinity .positive)) =
+          .infinity .positive := by
+      change UnpackedFloat.unpack Format.binary64
+        (UnpackedFloat.packedInfinity Format.binary64 .positive) =
+          .infinity .positive
+      exact unpack_packedInfinity .positive
+    simp only [h]
+    rfl
+  · exact unpack_pack_finite_positive_abs_fixed m e hm
+
+theorem model_abs_ofScientific (m : Nat) (e : Int) (hm : 0 < m) :
+    Float.Model.abs (Float.Model.ofScientific m e) = Float.Model.ofScientific m e := by
+  let u0 : UnpackedFloat := UnpackedFloat.ofScientific Format.binary64 m e
+  have hshape : u0 = .zero .positive ∨ u0 = .infinity .positive ∨
+      ∃ m' e' hm', u0 = .finite .positive m' e' hm' := by
+    unfold u0 UnpackedFloat.ofScientific
+    rw [dif_neg (by omega : ¬ m = 0)]
+    by_cases hg1 : e > (2 : Int) ^ Format.binary64.exponentBits
+    · rw [if_pos hg1]
+      exact Or.inr (Or.inl rfl)
+    · rw [if_neg hg1]
+      by_cases hg2 : e < -((2 : Int) ^ Format.binary64.exponentBits +
+          (m.log2 : Int))
+      · rw [if_pos hg2]
+        exact Or.inl rfl
+      · rw [if_neg hg2]
+        by_cases hge : 0 ≤ e
+        · rw [if_pos hge]
+          unfold UnpackedFloat.mul
+          simp only [Format.binary64, Format.mantissaBits,
+            Format.mantissaBitsWithoutImplicit, Int.add_zero]
+          change (UnpackedFloat.roundWithAccuracy Format.binary64 .positive
+              ((m <<< 53) * 10 ^ e.toNat) (-53) Accuracy.exact =
+                .zero .positive) ∨
+            (UnpackedFloat.roundWithAccuracy Format.binary64 .positive
+              ((m <<< 53) * 10 ^ e.toNat) (-53) Accuracy.exact =
+                .infinity .positive) ∨
+            ∃ m' e' hm', UnpackedFloat.roundWithAccuracy Format.binary64 .positive
+              ((m <<< 53) * 10 ^ e.toNat) (-53) Accuracy.exact =
+                .finite .positive m' e' hm'
+          rcases roundWithAccuracy_positive_shape
+            ((m <<< 53) * 10 ^ e.toNat) (-53) Accuracy.exact with hz | ⟨m', e', hm', hf⟩
+          · exact Or.inl hz
+          · exact Or.inr (Or.inr ⟨m', e', hm', hf⟩)
+        · rw [if_neg hge]
+          unfold UnpackedFloat.div
+          change (UnpackedFloat.roundWithAccuracy Format.binary64 .positive
+              (UnpackedFloat.divCore Format.binary64 m 0
+                (10 ^ (-e).toNat) 0).1
+              (UnpackedFloat.divCore Format.binary64 m 0
+                (10 ^ (-e).toNat) 0).2.1
+              (UnpackedFloat.divCore Format.binary64 m 0
+                (10 ^ (-e).toNat) 0).2.2 = .zero .positive) ∨
+            (UnpackedFloat.roundWithAccuracy Format.binary64 .positive
+              (UnpackedFloat.divCore Format.binary64 m 0
+                (10 ^ (-e).toNat) 0).1
+              (UnpackedFloat.divCore Format.binary64 m 0
+                (10 ^ (-e).toNat) 0).2.1
+              (UnpackedFloat.divCore Format.binary64 m 0
+                (10 ^ (-e).toNat) 0).2.2 = .infinity .positive) ∨
+            ∃ m' e' hm', UnpackedFloat.roundWithAccuracy Format.binary64 .positive
+              (UnpackedFloat.divCore Format.binary64 m 0
+                (10 ^ (-e).toNat) 0).1
+              (UnpackedFloat.divCore Format.binary64 m 0
+                (10 ^ (-e).toNat) 0).2.1
+              (UnpackedFloat.divCore Format.binary64 m 0
+                (10 ^ (-e).toNat) 0).2.2 = .finite .positive m' e' hm'
+          rcases roundWithAccuracy_positive_shape
+              (UnpackedFloat.divCore Format.binary64 m 0 (10 ^ (-e).toNat) 0).1
+              (UnpackedFloat.divCore Format.binary64 m 0 (10 ^ (-e).toNat) 0).2.1
+              (UnpackedFloat.divCore Format.binary64 m 0 (10 ^ (-e).toNat) 0).2.2
+              with hz | ⟨m', e', hm', hf⟩
+          · exact Or.inl hz
+          · exact Or.inr (Or.inr ⟨m', e', hm', hf⟩)
+  have huabs := unpack_pack_positive_abs_fixed hshape
+  change Float.Model.abs (Float.Model.pack u0) = Float.Model.pack u0
+  unfold Float.Model.abs
+  rw [model_unpack_pack_apply u0]
+  rw [← model_pack_unpack (Float.Model.pack u0)]
+  rw [model_unpack_pack_apply u0]
+  rw [huabs]
+
+theorem floatModelOfScientificInterval_proved :
+    FloatModelOfScientificInterval := by
+  intro m e hm hbound u hcan hfin
+  have hboundRat : exactRatToRat (exactDecimalValue m e) ≤ maxValueRat := by
+    have h := (exactRatLe_iff_toRat_le (exactDecimalValue_den_pos m e)
+      (exactBinaryScaled_den_pos ((2^53 - 1 : Nat) : Int) 971)).mp hbound
+    have hEq : exactRatToRat
+        (exactBinaryScaled ((2^53 - 1 : Nat) : Int) 971) = maxValueRat := by
+      simpa [maxValueExact] using maxValueExact_toRat
+    rwa [hEq] at h
+  have hltRat : exactRatToRat (exactDecimalValue m e) < overflowBoundaryRat :=
+    rat_lt_of_le_of_lt hboundRat maxValueRat_lt_overflowBoundaryRat
+  have hlt : exactRatLt (exactDecimalValue m e) overflowBoundary := by
+    apply (exactRatLt_iff_toRat_lt (exactDecimalValue_den_pos m e)
+      (exactBinaryScaled_den_pos (Int.ofNat (2^55 - 2)) 969)).mpr
+    rw [overflowBoundary_scaled_toRat]
+    exact hltRat
+  exact floatModelOfScientificInterval_lt_overflowBoundary m e hm hlt u hcan hfin
+
 #print axioms floatModelOfScientificInterval_proved
+#print axioms floatModelOfScientificInterval_lt_overflowBoundary
+#print axioms floatModelOfScientific_eq_inf_of_ge_overflowBoundary
+#print axioms nearestEvenBinary64_unique
+#print axioms pack_inj_of_canonical
 
 end Zjson.Theory.ZigSubset.Encoder

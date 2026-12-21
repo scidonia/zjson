@@ -14,6 +14,7 @@ so that the concrete module can instantiate them for
 `zigRyu64FullBackend` and `zigRyu64SmallBackend`.
 -/
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuResidual
+import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuModel
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuInterval
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuIntervalProof
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuShape
@@ -474,20 +475,19 @@ private theorem exactUnpackedValue_toRat (u : UnpackedFloat) :
       cases s
       · change exactRatToRat (exactBinaryScaled (-(Int.ofNat m)) e) =
             -((m : Rat) * rp2 e)
-        rw [exactRatToRat_exactMulPow (-(Int.ofNat m)) 2 (by decide) e]
-        rw [Rat.intCast_neg, Rat.neg_mul]
-        unfold rp2
-        rw [int_ofNat_cast_rat]
+        unfold exactBinaryScaled rp2
+        rw [exactRatToRat_exactMulPow (-(Int.ofNat m)) 2 (by decide) e,
+          rat_natCast_two, Rat.intCast_neg, Rat.neg_mul, int_ofNat_cast_rat]
       · change exactRatToRat (exactBinaryScaled (Int.ofNat m) e) =
             (m : Rat) * rp2 e
-        rw [exactRatToRat_exactMulPow (Int.ofNat m) 2 (by decide) e]
-        unfold rp2
-        rw [int_ofNat_cast_rat]
+        unfold exactBinaryScaled rp2
+        rw [exactRatToRat_exactMulPow (Int.ofNat m) 2 (by decide) e,
+          rat_natCast_two, int_ofNat_cast_rat]
 
 private theorem exactBinaryScaled_toRat (c : Int) (e : Int) :
     exactRatToRat (exactBinaryScaled c e) = (c : Rat) * rp2 e := by
   unfold exactBinaryScaled rp2
-  rw [exactRatToRat_exactMulPow c 2 (by decide) e]
+  rw [exactRatToRat_exactMulPow c 2 (by decide) e, rat_natCast_two]
 
 private theorem rp2_two_le_of_pos {d : Int} (h : 0 < d) : 2 ≤ rp2 d := by
   cases d with
@@ -505,7 +505,37 @@ private theorem rp2_two_le_of_pos {d : Int} (h : 0 < d) : 2 ≤ rp2 d := by
 
 /-! ## Canonical unpacked values -/
 
-private theorem canonical_nonneg_cases {u : UnpackedFloat}
+private theorem canonical_finite_lt_two_pow53 {n : Nat} {e : Int} (hn : 0 < n)
+    (hshape : ((n.log2 = 52 ∧ (-1074 : Int) ≤ e ∧ e ≤ 971) ∨
+      (n.log2 < 52 ∧ e = -1074))) : n < 2^53 := by
+  rcases hshape with ⟨hlog, _⟩ | ⟨hlog, _⟩
+  · exact ((Nat.log2_eq_iff (by omega)).mp hlog).2
+  · have hlt := (Nat.log2_lt (n := n) (by omega)).mp hlog
+    have hpow : (2 : Nat) ^ 52 < 2^53 := Nat.pow_lt_pow_right (by decide) (by omega)
+    omega
+
+private theorem rat_lt_of_lt_of_le {a b c : Rat} (h1 : a < b) (h2 : b ≤ c) : a < c :=
+  Rat.lt_iff_le_and_not_ge.mpr
+    ⟨Rat.le_trans (Rat.le_of_lt h1) h2,
+      fun hbad => (Rat.not_le.mpr h1) (Rat.le_trans h2 hbad)⟩
+
+private theorem rat_lt_of_le_of_lt {a b c : Rat} (h1 : a ≤ b) (h2 : b < c) : a < c :=
+  Rat.lt_iff_le_and_not_ge.mpr
+    ⟨Rat.le_trans h1 (Rat.le_of_lt h2),
+      fun hbad => (Rat.not_le.mpr h2) (Rat.le_trans hbad h1)⟩
+
+private theorem rat_lt_trans {a b c : Rat} (h1 : a < b) (h2 : b < c) : a < c :=
+  rat_lt_of_le_of_lt (Rat.le_of_lt h1) h2
+
+private theorem rat_mul_two_comm (a b : Rat) : a * (b * 2) = (a * 2) * b := by
+  rw [← Rat.mul_assoc a b 2, Rat.mul_comm (a * b) 2,
+    ← Rat.mul_assoc (2 : Rat) a b, Rat.mul_comm (2 : Rat) a]
+
+private theorem rat_two_mul_two : (2 : Rat) * 2 = 4 := by
+  have h4 : ((4 : Nat) : Rat) = 4 := by decide
+  rw [← h4, ← rat_natCast_two, ← Rat.natCast_mul]
+
+private theorem dp_canonical_nonneg_cases {u : UnpackedFloat}
     (hcan : CanonicalBinary64 u) (hfin : u.isFinite = true)
     (hnn : unpackedNonneg u) :
     u = .zero .positive ∨
@@ -528,43 +558,35 @@ private theorem canonical_nonneg_cases {u : UnpackedFloat}
   | infinity s => simp [unpackedNonneg] at hnn
   | notANumber => simp [unpackedNonneg] at hnn
 
-private theorem canonical_finite_lt_two_pow53 {n : Nat} {e : Int} (hn : 0 < n)
-    (hshape : ((n.log2 = 52 ∧ (-1074 : Int) ≤ e ∧ e ≤ 971) ∨
-      (n.log2 < 52 ∧ e = -1074))) : n < 2^53 := by
-  rcases hshape with ⟨hlog, _⟩ | ⟨hlog, _⟩
-  · exact ((Nat.log2_eq_iff (by omega)).mp hlog).2
-  · have hlt := (Nat.log2_lt (n := n) (by omega)).mp hlog
-    have hpow : (2 : Nat) ^ 52 < 2^53 := Nat.pow_lt_pow_right (by decide) (by omega)
-    omega
+private theorem unpackedRat_finite_pos (m : Nat) (e : Int) (hm : 0 < m) :
+    unpackedRat (.finite .positive m e hm) = (m : Rat) * rp2 e := rfl
 
-private theorem rat_lt_of_lt_of_le {a b c : Rat} (h1 : a < b) (h2 : b ≤ c) : a < c :=
-  lt_of_le_of_lt (Rat.le_of_lt h1) h2
+private theorem unpackedRat_zero_pos :
+    unpackedRat (.zero .positive) = 0 := rfl
 
 private theorem canonical_value_inj {u v : UnpackedFloat}
     (huc : CanonicalBinary64 u) (hvc : CanonicalBinary64 v)
     (huf : u.isFinite = true) (hvf : v.isFinite = true)
     (hun : unpackedNonneg u) (hvn : unpackedNonneg v)
     (hval : unpackedRat u = unpackedRat v) : u = v := by
-  rcases canonical_nonneg_cases huc huf hun with hu0 | ⟨m, e, hm, hu, hmc⟩
-  · rcases canonical_nonneg_cases hvc hvf hvn with hv0 | ⟨n, f, hn, hv, hnc⟩
+  rcases dp_canonical_nonneg_cases huc huf hun with hu0 | ⟨m, e, hm, hu, hmc⟩
+  · rcases dp_canonical_nonneg_cases hvc hvf hvn with hv0 | ⟨n, f, hn, hv, hnc⟩
     · rw [hu0, hv0]
     · exfalso
-      rw [hu0, hv] at hval
-      simp [unpackedRat] at hval
+      rw [hu0, hv, unpackedRat_zero_pos, unpackedRat_finite_pos] at hval
       have hpos : (0 : Rat) < (n : Rat) * rp2 f :=
         Rat.mul_pos (Rat.natCast_pos.mpr hn) (rp2_pos f)
       rw [hval] at hpos
       exact Rat.lt_irrefl hpos
-  · rcases canonical_nonneg_cases hvc hvf hvn with hv0 | ⟨n, f, hn, hv, hnc⟩
+  · rcases dp_canonical_nonneg_cases hvc hvf hvn with hv0 | ⟨n, f, hn, hv, hnc⟩
     · exfalso
-      rw [hu, hv0] at hval
-      simp [unpackedRat] at hval
+      rw [hu, hv0, unpackedRat_finite_pos, unpackedRat_zero_pos] at hval
       have hpos : (0 : Rat) < (m : Rat) * rp2 e :=
         Rat.mul_pos (Rat.natCast_pos.mpr hm) (rp2_pos e)
       rw [← hval] at hpos
       exact Rat.lt_irrefl hpos
     · rw [hu, hv] at hval ⊢
-      simp only [unpackedRat] at hval
+      rw [unpackedRat_finite_pos, unpackedRat_finite_pos] at hval
       rcases hmc with hmnorm | hmsub
       · rcases hnc with hnnorm | hnsub
         · -- both normal
@@ -878,7 +900,7 @@ private theorem dp_canonical_gt_upper_bound {M : Nat} {E : Int} (hM : 0 < M)
     calc (M : Rat) * rp2 E + rp2 E
         = ((M : Rat) + 1) * rp2 E := by rw [Rat.add_mul, Rat.one_mul]
       _ ≤ (m : Rat) * rp2 E := Rat.mul_le_mul_of_nonneg_right hM1 (Rat.le_of_lt hEpos)
-  · rcases lt_or_gt_of_ne heE with hltE | hgtE
+  · by_cases hltE : e < E
     · -- e < E: w lies strictly below V, contradicting hgt
       exfalso
       have hmR : (m : Rat) ≤ ((2 ^ 53 - 1 : Nat) : Rat) := by
@@ -887,7 +909,7 @@ private theorem dp_canonical_gt_upper_bound {M : Nat} {E : Int} (hM : 0 < M)
       have heR : rp2 e ≤ rp2 (E - 1) := rp2_le_of_le (by omega)
       have hwle : (m : Rat) * rp2 e ≤
           ((2 ^ 53 - 1 : Nat) : Rat) * rp2 (E - 1) :=
-        rat_mul_le_mul hmR heR (Rat.le_of_lt hposm) (Rat.natCast_nonneg)
+        rat_mul_le_mul hmR heR Rat.natCast_nonneg (Rat.le_of_lt hposm)
       have hu_ge : ((2 ^ 52 : Nat) : Rat) * rp2 E ≤ (M : Rat) * rp2 E := by
         rcases hMshape with ⟨hlog, _, _⟩ | ⟨hlog, heq⟩
         · have hge : (2 ^ 52 : Nat) ≤ M := ((Nat.log2_eq_iff (by omega)).mp hlog).1
@@ -906,8 +928,11 @@ private theorem dp_canonical_gt_upper_bound {M : Nat} {E : Int} (hM : 0 < M)
         rw [hpred]
         have hnat : (2 ^ 53 : Nat) = 2 ^ 52 * 2 := by
           rw [show (53 : Nat) = 52 + 1 by decide, Nat.pow_succ]
-        rw [hnat, Rat.natCast_mul]
-        simp [Rat.mul_assoc, mul_left_comm, Rat.mul_comm]
+        rw [hnat, Rat.natCast_mul, rat_natCast_two]
+        have heq := (rat_mul_two_comm ((2 ^ 52 : Nat) : Rat)
+          (rp2 (E - 1))).symm
+        rw [heq]
+        exact Rat.le_refl
       have hmax : ((2 ^ 53 - 1 : Nat) : Rat) < ((2 ^ 53 : Nat) : Rat) := by
         have : (2 ^ 53 - 1 : Nat) < 2 ^ 53 := by
           have hpow : (0 : Nat) < 2 ^ 53 := Nat.two_pow_pos 53
@@ -915,12 +940,12 @@ private theorem dp_canonical_gt_upper_bound {M : Nat} {E : Int} (hM : 0 < M)
         exact Rat.natCast_lt_natCast.mpr this
       have hwlt : (m : Rat) * rp2 e <
           ((2 ^ 52 : Nat) : Rat) * rp2 E := by
-        calc (m : Rat) * rp2 e
-            ≤ ((2 ^ 53 - 1 : Nat) : Rat) * rp2 (E - 1) := hwle
-          _ < ((2 ^ 53 : Nat) : Rat) * rp2 (E - 1) :=
-              Rat.mul_lt_mul_of_pos_right hmax (rp2_pos (E - 1))
-          _ ≤ ((2 ^ 52 : Nat) : Rat) * rp2 E := hbig
-      exact Rat.lt_irrefl (lt_trans hgt (lt_of_lt_of_le hwlt hu_ge))
+        have hstep : (m : Rat) * rp2 e <
+            ((2 ^ 53 : Nat) : Rat) * rp2 (E - 1) :=
+          rat_lt_of_le_of_lt hwle
+            (Rat.mul_lt_mul_of_pos_right hmax (rp2_pos (E - 1)))
+        exact rat_lt_of_lt_of_le hstep hbig
+      exact Rat.lt_irrefl (rat_lt_trans hgt (rat_lt_of_lt_of_le hwlt hu_ge))
     · -- E < e: w is a normal value at a strictly larger exponent
       have he_ge : E + 1 ≤ e := by omega
       have hmnorm : m.log2 = 52 := by
@@ -936,15 +961,16 @@ private theorem dp_canonical_gt_upper_bound {M : Nat} {E : Int} (hM : 0 < M)
         Rat.natCast_le_natCast.mpr ((Nat.log2_eq_iff (by omega)).mp hmnorm).1
       have hge1 : rp2 (E + 1) ≤ rp2 e := rp2_le_of_le he_ge
       have hge52 : ((2 ^ 52 : Nat) : Rat) * rp2 (E + 1) ≤ (m : Rat) * rp2 e :=
-        rat_mul_le_mul hmge hge1 (Rat.natCast_nonneg) (Rat.le_of_lt hposm)
+        rat_mul_le_mul hmge hge1 Rat.natCast_nonneg
+          (Rat.le_of_lt (rp2_pos (E + 1)))
       have hpow : ((2 ^ 52 : Nat) : Rat) * rp2 (E + 1) =
           ((2 ^ 53 : Nat) : Rat) * rp2 E := by
         have hsucc : rp2 (E + 1) = rp2 E * 2 := rp2_succ E
         rw [hsucc]
         have hnat : (2 ^ 53 : Nat) = 2 ^ 52 * 2 := by
           rw [show (53 : Nat) = 52 + 1 by decide, Nat.pow_succ]
-        rw [hnat, Rat.natCast_mul]
-        simp [Rat.mul_assoc, mul_left_comm, Rat.mul_comm]
+        rw [hnat, Rat.natCast_mul, rat_natCast_two]
+        exact rat_mul_two_comm ((2 ^ 52 : Nat) : Rat) (rp2 E)
       have hM1rat : (M : Rat) + 1 ≤ ((2 ^ 53 : Nat) : Rat) := by
         have := Rat.natCast_le_natCast.mpr hMle53
         have hcast : ((M + 1 : Nat) : Rat) = (M : Rat) + 1 := by rw [Rat.natCast_add]; simp
@@ -995,7 +1021,7 @@ private theorem dp_canonical_lt_lower_bound {M : Nat} {E : Int} (hM : 0 < M)
         _ ≤ (M : Rat) * rp2 E :=
             Rat.mul_le_mul_of_nonneg_right hm1 (Rat.le_of_lt hEpos)
     exact (Rat.le_sub_iff).mpr hsum
-  · rcases lt_or_gt_of_ne heE with hltE | hgtE
+  · by_cases hltE : e < E
     · -- e < E
       have hMge52 : ((2 ^ 52 : Nat) : Rat) ≤ (M : Rat) ∨
           (M.log2 < 52 ∧ E = -1074) := by
@@ -1018,9 +1044,9 @@ private theorem dp_canonical_lt_lower_bound {M : Nat} {E : Int} (hM : 0 < M)
         have htarget : (M : Rat) * rp2 E - dpLowerGap M E =
             ((2 ^ 53 - 1 : Nat) : Rat) * rp2 (E - 1) := by
           unfold dpLowerGap
-          rw [if_pos (by exact ⟨hMeq, by omega⟩), Nat.add_zero, rat_natCast_one,
-            Rat.one_mul, hMeq, rp2_pred E]
-          rw [rat_sq_sub]
+          rw [hmm, hMeq,
+            show ((1 + 0 : Nat) : Rat) = 1 by decide, Rat.one_mul]
+          rw [rp2_pred E, rat_sq_sub]
           have hnat : ((2 ^ 53 - 1 : Nat) : Rat) =
               ((2 ^ 52 : Nat) : Rat) * 2 - 1 := by
             have h53 : (2 ^ 53 : Nat) = 2 ^ 52 * 2 := by
@@ -1041,7 +1067,7 @@ private theorem dp_canonical_lt_lower_bound {M : Nat} {E : Int} (hM : 0 < M)
         have hmR : (m : Rat) ≤ ((2 ^ 53 - 1 : Nat) : Rat) :=
           Rat.natCast_le_natCast.mpr hmle53
         have heR : rp2 e ≤ rp2 (E - 1) := rp2_le_of_le (by omega)
-        exact rat_mul_le_mul hmR heR (Rat.le_of_lt hposm) (Rat.natCast_nonneg)
+        exact rat_mul_le_mul hmR heR Rat.natCast_nonneg (Rat.le_of_lt hposm)
       · -- ordinary case: dpLowerMm = 1 and M ≥ 2^52 + 1
         have hmm1 : dpLowerMm M E = 1 := by
           unfold dpLowerMm at hmm ⊢
@@ -1080,7 +1106,7 @@ private theorem dp_canonical_lt_lower_bound {M : Nat} {E : Int} (hM : 0 < M)
         have heR : rp2 e ≤ rp2 (E - 1) := rp2_le_of_le (by omega)
         have hwle : (m : Rat) * rp2 e ≤
             ((2 ^ 53 - 1 : Nat) : Rat) * rp2 (E - 1) :=
-          rat_mul_le_mul hmR heR (Rat.le_of_lt hposm) (Rat.natCast_nonneg)
+          rat_mul_le_mul hmR heR Rat.natCast_nonneg (Rat.le_of_lt hposm)
         have h2le : ((2 ^ 53 : Nat) : Rat) * rp2 (E - 1) ≤
             ((M - 1 : Nat) : Rat) * rp2 E := by
           have hpred : rp2 E = rp2 (E - 1) * 2 := rp2_pred E
@@ -1100,15 +1126,17 @@ private theorem dp_canonical_lt_lower_bound {M : Nat} {E : Int} (hM : 0 < M)
               ≤ (((M - 1 : Nat) : Rat) * 2) * rp2 (E - 1) :=
                 Rat.mul_le_mul_of_nonneg_right hM1rat (rp2_pos (E - 1) |> Rat.le_of_lt)
             _ = ((M - 1 : Nat) : Rat) * (rp2 (E - 1) * 2) := by
-                simp [Rat.mul_assoc, mul_left_comm, Rat.mul_comm]
+                exact (rat_mul_two_comm ((M - 1 : Nat) : Rat)
+                  (rp2 (E - 1))).symm
         have hmaxlt : ((2 ^ 53 - 1 : Nat) : Rat) < ((2 ^ 53 : Nat) : Rat) := by
           have : (2 ^ 53 - 1 : Nat) < 2 ^ 53 := by
             have hpow : (0 : Nat) < 2 ^ 53 := Nat.two_pow_pos 53
             omega
           exact Rat.natCast_lt_natCast.mpr this
         have hwlt : (m : Rat) * rp2 e < ((2 ^ 53 : Nat) : Rat) * rp2 (E - 1) :=
-          lt_of_le_of_lt hwle (Rat.mul_lt_mul_of_pos_right hmaxlt (rp2_pos (E - 1)))
-        exact Rat.le_of_lt (lt_of_le_of_lt hwlt h2le)
+          rat_lt_of_le_of_lt hwle
+            (Rat.mul_lt_mul_of_pos_right hmaxlt (rp2_pos (E - 1)))
+        exact Rat.le_of_lt (rat_lt_of_lt_of_le hwlt h2le)
     · -- E < e: w lies strictly above V, contradicting hlt
       exfalso
       have he_ge : E + 1 ≤ e := by omega
@@ -1125,23 +1153,1462 @@ private theorem dp_canonical_lt_lower_bound {M : Nat} {E : Int} (hM : 0 < M)
         Rat.natCast_le_natCast.mpr ((Nat.log2_eq_iff (by omega)).mp hmnorm).1
       have hge1 : rp2 (E + 1) ≤ rp2 e := rp2_le_of_le he_ge
       have hge52 : ((2 ^ 52 : Nat) : Rat) * rp2 (E + 1) ≤ (m : Rat) * rp2 e :=
-        rat_mul_le_mul hmge hge1 (Rat.natCast_nonneg) (Rat.le_of_lt hposm)
+        rat_mul_le_mul hmge hge1 Rat.natCast_nonneg
+          (Rat.le_of_lt (rp2_pos (E + 1)))
       have hpow : ((2 ^ 52 : Nat) : Rat) * rp2 (E + 1) =
           ((2 ^ 53 : Nat) : Rat) * rp2 E := by
         have hsucc : rp2 (E + 1) = rp2 E * 2 := rp2_succ E
         rw [hsucc]
         have hnat : (2 ^ 53 : Nat) = 2 ^ 52 * 2 := by
           rw [show (53 : Nat) = 52 + 1 by decide, Nat.pow_succ]
-        rw [hnat, Rat.natCast_mul]
-        simp [Rat.mul_assoc, mul_left_comm, Rat.mul_comm]
+        rw [hnat, Rat.natCast_mul, rat_natCast_two]
+        exact rat_mul_two_comm ((2 ^ 52 : Nat) : Rat) (rp2 E)
       have hMltRat : (M : Rat) < ((2 ^ 53 : Nat) : Rat) :=
         Rat.natCast_lt_natCast.mpr hMlt53
       have hVlt53 : (M : Rat) * rp2 E < ((2 ^ 53 : Nat) : Rat) * rp2 E :=
         Rat.mul_lt_mul_of_pos_right hMltRat hEpos
       have hVlt : (M : Rat) * rp2 E < (m : Rat) * rp2 e := by
         rw [← hpow] at hVlt53
-        exact lt_of_lt_of_le hVlt53 hge52
+        exact rat_lt_of_lt_of_le hVlt53 hge52
       exact Rat.not_lt.mpr (Rat.le_of_lt hVlt) hlt
+
+/-! ## Nearest-even cell helpers for the decimal and shortest bridges -/
+
+private theorem rat_add_self_eq_mul_two (x : Rat) : x + x = x * 2 := by
+  have h2 : (2 : Rat) = 1 + 1 := Rat.natCast_add 1 1
+  rw [h2, Rat.mul_add, Rat.mul_one]
+
+private theorem nat_log2_eq_of_bounds {n k : Nat} (hn : n ≠ 0)
+    (hlo : 2 ^ k ≤ n) (hhi : n < 2 ^ (k + 1)) : n.log2 = k :=
+  (Nat.log2_eq_iff hn).mpr ⟨hlo, hhi⟩
+
+private theorem mod_two_succ_ne_zero {m : Nat} (h : m % 2 = 0) :
+    (m + 1) % 2 ≠ 0 := by
+  have h1 : (m + 1) % 2 = 1 := by rw [Nat.add_mod, h]
+  rw [h1]
+  decide
+
+private theorem mod_two_pred_ne_zero_of_even {m : Nat} (hm : 1 < m)
+    (h : m % 2 = 0) : (m - 1) % 2 ≠ 0 := by
+  have hsucc : (m - 1) + 1 = m := Nat.sub_add_cancel (by omega)
+  rcases Nat.mod_two_eq_zero_or_one (m - 1) with hz | ho
+  · exfalso
+    have h1 : ((m - 1) + 1) % 2 = 1 := by
+      rw [Nat.add_mod, hz]
+    have h0 : ((m - 1) + 1) % 2 = 0 := by
+      rw [hsucc]
+      exact h
+    rw [h1] at h0
+    exact (by decide : ¬ ((1 : Nat) = 0)) h0
+  · rw [ho]
+    decide
+
+private theorem mod_two_pred_eq_one_of_even {m : Nat} (hm : 1 < m)
+    (h : m % 2 = 0) : (m - 1) % 2 = 1 := by
+  rcases Nat.mod_two_eq_zero_or_one (m - 1) with hz | ho
+  · exfalso
+    exact mod_two_pred_ne_zero_of_even hm h hz
+  · exact ho
+
+private theorem dpLowerHalf_pos (M : Nat) (E : Int) : 0 < dpLowerHalf M E := by
+  unfold dpLowerHalf
+  have hmm : 0 < 1 + dpLowerMm M E := by
+    unfold dpLowerMm
+    split <;> omega
+  exact Rat.mul_pos (Rat.natCast_pos.mpr hmm) (rp2_pos (E - 2))
+
+private theorem dpUpperHalf_pos (E : Int) : 0 < dpUpperHalf E := by
+  unfold dpUpperHalf
+  exact rp2_pos (E - 1)
+
+private theorem dpLowerGap_eq_add (M : Nat) (E : Int) :
+    dpLowerGap M E = dpLowerHalf M E + dpLowerHalf M E := by
+  unfold dpLowerGap dpLowerHalf
+  have hpow : rp2 (E - 1) = rp2 (E - 2) + rp2 (E - 2) := by
+    have h := rp2_succ (E - 2)
+    have hE : E - 2 + 1 = E - 1 := by omega
+    rw [hE] at h
+    rw [h, ← rat_add_self_eq_mul_two]
+  rw [hpow, Rat.mul_add]
+
+private theorem rp2_eq_dpUpperHalf_add (E : Int) :
+    rp2 E = dpUpperHalf E + dpUpperHalf E := by
+  unfold dpUpperHalf
+  have h : rp2 E = rp2 (E - 1) * 2 := rp2_pred E
+  rw [h, ← rat_add_self_eq_mul_two]
+
+private theorem dpLowerGap_le_value (M : Nat) (E : Int) (hM : 0 < M) :
+    dpLowerGap M E ≤ (M : Rat) * rp2 E := by
+  have h1 := dp_lowerGap_le_rp2 M E
+  have hM1 : (1 : Rat) ≤ (M : Rat) := by
+    rw [← rat_natCast_one]
+    exact Rat.natCast_le_natCast.mpr (by omega)
+  have h2 : (1 : Rat) * rp2 E ≤ (M : Rat) * rp2 E :=
+    Rat.mul_le_mul_of_nonneg_right hM1 (Rat.le_of_lt (rp2_pos E))
+  rw [Rat.one_mul] at h2
+  exact Rat.le_trans h1 h2
+
+private theorem dpLowerHalf_add_le_value (M : Nat) (E : Int) (hM : 0 < M) :
+    dpLowerHalf M E + dpLowerHalf M E ≤ (M : Rat) * rp2 E := by
+  rw [← dpLowerGap_eq_add]
+  exact dpLowerGap_le_value M E hM
+
+private theorem value_succ_eq (M : Nat) (E : Int) :
+    (M : Rat) * rp2 E + rp2 E = ((M + 1 : Nat) : Rat) * rp2 E := by
+  rw [Rat.natCast_add, rat_natCast_one, Rat.add_mul, Rat.one_mul]
+
+private theorem value_pred_eq (M : Nat) (E : Int) (hM : 1 ≤ M) :
+    ((M - 1 : Nat) : Rat) * rp2 E = (M : Rat) * rp2 E - rp2 E := by
+  rw [rat_natCast_pred hM, Rat.sub_eq_add_neg, Rat.add_mul, Rat.neg_mul,
+    Rat.one_mul, Rat.sub_eq_add_neg]
+
+private theorem canonical_pred_exists {M : Nat} {E : Int} (hM : 0 < M)
+    (hshape : ((M.log2 = 52 ∧ (-1074 : Int) ≤ E ∧ E ≤ 971) ∨
+      (M.log2 < 52 ∧ E = -1074))) :
+    ∃ w : UnpackedFloat,
+      CanonicalBinary64 w ∧ w.isFinite = true ∧ unpackedNonneg w ∧
+      unpackedRat w = (M : Rat) * rp2 E - dpLowerGap M E ∧
+      (M % 2 = 0 → ¬ unpackedEven w) := by
+  rcases hshape with hnorm | hsub
+  · have hMge : 2 ^ 52 ≤ M :=
+      ((Nat.log2_eq_iff (by omega)).mp hnorm.1).1
+    have hMlt : M < 2 ^ 53 :=
+      ((Nat.log2_eq_iff (by omega)).mp hnorm.1).2
+    have hEge : (-1074 : Int) ≤ E := hnorm.2.1
+    have hEle : E ≤ 971 := hnorm.2.2
+    by_cases hmm : dpLowerMm M E = 0
+    · have hMeq : M = 2 ^ 52 := by
+        unfold dpLowerMm at hmm
+        by_cases h : M = 2 ^ 52 ∧ (-1073 : Int) ≤ E
+        · exact h.1
+        · simp [h] at hmm
+      have hE1073 : (-1073 : Int) ≤ E := by
+        unfold dpLowerMm at hmm
+        by_cases h : M = 2 ^ 52 ∧ (-1073 : Int) ≤ E
+        · exact h.2
+        · simp [h] at hmm
+      let w : UnpackedFloat :=
+        .finite .positive (2 ^ 53 - 1) (E - 1) (by decide)
+      refine ⟨w, ?_, rfl, trivial, ?_, ?_⟩
+      · left
+        refine ⟨?_, by omega, by omega⟩
+        exact nat_log2_eq_of_bounds (by decide) (by decide) (by decide)
+      · dsimp only [w]
+        rw [unpackedRat_finite_pos]
+        unfold dpLowerGap
+        rw [hmm, hMeq,
+          show ((1 + 0 : Nat) : Rat) = 1 by decide, Rat.one_mul]
+        have hpred : rp2 E = rp2 (E - 1) * 2 := rp2_pred E
+        rw [hpred, rat_sq_sub]
+        have hnat : ((2 ^ 53 - 1 : Nat) : Rat) =
+            ((2 ^ 52 : Nat) : Rat) * 2 - 1 := by
+          have h53 : (2 ^ 53 : Nat) = 2 ^ 52 * 2 := by
+            rw [show (53 : Nat) = 52 + 1 by decide, Nat.pow_succ]
+          have hpos2 : (1 : Nat) ≤ 2 ^ 52 * 2 := by
+            have := Nat.mul_pos (Nat.two_pow_pos 52) (by decide : 0 < 2)
+            omega
+          calc ((2 ^ 53 - 1 : Nat) : Rat)
+              = ((2 ^ 52 * 2 - 1 : Nat) : Rat) := by rw [h53]
+            _ = ((2 ^ 52 * 2 : Nat) : Rat) - 1 := rat_natCast_pred hpos2
+            _ = ((2 ^ 52 : Nat) : Rat) * ((2 : Nat) : Rat) - 1 := by
+                  rw [Rat.natCast_mul]
+            _ = ((2 ^ 52 : Nat) : Rat) * 2 - 1 := by rw [rat_natCast_two]
+        rw [hnat]
+      · intro _ hEven
+        dsimp only [w] at hEven
+        change ((2 ^ 53 - 1 : Nat) % 2 = 0) at hEven
+        exact absurd hEven (by decide)
+    · have hmm1 : dpLowerMm M E = 1 := by
+        unfold dpLowerMm at hmm ⊢
+        by_cases h : M = 2 ^ 52 ∧ (-1073 : Int) ≤ E
+        · simp [h] at hmm
+        · simp [h]
+      have hgapE : dpLowerGap M E = rp2 E := by
+        unfold dpLowerGap
+        rw [hmm1]
+        have hcast : ((1 + 1 : Nat) : Rat) = 2 := by decide
+        rw [hcast]
+        have hpred : rp2 E = rp2 (E - 1) * 2 := rp2_pred E
+        rw [hpred, Rat.mul_comm]
+      by_cases hMeq : M = 2 ^ 52
+      · have hEeq : E = -1074 := by
+          have hnot : ¬ (M = 2 ^ 52 ∧ (-1073 : Int) ≤ E) := by
+            intro h
+            have h0 : dpLowerMm M E = 0 := by unfold dpLowerMm; simp [h]
+            omega
+          omega
+        let w : UnpackedFloat :=
+          .finite .positive (M - 1) E (by omega)
+        refine ⟨w, ?_, rfl, trivial, ?_, ?_⟩
+        · right
+          constructor
+          · have hpos : M - 1 < 2 ^ 52 := by omega
+            exact (Nat.log2_lt (n := M - 1) (by omega)).mpr hpos
+          · exact hEeq
+        · dsimp only [w]
+          rw [unpackedRat_finite_pos, hgapE, value_pred_eq M E (by omega)]
+        · intro hMeven hEven
+          dsimp only [w] at hEven
+          change (M - 1) % 2 = 0 at hEven
+          have hodd := mod_two_pred_eq_one_of_even (m := M)
+            (by omega) hMeven
+          rw [hodd] at hEven
+          exact absurd hEven (by decide)
+      · have hMgt : 2 ^ 52 < M := by omega
+        let w : UnpackedFloat :=
+          .finite .positive (M - 1) E (by omega)
+        refine ⟨w, ?_, rfl, trivial, ?_, ?_⟩
+        · left
+          refine ⟨?_, hEge, hEle⟩
+          have hge : 2 ^ 52 ≤ M - 1 := by omega
+          have hlt : M - 1 < 2 ^ (52 + 1) := by omega
+          exact nat_log2_eq_of_bounds (by omega) hge hlt
+        · dsimp only [w]
+          rw [unpackedRat_finite_pos, hgapE, value_pred_eq M E (by omega)]
+        · intro hMeven hEven
+          dsimp only [w] at hEven
+          change (M - 1) % 2 = 0 at hEven
+          have hodd := mod_two_pred_eq_one_of_even (m := M)
+            (by omega : 1 < M) hMeven
+          rw [hodd] at hEven
+          exact absurd hEven (by decide)
+  · have hMlt : M < 2 ^ 52 :=
+      (Nat.log2_lt (n := M) (by omega)).mp hsub.1
+    have hEeq : E = -1074 := hsub.2
+    have hmm1 : dpLowerMm M E = 1 := by
+      unfold dpLowerMm
+      have hne : M ≠ 2 ^ 52 := by omega
+      simp [hne]
+    have hgapE : dpLowerGap M E = rp2 E := by
+      unfold dpLowerGap
+      rw [hmm1]
+      have hcast : ((1 + 1 : Nat) : Rat) = 2 := by decide
+      rw [hcast]
+      have hpred : rp2 E = rp2 (E - 1) * 2 := rp2_pred E
+      rw [hpred, Rat.mul_comm]
+    by_cases hM1 : M = 1
+    · let w : UnpackedFloat := .zero .positive
+      refine ⟨w, by simp [w, CanonicalBinary64], rfl, trivial, ?_, ?_⟩
+      · dsimp only [w]
+        rw [unpackedRat_zero_pos, hM1]
+        have hgap1 : dpLowerGap 1 E = rp2 E := by
+          simpa [hM1] using hgapE
+        rw [hgap1, rat_natCast_one, Rat.one_mul, Rat.sub_eq_add_neg,
+          Rat.add_neg_cancel]
+      · intro hMeven _
+        rw [hM1] at hMeven
+        exact absurd hMeven (by decide)
+    · have hMgt1 : 2 ≤ M := by omega
+      let w : UnpackedFloat := .finite .positive (M - 1) E (by omega)
+      refine ⟨w, ?_, rfl, trivial, ?_, ?_⟩
+      · right
+        constructor
+        · have hlt : M - 1 < 2 ^ 52 := by omega
+          exact (Nat.log2_lt (n := M - 1) (by omega)).mpr hlt
+        · exact hEeq
+      · dsimp only [w]
+        rw [unpackedRat_finite_pos, hgapE, value_pred_eq M E (by omega)]
+      · intro hMeven hEven
+        dsimp only [w] at hEven
+        change (M - 1) % 2 = 0 at hEven
+        have hodd := mod_two_pred_eq_one_of_even (m := M)
+          (by omega : 1 < M) hMeven
+        rw [hodd] at hEven
+        exact absurd hEven (by decide)
+
+private theorem canonical_succ_exists {M : Nat} {E : Int} (hM : 0 < M)
+    (hshape : ((M.log2 = 52 ∧ (-1074 : Int) ≤ E ∧ E ≤ 971) ∨
+      (M.log2 < 52 ∧ E = -1074)))
+    (hnotmax : ¬ (M = 2 ^ 53 - 1 ∧ E = 971)) :
+    ∃ w : UnpackedFloat,
+      CanonicalBinary64 w ∧ w.isFinite = true ∧ unpackedNonneg w ∧
+      unpackedRat w = (M : Rat) * rp2 E + rp2 E ∧
+      (M % 2 = 0 → ¬ unpackedEven w) := by
+  have hMlt53 : M < 2 ^ 53 := canonical_finite_lt_two_pow53 hM hshape
+  by_cases hmax : M = 2 ^ 53 - 1
+  · have hEnep : E ≠ 971 := by
+      intro hE
+      exact hnotmax ⟨hmax, hE⟩
+    have hnorm : M.log2 = 52 ∧ (-1074 : Int) ≤ E ∧ E ≤ 971 := by
+      rcases hshape with h | h
+      · exact h
+      · exfalso
+        have hMlog52 : (2 ^ 53 - 1).log2 = 52 :=
+          nat_log2_eq_of_bounds (by decide) (by decide) (by decide)
+        rw [hmax] at h
+        have hg := h.1
+        rw [hMlog52] at hg
+        omega
+    have hEle : E ≤ 970 := by omega
+    have hEge : (-1074 : Int) ≤ E := hnorm.2.1
+    let w : UnpackedFloat :=
+      .finite .positive (2 ^ 52) (E + 1) (by decide)
+    refine ⟨w, ?_, rfl, trivial, ?_, ?_⟩
+    · left
+      refine ⟨?_, by omega, by omega⟩
+      exact nat_log2_eq_of_bounds (by decide) (by decide) (by decide)
+    · dsimp only [w]
+      rw [unpackedRat_finite_pos, hmax]
+      have hs : rp2 (E + 1) = rp2 E * 2 := rp2_succ E
+      rw [hs, value_pred_eq (2 ^ 53) E (by decide)]
+      rw [Rat.sub_add_cancel]
+      have h53R : ((2 ^ 53 : Nat) : Rat) = ((2 ^ 52 : Nat) : Rat) * 2 := by
+        have hnat : (2 ^ 53 : Nat) = 2 ^ 52 * 2 := by
+          rw [show (53 : Nat) = 52 + 1 by decide, Nat.pow_succ]
+        rw [hnat, Rat.natCast_mul, rat_natCast_two]
+      rw [h53R]
+      exact rat_mul_two_comm ((2 ^ 52 : Nat) : Rat) (rp2 E)
+    · intro hMeven _
+      rw [hmax] at hMeven
+      exact absurd hMeven (by decide)
+  · have hMlt : M + 1 < 2 ^ 53 := by
+      have hle : M ≤ 2 ^ 53 - 1 := by omega
+      have hne : M ≠ 2 ^ 53 - 1 := hmax
+      omega
+    let w : UnpackedFloat := .finite .positive (M + 1) E (by omega)
+    refine ⟨w, ?_, rfl, trivial, ?_, ?_⟩
+    · rcases hshape with hnorm | hsub
+      · left
+        refine ⟨?_, hnorm.2.1, hnorm.2.2⟩
+        have hMge : 2 ^ 52 ≤ M :=
+          ((Nat.log2_eq_iff (by omega)).mp hnorm.1).1
+        have hge : 2 ^ 52 ≤ M + 1 := by omega
+        have hlt : M + 1 < 2 ^ (52 + 1) := by omega
+        exact nat_log2_eq_of_bounds (by omega) hge hlt
+      · have hltM : M < 2 ^ 52 :=
+          (Nat.log2_lt (n := M) (by omega)).mp hsub.1
+        by_cases hEq : M + 1 = 2 ^ 52
+        · left
+          refine ⟨?_, by omega, by omega⟩
+          rw [hEq]
+          exact nat_log2_eq_of_bounds (by decide) (by decide) (by decide)
+        · right
+          constructor
+          · have hlt : M + 1 < 2 ^ 52 := by omega
+            exact (Nat.log2_lt (n := M + 1) (by omega)).mpr hlt
+          · exact hsub.2
+    · dsimp only [w]
+      rw [unpackedRat_finite_pos]
+      exact (value_succ_eq M E).symm
+    · intro hMeven hEven
+      dsimp only [w] at hEven
+      change (M + 1) % 2 = 0 at hEven
+      have hmod := mod_two_succ_ne_zero hMeven
+      exact hmod hEven
+
+private theorem dpLowerGap_lt_value_of_even {M : Nat} {E : Int} (hM : 0 < M)
+    (heven : M % 2 = 0) : dpLowerGap M E < (M : Rat) * rp2 E := by
+  have hmm_le : dpLowerMm M E ≤ 1 := by
+    unfold dpLowerMm
+    split <;> omega
+  have hcoef_le : ((1 + dpLowerMm M E : Nat) : Rat) ≤ 2 := by
+    have hnat : (1 + dpLowerMm M E : Nat) ≤ 2 := by omega
+    rw [← rat_natCast_two]
+    exact Rat.natCast_le_natCast.mpr hnat
+  have hM2 : 2 ≤ M := by
+    rcases Nat.lt_or_ge M 2 with hlt | hge
+    · have hM1 : M = 1 := by omega
+      rw [hM1] at heven
+      exact absurd heven (by decide)
+    · exact hge
+  have hMcoef : (4 : Rat) ≤ (M : Rat) * 2 := by
+    have hMge4 : 4 ≤ M * 2 := by omega
+    have hcast : ((4 : Nat) : Rat) ≤ ((M * 2 : Nat) : Rat) :=
+      Rat.natCast_le_natCast.mpr hMge4
+    rw [Rat.natCast_mul, rat_natCast_two] at hcast
+    exact hcast
+  have hcoef_lt : ((1 + dpLowerMm M E : Nat) : Rat) < (M : Rat) * 2 := by
+    exact rat_lt_of_le_of_lt hcoef_le
+      (rat_lt_of_lt_of_le (by decide : (2 : Rat) < 4) hMcoef)
+  unfold dpLowerGap
+  have hpow : rp2 E = rp2 (E - 1) * 2 := rp2_pred E
+  rw [hpow, ← Rat.mul_assoc, Rat.mul_comm (M : Rat) (rp2 (E - 1)),
+    Rat.mul_assoc, Rat.mul_comm (rp2 (E - 1)) ((M : Rat) * 2)]
+  exact Rat.mul_lt_mul_of_pos_right hcoef_lt (rp2_pos (E - 1))
+
+private theorem rat_dist_le_of_mid_left {r V W Lh : Rat}
+    (hW : W + Lh + Lh ≤ V) (hr : V - Lh ≤ r) (hLh : 0 < Lh) :
+    (r - V).abs ≤ (r - W).abs := by
+  have hWr : W ≤ r := by grind
+  by_cases hVr : V ≤ r
+  · have h1 : (r - V).abs = r - V := Rat.abs_of_nonneg (by grind)
+    have h2 : (r - W).abs = r - W := Rat.abs_of_nonneg (by grind)
+    rw [h1, h2]
+    grind
+  · have hrV : r ≤ V := Rat.le_of_lt (Rat.not_le.mp hVr)
+    have h1 : (r - V).abs = V - r := by
+      rw [Rat.abs_of_nonpos (by grind), Rat.neg_sub]
+    have h2 : (r - W).abs = r - W := Rat.abs_of_nonneg (by grind)
+    rw [h1, h2]
+    grind
+
+private theorem rat_dist_le_of_mid_right {r V W Uh : Rat}
+    (hW : V + Uh + Uh ≤ W) (hr : r ≤ V + Uh) (hUh : 0 < Uh) :
+    (r - V).abs ≤ (r - W).abs := by
+  have hVW : V ≤ W := by grind
+  have hrW : r ≤ W := by grind
+  by_cases hVr : V ≤ r
+  · have h1 : (r - V).abs = r - V := Rat.abs_of_nonneg (by grind)
+    have h2 : (r - W).abs = W - r := by
+      rw [Rat.abs_of_nonpos (by grind : r - W ≤ 0), Rat.neg_sub]
+    rw [h1, h2]
+    grind
+  · have hrV : r ≤ V := Rat.le_of_lt (Rat.not_le.mp hVr)
+    have h1 : (r - V).abs = V - r := by
+      rw [Rat.abs_of_nonpos (by grind), Rat.neg_sub]
+    have h2 : (r - W).abs = W - r := by
+      rw [Rat.abs_of_nonpos (by grind), Rat.neg_sub]
+    rw [h1, h2]
+    grind
+
+private theorem rat_dist_lt_pred {r V Lh : Rat}
+    (hr : r < V - Lh) (hLh : 0 < Lh) :
+    (r - (V - Lh - Lh)).abs < (r - V).abs := by
+  by_cases hWr : r ≤ V - Lh - Lh
+  · have h1 : (r - (V - Lh - Lh)).abs = (V - Lh - Lh) - r := by
+      rw [Rat.abs_of_nonpos (by grind), Rat.neg_sub]
+    have h2 : (r - V).abs = V - r := by
+      rw [Rat.abs_of_nonpos (by grind), Rat.neg_sub]
+    rw [h1, h2]
+    grind
+  · have hWlt : V - Lh - Lh < r := Rat.not_le.mp hWr
+    have hrV : r ≤ V := by grind
+    have h1 : (r - (V - Lh - Lh)).abs = r - (V - Lh - Lh) :=
+      Rat.abs_of_nonneg (by grind)
+    have h2 : (r - V).abs = V - r := by
+      rw [Rat.abs_of_nonpos (by grind), Rat.neg_sub]
+    rw [h1, h2]
+    grind
+
+private theorem rat_dist_lt_succ {r V Uh : Rat}
+    (hr : V + Uh < r) (hUh : 0 < Uh) :
+    (r - (V + Uh + Uh)).abs < (r - V).abs := by
+  by_cases hrW : r ≤ V + Uh + Uh
+  · have h1 : (r - (V + Uh + Uh)).abs = (V + Uh + Uh) - r := by
+      rw [Rat.abs_of_nonpos (by grind), Rat.neg_sub]
+    have h2 : (r - V).abs = r - V := Rat.abs_of_nonneg (by grind)
+    rw [h1, h2]
+    grind
+  · have hWlt : V + Uh + Uh < r := Rat.not_le.mp hrW
+    have h1 : (r - (V + Uh + Uh)).abs = r - (V + Uh + Uh) :=
+      Rat.abs_of_nonneg (by grind)
+    have h2 : (r - V).abs = r - V := Rat.abs_of_nonneg (by grind)
+    rw [h1, h2]
+    grind
+
+private theorem rat_dist_close_left {r V W Lh : Rat}
+    (hWlt : W < V) (hW : W + Lh + Lh ≤ V) (hr : V - Lh ≤ r)
+    (hLh : 0 < Lh) (hclose : (r - W).abs ≤ (r - V).abs) :
+    W + Lh + Lh = V ∧ r = V - Lh := by
+  have hle : (r - V).abs ≤ (r - W).abs :=
+    rat_dist_le_of_mid_left hW hr hLh
+  have heq : (r - V).abs = (r - W).abs := Rat.le_antisymm hle hclose
+  have hWr : W ≤ r := by grind
+  have hVgt : r < V := by
+    by_cases hVr : V ≤ r
+    · have h1 : (r - V).abs = r - V := Rat.abs_of_nonneg (by grind)
+      have h2 : (r - W).abs = r - W := Rat.abs_of_nonneg (by grind)
+      rw [h1, h2] at heq
+      grind
+    · exact Rat.not_le.mp hVr
+  have h1 : (r - V).abs = V - r := by
+    rw [Rat.abs_of_nonpos (by grind), Rat.neg_sub]
+  have h2 : (r - W).abs = r - W := Rat.abs_of_nonneg (by grind)
+  rw [h1, h2] at heq
+  have hWeq : W = V - Lh - Lh := by grind
+  have hReq : r = V - Lh := by grind
+  exact ⟨by rw [hWeq]; rw [Rat.sub_add_cancel, Rat.sub_add_cancel], hReq⟩
+
+private theorem rat_dist_close_right {r V W Uh : Rat}
+    (hWgt : V < W) (hW : V + Uh + Uh ≤ W) (hr : r ≤ V + Uh)
+    (hUh : 0 < Uh) (hclose : (r - W).abs ≤ (r - V).abs) :
+    W = V + Uh + Uh ∧ r = V + Uh := by
+  have hle : (r - V).abs ≤ (r - W).abs :=
+    rat_dist_le_of_mid_right hW hr hUh
+  have heq : (r - V).abs = (r - W).abs := Rat.le_antisymm hle hclose
+  have hVgt : V < r := by
+    by_cases hlt : V < r
+    · exact hlt
+    · exfalso
+      have hrV : r ≤ V := Rat.not_lt.mp hlt
+      have h1 : (r - V).abs = V - r := by
+        rw [Rat.abs_of_nonpos (by grind), Rat.neg_sub]
+      have h2 : (r - W).abs = W - r := by
+        rw [Rat.abs_of_nonpos (by grind), Rat.neg_sub]
+      have hstrict : (r - V).abs < (r - W).abs := by
+        rw [h1, h2]
+        grind
+      rw [heq] at hstrict
+      exact Rat.lt_irrefl hstrict
+  have hrW : r < W := by grind
+  have h1 : (r - V).abs = r - V := Rat.abs_of_nonneg (by grind)
+  have h2 : (r - W).abs = W - r := by
+    rw [Rat.abs_of_nonpos (by grind), Rat.neg_sub]
+  rw [h1, h2] at heq
+  have hWeq : W = V + Uh + Uh := by grind
+  have hReq : r = V + Uh := by grind
+  exact ⟨hWeq, hReq⟩
+
+private theorem rp2_add_two_eq (k : Int) :
+    rp2 (k + 2) = rp2 k * 4 := by
+  have h1 : rp2 (k + 2) = rp2 (k + 1) * 2 := by
+    have h := rp2_succ (k + 1)
+    have hk : k + 1 + 1 = k + 2 := by omega
+    rwa [hk] at h
+  have h2 : rp2 (k + 1) = rp2 k * 2 := rp2_succ k
+  rw [h1, h2, Rat.mul_assoc]
+  have hfour : (2 : Rat) * 2 = 4 := rat_two_mul_two
+  rw [hfour]
+
+private theorem rat_four_mul_swap (a b : Rat) : ((4 : Rat) * a) * b = a * (b * 4) := by
+  rw [Rat.mul_comm (4 : Rat) a, Rat.mul_assoc, Rat.mul_comm (4 : Rat) b]
+
+private theorem rat_mul_four_add_two (A r : Rat) :
+    A * (r * 4) + r * 2 = ((4 : Rat) * A + 2) * r := by
+  have h1 : A * (r * 4) = ((4 : Rat) * A) * r := by
+    rw [<- Rat.mul_assoc A r 4, Rat.mul_comm (A * r) 4,
+      <- Rat.mul_assoc (4 : Rat) A r]
+  rw [h1, Rat.mul_comm r 2, <- Rat.add_mul]
+
+private def overflowBoundaryRatDP : Rat :=
+    ((2 ^ 55 - 2 : Nat) : Rat) * rp2 969
+
+private theorem overflowBoundary_toRatDP :
+    exactRatToRat overflowBoundary = overflowBoundaryRatDP := by
+  unfold overflowBoundary overflowBoundaryRatDP
+  rw [exactBinaryScaled_toRat, int_ofNat_cast_rat]
+
+private theorem maxfinite_hi_eq_overflow :
+    (((2 ^ 53 - 1 : Nat) : Rat) * rp2 (971 : Int) +
+      dpUpperHalf (971 : Int)) = overflowBoundaryRatDP := by
+  unfold dpUpperHalf overflowBoundaryRatDP
+  have h970 : rp2 (970 : Int) = rp2 969 * 2 := by
+    have h := rp2_succ (969 : Int)
+    have h' : (969 : Int) + 1 = 970 := by decide
+    rwa [h'] at h
+  have h971 : rp2 (971 : Int) = rp2 970 * 2 := by
+    have h := rp2_succ (970 : Int)
+    have h' : (970 : Int) + 1 = 971 := by decide
+    rwa [h'] at h
+  have hmul4 : (rp2 (969 : Int) * 2) * 2 = rp2 969 * 4 := by
+    rw [Rat.mul_assoc]
+    have hfour : (2 : Rat) * 2 = 4 := rat_two_mul_two
+    rw [hfour]
+  have h971sub : (971 : Int) - 1 = 970 := by decide
+  rw [h971sub, h971, h970, hmul4, rat_mul_four_add_two]
+  have hcoef : ((4 : Rat) * ((2 ^ 53 - 1 : Nat) : Rat) + 2) =
+      ((2 ^ 55 - 2 : Nat) : Rat) := by
+    have hnat : 4 * (2 ^ 53 - 1) + 2 = 2 ^ 55 - 2 := by decide
+    rw [<- hnat]
+    rw [Rat.natCast_add, Rat.natCast_mul, rat_natCast_two]
+    have h4 : ((4 : Nat) : Rat) = 4 := by decide
+    rw [h4]
+  rw [hcoef]
+
+private theorem nearestEvenRat_of_cell {M : Nat} {E : Int} {hM : 0 < M}
+    (hMshape : ((M.log2 = 52 ∧ (-1074 : Int) ≤ E ∧ E ≤ 971) ∨
+      (M.log2 < 52 ∧ E = -1074)))
+    {r : Rat}
+    (hcell : ((M : Rat) * rp2 E - dpLowerHalf M E < r ∧
+        r < (M : Rat) * rp2 E + dpUpperHalf E) ∨
+      ((M : Rat) * rp2 E - dpLowerHalf M E = r ∧ M % 2 = 0) ∨
+      ((M : Rat) * rp2 E + dpUpperHalf E = r ∧ M % 2 = 0)) :
+    NearestEvenRat r (.finite .positive M E hM) := by
+  let V : Rat := (M : Rat) * rp2 E
+  let Lh : Rat := dpLowerHalf M E
+  let Uh : Rat := dpUpperHalf E
+  have hcell' : (V - Lh < r ∧ r < V + Uh) ∨
+      (V - Lh = r ∧ M % 2 = 0) ∨ (V + Uh = r ∧ M % 2 = 0) := hcell
+  have hLh : 0 < Lh := dpLowerHalf_pos M E
+  have hUh : 0 < Uh := dpUpperHalf_pos E
+  have hVpos : 0 < V := Rat.mul_pos (Rat.natCast_pos.mpr hM) (rp2_pos E)
+  have hlow : Lh + Lh ≤ V := dpLowerHalf_add_le_value M E hM
+  have hgeLo : V - Lh ≤ r := by
+    rcases hcell' with h | ⟨h, _⟩ | ⟨h, _⟩
+    · exact Rat.le_of_lt h.1
+    · rw [h]; exact Rat.le_refl
+    · rw [← h]; grind
+  have hleHi : r ≤ V + Uh := by
+    rcases hcell' with h | ⟨h, _⟩ | ⟨h, _⟩
+    · exact Rat.le_of_lt h.2
+    · rw [← h]; grind
+    · rw [h]; exact Rat.le_refl
+  have hEvenLo : V - Lh = r -> M % 2 = 0 := by
+    intro he
+    rcases hcell' with h | ⟨_, heven⟩ | ⟨h2, _⟩
+    · rw [he] at h
+      exfalso
+      exact Rat.lt_irrefl h.1
+    · exact heven
+    · exfalso
+      have hsum : Lh + Uh = 0 := by grind
+      grind
+  have hEvenHi : V + Uh = r -> M % 2 = 0 := by
+    intro he
+    rcases hcell' with h | ⟨h2, _⟩ | ⟨_, heven⟩
+    · rw [he] at h
+      exfalso
+      exact Rat.lt_irrefl h.2
+    · exfalso
+      have hsum : Lh + Uh = 0 := by grind
+      grind
+    · exact heven
+  have hVlt2r : V < r + r := by
+    rcases hcell' with ⟨h1, _⟩ | ⟨he, heven⟩ | ⟨he, _⟩
+    · grind
+    · have hstrict := dpLowerGap_lt_value_of_even (M := M) (E := E) hM heven
+      rw [dpLowerGap_eq_add] at hstrict
+      rw [<- he]
+      grind
+    · rw [<- he]
+      grind
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · show CanonicalBinary64 (.finite .positive M E hM)
+    exact hMshape
+  · rfl
+  · trivial
+  · intro v hvc hvf hvn
+    change (r - V).abs ≤ (r - unpackedRat v).abs
+    rcases dp_canonical_nonneg_cases hvc hvf hvn with hv0 | ⟨n, e, hn, hv, hshape⟩
+    · rw [hv0]
+      change (r - V).abs ≤ (r - (0 : Rat)).abs
+      have hrpos : 0 < r := by grind
+      have h1 : (r - (0 : Rat)).abs = r := by
+        have hzero : r - (0 : Rat) = r := by grind
+        rw [hzero, Rat.abs_of_nonneg (Rat.le_of_lt hrpos)]
+      rw [h1]
+      by_cases hVr : V ≤ r
+      · have h2 : (r - V).abs = r - V := Rat.abs_of_nonneg (by grind)
+        rw [h2]
+        grind
+      · have hrV : r ≤ V := Rat.le_of_lt (Rat.not_le.mp hVr)
+        have h2 : (r - V).abs = V - r := by
+          rw [Rat.abs_of_nonpos (by grind), Rat.neg_sub]
+        rw [h2]
+        grind
+    · rw [hv]
+      change (r - V).abs ≤ (r - (n : Rat) * rp2 e).abs
+      let W : Rat := (n : Rat) * rp2 e
+      change (r - V).abs ≤ (r - W).abs
+      by_cases hleWV : W ≤ V
+      · by_cases heq : W = V
+        · rw [heq]
+          exact Rat.le_refl
+        · have hWlt : W < V := Rat.lt_of_le_of_ne hleWV heq
+          have hbound := dp_canonical_lt_lower_bound hM hMshape hn hshape hWlt
+          rw [dpLowerGap_eq_add] at hbound
+          have hb : W ≤ V - (Lh + Lh) := by simpa [V, W] using hbound
+          have hWle : W + Lh + Lh ≤ V := by
+            have h' := (Rat.le_sub_iff).mp hb
+            rwa [<- Rat.add_assoc] at h'
+          exact rat_dist_le_of_mid_left hWle hgeLo hLh
+      · have hVW : V < W := Rat.not_le.mp hleWV
+        have hbound := dp_canonical_gt_upper_bound hM hMshape hn hshape hVW
+        have hWge : V + Uh + Uh ≤ W := by
+          have hb := hbound
+          have hsum : V + (Uh + Uh) = V + rp2 E := by
+            rw [rp2_eq_dpUpperHalf_add E]
+          rw [Rat.add_assoc]
+          rw [hsum]
+          simpa [V, W] using hb
+        exact rat_dist_le_of_mid_right hWge hleHi hUh
+  · intro v hvc hvf hvn hclose
+    change (r - unpackedRat v).abs ≤ (r - V).abs at hclose
+    rcases dp_canonical_nonneg_cases hvc hvf hvn with hv0 | ⟨n, e, hn, hv, hshape⟩
+    · rw [hv0] at hclose
+      change (r - (0 : Rat)).abs ≤ (r - V).abs at hclose
+      have hrpos : 0 < r := by grind
+      have h1 : (r - (0 : Rat)).abs = r := by
+        have hzero : r - (0 : Rat) = r := by grind
+        rw [hzero, Rat.abs_of_nonneg (Rat.le_of_lt hrpos)]
+      have hstrict : (r - V).abs < (r - (0 : Rat)).abs := by
+        rw [h1]
+        by_cases hVr : V ≤ r
+        · have h2 : (r - V).abs = r - V := Rat.abs_of_nonneg (by grind)
+          rw [h2]
+          grind
+        · have hrV : r ≤ V := Rat.le_of_lt (Rat.not_le.mp hVr)
+          have h2 : (r - V).abs = V - r := by
+            rw [Rat.abs_of_nonpos (by grind), Rat.neg_sub]
+          rw [h2]
+          grind
+      exfalso
+      exact (Rat.not_le.mpr hstrict) hclose
+    · rw [hv] at hclose
+      change (r - (n : Rat) * rp2 e).abs ≤ (r - V).abs at hclose
+      let W : Rat := (n : Rat) * rp2 e
+      change (r - W).abs ≤ (r - V).abs at hclose
+      have hvcanon : CanonicalBinary64 (.finite .positive n e hn) := by
+        unfold CanonicalBinary64
+        exact hshape
+      have hvW : unpackedRat v = W := by
+        rw [hv]
+        exact unpackedRat_finite_pos n e hn
+      by_cases hleWV : W ≤ V
+      · by_cases heq : W = V
+        · left
+          rw [hv]
+          have hMcanon : CanonicalBinary64 (.finite .positive M E hM) := by
+            unfold CanonicalBinary64
+            exact hMshape
+          have hval : unpackedRat (.finite .positive M E hM) =
+              unpackedRat (.finite .positive n e hn) := by
+            rw [unpackedRat_finite_pos, unpackedRat_finite_pos]
+            exact heq.symm
+          exact canonical_value_inj hMcanon hvcanon rfl rfl trivial trivial hval
+        · have hWlt : W < V := Rat.lt_of_le_of_ne hleWV heq
+          have hbound := dp_canonical_lt_lower_bound hM hMshape hn hshape hWlt
+          rw [dpLowerGap_eq_add] at hbound
+          have hb : W ≤ V - (Lh + Lh) := by simpa [V, W] using hbound
+          have hWle : W + Lh + Lh ≤ V := by
+            have h' := (Rat.le_sub_iff).mp hb
+            rwa [<- Rat.add_assoc] at h'
+          have hres := rat_dist_close_left hWlt hWle hgeLo hLh hclose
+          have heven : M % 2 = 0 := hEvenLo hres.2.symm
+          refine Or.inr ⟨?_, ?_⟩
+          · change M % 2 = 0
+            exact heven
+          · obtain ⟨w, hwcan, hwfin, hwnn, hwval, hwodd⟩ :=
+              canonical_pred_exists hM hMshape
+            have hsum : W + (Lh + Lh) = V := by
+              rw [<- Rat.add_assoc]
+              exact hres.1
+            have hWval : W = V - (Lh + Lh) := by
+              calc W = (W + (Lh + Lh)) - (Lh + Lh) := by rw [Rat.add_sub_cancel]
+                _ = V - (Lh + Lh) := by rw [hsum]
+            have hvw : v = w := by
+              apply canonical_value_inj hvc hwcan hvf hwfin hvn hwnn
+              rw [hvW, hwval, dpLowerGap_eq_add]
+              exact hWval
+            rw [hvw]
+            exact hwodd heven
+      · have hVW : V < W := Rat.not_le.mp hleWV
+        have hbound := dp_canonical_gt_upper_bound hM hMshape hn hshape hVW
+        have hWge : V + Uh + Uh ≤ W := by
+          have hb := hbound
+          have hsum : V + (Uh + Uh) = V + rp2 E := by
+            rw [rp2_eq_dpUpperHalf_add E]
+          rw [Rat.add_assoc]
+          rw [hsum]
+          simpa [V, W] using hb
+        have hres := rat_dist_close_right hVW hWge hleHi hUh hclose
+        have heven : M % 2 = 0 := hEvenHi hres.2.symm
+        have hnotmax : ¬ (M = 2 ^ 53 - 1 ∧ E = 971) := by
+          rintro ⟨hMmax, _⟩
+          rw [hMmax] at heven
+          exact absurd heven (by decide)
+        obtain ⟨w, hwcan, hwfin, hwnn, hwval, hwodd⟩ :=
+          canonical_succ_exists hM hMshape hnotmax
+        have hwval' : unpackedRat w = V + Uh + Uh := by
+          have h1 : unpackedRat w = V + rp2 E := by simpa [V] using hwval
+          rw [h1, rp2_eq_dpUpperHalf_add, <- Rat.add_assoc]
+        have hvalvw : unpackedRat v = unpackedRat w := by
+          rw [hvW, hres.1, hwval']
+        have hvw : v = w := by
+          apply canonical_value_inj hvc hwcan hvf hwfin hvn hwnn
+          exact hvalvw
+        refine Or.inr ⟨?_, ?_⟩
+        · change M % 2 = 0
+          exact heven
+        · rw [hvw]
+          exact hwodd heven
+
+private theorem cell_of_nearestEvenRat {M : Nat} {E : Int} {hM : 0 < M}
+    (hMshape : ((M.log2 = 52 ∧ (-1074 : Int) ≤ E ∧ E ≤ 971) ∨
+      (M.log2 < 52 ∧ E = -1074)))
+    {r : Rat}
+    (hNE : NearestEvenRat r (.finite .positive M E hM))
+    (hrlt : r < overflowBoundaryRatDP) :
+    ((M : Rat) * rp2 E - dpLowerHalf M E < r ∧
+        r < (M : Rat) * rp2 E + dpUpperHalf E) ∨
+      ((M : Rat) * rp2 E - dpLowerHalf M E = r ∧ M % 2 = 0) ∨
+      ((M : Rat) * rp2 E + dpUpperHalf E = r ∧ M % 2 = 0) := by
+  let V : Rat := (M : Rat) * rp2 E
+  let Lh : Rat := dpLowerHalf M E
+  let Uh : Rat := dpUpperHalf E
+  have hLh : 0 < Lh := dpLowerHalf_pos M E
+  have hUh : 0 < Uh := dpUpperHalf_pos E
+  have hNEmin := hNE.2.2.2.1
+  have hNEclose := hNE.2.2.2.2
+  have hgeLo : V - Lh ≤ r := by
+    apply Classical.byContradiction
+    intro hnot
+    have hlt : r < V - Lh := Rat.not_le.mp hnot
+    obtain ⟨w, hwcan, hwfin, hwnn, hwval, _⟩ := canonical_pred_exists hM hMshape
+    have hWval : unpackedRat w = V - Lh - Lh := by
+      have h1 : unpackedRat w = V - (Lh + Lh) := by
+        rw [hwval, dpLowerGap_eq_add]
+      have h2 : V - (Lh + Lh) = V - Lh - Lh := by grind
+      rwa [h2] at h1
+    have hmin := hNEmin w hwcan hwfin hwnn
+    change (r - V).abs ≤ (r - unpackedRat w).abs at hmin
+    have hdist : (r - unpackedRat w).abs < (r - V).abs := by
+      rw [hWval]
+      exact rat_dist_lt_pred hlt hLh
+    exact (Rat.not_le.mpr hdist) hmin
+  have hleHi : r ≤ V + Uh := by
+    apply Classical.byContradiction
+    intro hnot
+    have hgt : V + Uh < r := Rat.not_le.mp hnot
+    by_cases hmax : M = 2 ^ 53 - 1 ∧ E = 971
+    · exfalso
+      have hhi : V + Uh = overflowBoundaryRatDP := by
+        simpa [V, Uh, hmax.1, hmax.2] using maxfinite_hi_eq_overflow
+      rw [hhi] at hgt
+      have hcontra : overflowBoundaryRatDP < overflowBoundaryRatDP :=
+        rat_lt_trans hgt hrlt
+      exact Rat.lt_irrefl hcontra
+    · obtain ⟨w, hwcan, hwfin, hwnn, hwval, _⟩ :=
+        canonical_succ_exists hM hMshape hmax
+      have hWval : unpackedRat w = V + Uh + Uh := by
+        have h1 : unpackedRat w = V + rp2 E := by simpa [V] using hwval
+        have h2 : unpackedRat w = V + (Uh + Uh) := by
+          rw [h1, rp2_eq_dpUpperHalf_add E]
+        rw [h2, <- Rat.add_assoc]
+      have hmin := hNEmin w hwcan hwfin hwnn
+      change (r - V).abs ≤ (r - unpackedRat w).abs at hmin
+      have hdist : (r - unpackedRat w).abs < (r - V).abs := by
+        rw [hWval]
+        exact rat_dist_lt_succ hgt hUh
+      exact (Rat.not_le.mpr hdist) hmin
+  have hEvenLo : V - Lh = r -> M % 2 = 0 := by
+    intro heq
+    obtain ⟨w, hwcan, hwfin, hwnn, hwval, hwodd⟩ := canonical_pred_exists hM hMshape
+    have hWval : unpackedRat w = V - Lh - Lh := by
+      have h1 : unpackedRat w = V - (Lh + Lh) := by
+        rw [hwval, dpLowerGap_eq_add]
+      have h2 : V - (Lh + Lh) = V - Lh - Lh := by grind
+      rwa [h2] at h1
+    have hdist : (r - unpackedRat w).abs ≤ (r - V).abs := by
+      rw [hWval]
+      have hreq : r = V - Lh := heq.symm
+      rw [hreq]
+      have h1 : (V - Lh) - (V - Lh - Lh) = Lh := by grind
+      have h2 : (V - Lh) - V = -Lh := by grind
+      rw [h1, h2, Rat.abs_neg, Rat.abs_of_nonneg (Rat.le_of_lt hLh)]
+      exact Rat.le_refl
+    rcases hNEclose w hwcan hwfin hwnn hdist with huv | ⟨heven, _⟩
+    · exfalso
+      have hvalEq := congrArg unpackedRat huv
+      rw [unpackedRat_finite_pos, hwval, dpLowerGap_eq_add] at hvalEq
+      change V = V - (Lh + Lh) at hvalEq
+      grind
+    · exact heven
+  have hEvenHi : V + Uh = r -> M % 2 = 0 := by
+    intro heq
+    by_cases hmax : M = 2 ^ 53 - 1 ∧ E = 971
+    · exfalso
+      have hhi : V + Uh = overflowBoundaryRatDP := by
+        simpa [V, Uh, hmax.1, hmax.2] using maxfinite_hi_eq_overflow
+      have hrEq : r = overflowBoundaryRatDP := by
+        rw [<- heq, hhi]
+      rw [hrEq] at hrlt
+      exact Rat.lt_irrefl hrlt
+    · obtain ⟨w, hwcan, hwfin, hwnn, hwval, hwodd⟩ :=
+        canonical_succ_exists hM hMshape hmax
+      have hWval : unpackedRat w = V + Uh + Uh := by
+        have h1 : unpackedRat w = V + rp2 E := by simpa [V] using hwval
+        have h2 : unpackedRat w = V + (Uh + Uh) := by
+          rw [h1, rp2_eq_dpUpperHalf_add E]
+        rw [h2, <- Rat.add_assoc]
+      have hdist : (r - unpackedRat w).abs ≤ (r - V).abs := by
+        rw [hWval]
+        have hreq : r = V + Uh := heq.symm
+        rw [hreq]
+        have h1 : (V + Uh) - (V + Uh + Uh) = -Uh := by grind
+        have h2 : (V + Uh) - V = Uh := by grind
+        rw [h1, h2, Rat.abs_neg, Rat.abs_of_nonneg (Rat.le_of_lt hUh)]
+        exact Rat.le_refl
+      rcases hNEclose w hwcan hwfin hwnn hdist with huv | ⟨heven, _⟩
+      · exfalso
+        have hvalEq := congrArg unpackedRat huv
+        rw [unpackedRat_finite_pos, hwval] at hvalEq
+        change V = V + rp2 E at hvalEq
+        have hpos := rp2_pos E
+        grind
+      · exact heven
+  by_cases hEqLo : V - Lh = r
+  · right
+    left
+    exact ⟨hEqLo, hEvenLo hEqLo⟩
+  · have hstrictLo : V - Lh < r := Rat.lt_of_le_of_ne hgeLo hEqLo
+    by_cases hEqHi : V + Uh = r
+    · right
+      right
+      exact ⟨hEqHi, hEvenHi hEqHi⟩
+    · left
+      have hstrictHi : r < V + Uh :=
+        Rat.lt_of_le_of_ne hleHi (fun h => hEqHi h.symm)
+      exact ⟨hstrictLo, hstrictHi⟩
+
+private theorem decode_dpLowerMm_eq_true (bits : UInt64) :
+    dpLowerMm (zigDecodeFiniteF64 bits).m2
+      ((zigDecodeFiniteF64 bits).e2 + 2) =
+      zigTrueMmShift (zigDecodeFiniteF64 bits) := by
+  have hdec : (zigDecodeFiniteF64 bits).m2 =
+      (if zigIeeeExponent bits = 0 then zigIeeeMantissa bits
+        else 2 ^ 52 + zigIeeeMantissa bits) := rfl
+  have hdecE : (zigDecodeFiniteF64 bits).e2 + 2 =
+      (if zigIeeeExponent bits = 0 then (-1076 : Int)
+        else ((zigIeeeExponent bits : Nat) : Int) - 1077) + 2 := rfl
+  have htrue : zigTrueMmShift (zigDecodeFiniteF64 bits) =
+      if zigIeeeMantissa bits = 0 ∧ 2 ≤ zigIeeeExponent bits then 0 else 1 := rfl
+  rw [hdec, hdecE, htrue]
+  unfold dpLowerMm
+  by_cases he : zigIeeeExponent bits = 0
+  · have hleftFalse : ¬
+        ((if zigIeeeExponent bits = 0 then zigIeeeMantissa bits
+          else 2 ^ 52 + zigIeeeMantissa bits) = 2 ^ 52 ∧
+          (-1073 : Int) ≤
+            (if zigIeeeExponent bits = 0 then (-1076 : Int)
+              else ((zigIeeeExponent bits : Nat) : Int) - 1077) + 2) := by
+      intro h
+      simp [he] at h
+    have hrightFalse : ¬ (zigIeeeMantissa bits = 0 ∧
+        2 ≤ zigIeeeExponent bits) := by
+      intro h
+      rw [he] at h
+      have h2 := h.2
+      omega
+    rw [if_neg hleftFalse, if_neg hrightFalse]
+  · simp [he]
+    have hleftIff : ((zigIeeeMantissa bits = 0 ∧
+        (-1073 : Int) ≤ ((zigIeeeExponent bits : Nat) : Int) - 1077 + 2) ↔
+        (zigIeeeMantissa bits = 0 ∧ 2 ≤ zigIeeeExponent bits)) := by
+      constructor
+      · rintro ⟨h1, h2⟩
+        constructor
+        · omega
+        · omega
+      · rintro ⟨h1, h2⟩
+        constructor
+        · omega
+        · omega
+    by_cases hc : zigIeeeMantissa bits = 0 ∧ 2 ≤ zigIeeeExponent bits
+    · have hL := hleftIff.mpr hc
+      rw [if_pos hL, if_pos hc]
+    · have hL : ¬ (zigIeeeMantissa bits = 0 ∧
+          (-1073 : Int) ≤ ((zigIeeeExponent bits : Nat) : Int) - 1077 + 2) :=
+        fun h => hc (hleftIff.mp h)
+      rw [if_neg hL, if_neg hc]
+
+private theorem lower_coeff_eq {M : Nat} {mm : Nat} (hM : 0 < M) (hmm : mm ≤ 1) :
+    ((4 * M - 1 - mm : Nat) : Rat) =
+      (4 : Rat) * (M : Rat) - ((1 + mm : Nat) : Rat) := by
+  have hsubNat : 4 * M - 1 - mm = 4 * M - (1 + mm) := by omega
+  rw [hsubNat]
+  have hle : 1 + mm ≤ 4 * M := by omega
+  have hInt : ((4 * M - (1 + mm) : Nat) : Int) =
+      ((4 * M : Nat) : Int) - ((1 + mm : Nat) : Int) :=
+    Int.natCast_sub hle
+  have hcast : (((4 * M - (1 + mm) : Nat) : Int) : Rat) =
+      (((4 * M : Nat) : Int) : Rat) - (((1 + mm : Nat) : Int) : Rat) := by
+    rw [hInt, Rat.intCast_sub]
+  calc ((4 * M - (1 + mm) : Nat) : Rat)
+      = (((4 * M - (1 + mm) : Nat) : Int) : Rat) := (Rat.intCast_natCast _).symm
+    _ = (((4 * M : Nat) : Int) : Rat) - (((1 + mm : Nat) : Int) : Rat) := hcast
+    _ = ((4 * M : Nat) : Rat) - ((1 + mm : Nat) : Rat) := by
+        rw [Rat.intCast_natCast, Rat.intCast_natCast]
+    _ = (4 : Rat) * (M : Rat) - ((1 + mm : Nat) : Rat) := by
+        rw [Rat.natCast_mul]
+        have h4 : ((4 : Nat) : Rat) = 4 := by decide
+        rw [h4]
+
+private theorem upper_coeff_eq (M : Nat) :
+    ((4 * M + 2 : Nat) : Rat) = (4 : Rat) * (M : Rat) + 2 := by
+  rw [Rat.natCast_add, Rat.natCast_mul, rat_natCast_two]
+  have h4 : ((4 : Nat) : Rat) = 4 := by decide
+  rw [h4]
+
+private theorem trueInterval_lower_toRat (d : ZigDecodedF64)
+    (hM : 0 < d.m2)
+    (hmm : dpLowerMm d.m2 (d.e2 + 2) = zigTrueMmShift d) :
+    exactRatToRat (exactBinaryScaled
+      (Int.ofNat (4 * d.m2 - 1 - zigTrueMmShift d)) d.e2) =
+      (d.m2 : Rat) * rp2 (d.e2 + 2) -
+        dpLowerHalf d.m2 (d.e2 + 2) := by
+  let M := d.m2
+  let E := d.e2 + 2
+  let r := rp2 d.e2
+  have hmm_le : dpLowerMm M E ≤ 1 := by
+    unfold dpLowerMm
+    split <;> omega
+  rw [← hmm]
+  rw [exactBinaryScaled_toRat, int_ofNat_cast_rat]
+  rw [lower_coeff_eq (M := M) (mm := dpLowerMm M E) hM hmm_le]
+  have hr4 : rp2 E = r * 4 := by
+    dsimp only [E, r]
+    exact rp2_add_two_eq d.e2
+  rw [hr4]
+  unfold dpLowerHalf
+  have hE2 : E - 2 = d.e2 := by
+    dsimp only [E]
+    omega
+  rw [hE2]
+  rw [rat_sub_mul, rat_four_mul_swap M r]
+
+private theorem trueInterval_upper_toRat (d : ZigDecodedF64) :
+    exactRatToRat (exactBinaryScaled (Int.ofNat (4 * d.m2 + 2)) d.e2) =
+      (d.m2 : Rat) * rp2 (d.e2 + 2) + dpUpperHalf (d.e2 + 2) := by
+  let M := d.m2
+  let E := d.e2 + 2
+  let r := rp2 d.e2
+  rw [exactBinaryScaled_toRat, int_ofNat_cast_rat, upper_coeff_eq M]
+  have hr4 : rp2 E = r * 4 := by
+    dsimp only [E, r]
+    exact rp2_add_two_eq d.e2
+  rw [hr4]
+  unfold dpUpperHalf
+  have hE1 : E - 1 = d.e2 + 1 := by
+    dsimp only [E]
+    omega
+  rw [hE1]
+  have hr2 : rp2 (d.e2 + 1) = r * 2 := by
+    dsimp only [r]
+    exact rp2_succ d.e2
+  rw [hr2]
+  rw [Rat.add_mul, rat_four_mul_swap M r, Rat.mul_comm r 2]
+
+private theorem exactBinary64IntervalContains_iff_cell (d : ZigDecodedF64)
+    (m : Nat) (e : Int) (hM : 0 < d.m2)
+    (hmm : dpLowerMm d.m2 (d.e2 + 2) = zigTrueMmShift d)
+    (hacc : d.acceptBounds = decide (d.m2 % 2 = 0)) :
+    ExactBinary64IntervalContains d m e <->
+      (((d.m2 : Rat) * rp2 (d.e2 + 2) - dpLowerHalf d.m2 (d.e2 + 2) <
+          (m : Rat) * (10 : Rat) ^ e ∧
+        (m : Rat) * (10 : Rat) ^ e <
+          (d.m2 : Rat) * rp2 (d.e2 + 2) + dpUpperHalf (d.e2 + 2)) ∨
+       ((d.m2 : Rat) * rp2 (d.e2 + 2) - dpLowerHalf d.m2 (d.e2 + 2) =
+          (m : Rat) * (10 : Rat) ^ e ∧ d.m2 % 2 = 0) ∨
+       ((d.m2 : Rat) * rp2 (d.e2 + 2) + dpUpperHalf (d.e2 + 2) =
+          (m : Rat) * (10 : Rat) ^ e ∧ d.m2 % 2 = 0)) := by
+  let loE : ExactRat :=
+    exactBinaryScaled (Int.ofNat (4 * d.m2 - 1 - zigTrueMmShift d)) d.e2
+  let hiE : ExactRat := exactBinaryScaled (Int.ofNat (4 * d.m2 + 2)) d.e2
+  let vE : ExactRat := exactDecimalValue m e
+  have hloDen : 0 < loE.2 := exactBinaryScaled_den_pos _ _
+  have hhiDen : 0 < hiE.2 := exactBinaryScaled_den_pos _ _
+  have hvDen : 0 < vE.2 := exactDecimalValue_den_pos m e
+  have hloRat : exactRatToRat loE =
+      (d.m2 : Rat) * rp2 (d.e2 + 2) - dpLowerHalf d.m2 (d.e2 + 2) :=
+    trueInterval_lower_toRat d hM hmm
+  have hhiRat : exactRatToRat hiE =
+      (d.m2 : Rat) * rp2 (d.e2 + 2) + dpUpperHalf (d.e2 + 2) :=
+    trueInterval_upper_toRat d
+  have hvRat : exactRatToRat vE = (m : Rat) * (10 : Rat) ^ e :=
+    exactDecimalValue_toRat m e
+  have hLtLo : exactRatLt loE vE ↔
+      ((d.m2 : Rat) * rp2 (d.e2 + 2) - dpLowerHalf d.m2 (d.e2 + 2) <
+        (m : Rat) * (10 : Rat) ^ e) := by
+    rw [exactRatLt_iff_toRat_lt hloDen hvDen, hloRat, hvRat]
+  have hLtHi : exactRatLt vE hiE ↔
+      ((m : Rat) * (10 : Rat) ^ e <
+        (d.m2 : Rat) * rp2 (d.e2 + 2) + dpUpperHalf (d.e2 + 2)) := by
+    rw [exactRatLt_iff_toRat_lt hvDen hhiDen, hvRat, hhiRat]
+  have hEqLo : exactRatEq loE vE ↔
+      ((d.m2 : Rat) * rp2 (d.e2 + 2) - dpLowerHalf d.m2 (d.e2 + 2) =
+        (m : Rat) * (10 : Rat) ^ e) := by
+    rw [exactRatEq_iff_toRat_eq hloDen hvDen, hloRat, hvRat]
+  have hEqHi : exactRatEq hiE vE ↔
+      ((d.m2 : Rat) * rp2 (d.e2 + 2) + dpUpperHalf (d.e2 + 2) =
+        (m : Rat) * (10 : Rat) ^ e) := by
+    rw [exactRatEq_iff_toRat_eq hhiDen hvDen, hhiRat, hvRat]
+  have haccIff : d.acceptBounds = true ↔ d.m2 % 2 = 0 := by
+    rw [hacc, decide_eq_true_eq]
+  unfold ExactBinary64IntervalContains
+  dsimp only
+  change ((exactRatLt loE vE ∧ exactRatLt vE hiE) ∨
+      (exactRatEq loE vE ∧ d.acceptBounds = true) ∨
+      (exactRatEq hiE vE ∧ d.acceptBounds = true)) ↔
+    (((d.m2 : Rat) * rp2 (d.e2 + 2) - dpLowerHalf d.m2 (d.e2 + 2) <
+        (m : Rat) * (10 : Rat) ^ e ∧
+      (m : Rat) * (10 : Rat) ^ e <
+        (d.m2 : Rat) * rp2 (d.e2 + 2) + dpUpperHalf (d.e2 + 2)) ∨
+     ((d.m2 : Rat) * rp2 (d.e2 + 2) - dpLowerHalf d.m2 (d.e2 + 2) =
+        (m : Rat) * (10 : Rat) ^ e ∧ d.m2 % 2 = 0) ∨
+     ((d.m2 : Rat) * rp2 (d.e2 + 2) + dpUpperHalf (d.e2 + 2) =
+        (m : Rat) * (10 : Rat) ^ e ∧ d.m2 % 2 = 0))
+  simp only [hLtLo, hLtHi, hEqLo, hEqHi, haccIff]
+
+private theorem unpackMantissa_toNat_bits (bits : UInt64) :
+    (UnpackedFloat.unpackMantissa (spec := Format.binary64) bits.toBitVec).toNat =
+      zigIeeeMantissa bits := by
+  unfold zigIeeeMantissa UnpackedFloat.unpackMantissa
+  rw [BitVec.extractLsb'_toNat]
+  simp only [Format.binary64, UInt64.toNat_toBitVec, Nat.shiftRight_zero]
+
+private theorem unpackSign_toNat_bits (bits : UInt64) :
+    (UnpackedFloat.unpackSign (spec := Format.binary64) bits.toBitVec).toNat =
+      (bits.toNat / 2 ^ 63) % 2 := by
+  unfold UnpackedFloat.unpackSign
+  rw [BitVec.extractLsb'_toNat]
+  simp only [Format.binary64, UInt64.toNat_toBitVec, Nat.shiftRight_eq_div_pow]
+private theorem sign_ofBitVec_unpack_mbits (bits : UInt64) :
+    Sign.ofBitVec (UnpackedFloat.unpackSign (spec := Format.binary64) bits.toBitVec) =
+      if zigIeeeSign bits then Sign.negative else Sign.positive := by
+  have hto := unpackSign_toNat_bits bits
+  have hzig : (zigIeeeSign bits = true) ↔
+      ((bits.toNat / 2 ^ 63) % 2 = 1) := by
+    unfold zigIeeeSign
+    rw [decide_eq_true_eq]
+  by_cases hs : zigIeeeSign bits = true
+  · have hs1 : (bits.toNat / 2 ^ 63) % 2 = 1 := hzig.mp hs
+    have hbne : UnpackedFloat.unpackSign (spec := Format.binary64) bits.toBitVec ≠ 0#1 := by
+      intro hb
+      have hz : (UnpackedFloat.unpackSign (spec := Format.binary64) bits.toBitVec).toNat = 0 := by
+        rw [hb]
+        decide
+      rw [hto] at hz
+      omega
+    simp [hs, Sign.ofBitVec, hbne]
+  · have hs0 : ¬ ((bits.toNat / 2 ^ 63) % 2 = 1) := fun h => hs (hzig.mpr h)
+    have hto0 : (UnpackedFloat.unpackSign (spec := Format.binary64) bits.toBitVec).toNat = 0 := by
+      rcases Nat.mod_two_eq_zero_or_one (bits.toNat / 2 ^ 63) with h0 | h1
+      · rw [h0] at hto
+        exact hto
+      · exact absurd h1 hs0
+    have hb0 : UnpackedFloat.unpackSign (spec := Format.binary64) bits.toBitVec = 0#1 := by
+      apply (BitVec.toNat_inj).mp
+      rw [hto0]
+      decide
+    simp [hs, Sign.ofBitVec, hb0]
+
+private theorem unpack_ofBits_finite_decomp (bits : UInt64)
+    (hfin : Float.isFinite (Float.ofBits bits) = true)
+    (hnz : zigIeeeExponent bits ≠ 0 ∨ zigIeeeMantissa bits ≠ 0) :
+    (Float.ofBits bits).toModel.unpack =
+      .finite (if zigIeeeSign bits then Sign.negative else Sign.positive)
+        (zigDecodeFiniteF64 bits).m2 ((zigDecodeFiniteF64 bits).e2 + 2)
+        (by
+          unfold zigDecodeFiniteF64
+          exact Nat.lt_of_lt_of_le (by decide : 0 < 1)
+            (decode_m2_pos_of_ne' bits hnz)) := by
+  have hexpne := float_ofBits_ieeeExponent_ne_2047 bits hfin
+  have hvecToNat : (BitVec.ofNat 11 (zigIeeeExponent bits)).toNat =
+      zigIeeeExponent bits := by
+    rw [BitVec.toNat_ofNat]
+    exact Nat.mod_eq_of_lt (by
+      unfold zigIeeeExponent
+      exact Nat.mod_lt _ (by decide))
+  have hmvecToNat : (BitVec.ofNat 52 (zigIeeeMantissa bits)).toNat =
+      zigIeeeMantissa bits := by
+    rw [BitVec.toNat_ofNat]
+    exact Nat.mod_eq_of_lt (by
+      unfold zigIeeeMantissa
+      exact Nat.mod_lt _ (by decide))
+  have hvec : UnpackedFloat.unpackExponent (spec := Format.binary64) bits.toBitVec =
+      BitVec.ofNat 11 (zigIeeeExponent bits) := by
+    apply (BitVec.toNat_inj).mp
+    have h1 : (UnpackedFloat.unpackExponent (spec := Format.binary64) bits.toBitVec).toNat =
+        zigIeeeExponent bits :=
+      (zigIeeeExponent_eq_unpackExponent_toNat bits).symm
+    rw [h1]
+    exact hvecToNat.symm
+  have hmvec : UnpackedFloat.unpackMantissa (spec := Format.binary64) bits.toBitVec =
+      BitVec.ofNat 52 (zigIeeeMantissa bits) := by
+    apply (BitVec.toNat_inj).mp
+    rw [unpackMantissa_toNat_bits bits]
+    exact hmvecToNat.symm
+  have hBM : Format.binary64.exponentBias +
+      Format.binary64.mantissaBitsWithoutImplicit = 1075 := by decide
+  have hbiasI : ((Format.binary64.exponentBias : Nat) : Int) = 1023 := by decide
+  have h52I : ((52 : Nat) : Int) = 52 := by decide
+  have hneNeg : ¬ (BitVec.ofNat 11 (zigIeeeExponent bits) = (-1#11)) := by
+    intro h
+    have ht := congrArg BitVec.toNat h
+    rw [hvecToNat] at ht
+    have h2047 : (-1#11 : BitVec 11).toNat = 2047 := by decide
+    rw [h2047] at ht
+    exact hexpne ht
+  have hzeroIff : (BitVec.ofNat 11 (zigIeeeExponent bits) = (0#11)) ↔
+      zigIeeeExponent bits = 0 := by
+    constructor
+    · intro h
+      have ht := congrArg BitVec.toNat h
+      rw [hvecToNat] at ht
+      have h0 : (0#11 : BitVec 11).toNat = 0 := by decide
+      rw [h0] at ht
+      exact ht
+    · intro h
+      apply (BitVec.toNat_inj).mp
+      rw [hvecToNat, h]
+      decide
+  rw [unpack_float_ofBits]
+  unfold UnpackedFloat.unpack
+  dsimp only
+  rw [hvec, sign_ofBitVec_unpack_mbits bits, if_neg hneNeg]
+  by_cases he0 : zigIeeeExponent bits = 0
+  · rw [if_pos (hzeroIff.mpr he0)]
+    have hmne : UnpackedFloat.unpackMantissa (spec := Format.binary64) bits.toBitVec ≠ 0#52 := by
+      intro h
+      have hz : (UnpackedFloat.unpackMantissa (spec := Format.binary64) bits.toBitVec).toNat = 0 := by
+        rw [h]
+        decide
+      rw [unpackMantissa_toNat_bits bits] at hz
+      rcases hnz with hz0 | hm0
+      · exact hz0 he0
+      · exact hm0 hz
+    rw [dif_neg hmne]
+    have hm2eq : (zigDecodeFiniteF64 bits).m2 = zigIeeeMantissa bits := by
+      unfold zigDecodeFiniteF64
+      simp [he0]
+    have he2eq : (zigDecodeFiniteF64 bits).e2 + 2 = -1074 := by
+      unfold zigDecodeFiniteF64
+      simp [he0]
+    have hexpL : (((zigIeeeExponent bits : Nat) : Int) -
+        (((Format.binary64.exponentBias : Nat) : Int) +
+          ((52 : Nat) : Int))) + 1 = -1074 := by
+      rw [hbiasI, he0]
+      decide
+    simp only [unpackMantissa_toNat_bits bits, hvecToNat, hm2eq, he2eq, hexpL]
+  · rw [if_neg (fun h => he0 (hzeroIff.mp h))]
+    have hm2eq : (zigDecodeFiniteF64 bits).m2 =
+        2 ^ 52 + zigIeeeMantissa bits := by
+      unfold zigDecodeFiniteF64
+      simp [he0]
+    have he2eq : (zigDecodeFiniteF64 bits).e2 + 2 =
+        (((zigIeeeExponent bits : Nat) : Int) -
+          (((Format.binary64.exponentBias : Nat) : Int) +
+            ((52 : Nat) : Int))) := by
+      unfold zigDecodeFiniteF64
+      simp [he0]
+      rw [hbiasI]
+      omega
+    have hmt : (1#1 ++ UnpackedFloat.unpackMantissa
+        (spec := Format.binary64) bits.toBitVec).toNat =
+        2 ^ 52 + zigIeeeMantissa bits := by
+      rw [toNat_append_one, unpackMantissa_toNat_bits bits]
+    simp only [hmt, hvecToNat, hm2eq, he2eq]
+
+private theorem canonical_abs_of_canonical {u : UnpackedFloat}
+    (h : CanonicalBinary64 u) : CanonicalBinary64 u.abs := by
+  cases u with
+  | notANumber => simp [CanonicalBinary64, UnpackedFloat.abs]
+  | infinity s => simp [CanonicalBinary64, UnpackedFloat.abs]
+  | zero s => simp [CanonicalBinary64, UnpackedFloat.abs]
+  | finite s m e hm => exact h
+
+private theorem unpack_abs_ofBits_finite_decomp (bits : UInt64)
+    (hfin : Float.isFinite (Float.ofBits bits) = true)
+    (hnz : zigIeeeExponent bits ≠ 0 ∨ zigIeeeMantissa bits ≠ 0) :
+    (Float.ofBits bits).toModel.unpack.abs =
+      .finite .positive (zigDecodeFiniteF64 bits).m2
+        ((zigDecodeFiniteF64 bits).e2 + 2)
+        (by
+          unfold zigDecodeFiniteF64
+          exact Nat.lt_of_lt_of_le (by decide : 0 < 1)
+            (decode_m2_pos_of_ne' bits hnz)) := by
+  rw [unpack_ofBits_finite_decomp bits hfin hnz]
+  by_cases hs : zigIeeeSign bits <;> simp [UnpackedFloat.abs, hs]
+
+private theorem unpack_abs_canonical_ofBits (bits : UInt64) :
+    CanonicalBinary64 (Float.ofBits bits).toModel.unpack.abs := by
+  rw [unpack_float_ofBits bits]
+  exact canonical_abs_of_canonical (canonical_unpack bits.toBitVec)
+
+private theorem unpack_abs_isFinite_ofBits (bits : UInt64)
+    (hfin : Float.isFinite (Float.ofBits bits) = true) :
+    (Float.ofBits bits).toModel.unpack.abs.isFinite = true := by
+  rw [isFinite_abs]
+  exact hfin
+
+private theorem unpack_abs_toModel_sign_bridge (bits : UInt64)
+    (hfin : Float.isFinite (Float.ofBits bits) = true)
+    (hnz : zigIeeeExponent bits ≠ 0 ∨ zigIeeeMantissa bits ≠ 0) :
+    (if (zigDecodeFiniteF64 bits).sign then
+        Float.Model.neg (Float.Model.pack (Float.ofBits bits).toModel.unpack.abs)
+      else Float.Model.pack (Float.ofBits bits).toModel.unpack.abs) =
+      (Float.ofBits bits).toModel := by
+  have hdecomp := unpack_ofBits_finite_decomp bits hfin hnz
+  have hcanabs := unpack_abs_canonical_ofBits bits
+  have hsign : (zigDecodeFiniteF64 bits).sign = zigIeeeSign bits := rfl
+  rw [hsign]
+  by_cases hs : zigIeeeSign bits
+  · rw [if_pos hs]
+    have hu : (Float.ofBits bits).toModel.unpack =
+        .finite .negative (zigDecodeFiniteF64 bits).m2
+          ((zigDecodeFiniteF64 bits).e2 + 2)
+          (by
+            unfold zigDecodeFiniteF64
+            exact Nat.lt_of_lt_of_le (by decide : 0 < 1)
+              (decode_m2_pos_of_ne' bits hnz)) := by
+      simpa [hs] using hdecomp
+    have habs : (Float.ofBits bits).toModel.unpack.abs =
+        .finite .positive (zigDecodeFiniteF64 bits).m2
+          ((zigDecodeFiniteF64 bits).e2 + 2)
+          (by
+            unfold zigDecodeFiniteF64
+            exact Nat.lt_of_lt_of_le (by decide : 0 < 1)
+              (decode_m2_pos_of_ne' bits hnz)) :=
+      unpack_abs_ofBits_finite_decomp bits hfin hnz
+    have hneg : (Float.ofBits bits).toModel.unpack.abs.neg =
+        (Float.ofBits bits).toModel.unpack := by
+      rw [habs, hu]
+      rfl
+    unfold Float.Model.neg
+    rw [model_unpack_pack_apply,
+      unpack_pack_of_canonical hcanabs, hneg]
+    exact model_pack_unpack (Float.ofBits bits).toModel
+  · rw [if_neg hs]
+    have hu : (Float.ofBits bits).toModel.unpack =
+        .finite .positive (zigDecodeFiniteF64 bits).m2
+          ((zigDecodeFiniteF64 bits).e2 + 2)
+          (by
+            unfold zigDecodeFiniteF64
+            exact Nat.lt_of_lt_of_le (by decide : 0 < 1)
+              (decode_m2_pos_of_ne' bits hnz)) := by
+      simpa [hs] using hdecomp
+    have habs : (Float.ofBits bits).toModel.unpack.abs =
+        (Float.ofBits bits).toModel.unpack := by
+      rw [hu]
+      rfl
+    rw [habs]
+    exact model_pack_unpack (Float.ofBits bits).toModel
+
+private theorem overflow_upper_le (d : ZigDecodedF64)
+    (hMlt : d.m2 < 2 ^ 53) (he2 : d.e2 ≤ 969) :
+    (d.m2 : Rat) * rp2 (d.e2 + 2) + dpUpperHalf (d.e2 + 2) ≤
+      overflowBoundaryRatDP := by
+  have hVUh : (d.m2 : Rat) * rp2 (d.e2 + 2) + dpUpperHalf (d.e2 + 2) =
+      ((4 * d.m2 + 2 : Nat) : Rat) * rp2 d.e2 := by
+    rw [<- trueInterval_upper_toRat d, exactBinaryScaled_toRat, int_ofNat_cast_rat]
+  rw [hVUh]
+  unfold overflowBoundaryRatDP
+  have hMle : d.m2 ≤ 2 ^ 53 - 1 := Nat.le_sub_one_of_lt hMlt
+  have hnat : 4 * d.m2 + 2 ≤ 2 ^ 55 - 2 := by
+    have hle1 : 4 * d.m2 + 2 ≤ 4 * (2 ^ 53 - 1) + 2 :=
+      Nat.add_le_add_right (Nat.mul_le_mul_left 4 hMle) 2
+    have hp : 4 * (2 ^ 53 - 1) + 2 = 2 ^ 55 - 2 := by decide
+    rwa [hp] at hle1
+  have hcoef : ((4 * d.m2 + 2 : Nat) : Rat) ≤ ((2 ^ 55 - 2 : Nat) : Rat) :=
+    Rat.natCast_le_natCast.mpr hnat
+  have hexp : rp2 d.e2 ≤ rp2 (969 : Int) := rp2_le_of_le he2
+  exact rat_mul_le_mul hcoef hexp Rat.natCast_nonneg (Rat.le_of_lt (rp2_pos d.e2))
+
+private theorem overflow_upper_lt_of_even (d : ZigDecodedF64)
+    (hMlt : d.m2 < 2 ^ 53) (he2 : d.e2 ≤ 969) (heven : d.m2 % 2 = 0) :
+    (d.m2 : Rat) * rp2 (d.e2 + 2) + dpUpperHalf (d.e2 + 2) <
+      overflowBoundaryRatDP := by
+  have hVUh : (d.m2 : Rat) * rp2 (d.e2 + 2) + dpUpperHalf (d.e2 + 2) =
+      ((4 * d.m2 + 2 : Nat) : Rat) * rp2 d.e2 := by
+    rw [<- trueInterval_upper_toRat d, exactBinaryScaled_toRat, int_ofNat_cast_rat]
+  rw [hVUh]
+  unfold overflowBoundaryRatDP
+  have hMle : d.m2 ≤ 2 ^ 53 - 1 := Nat.le_sub_one_of_lt hMlt
+  by_cases he969 : d.e2 = 969
+  · have hMne : d.m2 ≠ 2 ^ 53 - 1 := by
+      intro h
+      rw [h] at heven
+      exact absurd heven (by decide)
+    have hMle2 : d.m2 ≤ 2 ^ 53 - 2 := by omega
+    have hnat : 4 * d.m2 + 2 < 2 ^ 55 - 2 := by
+      have hle1 : 4 * d.m2 + 2 ≤ 4 * (2 ^ 53 - 2) + 2 :=
+        Nat.add_le_add_right (Nat.mul_le_mul_left 4 hMle2) 2
+      have hp : 4 * (2 ^ 53 - 2) + 2 < 2 ^ 55 - 2 := by decide
+      exact Nat.lt_of_le_of_lt hle1 hp
+    have hcoeflt : ((4 * d.m2 + 2 : Nat) : Rat) < ((2 ^ 55 - 2 : Nat) : Rat) :=
+      Rat.natCast_lt_natCast.mpr hnat
+    rw [he969]
+    exact Rat.mul_lt_mul_of_pos_right hcoeflt (rp2_pos 969)
+  · have he2lt : d.e2 < 969 := by omega
+    have hnat : 4 * d.m2 + 2 ≤ 2 ^ 55 - 2 := by
+      have hle1 : 4 * d.m2 + 2 ≤ 4 * (2 ^ 53 - 1) + 2 :=
+        Nat.add_le_add_right (Nat.mul_le_mul_left 4 hMle) 2
+      have hp : 4 * (2 ^ 53 - 1) + 2 = 2 ^ 55 - 2 := by decide
+      rwa [hp] at hle1
+    have hcoefle : ((4 * d.m2 + 2 : Nat) : Rat) ≤ ((2 ^ 55 - 2 : Nat) : Rat) :=
+      Rat.natCast_le_natCast.mpr hnat
+    have hrlt : rp2 d.e2 < rp2 (969 : Int) := rp2_lt_of_lt he2lt
+    have hCpos : (0 : Rat) < ((2 ^ 55 - 2 : Nat) : Rat) :=
+      Rat.natCast_pos.mpr (by decide)
+    have h1 : ((4 * d.m2 + 2 : Nat) : Rat) * rp2 d.e2 ≤
+        ((2 ^ 55 - 2 : Nat) : Rat) * rp2 d.e2 :=
+      Rat.mul_le_mul_of_nonneg_right hcoefle (Rat.le_of_lt (rp2_pos d.e2))
+    have h2 : ((2 ^ 55 - 2 : Nat) : Rat) * rp2 d.e2 <
+        ((2 ^ 55 - 2 : Nat) : Rat) * rp2 (969 : Int) :=
+      Rat.mul_lt_mul_of_pos_left hrlt hCpos
+    exact rat_lt_of_le_of_lt h1 h2
+
+private theorem nearestEven_of_exactIntervalContains (bits : UInt64)
+    (hfin : Float.isFinite (Float.ofBits bits) = true)
+    (hnz : zigIeeeExponent bits ≠ 0 ∨ zigIeeeMantissa bits ≠ 0)
+    (m : Nat) (e : Int) (hm : 0 < m)
+    (hcont : ExactBinary64IntervalContains (zigDecodeFiniteF64 bits) m e) :
+    NearestEvenBinary64 (exactDecimalValue m e)
+      ((Float.ofBits bits).toModel.unpack.abs) := by
+  have hM : 0 < (zigDecodeFiniteF64 bits).m2 :=
+    Nat.lt_of_lt_of_le (by decide : 0 < 1) (decode_m2_pos_of_ne' bits hnz)
+  have hacc : (zigDecodeFiniteF64 bits).acceptBounds =
+      decide ((zigDecodeFiniteF64 bits).m2 % 2 = 0) := rfl
+  have hcell := (exactBinary64IntervalContains_iff_cell
+    (zigDecodeFiniteF64 bits) m e hM (decode_dpLowerMm_eq_true bits) hacc).mp hcont
+  let u0 : UnpackedFloat := .finite .positive (zigDecodeFiniteF64 bits).m2
+    ((zigDecodeFiniteF64 bits).e2 + 2) hM
+  have habs : (Float.ofBits bits).toModel.unpack.abs = u0 := by
+    rw [unpack_abs_ofBits_finite_decomp bits hfin hnz]
+  have hcan0 : CanonicalBinary64 u0 := by
+    rw [<- habs]
+    exact unpack_abs_canonical_ofBits bits
+  have hshape : (((zigDecodeFiniteF64 bits).m2.log2 = 52 ∧
+        (-1074 : Int) ≤ (zigDecodeFiniteF64 bits).e2 + 2 ∧
+        (zigDecodeFiniteF64 bits).e2 + 2 ≤ 971) ∨
+      ((zigDecodeFiniteF64 bits).m2.log2 < 52 ∧
+        (zigDecodeFiniteF64 bits).e2 + 2 = -1074)) := by
+    simpa [u0, CanonicalBinary64] using hcan0
+  have hneRat : NearestEvenRat ((m : Rat) * (10 : Rat) ^ e) u0 :=
+    nearestEvenRat_of_cell (M := (zigDecodeFiniteF64 bits).m2)
+      (E := (zigDecodeFiniteF64 bits).e2 + 2) (hM := hM) hshape hcell
+  have hneBin : NearestEvenBinary64 (exactDecimalValue m e) u0 := by
+    rw [nearestEvenBinary64_iff_nearestEvenRat (exactDecimalValue m e) u0
+      (exactDecimalValue_den_pos m e)]
+    rw [exactDecimalValue_toRat m e]
+    exact hneRat
+  rwa [<- habs] at hneBin
+
+private theorem exactIntervalContains_of_nearestEven (bits : UInt64)
+    (hfin : Float.isFinite (Float.ofBits bits) = true)
+    (hnz : zigIeeeExponent bits ≠ 0 ∨ zigIeeeMantissa bits ≠ 0)
+    (m : Nat) (e : Int) (hm : 0 < m)
+    (hNE : NearestEvenBinary64 (exactDecimalValue m e)
+      ((Float.ofBits bits).toModel.unpack.abs))
+    (hlt : exactRatLt (exactDecimalValue m e) overflowBoundary) :
+    ExactBinary64IntervalContains (zigDecodeFiniteF64 bits) m e := by
+  have hM : 0 < (zigDecodeFiniteF64 bits).m2 :=
+    Nat.lt_of_lt_of_le (by decide : 0 < 1) (decode_m2_pos_of_ne' bits hnz)
+  let u0 : UnpackedFloat := .finite .positive (zigDecodeFiniteF64 bits).m2
+    ((zigDecodeFiniteF64 bits).e2 + 2) hM
+  have habs : (Float.ofBits bits).toModel.unpack.abs = u0 := by
+    rw [unpack_abs_ofBits_finite_decomp bits hfin hnz]
+  rw [habs] at hNE
+  have hNErat : NearestEvenRat ((m : Rat) * (10 : Rat) ^ e) u0 := by
+    have h := (nearestEvenBinary64_iff_nearestEvenRat
+      (exactDecimalValue m e) u0 (exactDecimalValue_den_pos m e)).mp hNE
+    rw [exactDecimalValue_toRat m e] at h
+    exact h
+  have hcan0 : CanonicalBinary64 u0 := by
+    rw [<- habs]
+    exact unpack_abs_canonical_ofBits bits
+  have hshape : (((zigDecodeFiniteF64 bits).m2.log2 = 52 ∧
+        (-1074 : Int) ≤ (zigDecodeFiniteF64 bits).e2 + 2 ∧
+        (zigDecodeFiniteF64 bits).e2 + 2 ≤ 971) ∨
+      ((zigDecodeFiniteF64 bits).m2.log2 < 52 ∧
+        (zigDecodeFiniteF64 bits).e2 + 2 = -1074)) := by
+    simpa [u0, CanonicalBinary64] using hcan0
+  have hdenV : 0 < (exactDecimalValue m e).2 := exactDecimalValue_den_pos m e
+  have hdenO : 0 < overflowBoundary.2 := by
+    unfold overflowBoundary
+    exact exactBinaryScaled_den_pos _ _
+  have hrlt : (m : Rat) * (10 : Rat) ^ e < overflowBoundaryRatDP := by
+    have h := (exactRatLt_iff_toRat_lt hdenV hdenO).mp hlt
+    rwa [exactDecimalValue_toRat m e, overflowBoundary_toRatDP] at h
+  have hcell := cell_of_nearestEvenRat
+    (M := (zigDecodeFiniteF64 bits).m2)
+    (E := (zigDecodeFiniteF64 bits).e2 + 2) (hM := hM)
+    hshape hNErat hrlt
+  have hacc : (zigDecodeFiniteF64 bits).acceptBounds =
+      decide ((zigDecodeFiniteF64 bits).m2 % 2 = 0) := rfl
+  exact (exactBinary64IntervalContains_iff_cell (zigDecodeFiniteF64 bits) m e
+    hM (decode_dpLowerMm_eq_true bits) hacc).mpr hcell
 
 /-! ## Parameterized C17/C18 bridges and assembly
 
@@ -1166,6 +2633,85 @@ def RyuDecimalPackBridge (t : ZigRyu64Backend) : Prop :=
       (if d.sign then Float.Model.neg (Float.Model.pack u.abs)
        else Float.Model.pack u.abs) = (Float.ofBits bits).toModel
 
+theorem ryuDecimalPackBridge_proved (t : ZigRyu64Backend)
+    (hcont : ZigRyuExactIntervalContainment t) :
+    RyuDecimalPackBridge t := by
+  intro bits hfin hnz
+  dsimp only
+  let d := zigDecodeFiniteF64 bits
+  let iv := zigStep3Finite t d
+  let fin := zigStep4Fn (zigStep4Init iv)
+  let m := zigStep4Mantissa iv.acceptBounds fin
+  let e := iv.e10 + (fin.removed : Int)
+  change Float.Model.pack (Float.ofBits bits).toModel.unpack.abs =
+      Float.Model.ofScientific m e ∧
+    (if d.sign then
+        Float.Model.neg (Float.Model.pack (Float.ofBits bits).toModel.unpack.abs)
+      else Float.Model.pack (Float.ofBits bits).toModel.unpack.abs) =
+      (Float.ofBits bits).toModel
+  have hc := hcont bits hfin hnz
+  dsimp only at hc
+  have hm1 : 1 ≤ m := hc.1
+  have hcontd : ExactBinary64IntervalContains d m e := hc.2
+  have hpos : 0 < m := Nat.lt_of_lt_of_le (by decide : 0 < 1) hm1
+  have hMd : 0 < d.m2 :=
+    Nat.lt_of_lt_of_le (by decide : 0 < 1) (decode_m2_pos_of_ne' bits hnz)
+  have hacc : d.acceptBounds = decide (d.m2 % 2 = 0) := rfl
+  have hcell := (exactBinary64IntervalContains_iff_cell d m e hMd
+    (decode_dpLowerMm_eq_true bits) hacc).mp hcontd
+  have hMlt : d.m2 < 2 ^ 53 := decode_m2_lt' bits
+  have he2 : d.e2 ≤ 969 := (zigDecodeFiniteF64_e2_bounds bits hfin).2
+  have hhiLe := overflow_upper_le d hMlt he2
+  have hhiLtEven := overflow_upper_lt_of_even d hMlt he2
+  have hLh : 0 < dpLowerHalf d.m2 (d.e2 + 2) :=
+    dpLowerHalf_pos d.m2 (d.e2 + 2)
+  have hUh : 0 < dpUpperHalf (d.e2 + 2) := dpUpperHalf_pos (d.e2 + 2)
+  have hltRat : (m : Rat) * (10 : Rat) ^ e < overflowBoundaryRatDP := by
+    let V : Rat := (d.m2 : Rat) * rp2 (d.e2 + 2)
+    let Lh : Rat := dpLowerHalf d.m2 (d.e2 + 2)
+    let Uh : Rat := dpUpperHalf (d.e2 + 2)
+    let vR : Rat := (m : Rat) * (10 : Rat) ^ e
+    change ((V - Lh < vR ∧ vR < V + Uh) ∨
+      (V - Lh = vR ∧ d.m2 % 2 = 0) ∨
+      (V + Uh = vR ∧ d.m2 % 2 = 0)) at hcell
+    change V + Uh ≤ overflowBoundaryRatDP at hhiLe
+    rcases hcell with h | ⟨heq, heven⟩ | ⟨heq, heven⟩
+    · exact rat_lt_of_lt_of_le h.2 hhiLe
+    · have hloHi : V - Lh < V + Uh := by
+        have h1 : V - Lh < V := by
+          have hh := (Rat.add_lt_add_left (a := 0) (b := Lh) (c := V - Lh)).mpr hLh
+          simpa [Rat.add_zero, Rat.sub_add_cancel] using hh
+        have h2 : V < V + Uh := by
+          have hh := (Rat.add_lt_add_left (a := 0) (b := Uh) (c := V)).mpr hUh
+          simpa [Rat.add_zero] using hh
+        exact rat_lt_trans h1 h2
+      have hlt := rat_lt_of_lt_of_le hloHi hhiLe
+      change vR < overflowBoundaryRatDP
+      rw [← heq]
+      exact hlt
+    · have hlt := hhiLtEven heven
+      change vR < overflowBoundaryRatDP
+      rw [← heq]
+      exact hlt
+  have hdenV : 0 < (exactDecimalValue m e).2 := exactDecimalValue_den_pos m e
+  have hdenO : 0 < overflowBoundary.2 := by
+    unfold overflowBoundary
+    exact exactBinaryScaled_den_pos _ _
+  have hltExact : exactRatLt (exactDecimalValue m e) overflowBoundary := by
+    rw [exactRatLt_iff_toRat_lt hdenV hdenO,
+      exactDecimalValue_toRat, overflowBoundary_toRatDP]
+    exact hltRat
+  have hNE := nearestEven_of_exactIntervalContains bits hfin hnz m e hpos hcontd
+  have hpackEq : Float.Model.pack (Float.ofBits bits).toModel.unpack.abs =
+      Float.Model.ofScientific m e := by
+    have hiff := floatModelOfScientificInterval_lt_overflowBoundary m e hpos hltExact
+      ((Float.ofBits bits).toModel.unpack.abs)
+      (unpack_abs_canonical_ofBits bits)
+      (unpack_abs_isFinite_ofBits bits hfin)
+    exact hiff.mpr hNE
+  have hsign := unpack_abs_toModel_sign_bridge bits hfin hnz
+  exact ⟨hpackEq, by simpa [d] using hsign⟩
+
 /-- Shortest-decimal bridge: for a finite nonzero input and a competing
 scientific spelling whose normalized `ofScientific` model equals the input,
 the selected mantissa has at most as many digits. -/
@@ -1182,6 +2728,191 @@ def RyuShortestBridge (t : ZigRyu64Backend) : Prop :=
            (exp - (Int.ofNat (Zjson.Python.Dumps.digitCount m) - 1)))).toModel =
         (Float.ofBits bits).toModel →
       digitCount (zigBinaryToDecimalF64 t bits).mantissa ≤ digitCount m
+
+private theorem model_abs_neg_eq (f : Float.Model) :
+    Float.Model.abs (Float.Model.neg f) = Float.Model.abs f := by
+  rw [<- model_pack_unpack (Float.Model.abs (Float.Model.neg f)),
+    <- model_pack_unpack (Float.Model.abs f)]
+  congr 1
+  rw [model_abs_unpack, model_abs_unpack, model_neg_unpack]
+  cases f.unpack <;> rfl
+
+/-- Step-4 shortest-grid obligation: no positive decimal in the exact
+rounding interval of a finite nonzero input has fewer mantissa digits than
+the Step-4 selected mantissa. -/
+def RyuShortestGrid (t : ZigRyu64Backend) : Prop :=
+  ∀ bits : UInt64, Float.isFinite (Float.ofBits bits) = true →
+    (zigIeeeExponent bits ≠ 0 ∨ zigIeeeMantissa bits ≠ 0) →
+    let d := zigDecodeFiniteF64 bits
+    let iv := zigStep3Finite t d
+    let fin := zigStep4Fn (zigStep4Init iv)
+    let msel := zigStep4Mantissa iv.acceptBounds fin
+    ∀ (M : Nat) (E' : Int), 0 < M →
+      ExactBinary64IntervalContains d M E' →
+      digitCount msel ≤ digitCount M
+
+private theorem competitor_mantissa_pos (bits : UInt64)
+    (hfin : Float.isFinite (Float.ofBits bits) = true)
+    (hnz : zigIeeeExponent bits ≠ 0 ∨ zigIeeeMantissa bits ≠ 0)
+    (neg : Bool) (m : Nat) (exp : Int)
+    (hmodel :
+      (if neg then
+         -(Float.ofModel (Float.Model.ofScientific m
+           (exp - (Int.ofNat (digitCount m) - 1))))
+       else
+         Float.ofModel (Float.Model.ofScientific m
+           (exp - (Int.ofNat (digitCount m) - 1)))).toModel =
+        (Float.ofBits bits).toModel) :
+    0 < m := by
+  apply Classical.byContradiction
+  intro hnot
+  have hm0 : m = 0 := by omega
+  let e' := exp - (Int.ofNat (digitCount m) - 1)
+  have hP0 : Float.Model.ofScientific 0 e' =
+      Float.Model.pack (.zero .positive) := by
+    unfold Float.Model.ofScientific UnpackedFloat.ofScientific
+    simp
+  have hzero_unpack : ∀ s : Sign, (Float.Model.pack (.zero s)).unpack = .zero s := by
+    intro s
+    rw [model_unpack_pack_apply]
+    exact unpack_pack_of_canonical (by trivial : CanonicalBinary64 (.zero s))
+  have hneg_unpack : (Float.Model.neg (Float.Model.pack (.zero .positive))).unpack =
+      .zero .negative := by
+    rw [model_neg_unpack, hzero_unpack .positive]
+    rfl
+  let d := zigDecodeFiniteF64 bits
+  have hR : (Float.ofBits bits).toModel.unpack =
+      .finite (if zigIeeeSign bits then Sign.negative else Sign.positive)
+        d.m2 (d.e2 + 2)
+        (by
+          unfold d zigDecodeFiniteF64
+          exact Nat.lt_of_lt_of_le (by decide : 0 < 1)
+            (decode_m2_pos_of_ne' bits hnz)) :=
+    unpack_ofBits_finite_decomp bits hfin hnz
+  have hunp := congrArg Float.Model.unpack hmodel
+  rw [hm0] at hunp
+  by_cases hneg : neg
+  · rw [if_pos hneg] at hunp
+    have hleft : (-(Float.ofModel (Float.Model.ofScientific 0
+        (exp - (Int.ofNat (digitCount 0) - 1))))).toModel.unpack =
+        .zero .negative := by
+      have heq : exp - (Int.ofNat (digitCount 0) - 1) = e' := by
+        dsimp only [e']; rw [hm0]
+      rw [heq, hP0]
+      have hneg_model : (-(Float.ofModel (Float.Model.pack (.zero .positive)))).toModel =
+          Float.Model.neg (Float.Model.pack (.zero .positive)) := rfl
+      rw [hneg_model, hneg_unpack]
+    rw [hleft, hR] at hunp
+    cases hunp
+  · rw [if_neg hneg] at hunp
+    have hleft : (Float.ofModel (Float.Model.ofScientific 0
+        (exp - (Int.ofNat (digitCount 0) - 1)))).toModel.unpack =
+        .zero .positive := by
+      have heq : exp - (Int.ofNat (digitCount 0) - 1) = e' := by
+        dsimp only [e']; rw [hm0]
+      rw [heq, hP0]
+      change (Float.Model.pack (.zero .positive)).unpack = .zero .positive
+      rw [hzero_unpack .positive]
+    rw [hleft, hR] at hunp
+    cases hunp
+
+private theorem ryuShortestBridge_of_grid_aux (t : ZigRyu64Backend)
+    (hcont : ZigRyuExactIntervalContainment t)
+    (hgrid : RyuShortestGrid t)
+    (habs : ∀ (m : Nat) (e : Int), 0 < m →
+      Float.Model.abs (Float.Model.ofScientific m e) =
+        Float.Model.ofScientific m e) :
+    RyuShortestBridge t := by
+  intro bits hfin hnz neg m exp sci hsci hmodel
+  have hmpos : 0 < m := competitor_mantissa_pos bits hfin hnz neg m exp hmodel
+  let k := digitCount m
+  let e' := exp - (Int.ofNat k - 1)
+  let P := Float.Model.ofScientific m e'
+  have hPabs : Float.Model.abs P = P := habs m e' hmpos
+  have hmodel_abs := congrArg Float.Model.abs hmodel
+  have hmodel_abs' : Float.Model.abs P =
+      Float.Model.abs (Float.ofBits bits).toModel := by
+    by_cases hneg : neg
+    · rw [if_pos hneg] at hmodel_abs
+      change Float.Model.abs (Float.Model.neg P) =
+        Float.Model.abs (Float.ofBits bits).toModel at hmodel_abs
+      rwa [model_abs_neg_eq P] at hmodel_abs
+    · rw [if_neg hneg] at hmodel_abs
+      change Float.Model.abs P =
+        Float.Model.abs (Float.ofBits bits).toModel at hmodel_abs
+      exact hmodel_abs
+  have hadj : Float.Model.pack ((Float.ofBits bits).toModel.unpack.abs) = P := by
+    have h := hmodel_abs'
+    rw [hPabs] at h
+    exact h.symm
+  have hdenV : 0 < (exactDecimalValue m e').2 := exactDecimalValue_den_pos m e'
+  have hdenO : 0 < overflowBoundary.2 := by
+    unfold overflowBoundary
+    exact exactBinaryScaled_den_pos _ _
+  have hltRat : (m : Rat) * (10 : Rat) ^ e' < overflowBoundaryRatDP := by
+    by_cases hltR : (m : Rat) * (10 : Rat) ^ e' < overflowBoundaryRatDP
+    · exact hltR
+    · exfalso
+      have hgeR : overflowBoundaryRatDP ≤ (m : Rat) * (10 : Rat) ^ e' :=
+        Rat.not_lt.mp hltR
+      have hge : exactRatLe overflowBoundary (exactDecimalValue m e') := by
+        rw [exactRatLe_iff_toRat_le hdenO hdenV,
+          overflowBoundary_toRatDP, exactDecimalValue_toRat]
+        exact hgeR
+      have hinf := floatModelOfScientific_eq_inf_of_ge_overflowBoundary m e' hmpos hge
+      have hpackinf : Float.Model.pack ((Float.ofBits bits).toModel.unpack.abs) =
+          Float.Model.inf := by
+        exact hadj.trans hinf
+      have hcan := unpack_abs_canonical_ofBits bits
+      have hfinu := unpack_abs_isFinite_ofBits bits hfin
+      have hinf_unpack : Float.Model.inf.unpack = .infinity .positive := by
+        unfold Float.Model.inf
+        rw [model_unpack_pack_apply]
+        exact unpack_packedInfinity .positive
+      have hlen := congrArg Float.Model.unpack hpackinf
+      rw [model_unpack_pack_apply, unpack_pack_of_canonical hcan, hinf_unpack] at hlen
+      rw [hlen] at hfinu
+      exact absurd hfinu (by decide)
+  have hltExact : exactRatLt (exactDecimalValue m e') overflowBoundary := by
+    rw [exactRatLt_iff_toRat_lt hdenV hdenO,
+      exactDecimalValue_toRat, overflowBoundary_toRatDP]
+    exact hltRat
+  have hNE : NearestEvenBinary64 (exactDecimalValue m e')
+      ((Float.ofBits bits).toModel.unpack.abs) := by
+    have hiff := floatModelOfScientificInterval_lt_overflowBoundary m e' hmpos hltExact
+      ((Float.ofBits bits).toModel.unpack.abs)
+      (unpack_abs_canonical_ofBits bits)
+      (unpack_abs_isFinite_ofBits bits hfin)
+    exact hiff.mp hadj
+  have hExactComp : ExactBinary64IntervalContains (zigDecodeFiniteF64 bits) m e' :=
+    exactIntervalContains_of_nearestEven bits hfin hnz m e' hmpos hNE hltExact
+  have hgridApply := hgrid bits hfin hnz
+  dsimp only at hgridApply
+  have hle : digitCount (zigStep4Mantissa
+      (zigStep3Finite t (zigDecodeFiniteF64 bits)).acceptBounds
+      (zigStep4Fn (zigStep4Init (zigStep3Finite t (zigDecodeFiniteF64 bits))))) ≤
+      digitCount m := by
+    have h' := hgridApply m e' hmpos hExactComp
+    simpa only [k] using h'
+  have hmant : (zigBinaryToDecimalF64 t bits).mantissa =
+      zigStep4Mantissa (zigStep3Finite t (zigDecodeFiniteF64 bits)).acceptBounds
+        (zigStep4Fn (zigStep4Init (zigStep3Finite t (zigDecodeFiniteF64 bits)))) := by
+    unfold zigBinaryToDecimalF64
+    have hexpne := float_ofBits_ieeeExponent_ne_2047 bits hfin
+    have hnotzero : ¬ (zigIeeeExponent bits = 0 ∧ zigIeeeMantissa bits = 0) := by
+      rintro ⟨h1, h2⟩
+      rcases hnz with h1' | h2'
+      · exact h1' h1
+      · exact h2' h2
+    simp [hnotzero, hexpne]
+  rw [hmant]
+  exact hle
+
+theorem ryuShortestBridge_of_grid (t : ZigRyu64Backend)
+    (hcont : ZigRyuExactIntervalContainment t)
+    (hgrid : RyuShortestGrid t) :
+    RyuShortestBridge t :=
+  ryuShortestBridge_of_grid_aux t hcont hgrid model_abs_ofScientific
 
 /-- Zero-input bit patterns are exactly positive or negative zero. -/
 private theorem zigIeee_bits_eq_zero_or_negZero (bits : UInt64)
@@ -1225,21 +2956,21 @@ private theorem zigIeee_bits_eq_zero_or_negZero (bits : UInt64)
       simpa using hdecomp2.symm
   have hdecomp := Nat.div_add_mod bits.toNat (2 ^ 52)
   have hbits : bits.toNat = (bits.toNat / 2 ^ 52) * 2 ^ 52 := by
-    rw [← hmod]
-    omega
+    have h := Nat.div_add_mod bits.toNat (2 ^ 52)
+    rw [hmod, Nat.add_zero] at h
+    calc bits.toNat = 2 ^ 52 * (bits.toNat / 2 ^ 52) := h.symm
+      _ = (bits.toNat / 2 ^ 52) * 2 ^ 52 := Nat.mul_comm _ _
   rcases hq' with hq0 | hq1
   · left
     apply UInt64.toNat_inj.mp
-    simp only [UInt64.toNat_ofNat, hbits, hq0, Nat.zero_mul]
-    decide
+    have h0 : (0 : UInt64).toNat = 0 := by decide
+    rw [h0, hbits, hq0, Nat.zero_mul]
   · right
     apply UInt64.toNat_inj.mp
     have h2 : UInt64.toNat (UInt64.ofNat (2 ^ 63)) = 2 ^ 63 := by
       have hlt : 2 ^ 63 < 2 ^ 64 := by decide
       exact UInt64.toNat_ofNat_of_lt hlt
     rw [h2, hbits, hq1]
-    rw [show (2 ^ 11 : Nat) * 2 ^ 52 = 2 ^ 63 by
-      rw [← Nat.pow_add]; decide]
 
 /-- Zero-input scientific `DecimalModel` helper. -/
 private theorem decimalModel_zero_bits (t : ZigRyu64Backend) (bits : UInt64)
@@ -1449,6 +3180,14 @@ theorem zigRyuDecimalModel_of_interval
     ZigRyuDecimalModel t :=
   zigRyuDecimalModel_of_bridge t ht hcont hpack
 
+/-- Assembly with the pack bridge proved from exact interval containment. -/
+theorem zigRyuDecimalModel_of_interval_proved
+    (t : ZigRyu64Backend) (ht : t = zigRyu64FullBackend ∨ t = zigRyu64SmallBackend)
+    (hcont : ZigRyuExactIntervalContainment t)
+    (hms : FloatModelOfScientificInterval) :
+    ZigRyuDecimalModel t :=
+  zigRyuDecimalModel_of_bridge t ht hcont (ryuDecimalPackBridge_proved t hcont)
+
 /-- Parameterized `ZigRyuShortestDecimal` from exact interval containment and
 the `ofScientific` model hypothesis, conditional on the shortest bridge. -/
 theorem zigRyuShortestDecimal_of_interval
@@ -1458,5 +3197,16 @@ theorem zigRyuShortestDecimal_of_interval
     (hshort : RyuShortestBridge t) :
     ZigRyuShortestDecimal t :=
   zigRyuShortestDecimal_of_bridge t ht hcont hshort
+
+/-- Assembly from exact interval containment and the Step-4 shortest-grid
+obligation. -/
+theorem zigRyuShortestDecimal_of_interval_grid
+    (t : ZigRyu64Backend) (ht : t = zigRyu64FullBackend ∨ t = zigRyu64SmallBackend)
+    (hcont : ZigRyuExactIntervalContainment t)
+    (hms : FloatModelOfScientificInterval)
+    (hgrid : RyuShortestGrid t) :
+    ZigRyuShortestDecimal t :=
+  zigRyuShortestDecimal_of_bridge t ht hcont
+    (ryuShortestBridge_of_grid t hcont hgrid)
 
 end Zjson.Theory.ZigSubset.Encoder
