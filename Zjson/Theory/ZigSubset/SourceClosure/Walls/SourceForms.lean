@@ -6,6 +6,10 @@ source-encoded and proved in `SinkStatusStoreClosure.lean`, the
 function-pointer `owner.grow` orelse-return is source-encoded and proved in
 `OwnerGrowClosure.lean`, and the `keyFloatText` base-10 `std.fmt.parseInt`
 statement is source-encoded and proved in `StdFmtParseIntClosure.lean`.
+The two retained float rows (`dumps.floatRenderScientific`,
+`dumps.floatFromInt`) remain exact with kernel-checked missing-premise
+evidence in `RetainedSourceGaps.lean`: Z0 models `f64` only as a bit pattern,
+without float arithmetic/comparison/formatting or numeric int-to-f64 conversion.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
 -- Imported so the wall manifest's import closure carries the closed fused

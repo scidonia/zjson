@@ -13,7 +13,7 @@ The terminal statement is stated over the shipped-implementation carriers
 conditional on exactly these four named packages:
 
 * `RemainingWallPredicate` — the exact remaining wall family counts (parser
-  source 8, Z0 source 7, builder/input 1, encoder source 1, raw-payload/C3 0,
+  source 8, Z0 source 3, builder/input 1, encoder source 1, raw-payload/C3 0,
   float gaps 4); the derived `WallPredicateInterface` adds the 26-wall-line
   package, the named `zigolean_tiny_materialize` row, the empty raw/C3 residual
   list and the key-cache/ABI prerequisite facts;
@@ -659,7 +659,7 @@ structure FinalNorthStarBlockers : Prop where
   wall_interface : WallPredicateInterface
   wall_counts_exact :
     wallCounts =
-      ({ parserSource := 8, z0Source := 7, builderInput := 1,
+      ({ parserSource := 8, z0Source := 3, builderInput := 1,
          encoderSource := 1, rawPayload := 0, floatGaps := 4 } :
         WallCounts)
   wall_lines_length : wallLines.length = 26
@@ -668,7 +668,7 @@ structure FinalNorthStarBlockers : Prop where
   parser_source_rows :
     Zjson.ParserProof.FusedRefinement.parserSourceWalls.length = 8
   z0_source_rows :
-    Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 7
+    Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 3
   builder_input_rows :
     Zjson.MemoryBridge.builderInputWalls.length = 1
   encoder_source_rows :
@@ -760,9 +760,9 @@ recorded prose observations from the repository and remote audit, not Lean
 propositions. -/
 def finalBlockerRows : List FinalBlockerRow :=
   [     ⟨"parser-source-walls", "8 rows remaining",
-      "parserSourceWalls at Zjson/ParserProof/FusedRefinement/SourceParser.lean:421; parserSourceWalls_count at :431"⟩,
-    ⟨"z0-source-walls", "7 rows remaining",
-      "wallRows at Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:48; wallRows_length at :87"⟩,
+      "parserSourceWalls at Zjson/ParserProof/FusedRefinement/SourceParser.lean:424; parserSourceWalls_count at :434"⟩,
+    ⟨"z0-source-walls", "3 rows remaining",
+      "wallRows at Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:56; wallRows_length at :95"⟩,
     ⟨"builder-input-walls", "1 row remaining (zigolean_tiny_materialize)",
       "builderInputWalls at Zjson/MemoryBridge/BuilderSourceWalls.lean:70; builderInputWalls_count at :141"⟩,
     ⟨"encoder-source-walls", "1 row remaining (float-format statement wall)",

@@ -15,7 +15,13 @@ closed through the comptime table-initializer model (`ComptimeTables.lean`);
 the two pinned compound-assignment statements are closed by
 `CompoundAssignClosure`; the containing shipped slices still use other unmodeled forms; no `.simdVector` row remains,
 and vector `@ctz`/`@clz` remain unmodeled. The `callconv(.c)` and `@export`
-ABI metadata forms are closed by `AbiExportClosure`.
+ABI metadata forms are closed by `AbiExportClosure`. The four X3-X5
+external-boundary rows (`fused.leanllvm_json_utf8`, `dumps.malloc`,
+`fused.zigolean_tiny_materialize`, `dom.PyUnicode_New`) are discharged by
+kernel-checked theorems in `ExternalBoundaryDischarge.lean` and removed from
+the manifest; the three remaining rows (`dumps.floatRenderScientific`,
+`dumps.floatFromInt`, `fused.stdImport`) are retained with kernel-checked
+missing-premise evidence in `RetainedSourceGaps.lean`.
 -/
 import Zjson.Theory.ZigSubset.Semantics
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.Types
@@ -24,6 +30,8 @@ import Zjson.Theory.ZigSubset.SourceClosure.Walls.StdPointer
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.JsonSurface
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.ExternBuiltins
 import Zjson.Theory.ZigSubset.SourceClosure.Walls.LayoutAbi
+import Zjson.Theory.ZigSubset.SourceClosure.Walls.ExternalBoundaryDischarge
+import Zjson.Theory.ZigSubset.SourceClosure.Walls.RetainedSourceGaps
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -44,7 +52,7 @@ model (`ComptimeTables.lean`), so the G3 comptime-block rows, the array
 `@splat` row and the labelled-block row are no longer walls. The shipped
 `Hex4`/`hex4At` slice is now source-encoded and denoted (`Hex4.lean`), so its
 `@as(*align(1) const u32, @ptrCast(p)).*` load is no longer a wall row; the scalar `@clz` builtin and `decimalDigitCount`
-slice are encoded and denoted (`DecimalDigitCount.lean`); `StdPointerClosure` closes `@intFromPtr` and `@alignCast` with `Cursor.room` and `longDigits`, `StdMemOrderClosure` closes `std.mem.order` with `decimalWithin53` and `decimalWithin64`, `StdAlignStoreClosure` closes the aligned pointer store `storeWord`, `StdMathClosure` closes `std.math.maxInt`, and the sink `anytype`/`Ctx` rows are closed by `SinkEntryClosures`; `CompoundAssignClosure` closes the two pinned compound-assignment statements; `SliceForClosure` closes the shipped slice-for loop; `ValidUtf8CleanupClosure` closes the merged validUtf8 defer and optional-capture rows, `SinkStatusStoreClosure` closes the materializeInner status store row, `JsonSurfaceErrorFlowClosure` closes the errdefer and optional `catch null` rows; `SinkKeyCatchPointerClosure` closes the sink key catch-return row, `ValidUtf8FailSigClosure` closes the `Fail!bool` signature row, `InlineForClosure` closes the inline-for range loop, and `OwnerGrowClosure` closes the function-pointer `owner.grow` call; aggregator order across `Walls/` is exact. -/
+slice are encoded and denoted (`DecimalDigitCount.lean`); `StdPointerClosure` closes `@intFromPtr` and `@alignCast` with `Cursor.room` and `longDigits`, `StdMemOrderClosure` closes `std.mem.order` with `decimalWithin53` and `decimalWithin64`, `StdAlignStoreClosure` closes the aligned pointer store `storeWord`, `StdMathClosure` closes `std.math.maxInt`, and the sink `anytype`/`Ctx` rows are closed by `SinkEntryClosures`; `CompoundAssignClosure` closes the two pinned compound-assignment statements; `SliceForClosure` closes the shipped slice-for loop; `ValidUtf8CleanupClosure` closes the merged validUtf8 defer and optional-capture rows, `SinkStatusStoreClosure` closes the materializeInner status store row, `JsonSurfaceErrorFlowClosure` closes the errdefer and optional `catch null` rows; `SinkKeyCatchPointerClosure` closes the sink key catch-return row, `ValidUtf8FailSigClosure` closes the `Fail!bool` signature row, `InlineForClosure` closes the inline-for range loop, and `OwnerGrowClosure` closes the function-pointer `owner.grow` call; aggregator order across `Walls/` is exact. The four X3-X5 external-boundary rows (`fused.leanllvm_json_utf8`, `dumps.malloc`, `fused.zigolean_tiny_materialize`, `dom.PyUnicode_New`) are discharged in `ExternalBoundaryDischarge.lean` and removed; the three retained rows (`dumps.floatRenderScientific`, `dumps.floatFromInt`, `fused.stdImport`) remain with missing-premise evidence in `RetainedSourceGaps.lean`. -/
 def wallRows : List WallRow :=
   wallRowsSourceForms ++
     wallRowsStdPointer ++
@@ -70,7 +78,7 @@ def remainingUnsupported : List String :=
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 7 rows after the G1/G2 closures, the encoded
+/-- The wall manifest has 3 rows after the G1/G2 closures, the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte`,
 `sink.numGrammar`, `decimalDigitCount`, and `digitCount` source slices, the
 comptime table initializers `token_end`, `hex_nibble`, `escape_table`, and
@@ -78,19 +86,20 @@ the fused `pow10` f64 table; the source-elaborated error-set declarations
 `dom.Fail`, fused `ScanError`, and dumps `EncodeError`, and the source-derived
 extern-struct layouts with comptime assertions `PyObject`, `S1Carry`, `S1Masks`,
 `LoadsLimits`, and `LoadsError`; the fused extern declarations are source-encoded
-as `ExternDecl`s in `ExternDecls` while their boundary semantics remain the
-explicit `ExternOracle` wall; `SinkEntryClosures` closes the sink `anytype`/`Ctx`
+as `ExternDecl`s in `ExternDecls` and discharged at the explicit `ExternOracle`
+boundary in `ExternalBoundaryDischarge`; `SinkEntryClosures` closes the sink `anytype`/`Ctx`
 rows, `StdPointerClosure` closes pointer/alignment rows, `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; array `@splat` and
 scalar pointer-field reads with compound field assignment are modeled and
 witnessed; `CompoundAssignClosure` closes the two pinned wall-row compound-assignment statements, while containing shipped slices remain walled by other unmodeled forms.
-`SliceForClosure` closes the shipped slice-for loop, so `wallRowsStdPointer` is empty; `AtomicClosure` closes the pinned `@atomicLoad`/`@atomicStore` forms; `AbiExportClosure` closes the `callconv(.c)` and `@export` ABI metadata rows; `ExternBuiltinsClosure` closes the pinned wall-row `@memset`/`@memcpy` call sites; `BufferBaseClosure` source-encodes and denotes `Buffer.base`; `BufferAppendClosure` closes the `Buffer.appendByte` room and ensure paths; `CompoundAssignClosure` closes the pointer-field compound-assignment rows; `BufferShortFloatClosure` closes `Buffer.appendShortFloat` and `MaterializeClosure` closes the fused `materialize` adapter; `ValidUtf8CleanupClosure` closes validUtf8 defer and optional-capture rows; `SinkStatusStoreClosure` closes the materializeInner status store row; `JsonSurfaceErrorFlowClosure` closes the errdefer and built catch-null rows; `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; `StdFmtParseIntClosure` closes the keyFloatText base-10 `std.fmt.parseInt` row; the remaining float, import, CPython extern, and extern/CPython boundary rows remain exact. -/
-theorem wallRows_length : wallRows.length = 7 := by
+`SliceForClosure` closes the shipped slice-for loop, so `wallRowsStdPointer` is empty; `AtomicClosure` closes the pinned `@atomicLoad`/`@atomicStore` forms; `AbiExportClosure` closes the `callconv(.c)` and `@export` ABI metadata rows; `ExternBuiltinsClosure` closes the pinned wall-row `@memset`/`@memcpy` call sites; `BufferBaseClosure` source-encodes and denotes `Buffer.base`; `BufferAppendClosure` closes the `Buffer.appendByte` room and ensure paths; `CompoundAssignClosure` closes the pointer-field compound-assignment rows; `BufferShortFloatClosure` closes `Buffer.appendShortFloat` and `MaterializeClosure` closes the fused `materialize` adapter; `ValidUtf8CleanupClosure` closes validUtf8 defer and optional-capture rows; `SinkStatusStoreClosure` closes the materializeInner status store row; `JsonSurfaceErrorFlowClosure` closes the errdefer and built catch-null rows; `StdAlignStoreClosure`/`StdMathClosure` close the aligned-store and `maxInt` rows; `StdFmtParseIntClosure` closes the keyFloatText base-10 `std.fmt.parseInt` row; the three remaining rows are the retained float and import rows, with the four X3-X5 external-boundary rows discharged and removed by `ExternalBoundaryDischarge`. -/
+theorem wallRows_length : wallRows.length = 3 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by
   decide
 
-/-- Exact source spans for the seven Z0 wall rows, aligned 1:1 with `wallRows`
+/-- Exact source spans for the three retained Z0 wall rows, aligned 1:1 with
+`wallRows`
 by `(source, lineAnchor)` and in manifest order. -/
 def z0WallRowSpans : List WallRowSpan :=
   wallRowSpansSourceForms ++ wallRowSpansExternBuiltins ++ wallRowSpansLayoutAbi
@@ -105,7 +114,7 @@ theorem z0WallRowSpans_cover :
       wallRows.map (fun r => (r.source, r.lineAnchor)) := by
   decide
 
-theorem z0WallRowSpans_count : z0WallRowSpans.length = 7 := by
+theorem z0WallRowSpans_count : z0WallRowSpans.length = 3 := by
   decide
 
 theorem z0WallRowSpans_fields :
@@ -118,18 +127,14 @@ theorem z0WallRowSpans_coordinates :
     z0WallRowSpans.map (fun s => (s.symbol, s.source, s.startLine, s.endLine)) =
       [("dumps.floatRenderScientific", "python/src/zigolean_dumps.zig", 274, 274),
        ("dumps.floatFromInt", "python/src/zigolean_dumps.zig", 518, 518),
-       ("fused.leanllvm_json_utf8", "python/src/zigolean_fused_ext.zig", 56, 56),
-       ("dumps.malloc", "python/src/zigolean_dumps.zig", 17, 17),
-       ("fused.zigolean_tiny_materialize", "python/src/zigolean_fused_ext.zig", 64, 64),
-       ("fused.stdImport", "python/src/zigolean_fused_ext.zig", 48, 48),
-       ("dom.PyUnicode_New", "python/src/zigolean_dom.zig", 62, 62)] := by
+       ("fused.stdImport", "python/src/zigolean_fused_ext.zig", 48, 48)] := by
   decide
 
 theorem wallRowZ0Features_cover :
     (wallRowZ0Features.map Prod.fst) = z0WallRowSpans.map (fun s => s.symbol) := by
   decide
 
-theorem wallRowZ0Features_count : wallRowZ0Features.length = 7 := by
+theorem wallRowZ0Features_count : wallRowZ0Features.length = 3 := by
   decide
 
 theorem wallRowZ0Features_nonempty :
@@ -157,54 +162,12 @@ theorem z0WallRow_witness_dumps_floatFromInt :
          "f64-bit-pattern-only"]) = true := by
   decide
 
-theorem z0WallRow_witness_fused_leanllvm_json_utf8 :
-    z0WallRowSpans.any (fun s => wallRowSpanMatches s "fused.leanllvm_json_utf8"
-        "python/src/zigolean_fused_ext.zig"
-        "extern fn leanllvm_json_utf8(b: [*]const u8, n: u64, ungated: c_int) u64;"
-        56 56) = true ∧
-      wallRowZ0Features.any (fun p => z0FeatureRowMatches p "fused.leanllvm_json_utf8"
-        ["extern-declaration-source-encoded", "extern-call-semantics",
-         "externOracle-boundary", "llvm-utf8-helper", "x3-compiler-llvm"]) = true := by
-  decide
-
-theorem z0WallRow_witness_dumps_malloc :
-    z0WallRowSpans.any (fun s => wallRowSpanMatches s "dumps.malloc"
-        "python/src/zigolean_dumps.zig" "extern fn malloc(n: usize) ?*anyopaque;"
-        17 17) = true ∧
-      wallRowZ0Features.any (fun p => z0FeatureRowMatches p "dumps.malloc"
-        ["extern-declaration-not-source-encoded", "malloc-call-semantics",
-         "free-call-semantics", "allocator-semantics",
-         "buffer-growth-allocation-boundary", "x5-libc-allocator"]) = true := by
-  decide
-
-theorem z0WallRow_witness_fused_zigolean_tiny_materialize :
-    z0WallRowSpans.any (fun s => wallRowSpanMatches s "fused.zigolean_tiny_materialize"
-        "python/src/zigolean_fused_ext.zig"
-        "extern fn zigolean_tiny_materialize(doc: [*]const u8, n: u64) ?*PyObject;"
-        64 64) = true ∧
-      wallRowZ0Features.any (fun p => z0FeatureRowMatches p "fused.zigolean_tiny_materialize"
-        ["extern-declaration-source-encoded", "extern-call-semantics",
-         "externOracle-boundary", "cpython-object-builder-boundary",
-         "x4-cpython-interpreter-abi"]) = true := by
-  decide
-
 theorem z0WallRow_witness_fused_stdImport :
     z0WallRowSpans.any (fun s => wallRowSpanMatches s "fused.stdImport"
         "python/src/zigolean_fused_ext.zig" "const std = @import(\"std\");" 48 48) = true ∧
       wallRowZ0Features.any (fun p => z0FeatureRowMatches p "fused.stdImport"
         ["import-directive", "cross-file-module-resolution",
          "compile-time-import-form", "std-library-semantics"]) = true := by
-  decide
-
-theorem z0WallRow_witness_dom_PyUnicode_New :
-    z0WallRowSpans.any (fun s => wallRowSpanMatches s "dom.PyUnicode_New"
-        "python/src/zigolean_dom.zig"
-        "extern fn PyUnicode_New(size: isize, maxchar: u32) ?*PyObject;"
-        62 62) = true ∧
-      wallRowZ0Features.any (fun p => z0FeatureRowMatches p "dom.PyUnicode_New"
-        ["extern-declaration-not-source-encoded", "cpython-dom-extern-boundary",
-         "PyUnicode_New-call-semantics", "compact-string-layout-external",
-         "x4-cpython-interpreter-abi"]) = true := by
   decide
 
 private def findAnchorLineFrom? (lines : List String) (lineAnchor : String)
