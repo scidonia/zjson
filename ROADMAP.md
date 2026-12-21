@@ -72,6 +72,8 @@ its kernel receipt and `#print axioms` evidence.
         "Zjson/MemoryBridge/TinySourcePilot.lean",
         "Zjson/MemoryBridge/TinyLiteralPilot.lean",
         "Zjson/MemoryBridge/TinyBuilderCore.lean",
+        "Zjson/MemoryBridge/R4bChecks.lean",
+        "Zjson/MemoryBridge/R4cChecks.lean",
         "Zjson/Integration/Walls.lean",
         "Zjson/Integration/Checks.lean",
         "Zjson/Integration/FinalNorthStar.lean",
