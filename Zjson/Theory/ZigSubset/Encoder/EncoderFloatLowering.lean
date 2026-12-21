@@ -185,7 +185,9 @@ structure ZigF64OperationLowering (ops : FloatPrimitiveOps) : Prop where
   sub_eq : ∀ f g : Float, ops.sub f g = Float.sub f g
   mul_eq : ∀ f g : Float, ops.mul f g = Float.mul f g
   div_eq : ∀ f g : Float, ops.div f g = Float.div f g
-  round_eq : ∀ f : Float, ops.round f = Float.round f
+  round_large_integral :
+    ∀ f : Float, Float.isFinite f = true →
+      Float.lt f 4503599627370496.0 = false → ops.round f = f
   ofNat_eq : ∀ n : Nat, ops.ofNat n = Float.ofNat n
   ofUInt64_eq : ∀ n : UInt64, ops.ofUInt64 n = UInt64.toFloat n
   toUInt64_eq : ∀ f : Float, ops.toUInt64 f = Float.toUInt64 f
@@ -203,7 +205,8 @@ theorem floatPrimitiveWall_of_operationLowering {ops : FloatPrimitiveOps}
   sub_eq := fun f g _ _ => h.sub_eq f g
   mul_eq := fun f g _ _ => h.mul_eq f g
   div_eq := fun f g _ _ => h.div_eq f g
-  round_eq := fun f _ => h.round_eq f
+  round_large_integral := fun f hfin hlt =>
+    h.round_large_integral f hfin hlt
   ofNat_eq := fun m _ => h.ofNat_eq m
   ofUInt64_eq := fun n _ => h.ofUInt64_eq n
   toUInt64_eq := fun f _ _ _ => h.toUInt64_eq f
@@ -212,8 +215,12 @@ theorem floatPrimitiveWall_of_operationLowering {ops : FloatPrimitiveOps}
 contract by definition. -/
 theorem zigF64OperationLowering_lean :
     ZigF64OperationLowering leanFloatOps := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    intros <;> rfl
+  refine ⟨fun _ => rfl, fun _ _ => rfl, fun _ => rfl,
+    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+    fun _ _ => rfl, ?_, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  intro f hfin hlt
+  simp [leanFloatOps, hlt]
 
 /-- The literal denotation plus the operation lowering contract for a
 primitive record. -/
@@ -237,10 +244,13 @@ finite inputs. -/
 theorem zigF64Lowering_roundToIntegerRealization {ops : FloatPrimitiveOps}
     (h : ZigF64Lowering ops) :
     RoundToIntegerRealization (zigRoundToIntegerFromOps ops) := by
-  intro value _hfin
-  unfold zigRoundToIntegerFromOps roundToIntegerSource roundToIntegerObs
-  simp only [h.operations.lt_eq, h.operations.add_eq, h.operations.sub_eq,
-    h.operations.beq_eq, h.operations.round_eq]
+  intro value hfin hlt
+  unfold zigRoundToIntegerFromOps
+  have hltEq : ops.lt value 4503599627370496.0 =
+      Float.lt value 4503599627370496.0 := h.operations.lt_eq value _
+  rw [hltEq, hlt]
+  simp only [Bool.false_eq_true, if_false]
+  exact h.operations.round_large_integral value hfin hlt
 
 /-! ## `Float.round` opacity boundary -/
 

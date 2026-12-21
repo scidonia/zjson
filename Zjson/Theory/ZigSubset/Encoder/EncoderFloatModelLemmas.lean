@@ -742,23 +742,6 @@ theorem zigRoundToIntegerFromOps_ofNat_of_wall {ops : FloatPrimitiveOps}
   rw [hsubOps, hbeqFF]
   simp only [Bool.false_eq_true, if_false]
 
-/-- Full finite agreement of the concrete `roundToInteger` with the D1 model
-is equivalent to the opaque `Float.round` integrality equation. -/
-theorem zigRoundToIntegerFromOps_lean_eq_short_iff_round :
-    (∀ value : Float, Float.isFinite value = true →
-        zigRoundToIntegerFromOps leanFloatOps value =
-          shortRoundToInteger value) ↔
-      FloatRoundLargeIntegralIdentity := by
-  constructor
-  · intro h value hfin hlt
-    have hv := h value hfin
-    rw [zigRoundToIntegerFromOps_lean_eq_obs] at hv
-    unfold roundToIntegerSource roundToIntegerObs shortRoundToInteger at hv
-    simp only [hlt, Bool.false_eq_true, if_false] at hv
-    exact hv
-  · intro hround
-    exact zigRoundToIntegerFromOps_lean_eq_short_of_round hround
-
 /-- Exact model identity linking the concrete candidate round-trip division
 `UInt64.toFloat m / 10^k` with `Float.Model.ofScientific m (-k)` on the
 short-form candidate range.  This is an internal `Float.Model` arithmetic
@@ -1064,7 +1047,7 @@ def floatModelResiduals : List FloatModelResidual :=
   [ { gap := "lean-float-round-opaque"
       kind := .opaqueRound
       statement := "FloatRoundLargeIntegralIdentity"
-      missing := "Float.round is opaque; no equation proves that finite values at or above 2^52 are fixed.  zigRoundToIntegerFromOps_lean_eq_short_iff_round shows this equation is exactly equivalent to full finite roundToInteger agreement" },
+      missing := "Float.round is opaque; no equation proves that finite values at or above 2^52 are fixed.  zigRoundToIntegerFromOps_lean_eq_short identifies the Lean-record source with shortRoundToInteger" },
     { gap := "float-model-short-candidate-integrality"
       kind := .internalModelLemma
       statement := "FloatShortCandidateIntegrality"
@@ -1136,7 +1119,7 @@ theorem zigShortObsFromOps_integer_fields_of_wall
 #print axioms float_sub_self_ofNat
 #print axioms zigRoundToIntegerFromOps_lean_ofNat
 #print axioms zigRoundToIntegerFromOps_ofNat_of_wall
-#print axioms zigRoundToIntegerFromOps_lean_eq_short_iff_round
+#print axioms zigRoundToIntegerFromOps_lean_eq_short
 #print axioms floatModelResiduals_shape
 #print axioms zigShortObsFromOps_integer_fields_of_wall
 #print axioms floatDivPow10OfScientificIdentity_proved

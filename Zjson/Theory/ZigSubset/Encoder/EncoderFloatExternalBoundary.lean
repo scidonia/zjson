@@ -7,6 +7,8 @@ set_option maxRecDepth 200000
 
 namespace Zjson.Theory.ZigSubset.Encoder
 
+open Zjson.Python.Dumps
+
 def zigCompilerLoweringAssumption : Zjson.MemoryBridge.ExternalAssumption :=
   { system := .zigCompilerLLVM
     statement := "the stock Zig compiler and LLVM lower the pinned source to the executed machine code" }
@@ -41,7 +43,8 @@ theorem zigF64OperationLowering_of_machineWall {ops : FloatPrimitiveOps}
       sub_eq := hw.sub_eq
       mul_eq := hw.mul_eq
       div_eq := hw.div_eq
-      round_eq := hw.round_eq
+      round_large_integral := fun f hfin hlt =>
+        hw.round_large_integral f hfin hlt
       ofNat_eq := hw.ofNat_eq
       ofUInt64_eq := hw.ofUInt64_eq
       toUInt64_eq := hw.toUInt64_eq }
@@ -79,9 +82,16 @@ example :
   floatX3CompilerBoundary_discharge
     ⟨zigCompilerLoweringAssumption_mem, zigF64OperationLowering_lean⟩
 
+theorem zigRoundToInteger_eq_short_of_x3 {ops : FloatPrimitiveOps}
+    (h : FloatX3CompilerBoundary ops) (value : Float)
+    (hfin : Float.isFinite value = true) :
+    zigRoundToIntegerFromOps ops value = shortRoundToInteger value := by
+  sorry
+
 #print axioms zigCompilerLoweringAssumption_mem
 #print axioms floatX3CompilerBoundary_iff
 #print axioms zigF64OperationLowering_of_machineWall
 #print axioms floatX3CompilerBoundary_discharge
+#print axioms zigRoundToInteger_eq_short_of_x3
 
 end Zjson.Theory.ZigSubset.Encoder

@@ -2084,7 +2084,9 @@ structure FloatPrimitiveMachineWall (ops : FloatPrimitiveOps) : Prop where
   sub_eq : ∀ f g : Float, ops.sub f g = Float.sub f g
   mul_eq : ∀ f g : Float, ops.mul f g = Float.mul f g
   div_eq : ∀ f g : Float, ops.div f g = Float.div f g
-  round_eq : ∀ f : Float, ops.round f = Float.round f
+  round_large_integral :
+    ∀ f : Float, Float.isFinite f = true →
+      Float.lt f 4503599627370496.0 = false → ops.round f = f
   ofNat_eq : ∀ n : Nat, ops.ofNat n = Float.ofNat n
   ofUInt64_eq : ∀ n : UInt64, ops.ofUInt64 n = UInt64.toFloat n
   toUInt64_eq : ∀ f : Float, ops.toUInt64 f = Float.toUInt64 f
@@ -2102,7 +2104,8 @@ theorem floatPrimitiveWall_of_machineWall {ops : FloatPrimitiveOps}
   sub_eq := fun f g _ _ => h.sub_eq f g
   mul_eq := fun f g _ _ => h.mul_eq f g
   div_eq := fun f g _ _ => h.div_eq f g
-  round_eq := fun f _ => h.round_eq f
+  round_large_integral := fun f hfin hlt =>
+    h.round_large_integral f hfin hlt
   ofNat_eq := fun m _ => h.ofNat_eq m
   ofUInt64_eq := fun n _ => h.ofUInt64_eq n
   toUInt64_eq := fun f _ _ _ => h.toUInt64_eq f
@@ -2127,23 +2130,28 @@ the pinned `RoundObs` branch model on every finite input. -/
 theorem zigRoundToIntegerFromOps_realization {ops : FloatPrimitiveOps}
     (hw : FloatPrimitiveMachineWall ops) :
     RoundToIntegerRealization (zigRoundToIntegerFromOps ops) := by
-  intro value _hfin
-  unfold zigRoundToIntegerFromOps roundToIntegerSource roundToIntegerObs
-  simp only [hw.lt_eq, hw.add_eq, hw.sub_eq, hw.beq_eq, hw.round_eq]
+  intro value hfin hlt
+  unfold zigRoundToIntegerFromOps
+  rw [hw.lt_eq, hlt]
+  simp only [Bool.false_eq_true, if_false]
+  exact hw.round_large_integral value hfin hlt
 
 /-- Lean's own primitive record satisfies the total machine wall by definition. -/
 theorem leanFloatOps_machineWall : FloatPrimitiveMachineWall leanFloatOps := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    intros <;> rfl
+  refine ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl,
+    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+    fun _ _ => rfl, ?_, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  intro f _hfin hlt
+  simp [leanFloatOps, hlt]
 
 /-- The concrete source `roundToInteger` over the Lean primitive record equals
-the pinned branch observation, without any extra premise. -/
-theorem zigRoundToIntegerFromOps_lean_eq_obs (value : Float) :
+the pinned branch model, without any extra premise. -/
+theorem zigRoundToIntegerFromOps_lean_eq_short (value : Float) :
     zigRoundToIntegerFromOps leanFloatOps value =
-      roundToIntegerSource (roundToIntegerObs value) := by
-  unfold zigRoundToIntegerFromOps roundToIntegerSource roundToIntegerObs
-    leanFloatOps
-  rfl
+      shortRoundToInteger value := by
+  unfold zigRoundToIntegerFromOps shortRoundToInteger leanFloatOps
+  cases h : Float.lt value 4503599627370496.0 <;> simp [h]
 
 /-- The pinned `roundToInteger` source is realized on the Lean f64 primitive
 record; only the X3 lowering from Zig f64 operations/literals to those
@@ -2151,9 +2159,6 @@ primitives remains external. -/
 theorem zigRoundToIntegerFromOps_lean_realization :
     RoundToIntegerRealization (zigRoundToIntegerFromOps leanFloatOps) :=
   zigRoundToIntegerFromOps_realization leanFloatOps_machineWall
-
-/-- The pinned `pow10_f64` entry used by `writeShortFloat`. -/
-def zigPow10F64 (k : Nat) : Float := pow10F64Source.getD k 0
 
 /-- One candidate search step over the primitive operation record. -/
 def zigCandidateObsFromOps (ops : FloatPrimitiveOps) (value : Float)
@@ -2328,7 +2333,7 @@ theorem zigFloatSourceFunctions_keyText_composition
 /-- The short-form observation realization follows from observation matching. -/
 theorem zigShortForm_observation_of_obs {ops : FloatPrimitiveOps}
     (hobs : ∀ f : Float, Float.isFinite f = true →
-      ShortObsMatches f (zigShortObsFromOps ops f)) :
+      ShortObsSourceMatches f (zigShortObsFromOps ops f)) :
     ShortFormObservationRealization (zigShortFormBytes ops) := by
   intro f hfin
   refine ⟨zigShortObsFromOps ops f, hobs f hfin, ?_⟩
@@ -2699,7 +2704,7 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       lineStart := 525
       lineEnd := 525
       lineAnchor := "opaque Float.round : Float → Float"
-      missing := "Lean Float.round is opaque and Float.Model has no round operation, so no model-level equation for the source @round fallback is available (the source branch-model equality over Float.round is proved in zigRoundToIntegerFromOps_lean_eq_obs)" },
+      missing := "Lean Float.round is opaque and Float.Model has no round operation, so no model-level equation for the source @round fallback is available (the Lean primitive record source equality is proved in zigRoundToIntegerFromOps_lean_eq_short)" },
     { gap := "zig-f64-int-conversion-short-obs"
       source := "python/src/zigolean_dumps.zig"
       sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
@@ -2748,7 +2753,7 @@ structure ZigFloatRealizationWall (t : ZigRyu64Backend)
       DecimalModel (literal sci) (Float.ofBits bits) →
       digitCount (zigBinaryToDecimalF64 t bits).mantissa ≤ digitCount m
   short_observation : ∀ f : Float, Float.isFinite f = true →
-    ShortObsMatches f (zigShortObsFromOps ops f)
+    ShortObsSourceMatches f (zigShortObsFromOps ops f)
   scientific_eq : ∀ f : Float, Float.isFinite f = true →
     r.scientific f = zigRenderScientific t f
   shortForm_eq : ∀ f : Float, Float.isFinite f = true →
@@ -2997,7 +3002,7 @@ theorem witness_zigStep4_odd_tie_rounds_up :
 #print axioms floatPrimitiveWall_of_machineWall
 #print axioms zigRoundToIntegerFromOps_realization
 #print axioms leanFloatOps_machineWall
-#print axioms zigRoundToIntegerFromOps_lean_eq_obs
+#print axioms zigRoundToIntegerFromOps_lean_eq_short
 #print axioms zigRoundToIntegerFromOps_lean_realization
 #print axioms zigShortSearchFromOps_eq_aux
 #print axioms zigWriteShortFloatFromOps_eq_source

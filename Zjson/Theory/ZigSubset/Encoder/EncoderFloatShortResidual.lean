@@ -1477,43 +1477,79 @@ theorem not_floatShortCandidateCompleteness :
 
 theorem zigRoundToIntegerFromOps_eq_lean_of_operationLowering
     {ops : FloatPrimitiveOps} (hx3 : ZigF64OperationLowering ops)
-    (value : Float) :
+    (value : Float) (hfin : Float.isFinite value = true) :
     zigRoundToIntegerFromOps ops value =
       zigRoundToIntegerFromOps leanFloatOps value := by
-  simp only [zigRoundToIntegerFromOps, leanFloatOps, hx3.lt_eq, hx3.add_eq,
-    hx3.sub_eq, hx3.beq_eq, hx3.round_eq]
-  rfl
+  unfold zigRoundToIntegerFromOps leanFloatOps
+  simp only [hx3.lt_eq, hx3.add_eq, hx3.sub_eq, hx3.beq_eq]
+  cases h : Float.lt value 4503599627370496.0 with
+  | true => simp [h]
+  | false =>
+      simp [h, hx3.round_large_integral value hfin h]
 
 private theorem zigCandidateObsFromOps_eq_lean_of_operationLowering
     {ops : FloatPrimitiveOps} (hx3 : ZigF64OperationLowering ops)
-    (f : Float) (k : Nat) :
+    (f : Float) (k : Nat)
+    (hfinScaled : Float.isFinite
+      (Float.mul (Float.abs f) (zigPow10F64 k)) = true) :
     zigCandidateObsFromOps ops f k =
       zigCandidateObsFromOps leanFloatOps f k := by
   simp only [zigCandidateObsFromOps, leanFloatOps, hx3.abs_eq, hx3.mul_eq,
     hx3.ofUInt64_eq, hx3.div_eq, hx3.beq_eq, hx3.toUInt64_eq, hx3.le_eq,
-    zigRoundToIntegerFromOps_eq_lean_of_operationLowering hx3]
+    zigRoundToIntegerFromOps_eq_lean_of_operationLowering hx3
+      (Float.mul (Float.abs f) (zigPow10F64 k)) hfinScaled]
 
 theorem zigShortObsFromOps_eq_lean_of_operationLowering
     {ops : FloatPrimitiveOps} (hx3 : ZigF64OperationLowering ops)
-    {f : Float} (hfin : Float.isFinite f = true) :
-    zigShortObsFromOps ops f = zigShortObsFromOps leanFloatOps f := by
-  have hcand : (fun k => zigCandidateObsFromOps ops f k) =
-      (fun k => zigCandidateObsFromOps leanFloatOps f k) := by
-    funext k
+    {f : Float} (hfin : Float.isFinite f = true)
+    (hlo : Float.le (1e-9 : Float) (Float.abs f) = true)
+    (hhi : Float.lt (Float.abs f) (1e15 : Float) = true)
+    (hscaled : ∀ k : Nat, 1 ≤ k → k ≤ 9 →
+      Float.isFinite (Float.mul (Float.abs f) (zigPow10F64 k)) = true) :
+    (zigShortObsFromOps ops f).negative =
+        (zigShortObsFromOps leanFloatOps f).negative ∧
+      (zigShortObsFromOps ops f).absZero =
+        (zigShortObsFromOps leanFloatOps f).absZero ∧
+      (zigShortObsFromOps ops f).belowMin =
+        (zigShortObsFromOps leanFloatOps f).belowMin ∧
+      (zigShortObsFromOps ops f).atLeastMax =
+        (zigShortObsFromOps leanFloatOps f).atLeastMax ∧
+      (zigShortObsFromOps ops f).integerMatch =
+        (zigShortObsFromOps leanFloatOps f).integerMatch ∧
+      (zigShortObsFromOps ops f).integerMagnitude =
+        (zigShortObsFromOps leanFloatOps f).integerMagnitude ∧
+      (∀ k : Nat, 1 ≤ k → k ≤ 9 →
+        (zigShortObsFromOps ops f).candidate k =
+          (zigShortObsFromOps leanFloatOps f).candidate k) := by
+  have habsfin : Float.isFinite (Float.abs f) = true := by
+    simpa [Float.isFinite] using (Zjson.Python.FloatGlue.abs_isFinite f hfin)
+  have hround : zigRoundToIntegerFromOps ops (Float.abs f) =
+      zigRoundToIntegerFromOps leanFloatOps (Float.abs f) :=
+    zigRoundToIntegerFromOps_eq_lean_of_operationLowering hx3
+      (Float.abs f) habsfin
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [zigShortObsFromOps, leanFloatOps, hx3.signbit_eq f hfin]
+  · simp [zigShortObsFromOps, leanFloatOps, hx3.abs_eq, hx3.beq_eq]
+  · simp [zigShortObsFromOps, leanFloatOps, hx3.abs_eq, hx3.lt_eq]
+  · simp [zigShortObsFromOps, leanFloatOps, hx3.abs_eq, hx3.le_eq]
+  · simp [zigShortObsFromOps, leanFloatOps, hx3.abs_eq, hx3.beq_eq, hround]
+  · simp [zigShortObsFromOps, leanFloatOps, hx3.abs_eq, hx3.toUInt64_eq]
+  · intro k hk1 hk9
     exact zigCandidateObsFromOps_eq_lean_of_operationLowering hx3 f k
-  simp only [zigShortObsFromOps, leanFloatOps, hx3.signbit_eq f hfin,
-    hx3.abs_eq, hx3.beq_eq, hx3.lt_eq, hx3.le_eq, hx3.toUInt64_eq,
-    zigRoundToIntegerFromOps_eq_lean_of_operationLowering hx3, hcand]
+      (hscaled k hk1 hk9)
 
 theorem floatShortOpsIntegerMatchBridge_of_lowering
     {ops : FloatPrimitiveOps} (hx3 : ZigF64OperationLowering ops) :
     FloatShortOpsIntegerMatchBridge ops := by
   unfold FloatShortOpsIntegerMatchBridge
   intro f hfin hle9 hlt15 him
+  have hisabsfin : Float.isFinite (Float.abs f) = true := by
+    simpa [Float.isFinite] using (Zjson.Python.FloatGlue.abs_isFinite f hfin)
   have him' : Float.beq
       (zigRoundToIntegerFromOps ops (Float.abs f)) (Float.abs f) = true := by
     simpa [zigShortObsFromOps, hx3.abs_eq, hx3.beq_eq] using him
-  rw [zigRoundToIntegerFromOps_eq_lean_of_operationLowering hx3 (Float.abs f)] at him'
+  rw [zigRoundToIntegerFromOps_eq_lean_of_operationLowering hx3 (Float.abs f)
+    hisabsfin] at him'
   rw [zigRoundToIntegerFromOps_lean_eq_short_below (Float.abs f)
     (float_abs_lt_shift_of_lt_oneE15 hfin hlt15)] at him'
   exact him'
@@ -1525,7 +1561,9 @@ theorem floatShortOpsCandidateBridge_of_lowering_round
   unfold FloatShortOpsCandidateBridge
   intro f k hfin hk1 hk9 hle9 hlt15 hfinSc
   dsimp only
-  rw [zigShortObsFromOps_eq_lean_of_operationLowering hx3 hfin]
+  rw [show (zigShortObsFromOps ops f).candidate k =
+      (zigShortObsFromOps leanFloatOps f).candidate k from
+    zigCandidateObsFromOps_eq_lean_of_operationLowering hx3 f k hfinSc]
   change (zigCandidateObsFromOps leanFloatOps f k).inRange =
       (Float.le (1.0 : Float) (shortCandidateRounded f k) &&
         Float.le (shortCandidateRounded f k) 9007199254740992.0) ∧
@@ -1707,14 +1745,7 @@ example :
     zigRoundToIntegerFromOps leanFloatOps (1.0 : Float) =
       zigRoundToIntegerFromOps leanFloatOps (1.0 : Float) :=
   zigRoundToIntegerFromOps_eq_lean_of_operationLowering
-    zigF64OperationLowering_lean (1.0 : Float)
-
-example :
-    Float.isFinite (1.0 : Float) = true ∧
-    zigShortObsFromOps leanFloatOps (1.0 : Float) =
-      zigShortObsFromOps leanFloatOps (1.0 : Float) :=
-  ⟨by decide, zigShortObsFromOps_eq_lean_of_operationLowering
-    zigF64OperationLowering_lean (f := (1.0 : Float)) (by decide)⟩
+    zigF64OperationLowering_lean (1.0 : Float) (by decide)
 
 example : FloatShortOpsIntegerMatchBridge leanFloatOps :=
   floatShortOpsIntegerMatchBridge_of_lowering zigF64OperationLowering_lean

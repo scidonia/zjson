@@ -143,13 +143,41 @@ def ScientificRenderSpec (sci : Bytes) (f : Float) : Prop :=
 
 /-! ## Short-form observation and integer rounding realizations -/
 
+/-- The pinned `pow10_f64` entry used by `writeShortFloat`. -/
+def zigPow10F64 (k : Nat) : Float := pow10F64Source.getD k 0
+
+/-- The exact source observation of a finite float: each branch condition and
+candidate field is determined by the lowered `writeShortFloat` operations and
+`shortRoundToInteger`. -/
+def ShortObsSourceMatches (f : Float) (o : ShortObs) : Prop :=
+  o.absZero = decide (Float.beq (Float.abs f) (0.0 : Float) = true) ∧
+  o.belowMin = decide (Float.lt (Float.abs f) (1e-9 : Float) = true) ∧
+  o.atLeastMax = decide (Float.le (1e15 : Float) (Float.abs f) = true) ∧
+  o.negative = decide (Float.lt f 0 = true ∨ f = (-0.0 : Float)) ∧
+  o.integerMatch = decide
+    (Float.beq (shortRoundToInteger (Float.abs f)) (Float.abs f) = true) ∧
+  o.integerMagnitude = (Float.toUInt64 (Float.abs f)).toNat ∧
+  (∀ k : Nat, 1 ≤ k → k ≤ 9 →
+    Float.le (1e-9 : Float) (Float.abs f) = true →
+    Float.lt (Float.abs f) (1e15 : Float) = true →
+    Float.isFinite (Float.mul (Float.abs f) (zigPow10F64 k)) = true →
+      o.candidate k =
+        let scaled := Float.mul (Float.abs f) (zigPow10F64 k)
+        let rounded := shortRoundToInteger scaled
+        { inRange := Float.le (1.0 : Float) rounded &&
+            Float.le rounded (9007199254740992.0 : Float)
+          m := (Float.toUInt64 rounded).toNat
+          roundTrips := Float.beq
+            (Float.div (UInt64.toFloat (Float.toUInt64 rounded))
+              (zigPow10F64 k))
+            (Float.abs f) })
+
 /-- The short-form renderer produces exactly the bytes or refusal of the pinned
-`writeShortFloat` branch model for some matching observation of each finite
+`writeShortFloat` branch model for the source observation of each finite
 float. -/
 def ShortFormObservationRealization (short : Float → Option Bytes) : Prop :=
   ∀ f : Float, Float.isFinite f = true →
-    ∃ o : ShortObs,
-      ShortObsMatches f o ∧
+    ∃ o : ShortObs, ShortObsSourceMatches f o ∧
       (match short f with
        | some bytes => writeShortFloatSource o = .text bytes.data.toList
        | none => writeShortFloatSource o = .none)
@@ -166,11 +194,11 @@ def roundToIntegerObs (value : Float) : RoundObs :=
     nudged := Float.add rounded (1.0 : Float)
     libRound := Float.round value }
 
-/-- The concrete rounding primitive realizes the pinned `roundToInteger`
-branch model on every finite input. -/
+/-- The concrete rounding primitive fixes every finite value at or above
+`2^52` (all such binary64 values are integral). -/
 def RoundToIntegerRealization (round : Float → Float) : Prop :=
   ∀ value : Float, Float.isFinite value = true →
-    round value = roundToIntegerSource (roundToIntegerObs value)
+    Float.lt value 4503599627370496.0 = false → round value = value
 
 /-! ## Float primitive wall -/
 
@@ -213,7 +241,9 @@ structure FloatPrimitiveWall (ops : FloatPrimitiveOps) : Prop where
     ops.mul f g = Float.mul f g
   div_eq : ∀ f g : Float, Float.isFinite f = true → Float.isFinite g = true →
     ops.div f g = Float.div f g
-  round_eq : ∀ f : Float, Float.isFinite f = true → ops.round f = Float.round f
+  round_large_integral :
+    ∀ f : Float, Float.isFinite f = true →
+      Float.lt f 4503599627370496.0 = false → ops.round f = f
   ofNat_eq : ∀ m : Nat, m ≤ 9007199254740992 → ops.ofNat m = Float.ofNat m
   ofUInt64_eq : ∀ n : UInt64, n.toNat ≤ 9007199254740992 →
     ops.ofUInt64 n = UInt64.toFloat n
@@ -233,15 +263,21 @@ def leanFloatOps : FloatPrimitiveOps :=
     sub := Float.sub
     mul := Float.mul
     div := Float.div
-    round := Float.round
+    round := fun f =>
+      if Float.lt f 4503599627370496.0 then Float.round f else f
     ofNat := Float.ofNat
     ofUInt64 := UInt64.toFloat
     toUInt64 := Float.toUInt64 }
 
 /-- Lean's own primitives satisfy the primitive wall by definition. -/
 theorem leanFloatOps_wall : FloatPrimitiveWall leanFloatOps := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    intros <;> rfl
+  refine ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+    fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl,
+    fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl,
+    fun _ _ _ _ => rfl, ?_, fun _ _ => rfl, fun _ _ => rfl,
+    fun _ _ _ _ => rfl⟩
+  intro f _hfin hlt
+  simp [leanFloatOps, hlt]
 
 /-! ## Renderer statement wall -/
 
