@@ -14,7 +14,7 @@ conditional on exactly these four named packages:
 
 * `RemainingWallPredicate` — the exact remaining wall family counts (parser
   source 8, Z0 source 3, builder/input 1, encoder source 1, raw-payload/C3 0,
-  float gaps 4); the derived `WallPredicateInterface` adds the 26-wall-line
+  float gaps 3); the derived `WallPredicateInterface` adds the 26-wall-line
   package, the named `zigolean_tiny_materialize` row, the empty raw/C3 residual
   list and the key-cache/ABI prerequisite facts;
 * `ShippedRefinementInterface` — the parser source refinement
@@ -660,7 +660,7 @@ structure FinalNorthStarBlockers : Prop where
   wall_counts_exact :
     wallCounts =
       ({ parserSource := 8, z0Source := 3, builderInput := 1,
-         encoderSource := 1, rawPayload := 0, floatGaps := 4 } :
+         encoderSource := 1, rawPayload := 0, floatGaps := 3 } :
         WallCounts)
   wall_lines_length : wallLines.length = 26
   wall_lines_coordinates :
@@ -676,7 +676,7 @@ structure FinalNorthStarBlockers : Prop where
   raw_c3_empty :
     Zjson.MemoryBridge.rawPayloadResidualWalls = []
   float_gap_rows :
-    Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 4
+    Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 3
   builder_row_named :
     ∃ w ∈ Zjson.MemoryBridge.builderInputWalls,
       w.symbol = "zigolean_tiny_materialize"
@@ -767,8 +767,8 @@ def finalBlockerRows : List FinalBlockerRow :=
       "builderInputWalls at Zjson/MemoryBridge/BuilderSourceWalls.lean:70; builderInputWalls_count at :141"⟩,
     ⟨"encoder-source-walls", "1 row remaining (float-format statement wall)",
       "r8Walls at Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean:118; r8Walls_length at :134"⟩,
-    ⟨"float-realization-gaps", "4 rows remaining",
-      "floatRealizationGaps at Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean:301; floatRealizationGaps_length at :342"⟩,
+    ⟨"float-realization-gaps", "3 rows remaining",
+      "floatRealizationGaps at Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean:301; floatRealizationGaps_length at :336"⟩,
     ⟨"raw-payload-c3-walls", "0 rows remaining",
       "rawPayloadResidualWalls = [] at Zjson/MemoryBridge/RawPayloadBridge.lean; the C3 clause residual is closed"⟩,
     ⟨"memory-bridge-register", "open",

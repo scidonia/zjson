@@ -10,7 +10,7 @@ imported and restated unchanged:
 * Z0 feature/source walls: 3 rows (`wallRows`, `SourceClosure/Walls.lean`);
 * builder/input walls: 1 row (`builderInputWalls`, `zigolean_tiny_materialize`);
 * encoder source walls: 1 row (`r8Walls`, the float-format statement wall);
-* float-realization gaps: 4 rows (`floatRealizationGaps`);
+* float-realization gaps: 3 rows (`floatRealizationGaps`);
 * raw-payload/C3 walls: 0 rows (`rawPayloadResidualWalls = []`).
 
 `CurrentWallPackage` records this exact unchanged shape.  The conditional
@@ -29,7 +29,7 @@ interfaces below then separate the six wall groups:
   `TinyMaterializeOps`);
 * `ShippedEncoderRefinement` carries the compact-dumps value-carrier interface
   `DumpsModelImplementation` and the one remaining encoder/float statement wall
-  `FloatRendererWall`; the four residual gap rows recorded by that wall are the
+  `FloatRendererWall`; the three residual gap rows recorded by that wall are the
   unchanged `floatRealizationGaps` manifest.  The carrier and float wall are
   independent obligations here; linking the CPython `FloatText` renderer to a
   concrete renderer record is the separate CPython Options-lane closure.
@@ -90,7 +90,7 @@ abbrev ZParseResult := Zjson.MemoryBridge.ParseResult
 /-! ## Exact current remaining wall package -/
 
 /-- The exact current remaining wall manifest shape, including the 8 parser
-rows, 3 Z0 rows, 1 builder/input row, 1 encoder row, 4 float-realization gaps
+rows, 3 Z0 rows, 1 builder/input row, 1 encoder row, 3 float-realization gaps
 and empty raw-payload/C3 residual list.  Every field is the unchanged
 kernel-checked manifest fact; no row is closed or re-counted here. -/
 structure CurrentWallPackage : Prop where
@@ -99,7 +99,7 @@ structure CurrentWallPackage : Prop where
   z0_rows : Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 3
   builder_rows : Zjson.MemoryBridge.builderInputWalls.length = 1
   encoder_rows : Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 1
-  float_gaps : Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 4
+  float_gaps : Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 3
   raw_c3_empty : Zjson.MemoryBridge.rawPayloadResidualWalls = []
   raw_c3_rows : Zjson.MemoryBridge.rawPayloadResidualWalls.length = 0
   lines_length : wallLines.length = 26
@@ -118,7 +118,7 @@ theorem currentWallPackage : CurrentWallPackage where
 theorem currentWallPackage_counts :
     wallCounts =
       { parserSource := 8, z0Source := 3, builderInput := 1,
-        encoderSource := 1, rawPayload := 0, floatGaps := 4 } :=
+        encoderSource := 1, rawPayload := 0, floatGaps := 3 } :=
   currentWallPackage.remaining.counts
 
 theorem raw_c3_residual_empty :
@@ -255,7 +255,7 @@ theorem ShippedParserRefinement.toShippedLoadsRefinement
 /-- The shipped encoder refinement interface: the compact-dumps value carrier
 agrees with the pure encoder (`DumpsModelImplementation`) and the one exact
 remaining encoder/float statement wall `FloatRendererWall` holds over the
-pinned source float functions and renderers.  The four residual gap rows are
+pinned source float functions and renderers.  The three residual gap rows are
 the unchanged `floatRealizationGaps` manifest.  These are independent
 obligations: the CPython Options lane links the `FloatText` carrier to a
 concrete renderer record, while this interface records the carrier and the

@@ -9,7 +9,7 @@ any wall row and does not change the wall manifests or their counts.
 ## Exact remaining wall predicate
 
 `RemainingWallPredicate` names the exact current package: parser source 8,
-Z0 source 3, builder/input 1, encoder 1, raw-payload/C3 0, float gaps 4.  Its
+Z0 source 3, builder/input 1, encoder 1, raw-payload/C3 0, float gaps 3.  Its
 proof `remainingWallPredicate_holds` records the existing manifest cardinality
 theorems, `remainingWallPredicate_iff_wallCounts` identifies it with
 `Zjson.Integration.wallCounts`, and `WallPredicateInterface` adds the single
@@ -105,9 +105,9 @@ def EncoderWallPredicate : Prop :=
 def RawC3WallPredicate : Prop :=
   Zjson.MemoryBridge.rawPayloadResidualWalls = []
 
-/-- The float realization gap manifest keeps its 4 remaining rows. -/
+/-- The float realization gap manifest keeps its 3 remaining rows. -/
 def FloatGapPredicate : Prop :=
-  Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 4
+  Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 3
 
 /-- The exact conjunction of the current remaining wall family predicates. -/
 def RemainingWallPredicate : Prop :=
@@ -154,7 +154,7 @@ theorem remainingWallPredicate_iff_wallCounts :
     RemainingWallPredicate ↔
       wallCounts =
         ({ parserSource := 8, z0Source := 3, builderInput := 1,
-           encoderSource := 1, rawPayload := 0, floatGaps := 4 } :
+           encoderSource := 1, rawPayload := 0, floatGaps := 3 } :
           WallCounts) := by
   constructor
   · intro _
@@ -213,7 +213,7 @@ theorem wallPredicateInterface_holds : WallPredicateInterface where
 theorem wallPredicateInterface_wallCounts (h : WallPredicateInterface) :
     wallCounts =
       ({ parserSource := 8, z0Source := 3, builderInput := 1,
-         encoderSource := 1, rawPayload := 0, floatGaps := 4 } :
+         encoderSource := 1, rawPayload := 0, floatGaps := 3 } :
         WallCounts) :=
   remainingWallPredicate_iff_wallCounts.mp h.counts
 

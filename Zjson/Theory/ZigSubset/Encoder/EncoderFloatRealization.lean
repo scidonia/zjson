@@ -43,19 +43,24 @@ formatting fact:
   reduced to the named machine/IEEE-754 lowering wall rather than a new
   assumption about the branch shape.
 
-`ZigFloatRealizationWall` carries the still-open facts (alongside the supplied
-renderer identities and policies): Ryu table interval containment, the
-selected mantissa bound, DecimalModel round trip and shortest-digit
-correctness (the pinned table data and concrete backend shapes are proved in
-`EncoderFloatRyuTables` and `EncoderFloatRyuShape`), the short-form
-observation bridge, the X3 compiler lowering between Zig f64
-operations/literals and Lean's `Float.Model`, and Lean `Float.round`'s
-opacity.  The concrete `roundToInteger` source is realized
-over the Lean primitive record
+`ZigFloatRealizationWall` carries the three still-open facts (alongside the
+supplied renderer identities and policies): the Ryu residuals
+`FloatModelOfScientificInterval`, `ZigRyuExactIntervalContainment`,
+`ZigRyuTieFlagSpec`, `ZigRyuDecimalModel` and `ZigRyuShortestDecimal`
+(interval containment, the selected mantissa bound, `DecimalModel` round trip
+and shortest-digit correctness; the pinned table data and concrete backend
+shapes are proved in `EncoderFloatRyuTables` and `EncoderFloatRyuShape`), Lean
+`Float.round`'s opacity (`FloatRoundLargeIntegralIdentity`), and the
+short-form D1-policy counterexample (`counterY = Float.ofBits
+0x42c131e28535466c` at `k = 2`, `m = 3781190290087684`; `ShortCandidateOk`
+fails; the D1 completeness/policy claims are refuted by
+`not_floatShortCandidateCompleteness` and `not_shortFormPolicy_leanFloatOps`).
+The X3 compiler lowering is discharged to the named external assumption via
+`EncoderFloatExternalBoundary`; the concrete `roundToInteger` source is
+realized over the Lean primitive record
 (`zigRoundToIntegerFromOps_lean_realization`), the Step-4 shortest loop
 preserves positive trailing-`vm` (`zigFloatRealization_trailing_vm_positive`),
-the zero/below-minimum short-form observations are matched, and the finite
-Float/Model bit-field absence of exponent 2047 is proved
+and the finite Float/Model bit-field absence of exponent 2047 is proved
 (`float_ofBits_ieeeExponent_ne_2047`).  Existing statements in
 `EncoderFloatBoundary`, `EncoderFloatSource`, `EncoderFloatKeySource` and
 `EncoderFloatSearchSource` are unchanged.
@@ -2688,13 +2693,6 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       lineEnd := 496
       lineAnchor := "pub fn binaryToDecimal(comptime T: type, bits: T, mantissa_bits: std.math.Log2Int(T), exponent_bits: u5, explicit_leading_bit: bool, comptime tables: anytype) FloatDecimal(T) {"
       missing := "the three named residuals are formalized in EncoderFloatRyuResidual: FloatModelOfScientificInterval (a), ZigRyuExactIntervalContainment plus ZigRyuTieFlagSpec including the min-normal mm_true = 1 versus mmShift = 0 mismatch (b), and ZigRyuDecimalModel plus ZigRyuShortestDecimal (c); the parser decimal reductions, selected mantissa bound for both concrete backends, Step-4 shortest-loop/tie/trailing-zero control, decimal-exponent range, table data and backend shapes remain proved" },
-    { gap := "zig-f64-literal-operation-lowering"
-      source := "python/src/zigolean_dumps.zig"
-      sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
-      lineStart := 461
-      lineEnd := 535
-      lineAnchor := "inline fn roundToInteger(value: f64) f64 {"
-      missing := "X3 lowering remains the named ZigF64OperationLowering residual over arbitrary FloatPrimitiveOps; the Lean-side literal denotations (zigF64LiteralDenotation_proved), the implication to FloatPrimitiveWall (floatPrimitiveWall_of_operationLowering), the concrete roundToInteger realization, and the Lean instantiation witness (zigF64Lowering_lean, zigF64Lowering_boundary_witness) are proved" },
     { gap := "lean-float-round-opaque"
       source := "Init/Data/Float/Float.lean"
       sourceSha256 := "f2f8ac59421cbe52453ef4962101d81db27cb6fa805a782d9a83032d20ae4983"
@@ -2708,11 +2706,11 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       lineStart := 485
       lineEnd := 535
       lineAnchor := "fn writeShortFloat(p: [*]u8, value: f64) ?usize {"
-      missing := "zero, negative-zero and below-1e-9 observations are proved in zigShortObsFromOps_{zero,belowMin}_matches, at-least-1e15 under FloatPrimitiveWall in EncoderFloatShortObs.zigShortObsFromOps_atLeastMax_matches, the integer range clause is proved unconditionally under FloatPrimitiveWall by EncoderFloatShortResidual.zigShortObsFromOps_integer_matches_of_wall_range, and the remaining candidate/no-form observations are reduced by zigShortObsFromOps_matches_of_residual to FloatShortScaledFinite, FloatShortCandidateSelection, FloatShortCandidateCompleteness, FloatShortSourceHitConverse, FloatShortIntegerMatchCompleteness, FloatShortOpsIntegerMatchBridge ops, FloatShortOpsCandidateBridge ops and FloatRoundLargeIntegralIdentity (FloatShortCandidateIntegrality is the ingredient for the source-hit converse)" } ]
+      missing := "zero, negative-zero, below-1e-9 and at-least-1e15 observations are proved under FloatPrimitiveWall in EncoderFloatShortObs.zigShortObsFromOps_{zero,belowMin,atLeastMax}_matches, scaled-finiteness (FloatShortScaledFinite) and candidate selection (FloatShortCandidateSelection) are proved in EncoderFloatShortResidual, the lowering/ops bridges are proved there, and the D1 counterexamples are kernel-checked (not_floatShortCandidateCompleteness, not_shortFormPolicy_leanFloatOps at y = Float.ofBits 0x42c131e28535466c, k = 2, m = 3781190290087684), with not_zigFloatRealizationWall_leanFloatOps refuting the Lean realization wall; the candidate integrality (FloatShortCandidateIntegrality), shortRoundToInteger integrality, integer-match completeness (FloatShortIntegerMatchCompleteness) and source-hit converse (FloatShortSourceHitConverse) residuals remain open, together with the opaque FloatRoundLargeIntegralIdentity, the Ryu residuals, and the refuted D1 policy" } ]
 
 set_option maxHeartbeats 1000000 in
 theorem floatRealizationResidualGaps_shape :
-    floatRealizationResidualGaps.length = 4 ∧
+    floatRealizationResidualGaps.length = 3 ∧
       floatRealizationResidualGaps.all (fun r =>
         !r.gap.isEmpty && !r.source.isEmpty &&
           decide (r.sourceSha256.length = 64) &&
