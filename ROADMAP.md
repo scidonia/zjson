@@ -62,6 +62,7 @@ counts and docs, and runs the full collector gate before advancing dependent ite
       "ownedPaths": [
         "Zjson/Theory/ZigSubset/Encoder",
         "Zjson/Integration/EncoderClosure.lean",
+        "Zjson/Integration/EndToEnd.lean",
         "Zjson/Integration/Walls.lean",
         "Zjson/Integration/Checks.lean",
         "Zjson/Integration/FinalNorthStar.lean",
