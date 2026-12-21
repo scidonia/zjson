@@ -75,6 +75,9 @@ import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserMethods
 import Zjson.ParserProof.FusedRefinement.SourceWalls.FusedEntry
 import Zjson.ParserProof.FusedRefinement.SourceWalls.SinkEntry
 import Zjson.ParserProof.FusedRefinement.SourceWalls.SinkWalk
+import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserMethodsMissing
+import Zjson.ParserProof.FusedRefinement.SourceWalls.FusedEntryMissing
+import Zjson.ParserProof.FusedRefinement.SourceWalls.SinkEntryMissing
 import Zjson.ParserProof.FusedRefinement.SinkWalkClosure
 import LeanLLVM.JSON.Bytes
 

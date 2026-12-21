@@ -9,7 +9,7 @@ any wall row and does not change the wall manifests or their counts.
 ## Exact remaining wall predicate
 
 `RemainingWallPredicate` names the exact current package: parser source 8,
-Z0 source 7, builder/input 1, encoder 1, raw-payload/C3 0, float gaps 4.  Its
+Z0 source 3, builder/input 1, encoder 1, raw-payload/C3 0, float gaps 4.  Its
 proof `remainingWallPredicate_holds` records the existing manifest cardinality
 theorems, `remainingWallPredicate_iff_wallCounts` identifies it with
 `Zjson.Integration.wallCounts`, and `WallPredicateInterface` adds the single
@@ -89,9 +89,9 @@ open Zjson.Core (AllocId)
 def ParserWallPredicate : Prop :=
   Zjson.ParserProof.FusedRefinement.parserSourceWalls.length = 8
 
-/-- The Z0 source-form manifest keeps its 7 remaining rows. -/
+/-- The Z0 source-form manifest keeps its 3 remaining rows. -/
 def Z0WallPredicate : Prop :=
-  Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 7
+  Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 3
 
 /-- The builder/input manifest keeps its 1 remaining row. -/
 def BuilderInputWallPredicate : Prop :=
@@ -153,7 +153,7 @@ equivalent to `wallCounts` being exactly the current six cardinalities. -/
 theorem remainingWallPredicate_iff_wallCounts :
     RemainingWallPredicate ↔
       wallCounts =
-        ({ parserSource := 8, z0Source := 7, builderInput := 1,
+        ({ parserSource := 8, z0Source := 3, builderInput := 1,
            encoderSource := 1, rawPayload := 0, floatGaps := 4 } :
           WallCounts) := by
   constructor
@@ -212,7 +212,7 @@ theorem wallPredicateInterface_holds : WallPredicateInterface where
 /-- Adequacy of the interface for the integration count record. -/
 theorem wallPredicateInterface_wallCounts (h : WallPredicateInterface) :
     wallCounts =
-      ({ parserSource := 8, z0Source := 7, builderInput := 1,
+      ({ parserSource := 8, z0Source := 3, builderInput := 1,
          encoderSource := 1, rawPayload := 0, floatGaps := 4 } :
         WallCounts) :=
   remainingWallPredicate_iff_wallCounts.mp h.counts
