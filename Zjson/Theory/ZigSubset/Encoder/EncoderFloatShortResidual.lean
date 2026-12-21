@@ -2,14 +2,24 @@
 Named short-form residual predicates and reductions for the shipped
 `writeShortFloat` search (`python/src/zigolean_dumps.zig:485-535`).
 
-The residual definitions express the scaled-candidate finiteness, the integer
-match completeness, the candidate-ok correspondence, the candidate search
-completeness and the source-hit converse that remain open over the concrete
-`Float` arithmetic.  The unconditional integer range closure and the
-conditional policy reduction consume them.
+`floatShortScaledFinite_proved` and `floatShortCandidateSelection_proved` are
+proved; the lowering and ops bridges are proved as well. Conversely,
+`not_floatShortCandidateCompleteness` and `not_shortFormPolicy_leanFloatOps`
+refute candidate-test completeness and the D1 short-form policy.
+
+The conditional reduction `zigShortObsFromOps_matches_of_residual` /
+`zigShortFormBytes_policy_of_residual` is conditioned on the now-refuted
+`FloatShortCandidateCompleteness` (along with `FloatRoundLargeIntegralIdentity`
+and the ops bridges), not on `FloatShortCandidateIntegrality` or
+`shortRoundToInteger` integrality. The true remaining unproved residuals are
+`FloatShortIntegerMatchCompleteness` and `FloatShortSourceHitConverse` (plus
+`FloatRoundLargeIntegralIdentity` where applicable). `FloatShortCandidateIntegrality`
+is stated in `EncoderFloatModelLemmas` with no consumer here, while
+shortRoundToInteger integrality remains an unstated removed residual.
 -/
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatShortObs
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatModelLemmas
+import Zjson.Python.DumpsLaws
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -311,7 +321,7 @@ private theorem rwa_shape_gt (s : Sign) (n : Nat) (hn : 0 < n) (e T : Int)
     dsimp only
     rw [hshift2]
     dsimp only
-    simp only [dif_neg hRne]
+    simp only [dite_eq_right hRne]
   · have hReq : R = 2^53 := by omega
     have hRlog : R.log2 = 53 := by
       rw [hReq]
@@ -349,14 +359,14 @@ private theorem rwa_shape_gt (s : Sign) (n : Nat) (hn : 0 < n) (e T : Int)
     dsimp only
     rw [hshift2]
     dsimp only
-    simp only [dif_neg hne52]
+    simp only [dite_eq_right hne52]
 
 private theorem ofScientific_zero_eq_rwa (m : Nat) (hm0 : 0 < m) :
     UnpackedFloat.ofScientific Format.binary64 m 0 =
       UnpackedFloat.roundWithAccuracy Format.binary64 .positive
         (m <<< 53) (-53) Accuracy.exact := by
   unfold UnpackedFloat.ofScientific
-  rw [dif_neg (by omega : ¬ m = 0)]
+  rw [dite_eq_right (by omega : ¬ m = 0)]
   have h1 : ¬ (0 > (2 : Int) ^ Format.binary64.exponentBits) := by
     rw [show Format.binary64.exponentBits = 11 by decide]
     decide
@@ -368,7 +378,7 @@ private theorem ofScientific_zero_eq_rwa (m : Nat) (hm0 : 0 < m) :
     rw [hpow]
     have hnonneg : 0 ≤ (m.log2 : Int) := Int.natCast_nonneg _
     omega
-  rw [if_neg h1, if_neg h2, if_pos (by omega : (0 : Int) ≤ 0)]
+  rw [ite_eq_right h1, ite_eq_right h2, ite_eq_left (by omega : (0 : Int) ≤ 0)]
   simp only [show (0 : Int).toNat = 0 from rfl, Nat.pow_zero,
     Nat.one_mul, Int.add_zero, Format.binary64, Format.mantissaBits,
     Format.mantissaBitsWithoutImplicit]
@@ -393,7 +403,7 @@ private theorem unpack_oneE15 :
       (UInt64.toBitVec zigF64MaxAbsBits) = (-1#11)) := by decide
   have h2 : ¬ (unpackExponent (spec := Format.binary64)
       (UInt64.toBitVec zigF64MaxAbsBits) = (0#11)) := by decide
-  rw [if_neg h1, if_neg h2]
+  rw [ite_eq_right h1, ite_eq_right h2]
   have hsign : Sign.ofBitVec (unpackSign (spec := Format.binary64)
       (UInt64.toBitVec zigF64MaxAbsBits)) = Sign.positive := by decide
   have hmant : (1#1 ++ unpackMantissa (spec := Format.binary64)
@@ -442,7 +452,7 @@ private theorem pack_positive_overflow_unpack {M : Nat} {E : Int}
     have hto : ((E + (1023 : Int) + (52 : Int)).toNat : Int) =
         E + 1023 + 52 := Int.toNat_of_nonneg hnonneg
     omega
-  rw [if_pos hcond]
+  rw [ite_eq_left hcond]
   exact unpack_packedInfinity_positive
 
 private theorem pack_positive_lt_oneE15_false {M : Nat} {E : Int}
@@ -1016,5 +1026,710 @@ theorem witness_floatShortOpsCandidateBridge : Float.isFinite (1.5 : Float) = tr
 #print axioms witness_floatShortSourceHitConverse
 #print axioms witness_floatShortOpsIntegerMatchBridge
 #print axioms witness_floatShortOpsCandidateBridge
+
+/-! ## Short-form residual theorems -/
+
+open Float.Model Float.Model.UnpackedFloat
+open LeanLLVM.JSON
+open ByteString
+
+private theorem unpack_oneE9 :
+    (1e-9 : Float).toModel.unpack =
+      .finite .positive 4835703278458517 (-82) (by decide) := by
+  have hbit : (1e-9 : Float) = Float.ofBits zigF64MinAbsBits :=
+    zigF64LiteralDenotation_proved.minAbs
+  rw [hbit, unpack_float_ofBits]
+  unfold UnpackedFloat.unpack
+  have h1 : ¬ (unpackExponent (spec := Format.binary64)
+      (UInt64.toBitVec zigF64MinAbsBits) = (-1#11)) := by decide
+  have h2 : ¬ (unpackExponent (spec := Format.binary64)
+      (UInt64.toBitVec zigF64MinAbsBits) = (0#11)) := by decide
+  rw [ite_eq_right h1, ite_eq_right h2]
+  have hsign : Sign.ofBitVec (unpackSign (spec := Format.binary64)
+      (UInt64.toBitVec zigF64MinAbsBits)) = Sign.positive := by decide
+  have hmant : (1#1 ++ unpackMantissa (spec := Format.binary64)
+      (UInt64.toBitVec zigF64MinAbsBits)).toNat =
+      4835703278458517 := by decide
+  have hexp : (↑(unpackExponent (spec := Format.binary64)
+      (UInt64.toBitVec zigF64MinAbsBits)).toNat : Int) -
+      (↑Format.binary64.exponentBias +
+        ↑Format.binary64.mantissaBitsWithoutImplicit) = -82 := by decide
+  simp only [hsign, hmant, hexp]
+
+private theorem abs_unpack_zero_or_finite_positive {f : Float}
+    (hfin : Float.isFinite f = true) :
+    (Float.abs f).toModel.unpack = .zero .positive ∨
+      ∃ (m : Nat) (e : Int) (hm : 0 < m),
+        (Float.abs f).toModel.unpack = .finite .positive m e hm := by
+  have huabs_eq : (Float.abs f).toModel.unpack = f.toModel.unpack.abs := by
+    change (Float.Model.abs f.toModel).unpack = f.toModel.unpack.abs
+    exact Zjson.Python.FloatGlue.model_abs_unpack f.toModel
+  rw [huabs_eq]
+  have hf' : f.toModel.unpack.isFinite = true := hfin
+  cases h : f.toModel.unpack with
+  | notANumber =>
+      rw [h] at hf'
+      simp [Float.Model.UnpackedFloat.isFinite] at hf'
+  | infinity s =>
+      rw [h] at hf'
+      simp [Float.Model.UnpackedFloat.isFinite] at hf'
+  | zero s => cases s <;> simp [UnpackedFloat.abs]
+  | finite s m e hm => cases s <;> exact Or.inr ⟨m, e, hm, rfl⟩
+
+private theorem float_abs_isFinite {f : Float} (hfin : Float.isFinite f = true) :
+    Float.isFinite (Float.abs f) = true := by
+  simpa [Float.isFinite] using Zjson.Python.FloatGlue.abs_isFinite f hfin
+
+private theorem unpack_beq_self_of_ne_nan {u : UnpackedFloat}
+    (hu : u ≠ .notANumber) : u.beq u = true := by
+  cases u with
+  | notANumber => exact absurd rfl hu
+  | infinity s =>
+      cases s <;> decide
+  | zero s => simp [UnpackedFloat.beq, UnpackedFloat.compare]
+  | finite s m e hm =>
+      cases s <;> simp [UnpackedFloat.beq, UnpackedFloat.compare]
+
+private theorem float_beq_true_of_model_eq_of_finite {a b : Float}
+    (h : a.toModel = b.toModel) (hb : Float.isFinite b = true) :
+    Float.beq a b = true := by
+  change a.toModel.unpack.beq b.toModel.unpack = true
+  rw [h]
+  have hb' : b.toModel.unpack ≠ .notANumber :=
+    unpack_ne_nan_of_isFinite (show b.toModel.isFinite = true from hb)
+  exact unpack_beq_self_of_ne_nan hb'
+
+private theorem float_abs_lt_shift_of_lt_oneE15 {f : Float}
+    (hfin : Float.isFinite f = true)
+    (hlt : Float.lt (Float.abs f) (1e15 : Float) = true) :
+    Float.lt (Float.abs f) (4503599627370496.0 : Float) = true := by
+  have huabs_eq : (Float.abs f).toModel.unpack = f.toModel.unpack.abs := by
+    change (Float.Model.abs f.toModel).unpack = f.toModel.unpack.abs
+    exact Zjson.Python.FloatGlue.model_abs_unpack f.toModel
+  have hshape : (Float.abs f).toModel.unpack = .zero .positive ∨
+      ∃ (m : Nat) (e : Int) (hm : 0 < m),
+        (Float.abs f).toModel.unpack = .finite .positive m e hm := by
+    rw [huabs_eq]
+    have hf' : f.toModel.unpack.isFinite = true := hfin
+    cases h : f.toModel.unpack with
+    | notANumber =>
+        rw [h] at hf'
+        simp [Float.Model.UnpackedFloat.isFinite] at hf'
+    | infinity s =>
+        rw [h] at hf'
+        simp [Float.Model.UnpackedFloat.isFinite] at hf'
+    | zero s => cases s <;> simp [UnpackedFloat.abs]
+    | finite s m e hm => cases s <;> exact Or.inr ⟨m, e, hm, rfl⟩
+  cases hshape with
+  | inl hz =>
+      unfold Float.lt
+      change Float.Model.lt (Float.abs f).toModel (4503599627370496.0 : Float).toModel = true
+      unfold Float.Model.lt UnpackedFloat.lt
+      rw [hz, shift_literal_unpack]
+      rfl
+  | inr h =>
+      rcases h with ⟨m, e, hm, hu⟩
+      have hcmp : (compare e (-3)).then
+          (compare m 8000000000000000) = Ordering.lt := by
+        have h := hlt
+        unfold Float.lt at h
+        change Float.Model.lt (Float.abs f).toModel
+          (1e15 : Float).toModel = true at h
+        unfold Float.Model.lt at h
+        rw [hu, unpack_oneE15] at h
+        simp only [UnpackedFloat.lt, UnpackedFloat.compare] at h
+        simpa using h
+      have he : e ≤ -3 := by
+        cases hc : compare e (-3) with
+        | lt => exact Int.le_of_lt (Int.compare_eq_lt.mp hc)
+        | eq => exact Int.le_of_eq (Int.compare_eq_eq.mp hc)
+        | gt =>
+            rw [hc] at hcmp
+            simp at hcmp
+      have he0 : e < 0 := by omega
+      unfold Float.lt
+      change Float.Model.lt (Float.abs f).toModel (4503599627370496.0 : Float).toModel = true
+      unfold Float.Model.lt UnpackedFloat.lt
+      rw [hu, shift_literal_unpack]
+      have hc0 : compare e 0 = Ordering.lt := Int.compare_eq_lt.mpr he0
+      simp [UnpackedFloat.compare, hc0]
+
+private theorem pow10_unpack_of_le9 (k : Nat) (hk : k ≤ 9) :
+    ∃ (m : Nat) (e : Int) (hm : 0 < m),
+      (zigPow10F64 k).toModel.unpack = .finite .positive m e hm ∧
+      m.log2 = 52 ∧ -52 ≤ e ∧ e ≤ -23 ∧ m < 2^53 := by
+  have hpowModel : (zigPow10F64 k).toModel = Float.Model.ofNat (10^k) := by
+    have hcases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨
+        k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 := by omega
+    rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      decide
+  have hpowLe : 10^k ≤ 10^9 := Nat.pow_le_pow_right (by decide) hk
+  have hpowLt53 : 10^k < 2^53 := by
+    have h9 : 10^9 < 2^53 := by decide
+    omega
+  have hpowLt30 : 10^k < 2^30 := by
+    have h9 : 10^9 < 2^30 := by decide
+    omega
+  have hpowPos : 0 < 10^k := Nat.pow_pos (by decide)
+  have huNat : (zigPow10F64 k).toModel.unpack =
+      UnpackedFloat.ofNat Format.binary64 (10^k) := by
+    rw [hpowModel]
+    exact model_ofNat_unpack (10^k) hpowLt53
+  obtain ⟨hpos, hform⟩ :=
+    Zjson.Python.FloatGlue.ofNat_unpacked_formula (10^k) hpowPos hpowLt53
+  have hunp : (zigPow10F64 k).toModel.unpack =
+      .finite .positive (10^k <<< (52 - (10^k).log2))
+        (((10^k).log2 : Int) - 52) hpos := by
+    rw [huNat, hform]
+  refine ⟨10^k <<< (52 - (10^k).log2), ((10^k).log2 : Int) - 52,
+    hpos, hunp, ?_, ?_, ?_, ?_⟩
+  · exact Zjson.Python.FloatGlue.log2_shiftLeft_52 hpowPos hpowLt53
+  · have hlog0 : 0 ≤ (10^k).log2 := Nat.zero_le _
+    omega
+  · have hlog29 : (10^k).log2 < 30 :=
+      (Nat.log2_lt (n := 10^k) (Nat.ne_of_gt hpowPos)).mpr hpowLt30
+    omega
+  · have hlog : (10^k <<< (52 - (10^k).log2)).log2 = 52 :=
+      Zjson.Python.FloatGlue.log2_shiftLeft_52 hpowPos hpowLt53
+    have hne : 10^k <<< (52 - (10^k).log2) ≠ 0 :=
+      Nat.ne_of_gt (Nat.shiftLeft_pos_iff.mpr hpowPos)
+    have hbounds := (Nat.log2_eq_iff hne).mp hlog
+    have hpow : 2^(52+1) = 2^53 := by decide
+    rw [hpow] at hbounds
+    exact hbounds.2
+
+private theorem abs_unpack_finite_positive_bounds {f : Float}
+    (hfin : Float.isFinite f = true)
+    (hle9 : Float.le (1e-9 : Float) (Float.abs f) = true)
+    (hlt15 : Float.lt (Float.abs f) (1e15 : Float) = true) :
+    ∃ (m : Nat) (e : Int) (hm : 0 < m),
+      (Float.abs f).toModel.unpack = .finite .positive m e hm ∧
+      m.log2 = 52 ∧ -82 ≤ e ∧ e ≤ -3 := by
+  rcases abs_unpack_zero_or_finite_positive hfin with hz | ⟨m, e, hm, hu⟩
+  · exfalso
+    have h := hle9
+    unfold Float.le at h
+    change Float.Model.le (1e-9 : Float).toModel (Float.abs f).toModel = true at h
+    unfold Float.Model.le Float.Model.UnpackedFloat.le at h
+    rw [unpack_oneE9, hz] at h
+    simp [Float.Model.UnpackedFloat.compare] at h
+  · have hcanon : Zjson.Python.FloatGlue.CanonicalBinary64
+        (.finite .positive m e hm) := by
+      have hc := Zjson.Python.FloatGlue.canonical_unpack
+        (Float.abs f).toModel.toBits.toBitVec
+      change Zjson.Python.FloatGlue.CanonicalBinary64
+        (Float.abs f).toModel.unpack at hc
+      rw [hu] at hc
+      exact hc
+    have hcmp_le : ((compare (-82) e).then
+        (compare 4835703278458517 m)).isLE = true := by
+      have h := hle9
+      unfold Float.le at h
+      change Float.Model.le (1e-9 : Float).toModel (Float.abs f).toModel = true at h
+      unfold Float.Model.le Float.Model.UnpackedFloat.le at h
+      rw [unpack_oneE9, hu] at h
+      simpa [Float.Model.UnpackedFloat.compare] using h
+    have he_ge : -82 ≤ e := by
+      apply Decidable.by_contra
+      intro hlt
+      have hlt' : e < -82 := by omega
+      have hc : compare (-82) e = Ordering.gt :=
+        Int.compare_eq_gt.mpr hlt'
+      rw [hc] at hcmp_le
+      simp [Ordering.then] at hcmp_le
+    have hcmp_lt : ((compare e (-3)).then
+        (compare m 8000000000000000)) = Ordering.lt := by
+      have h := hlt15
+      unfold Float.lt at h
+      change Float.Model.lt (Float.abs f).toModel
+        (1e15 : Float).toModel = true at h
+      unfold Float.Model.lt at h
+      rw [hu, unpack_oneE15] at h
+      simp only [Float.Model.UnpackedFloat.lt,
+        Float.Model.UnpackedFloat.compare] at h
+      simpa using h
+    have he_le : e ≤ -3 := by
+      cases hc : compare e (-3) with
+      | lt => exact Int.le_of_lt (Int.compare_eq_lt.mp hc)
+      | eq => exact Int.le_of_eq (Int.compare_eq_eq.mp hc)
+      | gt =>
+          rw [hc] at hcmp_lt
+          simp [Ordering.then] at hcmp_lt
+    rcases hcanon with ⟨hlog, _, _⟩ | ⟨_, heq⟩
+    · exact ⟨m, e, hm, hu, hlog, he_ge, he_le⟩
+    · exfalso
+      omega
+
+theorem floatShortScaledFinite_proved :
+    FloatShortScaledFinite := by
+  unfold FloatShortScaledFinite
+  intro f k hfin hle9 hlt15 hk9
+  obtain ⟨m1, e1, h1, hu1, hlog1, he1lo, he1hi⟩ :=
+    abs_unpack_finite_positive_bounds hfin hle9 hlt15
+  obtain ⟨m2, e2, h2, hu2, hlog2, he2lo, he2hi, hm2lt⟩ :=
+    pow10_unpack_of_le9 k hk9
+  let n := m1 * m2
+  let e := e1 + e2
+  have hm1lt : m1 < 2^53 := by
+    have hne : m1 ≠ 0 := Nat.ne_of_gt h1
+    have hb := (Nat.log2_eq_iff hne).mp hlog1
+    have hpow : 2^(52+1) = 2^53 := by decide
+    rw [hpow] at hb
+    exact hb.2
+  have hnpos : 0 < n := Nat.mul_pos h1 h2
+  have hLlo : 52 ≤ n.log2 := by
+    apply (Nat.le_log2 (Nat.ne_of_gt hnpos)).mpr
+    have hm1ge1 : 1 ≤ m1 := Nat.succ_le_of_lt h1
+    have hm2ge : 2^52 ≤ m2 :=
+      ((Nat.log2_eq_iff (Nat.ne_of_gt h2)).mp hlog2).1
+    simpa [n] using Nat.mul_le_mul hm1ge1 hm2ge
+  have hLhi : n.log2 ≤ 105 := by
+    apply Decidable.by_contra
+    intro hgt
+    have hge : 106 ≤ n.log2 := by omega
+    have hpowle := (Nat.le_log2 (Nat.ne_of_gt hnpos)).mp hge
+    have hprodlt : n < 2^106 := by
+      calc n = m1 * m2 := rfl
+        _ < 2^53 * m2 := Nat.mul_lt_mul_of_pos_right hm1lt h2
+        _ ≤ 2^53 * 2^53 := Nat.mul_le_mul_left _ (Nat.le_of_lt hm2lt)
+        _ = 2^106 := by rw [← Nat.pow_add]
+    exact (Nat.not_le.mpr hprodlt) hpowle
+  have he_lo : (-134 : Int) ≤ e := by dsimp [e]; omega
+  have he_hi : e ≤ -26 := by dsimp [e]; omega
+  have hb : Format.binary64.mantissaBits = 53 := by decide
+  have hmin : Format.binary64.minExponent = -1074 := by decide
+  let T : Int := Format.targetExponent Format.binary64
+    (Float.Model.totalExponent n e)
+  have hTdef : Format.targetExponent Format.binary64
+      (Float.Model.totalExponent n e) = T := rfl
+  have hTval : T = max (((n.log2 : Int) + 1 + e) - 53) (-1074) := by
+    dsimp [T]
+    unfold Format.targetExponent Float.Model.totalExponent
+    rw [hb, hmin]
+    simp
+  have hTle : T ≤ 27 := by
+    rw [hTval]
+    have hLhiI : (n.log2 : Int) ≤ 105 := by exact_mod_cast hLhi
+    have h1 : ((n.log2 : Int) + 1 + e) - 53 ≤ 27 := by omega
+    have h2 : (-1074 : Int) ≤ 27 := by decide
+    exact Int.max_le.mpr ⟨h1, h2⟩
+  have hTlo : (-1074 : Int) ≤ T := by
+    rw [hTval]
+    exact Int.le_max_right _ _
+  have hTgt : (-1074 : Int) < T := by
+    rw [hTval]
+    have hLloI : (52 : Int) ≤ (n.log2 : Int) := by exact_mod_cast hLlo
+    have h1 : (-1074 : Int) < ((n.log2 : Int) + 1 + e) - 53 := by omega
+    exact Int.lt_of_lt_of_le h1 (Int.le_max_left _ _)
+  have heT : e ≤ T := by
+    rw [hTval]
+    have hLloI : (52 : Int) ≤ (n.log2 : Int) := by exact_mod_cast hLlo
+    have hterm : e ≤ ((n.log2 : Int) + 1 + e) - 53 := by omega
+    exact Int.le_trans hterm (Int.le_max_left _ _)
+  rcases rwa_shape_gt .positive n hnpos e T hTdef heT hTgt with
+    ⟨M, E, hM, hroundEq, hlogM, hE⟩
+  have hEle : E ≤ 971 := by
+    rcases hE with hEeq | ⟨hEeq, _⟩ <;> omega
+  have hEge : (-1074 : Int) ≤ E := by
+    rcases hE with hEeq | ⟨hEeq, _⟩ <;> omega
+  have hEcanon : Zjson.Python.FloatGlue.CanonicalBinary64
+      (.finite .positive M E hM) := by
+    left
+    exact ⟨hlogM, hEge, hEle⟩
+  have hpack : (Float.Model.pack (.finite .positive M E hM)).unpack.isFinite = true := by
+    rw [Zjson.Python.FloatGlue.model_unpack_pack_apply,
+      Zjson.Python.FloatGlue.unpack_pack_of_canonical hEcanon]
+    rfl
+  have hpackRound : (Float.Model.pack
+      (UnpackedFloat.roundWithAccuracy Format.binary64 .positive n e
+        Accuracy.exact)).unpack.isFinite = true := by
+    rw [hroundEq]
+    exact hpack
+  show (Float.mul (Float.abs f) (zigPow10F64 k)).toModel.unpack.isFinite = true
+  change (Float.Model.mul (Float.abs f).toModel
+    (zigPow10F64 k).toModel).unpack.isFinite = true
+  unfold Float.Model.mul
+  rw [hu1, hu2]
+  unfold UnpackedFloat.mul
+  change (Float.Model.pack
+    (UnpackedFloat.roundWithAccuracy Format.binary64 .positive (m1 * m2)
+      (e1 + e2) Accuracy.exact)).unpack.isFinite = true
+  dsimp only [n, e] at hpackRound
+  exact hpackRound
+
+theorem floatShortCandidateSelection_proved :
+    FloatShortCandidateSelection := by
+  unfold FloatShortCandidateSelection
+  intro f k hfin hk1 hk9 hle9 hlt15 hok
+  dsimp only
+  unfold ShortCandidateOk at hok
+  dsimp only at hok
+  rcases hok with ⟨hle1, hlemax, hm1, hmmax, hdm⟩
+  have hfinAbs : Float.isFinite (Float.abs f) = true := float_abs_isFinite hfin
+  refine ⟨hle1, hlemax, rfl, ?_⟩
+  have hparse := Zjson.Python.DumpsLaws.S8.parseDecimal_shortFormBytes
+    false (shortCandidateM f k) k
+  have hmodel :
+      (Float.ofModel
+        (Float.Model.ofScientific (shortCandidateM f k) (-(k : Int)))).toModel =
+      (Float.abs f).toModel := by
+    unfold DecimalModel at hdm
+    rw [hparse] at hdm
+    simpa using hdm
+  have hn : UInt64.ofNat (shortCandidateM f k) =
+      Float.toUInt64 (shortCandidateRounded f k) := by
+    dsimp [shortCandidateM]
+    exact UInt64.ofNat_toNat
+  have hdiv :
+      Float.div
+        (UInt64.toFloat (Float.toUInt64 (shortCandidateRounded f k)))
+        (zigPow10F64 k) =
+      Float.ofModel
+        (Float.Model.ofScientific (shortCandidateM f k) (-(k : Int))) := by
+    rw [← hn]
+    change Float.div ((shortCandidateM f k).toUInt64).toFloat (zigPow10F64 k) = _
+    exact floatDivPow10OfScientificIdentity_proved (shortCandidateM f k) k
+      hm1 (by simpa using hmmax) hk1 hk9
+  have hdivmodel :
+      (Float.div
+        (UInt64.toFloat (Float.toUInt64 (shortCandidateRounded f k)))
+        (zigPow10F64 k)).toModel = (Float.abs f).toModel := by
+    rw [hdiv]
+    exact hmodel
+  exact float_beq_true_of_model_eq_of_finite hdivmodel hfinAbs
+
+private abbrev counterY : Float := Float.ofBits 0x42c131e28535466c
+
+private theorem counterexample_shortRoundTrips :
+    ShortRoundTrips counterY 2 3781190290087684 := by
+  refine ⟨by decide, by decide, ?_⟩
+  unfold DecimalModel
+  rw [Zjson.Python.DumpsLaws.S8.parseDecimal_shortFormBytes]
+  show (Float.ofModel
+    (Float.Model.ofScientific 3781190290087684 (-(2 : Int)))).toModel =
+    (Float.abs counterY).toModel
+  decide
+
+private theorem counterexample_shortCandidateRounded :
+    shortCandidateRounded counterY 2 =
+      Float.ofBits 0x432addf1f0233e0a := by
+  decide
+
+private theorem counterexample_shortCandidateM :
+    shortCandidateM counterY 2 = 3781190290087685 := by
+  unfold shortCandidateM
+  rw [counterexample_shortCandidateRounded]
+  decide
+
+private theorem counterexample_not_shortCandidateOk :
+    ¬ ShortCandidateOk counterY 2 := by
+  intro hok
+  unfold ShortCandidateOk at hok
+  dsimp only at hok
+  rcases hok with ⟨_, _, _, _, hdm⟩
+  rw [counterexample_shortCandidateM] at hdm
+  have hmodel :
+      (Float.ofModel
+        (Float.Model.ofScientific 3781190290087685 (-(2 : Int)))).toModel =
+      (Float.abs counterY).toModel := by
+    unfold DecimalModel at hdm
+    rw [Zjson.Python.DumpsLaws.S8.parseDecimal_shortFormBytes] at hdm
+    simpa using hdm
+  have hbad : ¬ ((Float.ofModel
+      (Float.Model.ofScientific 3781190290087685 (-(2 : Int)))).toModel =
+      (Float.abs counterY).toModel) := by decide
+  exact hbad hmodel
+
+private theorem counterexample_abs_y_ne_ofNat (m' : Nat) :
+    Float.abs counterY ≠ Float.ofNat m' := by
+  intro hm'
+  have hlt15 : Float.lt (Float.abs counterY) (1e15 : Float) = true := by decide
+  by_cases hm'lt : m' < 2^52
+  · have hto := congrArg (fun x : Float => (Float.toUInt64 x).toNat) hm'
+    have hL : (Float.toUInt64 (Float.abs counterY)).toNat =
+        37811902900876 := by decide
+    rw [hL, float_toUInt64_ofNat m' (by omega)] at hto
+    rw [UInt64.toNat_ofNat_of_lt' (n := m') (by
+      show m' < UInt64.size
+      rw [show UInt64.size = 2^64 from rfl]
+      omega)] at hto
+    have hmEq : m' = 37811902900876 := by omega
+    subst hmEq
+    have hneq : Float.abs counterY ≠ Float.ofNat 37811902900876 := by
+      decide
+    exact hneq hm'
+  · have hm'ge : 2^52 ≤ m' := by omega
+    have hfalse := ofNat_lt_oneE15_false_ge hm'ge
+    rw [← hm'] at hfalse
+    rw [hfalse] at hlt15
+    cases hlt15
+
+theorem not_floatShortCandidateCompleteness :
+    ¬ FloatShortCandidateCompleteness := by
+  intro hcomp
+  unfold FloatShortCandidateCompleteness at hcomp
+  have hfin : Float.isFinite counterY = true := by decide
+  have hle9 : Float.le (1e-9 : Float) (Float.abs counterY) = true := by decide
+  have hlt15 : Float.lt (Float.abs counterY) (1e15 : Float) = true := by decide
+  have hok := hcomp counterY 2 hfin (by decide) (by decide) hle9 hlt15
+    ⟨3781190290087684, counterexample_shortRoundTrips⟩
+  exact counterexample_not_shortCandidateOk hok
+
+theorem zigRoundToIntegerFromOps_eq_lean_of_operationLowering
+    {ops : FloatPrimitiveOps} (hx3 : ZigF64OperationLowering ops)
+    (value : Float) :
+    zigRoundToIntegerFromOps ops value =
+      zigRoundToIntegerFromOps leanFloatOps value := by
+  simp only [zigRoundToIntegerFromOps, leanFloatOps, hx3.lt_eq, hx3.add_eq,
+    hx3.sub_eq, hx3.beq_eq, hx3.round_eq]
+  rfl
+
+private theorem zigCandidateObsFromOps_eq_lean_of_operationLowering
+    {ops : FloatPrimitiveOps} (hx3 : ZigF64OperationLowering ops)
+    (f : Float) (k : Nat) :
+    zigCandidateObsFromOps ops f k =
+      zigCandidateObsFromOps leanFloatOps f k := by
+  simp only [zigCandidateObsFromOps, leanFloatOps, hx3.abs_eq, hx3.mul_eq,
+    hx3.ofUInt64_eq, hx3.div_eq, hx3.beq_eq, hx3.toUInt64_eq, hx3.le_eq,
+    zigRoundToIntegerFromOps_eq_lean_of_operationLowering hx3]
+
+theorem zigShortObsFromOps_eq_lean_of_operationLowering
+    {ops : FloatPrimitiveOps} (hx3 : ZigF64OperationLowering ops)
+    {f : Float} (hfin : Float.isFinite f = true) :
+    zigShortObsFromOps ops f = zigShortObsFromOps leanFloatOps f := by
+  have hcand : (fun k => zigCandidateObsFromOps ops f k) =
+      (fun k => zigCandidateObsFromOps leanFloatOps f k) := by
+    funext k
+    exact zigCandidateObsFromOps_eq_lean_of_operationLowering hx3 f k
+  simp only [zigShortObsFromOps, leanFloatOps, hx3.signbit_eq f hfin,
+    hx3.abs_eq, hx3.beq_eq, hx3.lt_eq, hx3.le_eq, hx3.toUInt64_eq,
+    zigRoundToIntegerFromOps_eq_lean_of_operationLowering hx3, hcand]
+
+theorem floatShortOpsIntegerMatchBridge_of_lowering
+    {ops : FloatPrimitiveOps} (hx3 : ZigF64OperationLowering ops) :
+    FloatShortOpsIntegerMatchBridge ops := by
+  unfold FloatShortOpsIntegerMatchBridge
+  intro f hfin hle9 hlt15 him
+  have him' : Float.beq
+      (zigRoundToIntegerFromOps ops (Float.abs f)) (Float.abs f) = true := by
+    simpa [zigShortObsFromOps, hx3.abs_eq, hx3.beq_eq] using him
+  rw [zigRoundToIntegerFromOps_eq_lean_of_operationLowering hx3 (Float.abs f)] at him'
+  rw [zigRoundToIntegerFromOps_lean_eq_short_below (Float.abs f)
+    (float_abs_lt_shift_of_lt_oneE15 hfin hlt15)] at him'
+  exact him'
+
+theorem floatShortOpsCandidateBridge_of_lowering_round
+    {ops : FloatPrimitiveOps} (hx3 : ZigF64OperationLowering ops)
+    (hround : FloatRoundLargeIntegralIdentity) :
+    FloatShortOpsCandidateBridge ops := by
+  unfold FloatShortOpsCandidateBridge
+  intro f k hfin hk1 hk9 hle9 hlt15 hfinSc
+  dsimp only
+  rw [zigShortObsFromOps_eq_lean_of_operationLowering hx3 hfin]
+  change (zigCandidateObsFromOps leanFloatOps f k).inRange =
+      (Float.le (1.0 : Float) (shortCandidateRounded f k) &&
+        Float.le (shortCandidateRounded f k) 9007199254740992.0) ∧
+    (zigCandidateObsFromOps leanFloatOps f k).m = shortCandidateM f k ∧
+    (zigCandidateObsFromOps leanFloatOps f k).roundTrips = Float.beq
+      (Float.div
+        (UInt64.toFloat
+          (Float.toUInt64 (shortCandidateRounded f k)))
+        (zigPow10F64 k))
+      (Float.abs f)
+  have hr := zigCandidateRounded_eq_shortCandidateRounded hround f k (by omega) hfinSc
+  unfold zigCandidateObsFromOps shortCandidateM
+  dsimp only
+  simp only [leanFloatOps]
+  simp only [leanFloatOps] at hr
+  rw [hr]
+  exact ⟨rfl, rfl, rfl⟩
+
+private theorem counterexample_writeShortFloat_eq_search :
+    zigWriteShortFloatFromOps leanFloatOps counterY =
+      zigShortSearchFromOps leanFloatOps counterY 1 9 := by
+  have h0 : ¬ (Float.beq (Float.abs counterY) (0.0 : Float) = true) := by
+    decide
+  have h1 : ¬ (Float.lt (Float.abs counterY) (1e-9 : Float) ∨
+      Float.le (1e15 : Float) (Float.abs counterY)) := by
+    decide
+  have h2 : ¬ (Float.beq
+      (zigRoundToIntegerFromOps leanFloatOps (Float.abs counterY))
+      (Float.abs counterY) = true) := by
+    decide
+  have h0' : ¬ (leanFloatOps.beq (leanFloatOps.abs counterY)
+      (0.0 : Float) = true) := by
+    simpa [leanFloatOps] using h0
+  have h1' : ¬ (leanFloatOps.lt (leanFloatOps.abs counterY)
+      (1e-9 : Float) = true ∨
+      leanFloatOps.le (1e15 : Float) (leanFloatOps.abs counterY) = true) := by
+    simpa [leanFloatOps] using h1
+  have h2' : ¬ (leanFloatOps.beq
+      (zigRoundToIntegerFromOps leanFloatOps (leanFloatOps.abs counterY))
+      (leanFloatOps.abs counterY) = true) := by
+    simpa [leanFloatOps] using h2
+  unfold zigWriteShortFloatFromOps
+  dsimp only
+  rw [ite_eq_right h0', ite_eq_right h1', ite_eq_right h2']
+
+private theorem zigShortSearchFromOps_some_hit
+    (ops : FloatPrimitiveOps) (value : Float) :
+    ∀ k fuel bytes, zigShortSearchFromOps ops value k fuel = some bytes →
+      ∃ j, k ≤ j ∧ j ≤ 9 ∧
+        (zigCandidateObsFromOps ops value j).inRange = true ∧
+        (zigCandidateObsFromOps ops value j).roundTrips = true ∧
+        bytes = shortFormBytesList (ops.signbit value)
+          (zigCandidateObsFromOps ops value j).m j := by
+  intro k fuel
+  induction fuel generalizing k with
+  | zero =>
+      intro bytes h
+      simp [zigShortSearchFromOps] at h
+  | succ f ih =>
+      intro bytes h
+      unfold zigShortSearchFromOps at h
+      by_cases hk : k ≤ 9
+      · simp only [ite_eq_left hk] at h
+        split at h
+        · rename_i hin
+          split at h
+          · rename_i hrt
+            injection h with hbytes
+            subst hbytes
+            exact ⟨k, Nat.le_refl _, hk, hin, hrt, rfl⟩
+          · rcases ih (k + 1) bytes h with ⟨j, hkj, hj9, hinj, hrtj, hbytes⟩
+            exact ⟨j, by omega, hj9, hinj, hrtj, hbytes⟩
+        · rcases ih (k + 1) bytes h with ⟨j, hkj, hj9, hinj, hrtj, hbytes⟩
+          exact ⟨j, by omega, hj9, hinj, hrtj, hbytes⟩
+      · simp only [ite_eq_right hk] at h
+        cases h
+
+private theorem counterexample_source_some_imp_hit {bytes : Bytes}
+    (hsrc : zigShortFormBytes leanFloatOps counterY = some bytes) :
+    ∃ j, 1 ≤ j ∧ j ≤ 9 ∧
+      (zigCandidateObsFromOps leanFloatOps counterY j).inRange = true ∧
+      (zigCandidateObsFromOps leanFloatOps counterY j).roundTrips = true ∧
+      bytes = literal (shortFormBytesList (leanFloatOps.signbit counterY)
+        (zigCandidateObsFromOps leanFloatOps counterY j).m j) := by
+  unfold zigShortFormBytes at hsrc
+  rw [counterexample_writeShortFloat_eq_search] at hsrc
+  cases hs : zigShortSearchFromOps leanFloatOps counterY 1 9 with
+  | none =>
+      rw [hs] at hsrc
+      simp at hsrc
+  | some L =>
+      rw [hs] at hsrc
+      dsimp only at hsrc
+      injection hsrc with hbytes
+      have hbytes' : bytes = literal L := hbytes.symm
+      rcases zigShortSearchFromOps_some_hit leanFloatOps counterY 1 9 L hs with
+        ⟨j, hj1, hj9, hin, hrt, hL⟩
+      refine ⟨j, by omega, hj9, hin, hrt, ?_⟩
+      rw [hbytes', hL]
+
+private theorem parseDecimal_shortFormBytesList (neg : Bool) (m k : Nat) :
+    parseDecimal? (literal (shortFormBytesList neg m k)) =
+      some (neg, m, -(k : Int)) := by
+  have hlist : shortFormBytesList neg m k =
+      Zjson.Python.DumpsLaws.S8.shortFormList neg m k := by
+    rw [shortFormBytesList_eq,
+      Zjson.Python.DumpsLaws.S8.shortFormBytes_data_toList]
+  rw [hlist]
+  exact Zjson.Python.DumpsLaws.S8.parseDecimal_shortFormList neg m k
+
+theorem not_shortFormPolicy_leanFloatOps :
+    ¬ ShortFormPolicy (zigShortFormBytes leanFloatOps) := by
+  intro hpol
+  unfold ShortFormPolicy at hpol
+  rcases hpol with ⟨_, _, _, _, _, hsearch, _⟩
+  have hfin : Float.isFinite counterY = true := by decide
+  have hle9 : Float.le (1e-9 : Float) (Float.abs counterY) = true := by decide
+  have hlt15 : Float.lt (Float.abs counterY) (1e15 : Float) = true := by decide
+  have hnof : ∀ m', Float.abs counterY ≠ Float.ofNat m' :=
+    counterexample_abs_y_ne_ofNat
+  have hex : ∃ k m, 1 ≤ k ∧ k ≤ 9 ∧ ShortRoundTrips counterY k m :=
+    ⟨2, 3781190290087684, by decide, by decide, counterexample_shortRoundTrips⟩
+  obtain ⟨k, m, hk1, hk9, hSR, hprev⟩ := exists_least_k counterY hex
+  have hk_le2 : k ≤ 2 := by
+    apply Decidable.by_contra
+    intro hgt
+    have hk2lt : 2 < k := by omega
+    exact hprev 2 3781190290087684 (by decide) hk2lt
+      counterexample_shortRoundTrips
+  obtain ⟨mm, hsel⟩ : ∃ mm, ShortSelected counterY k mm := by
+    by_cases hok : ShortCandidateOk counterY k
+    · have hok' := hok
+      unfold ShortCandidateOk at hok'
+      dsimp only at hok'
+      rcases hok' with ⟨_, _, hcm1, hcm2, hdm⟩
+      have hSRc : ShortRoundTrips counterY k (shortCandidateM counterY k) :=
+        ⟨hcm1, hcm2, hdm⟩
+      exact ⟨shortCandidateM counterY k, hk1, hk9, hSRc, Or.inl ⟨hok, rfl⟩⟩
+    · obtain ⟨mm, hSRmm, hmin⟩ :=
+        exists_least_nat (P := fun mm => ShortRoundTrips counterY k mm)
+          ⟨m, hSR⟩
+      exact ⟨mm, hk1, hk9, hSRmm,
+        Or.inr ⟨hok, fun m' hm' => hmin m' hm'⟩⟩
+  have hpolicy := hsearch counterY k mm hfin hle9 hlt15 hnof hk1 hk9 hsel hprev
+  rcases counterexample_source_some_imp_hit hpolicy with
+    ⟨j, hj1, hj9, hin, hrt, hbytes⟩
+  have hbytes' :
+      shortFormBytes (Float.lt counterY 0 = true) mm k =
+      literal (shortFormBytesList (leanFloatOps.signbit counterY)
+        (zigCandidateObsFromOps leanFloatOps counterY j).m j) := by
+    simpa using hbytes
+  have hparseEq := congrArg (fun b : Bytes => parseDecimal? b) hbytes'
+  rw [Zjson.Python.DumpsLaws.S8.parseDecimal_shortFormBytes,
+    parseDecimal_shortFormBytesList] at hparseEq
+  injection hparseEq with hpeq
+  have hjk : j = k := by
+    have hneg := congrArg (fun x : Bool × Nat × Int => x.2.2) hpeq
+    simp at hneg
+    omega
+  have hk12 : k = 1 ∨ k = 2 := by omega
+  have hrtfalse : ∀ kk, kk = 1 ∨ kk = 2 →
+      (zigCandidateObsFromOps leanFloatOps counterY kk).roundTrips = false := by
+    intro kk hkk
+    rcases hkk with rfl | rfl
+    · decide
+    · decide
+  have hfalse := hrtfalse k hk12
+  rw [← hjk, hrt] at hfalse
+  cases hfalse
+
+example :
+    Float.isFinite (1.5 : Float) = true ∧
+    Float.le (1e-9 : Float) (Float.abs (1.5 : Float)) = true ∧
+    Float.lt (Float.abs (1.5 : Float)) (1e15 : Float) = true ∧
+    Float.isFinite (Float.mul (Float.abs (1.5 : Float)) (zigPow10F64 1)) = true :=
+  ⟨by decide, by decide, by decide, witness_floatShortScaledFinite⟩
+
+example :
+    zigRoundToIntegerFromOps leanFloatOps (1.0 : Float) =
+      zigRoundToIntegerFromOps leanFloatOps (1.0 : Float) :=
+  zigRoundToIntegerFromOps_eq_lean_of_operationLowering
+    zigF64OperationLowering_lean (1.0 : Float)
+
+example :
+    Float.isFinite (1.0 : Float) = true ∧
+    zigShortObsFromOps leanFloatOps (1.0 : Float) =
+      zigShortObsFromOps leanFloatOps (1.0 : Float) :=
+  ⟨by decide, zigShortObsFromOps_eq_lean_of_operationLowering
+    zigF64OperationLowering_lean (f := (1.0 : Float)) (by decide)⟩
+
+example : FloatShortOpsIntegerMatchBridge leanFloatOps :=
+  floatShortOpsIntegerMatchBridge_of_lowering zigF64OperationLowering_lean
+
+example (hround : FloatRoundLargeIntegralIdentity) :
+    FloatShortOpsCandidateBridge leanFloatOps :=
+  floatShortOpsCandidateBridge_of_lowering_round zigF64OperationLowering_lean hround
+
+#print axioms floatShortScaledFinite_proved
+#print axioms floatShortCandidateSelection_proved
+#print axioms not_floatShortCandidateCompleteness
+#print axioms zigRoundToIntegerFromOps_eq_lean_of_operationLowering
+#print axioms zigShortObsFromOps_eq_lean_of_operationLowering
+#print axioms floatShortOpsIntegerMatchBridge_of_lowering
+#print axioms floatShortOpsCandidateBridge_of_lowering_round
+#print axioms not_shortFormPolicy_leanFloatOps
 
 end Zjson.Theory.ZigSubset.Encoder

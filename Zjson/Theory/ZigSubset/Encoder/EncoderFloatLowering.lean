@@ -4,17 +4,17 @@ helpers `roundToInteger` and `writeShortFloat`
 (`python/src/zigolean_dumps.zig:461-535`, sha256
 `10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c`).
 
-This module separates the parts of `zig-f64-literal-operation-lowering` and
-`lean-float-round-opaque` that are provable from the repository's pinned source
-semantics and Lean's `Float`/`Float.Model` definitions from the facts that stay
-external:
+This module states the f64 literal and operation lowering contract and the
+`lean-float-round-opaque` boundary provable from the repository's pinned source
+semantics and Lean's `Float`/`Float.Model` definitions, separating them from
+the facts that stay external:
 
 * Lean's `Float` denotation of each exact decimal source literal in
   `roundToInteger` and `writeShortFloat` equals the pinned IEEE-754 binary64
   bit pattern, and every `pow10_f64` entry has its pinned table bit pattern.
   These are closed kernel proofs about the Lean-side denotation; the X3
-  lowering of the Zig literal tokens and operations to that denotation remains
-  external.
+  lowering of the Zig literal tokens and operations to that denotation is
+  discharged to the named external assumption via `EncoderFloatExternalBoundary`.
 * The source operations lower to a `FloatPrimitiveOps` record.  The predicate
   `ZigF64OperationLowering` names the exact X3 compiler/builtin lowering
   obligation: every operator, comparison, conversion and `@round` equals its
@@ -35,6 +35,10 @@ external:
   opaque `@round` returns the value unchanged.  Under that equation the
   concrete source `roundToInteger` coincides with the D1
   `shortRoundToInteger`; below `2^52` the coincidence is unconditional.
+
+The X3 compiler lowering is discharged to the named external assumption via
+`EncoderFloatExternalBoundary`; the opaque `Float.round` equation and the
+short-form D1-policy counterexample remain.
 -/
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRealization
 
@@ -283,7 +287,6 @@ theorem shortRoundToInteger_eq_ops_of_round
 
 /-- How a residual float-lowering obligation is classified. -/
 inductive FloatLoweringBlockerKind
-  | externalCompilerLowering
   | opaqueLibraryConstant
   | internalModelLemma
   | mixedModelAndOpaqueRound
@@ -303,22 +306,15 @@ structure FloatLoweringBlocker where
   missing : String
 deriving Repr, DecidableEq
 
-/-- The four residual blockers for the lowering/short-form slice, classified
-by their exact cause.  The Lean-side literal denotations and the below-`2^52`
-`roundToInteger` branch are already proved; the Zig literal/operation lowering
-and the opaque `Float.round` equation are external, and the remaining
-short-form observations combine internal `Float.Model` arithmetic lemmas with
-the opaque-round equation where a scaled candidate reaches `2^52`. -/
+/-- The three residual blockers for the lowering/short-form slice, classified
+by their exact cause.  The Lean-side literal denotations, the below-`2^52`
+`roundToInteger` branch and the X3 compiler-lowering discharge via
+`EncoderFloatExternalBoundary` are established; the opaque `Float.round`
+equation is external, and the remaining short-form target is the refuted D1
+`ShortFormPolicy`/candidate-completeness mismatch at
+`y = Float.ofBits 0x42c131e28535466c`, `k = 2`, `m = 3781190290087684`. -/
 def floatLoweringBlockers : List FloatLoweringBlocker :=
-  [ { gap := "zig-f64-literal-operation-lowering"
-      kind := .externalCompilerLowering
-      source := "python/src/zigolean_dumps.zig"
-      sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
-      lineStart := 461
-      lineEnd := 535
-      lineAnchor := "inline fn roundToInteger(value: f64) f64 {"
-      missing := "X3 lowering of every Zig f64 operator, comparison, @abs, literal syntax, pow10_f64 entry and @round to IEEE-754 binary64 matching Lean Float/Float.Model; this module proves Lean's Float-side literal bit patterns and denotations (zigF64LiteralDenotation_proved) and states the operation contract (ZigF64OperationLowering/ZigF64Lowering), while the Zig-syntax-to-Lean lowering itself remains external X3; the Lean-side instantiation witness is zigF64Lowering_boundary_witness" },
-    { gap := "lean-float-round-opaque"
+  [ { gap := "lean-float-round-opaque"
       kind := .opaqueLibraryConstant
       source := "Init/Data/Float/Float.lean"
       sourceSha256 := "f2f8ac59421cbe52453ef4962101d81db27cb6fa805a782d9a83032d20ae4983"
@@ -333,7 +329,7 @@ def floatLoweringBlockers : List FloatLoweringBlocker :=
       lineStart := 485
       lineEnd := 535
       lineAnchor := "fn writeShortFloat(p: [*]u8, value: f64) ?usize {"
-      missing := "under finite-input FloatPrimitiveWall, the zero, negative-zero, below-1e-9 and at-least-1e15 ShortObsMatches clauses are proved (EncoderFloatShortObs.zigShortObsFromOps_{zero,belowMin}_matches_of_wall and zigShortObsFromOps_atLeastMax_matches; EncoderFloatRealization has the corresponding machine-wall zero/below-min variants); the remaining integer/candidate/no-form arithmetic is named by FloatShortScaledFinite, FloatShortCandidateSelection, FloatShortCandidateCompleteness, FloatShortSourceHitConverse, FloatShortIntegerMatchCompleteness, FloatShortOpsIntegerMatchBridge ops, FloatShortOpsCandidateBridge ops and FloatRoundLargeIntegralIdentity (FloatShortCandidateIntegrality is the ingredient for the source-hit converse), with the integer range clause proved unconditionally under FloatPrimitiveWall by EncoderFloatShortResidual.zigShortObsFromOps_integer_matches_of_wall_range and the branch/byte reduction conditional theorem zigShortFormBytes_policy_of_residual" },
+      missing := "under finite-input FloatPrimitiveWall, the zero, negative-zero, below-1e-9 and at-least-1e15 ShortObsMatches clauses are proved (EncoderFloatShortObs.zigShortObsFromOps_{zero,belowMin}_matches_of_wall and zigShortObsFromOps_atLeastMax_matches; EncoderFloatRealization has the corresponding machine-wall zero/below-min variants); scaled-finiteness (FloatShortScaledFinite) and candidate selection (FloatShortCandidateSelection) are proved in EncoderFloatShortResidual, the lowering/ops bridges are proved there, and X3 compiler lowering is discharged via EncoderFloatExternalBoundary; the D1 counterexamples are kernel-checked at y = Float.ofBits 0x42c131e28535466c, k = 2, m = 3781190290087684 (not_floatShortCandidateCompleteness, not_shortFormPolicy_leanFloatOps), with not_zigFloatRealizationWall_leanFloatOps refuting the Lean realization wall; the remaining open residuals are candidate integrality (FloatShortCandidateIntegrality), shortRoundToInteger integrality, integer-match completeness (FloatShortIntegerMatchCompleteness), the source-hit converse (FloatShortSourceHitConverse), and FloatRoundLargeIntegralIdentity" },
     { gap := "f64-short-form"
       kind := .mixedModelAndOpaqueRound
       source := "python/src/zigolean_dumps.zig"
@@ -341,13 +337,13 @@ def floatLoweringBlockers : List FloatLoweringBlocker :=
       lineStart := 485
       lineEnd := 535
       lineAnchor := "fn writeShortFloat(p: [*]u8, value: f64) ?usize {"
-      missing := "the branch/byte policy is reduced to the observation bridge by EncoderFloatShortObs.zigShortFormBytes_policy_of_obs (ShortFormPolicy (zigShortFormBytes ops) follows from ShortObsMatches for all finite f); closing the residual requires the remaining integer, search-hit and no-form ShortObsMatches clauses listed under zig-f64-int-conversion-short-obs, including the opaque FloatRoundLargeIntegralIdentity for scaled candidates (mixed model + opaque-round blocker); the integer range clause is closed unconditionally under FloatPrimitiveWall by zigShortObsFromOps_integer_matches_of_wall_range, and the remaining residuals are FloatShortScaledFinite, FloatShortCandidateSelection, FloatShortCandidateCompleteness, FloatShortSourceHitConverse, FloatShortIntegerMatchCompleteness, FloatShortOpsIntegerMatchBridge ops, FloatShortOpsCandidateBridge ops and FloatRoundLargeIntegralIdentity in EncoderFloatShortResidual" } ]
+      missing := "the branch/byte policy is reduced to the observation bridge by EncoderFloatShortObs.zigShortFormBytes_policy_of_obs (ShortFormPolicy (zigShortFormBytes ops) follows from ShortObsMatches for all finite f); scaled-finiteness (FloatShortScaledFinite) and candidate selection (FloatShortCandidateSelection) are proved in EncoderFloatShortResidual, the lowering/ops bridges are proved there, and X3 compiler lowering is discharged via EncoderFloatExternalBoundary; the D1 counterexamples are kernel-checked at y = Float.ofBits 0x42c131e28535466c, k = 2, m = 3781190290087684 (not_floatShortCandidateCompleteness, not_shortFormPolicy_leanFloatOps), with not_zigFloatRealizationWall_leanFloatOps refuting the Lean realization wall; the remaining open residuals are candidate integrality (FloatShortCandidateIntegrality), shortRoundToInteger integrality, integer-match completeness (FloatShortIntegerMatchCompleteness), the source-hit converse (FloatShortSourceHitConverse), and FloatRoundLargeIntegralIdentity" } ]
 
 set_option maxHeartbeats 1000000 in
 /-- Every blocker row has nonempty fields, a 64-character source digest, and
 an ordered line range. -/
 theorem floatLoweringBlockers_shape :
-    floatLoweringBlockers.length = 4 ∧
+    floatLoweringBlockers.length = 3 ∧
       floatLoweringBlockers.all (fun r =>
         !r.gap.isEmpty && !r.source.isEmpty &&
           decide (r.sourceSha256.length = 64) &&

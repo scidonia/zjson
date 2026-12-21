@@ -1035,8 +1035,7 @@ theorem floatDivPow10OfScientificIdentity_witness_m1_k1 :
 
 /-- Exact model arithmetic obligation that a rounded short-form candidate in
 the accepted range is an exact binary64 integer whose `toUInt64` natural is
-its value.  This covers the rounding/integrality of the concrete `add`/`sub`
-and `@round` branches. -/
+its value.  This remains a residual model obligation. -/
 def FloatShortCandidateIntegrality : Prop :=
   ∀ (f : Float) (k : Nat), Float.isFinite f = true → k ≤ 9 →
     Float.isFinite (Float.mul (Float.abs f) (zigPow10F64 k)) = true →
@@ -1046,12 +1045,12 @@ def FloatShortCandidateIntegrality : Prop :=
         shortCandidateRounded f k = Float.ofNat m ∧
         (Float.toUInt64 (shortCandidateRounded f k)).toNat = m
 
-/-- Exact residual model obligations behind the remaining short-form
-observation clauses, classified by their cause. -/
+/-- Residual model obligations behind the remaining short-form observation
+clauses: the opaque `Float.round` equation and the candidate integrality
+obligation remain. -/
 inductive FloatModelResidualKind
   | opaqueRound
   | internalModelLemma
-  | externalCompilerLowering
 deriving Repr, DecidableEq
 
 structure FloatModelResidual where
@@ -1069,14 +1068,10 @@ def floatModelResiduals : List FloatModelResidual :=
     { gap := "float-model-short-candidate-integrality"
       kind := .internalModelLemma
       statement := "FloatShortCandidateIntegrality"
-      missing := "rounding/integrality of the concrete add/sub/@round candidate in the accepted range, yielding exact Float.ofNat and toUInt64 naturality for shortCandidateRounded; the below-2^52 exact integer case is already proved (float_add_ofNat_shift, float_sub_ofNat_shift, float_toUInt64_ofNat)" },
-    { gap := "zig-f64-literal-operation-lowering"
-      kind := .externalCompilerLowering
-      statement := "ZigF64OperationLowering"
-      missing := "X3 lowering of shipped Zig f64 literal/operator syntax to the Lean Float/Float.Model primitives; a compiler boundary, not a model lemma" } ]
+      missing := "rounding/integrality of the concrete add/sub/@round candidate in the accepted range, yielding exact Float.ofNat and toUInt64 naturality for shortCandidateRounded; the below-2^52 exact integer case is already proved (float_add_ofNat_shift, float_sub_ofNat_shift, float_toUInt64_ofNat)" } ]
 
 theorem floatModelResiduals_shape :
-    floatModelResiduals.length = 3 ∧
+    floatModelResiduals.length = 2 ∧
       floatModelResiduals.all (fun r =>
         !r.gap.isEmpty && !r.statement.isEmpty && !r.missing.isEmpty) = true := by
   decide

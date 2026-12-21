@@ -19,7 +19,7 @@ Proved components exposed here:
 * `guardPush_contract` from the encoder obligation register.
 
 The remaining encoder source wall (`r8Walls`, 1 row) and float realization
-gaps (`floatRealizationGaps`, 4 rows) remain recorded in
+gaps (`floatRealizationGaps`, 3 rows) remain recorded in
 `Zjson.Integration.Walls`.
 -/
 import Zjson.CPython.ShippedEncoderClosure
