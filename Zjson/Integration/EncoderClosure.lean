@@ -18,8 +18,8 @@ Proved components exposed here:
 * the source option-bit reader refinement `shippedEncoder_option_fromBits_refinement`;
 * `guardPush_contract` from the encoder obligation register.
 
-The remaining encoder source wall (`r8Walls`, 1 row) and float realization
-gaps (`floatRealizationGaps`, 3 rows) remain recorded in
+The encoder source manifest (`r8Walls`) and float-realization gap manifest
+(`floatRealizationGaps`) are empty (0 rows each), recorded in
 `Zjson.Integration.Walls`.
 -/
 import Zjson.CPython.ShippedEncoderClosure
@@ -32,7 +32,8 @@ set_option linter.unusedVariables false
 namespace Zjson.Integration
 
 /-- The shipped-encoder source closure bundle proved at the base, with the
-float renderer wall and whole-walk source rows still recorded separately. -/
+current wall manifests and wall coordinates recorded separately in
+`Zjson.Integration.Walls`. -/
 theorem shippedEncoder_closure_proved :
     Zjson.CPython.ShippedEncoderSourceClosure :=
   Zjson.CPython.shippedEncoder_source_closure

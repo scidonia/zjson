@@ -9,7 +9,7 @@ any wall row and does not change the wall manifests or their counts.
 ## Exact remaining wall predicate
 
 `RemainingWallPredicate` names the exact current package: parser source 8,
-Z0 source 3, builder/input 0, encoder 1, raw-payload/C3 0, float gaps 3.  Its
+Z0 source 3, builder/input 0, encoder 0, raw-payload/C3 0, float gaps 0.  Its
 proof `remainingWallPredicate_holds` records the existing manifest cardinality
 theorems, `remainingWallPredicate_iff_wallCounts` identifies it with
 `Zjson.Integration.wallCounts`, and `WallPredicateInterface` adds the closed
@@ -99,17 +99,17 @@ def Z0WallPredicate : Prop :=
 def BuilderInputWallPredicate : Prop :=
   Zjson.MemoryBridge.builderInputWalls.length = 0
 
-/-- The encoder source manifest keeps its 1 remaining row. -/
+/-- The encoder source manifest is empty (0 remaining rows). -/
 def EncoderWallPredicate : Prop :=
-  Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 1
+  Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 0
 
 /-- The raw-payload/C3 residual manifest is empty. -/
 def RawC3WallPredicate : Prop :=
   Zjson.MemoryBridge.rawPayloadResidualWalls = []
 
-/-- The float realization gap manifest keeps its 3 remaining rows. -/
+/-- The float realization gap manifest is empty (0 remaining rows). -/
 def FloatGapPredicate : Prop :=
-  Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 3
+  Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 0
 
 /-- The exact conjunction of the current remaining wall family predicates. -/
 def RemainingWallPredicate : Prop :=
@@ -156,7 +156,7 @@ theorem remainingWallPredicate_iff_wallCounts :
     RemainingWallPredicate ↔
       wallCounts =
         ({ parserSource := 8, z0Source := 3, builderInput := 0,
-           encoderSource := 1, rawPayload := 0, floatGaps := 3 } :
+           encoderSource := 0, rawPayload := 0, floatGaps := 0 } :
           WallCounts) := by
   constructor
   · intro _
@@ -215,7 +215,7 @@ theorem wallPredicateInterface_holds : WallPredicateInterface where
 theorem wallPredicateInterface_wallCounts (h : WallPredicateInterface) :
     wallCounts =
       ({ parserSource := 8, z0Source := 3, builderInput := 0,
-         encoderSource := 1, rawPayload := 0, floatGaps := 3 } :
+         encoderSource := 0, rawPayload := 0, floatGaps := 0 } :
         WallCounts) :=
   remainingWallPredicate_iff_wallCounts.mp h.counts
 
@@ -755,7 +755,8 @@ theorem witness_shippedLoadsRefinement :
 /-- The conditional shipped memory-safety certificate at the current wall
 package.  Every field is derived from the named wall interface, the existing
 source-refinement/input-buffer interfaces, and the modeled allocator/CPython
-boundary contracts; no wall row is closed and no new axiom is introduced. -/
+boundary contracts; this module closes no wall row and introduces no new
+axiom. -/
 structure ShippedMemorySafetyCertificate
     (S : Singletons) (E : Env)
     (A : AllocOp) (G : OwnerGrow)

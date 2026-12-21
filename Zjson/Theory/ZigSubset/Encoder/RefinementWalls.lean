@@ -1,5 +1,5 @@
 /-
-R8 remaining-wall manifest, supplementing `SourceClosure.wallRows`.
+R8 remaining-wall manifest (empty), supplementing `SourceClosure.wallRows`.
 
 The source-refinement theorems landed for the shipped integer, string, escape,
 cursor, buffer, guard and option-bit slices, the decimal text range checks and
@@ -31,25 +31,24 @@ over abstract CPython observations in
 `Zjson.CPython.AdapterTraversalSource`, the capability classification,
 container snapshot/release and retry linkage in
 `Zjson.CPython.ContainerCapabilitySource`, and the capstone in
-`Zjson.CPython.ShippedEncoderClosure`, do not
-cover the forms below.  Each row pins a source form that is still outside the
-Z0 source denotation or outside the repository's CPython model, with its
-working-file anchor and the reason.  `#eval` checks every anchor against the
-working files.  No row is a theorem assumption.  The modules named above each
-state the CPython, allocator and compiler boundary their abstract observations
-leave external; the rows below are the forms still left unrefined.
+`Zjson.CPython.ShippedEncoderClosure`, cover the source forms in this
+manifest.  The manifest is empty: `r8Walls` has no remaining row, and the
+former float-renderer wall is closed by the kernel-checked proofs below.  The
+`#eval` anchor check and the fields check remain valid for the empty list.  The
+modules named above each state the CPython, allocator and compiler boundary
+their abstract observations leave external.
 
-`python/src/zigolean_dumps.zig`: the float-renderer row is a statement wall,
-not a proved theorem. `Zjson.Theory.ZigSubset.Encoder.EncoderFloatBoundary`
-states the unproved `FloatRendererWall` over `ZigFloatSourceFunctions` and
-`FloatPrimitiveWall` over `FloatPrimitiveOps`, and its `floatRealizationGaps`
-names the missing facts and sources: the Zig 0.17.1
+`python/src/zigolean_dumps.zig`: the former float-renderer statement wall is
+closed.  `Zjson.Theory.ZigSubset.Encoder.EncoderFloatBoundary` states the
+conditional `FloatRendererWall` over `ZigFloatSourceFunctions` and
+`FloatPrimitiveWall` over `FloatPrimitiveOps`; its `floatRealizationGaps` is
+empty (0 rows).  The Zig 0.17.1
 `lib/zig/std/fmt/float.zig` (sha256
 `f7b3a6f4d28eceb55a0f54bef14f3fcfe0881f108711839491fbde591f4c9a2c`) `render`
 lines 55-80, `formatScientific` lines 195-259 and `binaryToDecimal` lines
-361-496, and the remaining short-form and opaque-round gaps behind `roundToInteger` and
-`writeShortFloat` (primitive lowering is discharged via `EncoderFloatExternalBoundary`; Lean `Float.round` is opaque, `Float.Model` has no
-operation lemmas; `EncoderFloatRealization` proves concrete `roundToInteger`).
+361-496 are covered by the proofs below, and the revised X3 operation lowering
+contract is stated in `EncoderFloatLowering` and tied to the named external
+assumption via `EncoderFloatExternalBoundary`.
 `Zjson.Theory.ZigSubset.Encoder.EncoderFloatRealization` adds the exact
 `float.zig` slice pins (including the Ryu helpers, tables and both 64-bit
 backends), models `render`/`formatScientific`/`binaryToDecimal`, proves the
@@ -62,9 +61,25 @@ binary64 exponent-field range, the normalized-exponent bound, the source
 observation matches. `EncoderFloatRyuTables` pins the exact Zig 0.17.1 binary64
 tables and both `Backend64` computations, and `EncoderFloatRyuShape` proves
 both concrete backend shapes including the Step-3 trailing-endpoint lower bounds
-(with shortest-loop `vm` preservation yielding trailing-loop control). Its residual
-`ZigFloatRealizationWall` and `floatRealizationResidualGaps` (three rows) name
-what remains: the Ryu residuals (`FloatModelOfScientificInterval`, `ZigRyuExactIntervalContainment`, `ZigRyuTieFlagSpec`, `ZigRyuDecimalModel`, `ZigRyuShortestDecimal`), the opaque `FloatRoundLargeIntegralIdentity`, and the short-form residuals the unstated shortRoundToInteger integrality residual, `FloatShortCandidateIntegrality` (stated in `EncoderFloatModelLemmas` with no consumer), `FloatShortIntegerMatchCompleteness` and `FloatShortSourceHitConverse`; scaled-finiteness (`FloatShortScaledFinite`) and candidate selection (`FloatShortCandidateSelection`) are proved in `EncoderFloatShortResidual`, the lowering/ops bridges are proved, the kernel-checked counterexamples `not_floatShortCandidateCompleteness` and `not_shortFormPolicy_leanFloatOps` at `counterY = Float.ofBits 0x42c131e28535466c`, `k = 2`, `m = 3781190290087684`, together with `not_zigFloatRealizationWall_leanFloatOps`, are proved, and X3 compiler lowering is discharged via `EncoderFloatExternalBoundary`. Source control flow and byte output remain pinned and denoted in `EncoderFloatKeySource`, `EncoderFloatSearchSource` and `EncoderFloatSource`.
+(with shortest-loop `vm` preservation yielding trailing-loop control).
+`EncoderFloatTieResidual` refutes the stated tie clause at bits
+`0x42dff12c6e4e4aa8` and proves the corrected Step-4 trailing-zero invariant;
+`EncoderFloatRyuModel` proves the exact nearest-even `Float.Model.ofScientific`
+interval; `EncoderFloatRyuDecimal` proves Ryu interval containment, decimal
+round trip, shortest-digit minimality, both mantissa bounds and
+`ScientificRenderSpec` for their concrete backends; `EncoderFloatShortModel`
+proves the short-form model arithmetic, candidate integrality, integer-match
+completeness and source-hit converse; and `EncoderFloatSourceContract` refutes
+the old `FloatRendererWall` instance for the shipped Lean source and proves the
+corrected `FloatRendererSourceContract`, with exact byte observation realization
+for the shipped short-form source.  The kernel-checked counterexamples
+`not_floatShortCandidateCompleteness`, `not_shortFormPolicy_leanFloatOps`
+(`counterY = Float.ofBits 0x42c131e28535466c`, `k = 2`,
+`m = 3781190290087684`) and `not_zigFloatRealizationWall_leanFloatOps` remain;
+X3 compiler lowering is discharged via `EncoderFloatExternalBoundary`.
+`r8Walls` and the companion float manifests are empty (0 rows).  Source control
+flow and byte output remain pinned and denoted in `EncoderFloatKeySource`,
+`EncoderFloatSearchSource` and `EncoderFloatSource`.
 The adapter traversal branch tree and container-copy capability branch are
 pinned and denoted over abstract CPython observations in
 `Zjson.CPython.AdapterTraversalSource` and
@@ -114,27 +129,22 @@ namespace Zjson.Theory.ZigSubset.Encoder
 
 open Zjson.Theory.ZigSubset.SourceClosure
 
-/-- The R8 remaining-wall manifest. -/
-def r8Walls : List WallRow :=
-  [ -- Concrete scientific renderer and f64 primitive realization boundary.
-    { kind := .floatFormat
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "try self.appendBytes(text);"
-      status := "wall"
-      reason := "statement wall (not proved): remaining Ryu residuals (FloatModelOfScientificInterval, ZigRyuExactIntervalContainment, ZigRyuTieFlagSpec, ZigRyuDecimalModel, ZigRyuShortestDecimal), the opaque FloatRoundLargeIntegralIdentity, and the short-form residuals the unstated shortRoundToInteger integrality residual, FloatShortCandidateIntegrality (stated in EncoderFloatModelLemmas with no consumer), FloatShortIntegerMatchCompleteness and FloatShortSourceHitConverse. Scaled-finiteness (FloatShortScaledFinite) and candidate selection (FloatShortCandidateSelection) are proved in EncoderFloatShortResidual, the lowering/ops bridges are proved, and the kernel-checked counterexamples not_floatShortCandidateCompleteness and not_shortFormPolicy_leanFloatOps at counterY = Float.ofBits 0x42c131e28535466c, k = 2, m = 3781190290087684, together with not_zigFloatRealizationWall_leanFloatOps, are proved. X3 compiler lowering is discharged via EncoderFloatExternalBoundary. Source control flow and bytes remain pinned and denoted in EncoderFloatKeySource, EncoderFloatSearchSource and EncoderFloatSource"
-    }
-  ]
+/-- The R8 remaining-wall manifest: every previously recorded float-renderer
+wall row is discharged by the kernel-checked proofs in `EncoderFloatRyuModel`,
+`EncoderFloatRyuDecimal`, `EncoderFloatShortModel` and
+`EncoderFloatSourceContract`. -/
+def r8Walls : List WallRow := []
 
 /-- Every row has a nonempty source, anchor, status and reason. -/
 theorem r8Walls_fields :
     r8Walls.all (fun r => !r.source.isEmpty && !r.lineAnchor.isEmpty &&
       !r.status.isEmpty && !r.reason.isEmpty) = true := by decide +kernel
 
-/-- The manifest carries only the exact remaining float-renderer wall. -/
-theorem r8Walls_length : r8Walls.length = 1 := by decide
+/-- The manifest is empty: no remaining float-renderer wall row. -/
+theorem r8Walls_length : r8Walls.length = 0 := by decide
 
 def r8WallSources : List String :=
-  ["python/src/zigolean_dumps.zig"]
+  []
 
 def r8AnchorsPresent (dumps ext : String) : Bool :=
   r8Walls.all (fun r =>

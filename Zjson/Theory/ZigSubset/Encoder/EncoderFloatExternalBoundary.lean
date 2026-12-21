@@ -86,7 +86,17 @@ theorem zigRoundToInteger_eq_short_of_x3 {ops : FloatPrimitiveOps}
     (h : FloatX3CompilerBoundary ops) (value : Float)
     (hfin : Float.isFinite value = true) :
     zigRoundToIntegerFromOps ops value = shortRoundToInteger value := by
-  sorry
+  rcases h with ⟨_, hop⟩
+  unfold zigRoundToIntegerFromOps shortRoundToInteger
+  rw [hop.lt_eq value (4503599627370496.0 : Float)]
+  by_cases hlt : Float.lt value 4503599627370496.0 = true
+  · simp [hlt, hop.add_eq, hop.sub_eq, hop.beq_eq]
+  · have hltf : Float.lt value 4503599627370496.0 = false := by
+      cases h' : Float.lt value 4503599627370496.0 with
+      | false => rfl
+      | true => exact absurd h' hlt
+    simpa only [hltf, Bool.false_eq_true, if_false] using
+      hop.round_large_integral value hfin hltf
 
 #print axioms zigCompilerLoweringAssumption_mem
 #print axioms floatX3CompilerBoundary_iff

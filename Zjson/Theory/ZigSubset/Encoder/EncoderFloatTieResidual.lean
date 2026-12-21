@@ -32,268 +32,306 @@ def ZigRyuTieFlagSpecCorrected (t : ZigRyu64Backend) : Prop :=
       (fin.vmIsTrailingZeros = true →
         iv.vm = fin.vm * 10 ^ fin.removed)
 
-private theorem zigShortestLoop_reconstruct {s t : ZigStep4State}
-    (h : ZigShortestLoop s t) :
+private theorem zigShortestLoop_reconstruct {sInit tInit : ZigStep4State}
+    (h : ZigShortestLoop sInit tInit) :
     ∃ n : Nat,
-      t.vr = s.vr / 10 ^ n ∧
-      t.vm = s.vm / 10 ^ n ∧
-      t.removed = s.removed + n ∧
-      (n = 0 → t.lastRemovedDigit = s.lastRemovedDigit) ∧
-      (n ≠ 0 → t.lastRemovedDigit = (s.vr / 10 ^ (n - 1)) % 10) ∧
-      (t.vrIsTrailingZeros = true →
-        s.vrIsTrailingZeros = true ∧
-        s.vr = t.vr * 10 ^ n +
-          (if n = 0 then 0 else t.lastRemovedDigit * 10 ^ (n - 1)) ∧
-        (n ≠ 0 → s.lastRemovedDigit = 0)) ∧
-      (t.vmIsTrailingZeros = true →
-        s.vmIsTrailingZeros = true ∧ s.vm = t.vm * 10 ^ n) := by
-  induction h with
-  | stop hstop =>
-      refine ⟨0, by simp, by simp, by simp, ?_, ?_, ?_, ?_⟩
-      · intro _; simp
+      tInit.vr = sInit.vr / 10 ^ n ∧
+      tInit.vm = sInit.vm / 10 ^ n ∧
+      tInit.removed = sInit.removed + n ∧
+      (n = 0 → tInit.lastRemovedDigit = sInit.lastRemovedDigit) ∧
+      (n ≠ 0 → tInit.lastRemovedDigit = (sInit.vr / 10 ^ (n - 1)) % 10) ∧
+      (tInit.vrIsTrailingZeros = true →
+        sInit.vrIsTrailingZeros = true ∧
+        sInit.vr = tInit.vr * 10 ^ n +
+          (if n = 0 then 0 else tInit.lastRemovedDigit * 10 ^ (n - 1)) ∧
+        (n ≠ 0 → sInit.lastRemovedDigit = 0)) ∧
+      (tInit.vmIsTrailingZeros = true →
+        sInit.vmIsTrailingZeros = true ∧ sInit.vm = tInit.vm * 10 ^ n) := by
+  refine ZigShortestLoop.rec
+    (motive := fun s t _ =>
+      ∃ n : Nat,
+        t.vr = s.vr / 10 ^ n ∧
+        t.vm = s.vm / 10 ^ n ∧
+        t.removed = s.removed + n ∧
+        (n = 0 → t.lastRemovedDigit = s.lastRemovedDigit) ∧
+        (n ≠ 0 → t.lastRemovedDigit = (s.vr / 10 ^ (n - 1)) % 10) ∧
+        (t.vrIsTrailingZeros = true →
+          s.vrIsTrailingZeros = true ∧
+          s.vr = t.vr * 10 ^ n +
+            (if n = 0 then 0 else t.lastRemovedDigit * 10 ^ (n - 1)) ∧
+          (n ≠ 0 → s.lastRemovedDigit = 0)) ∧
+        (t.vmIsTrailingZeros = true →
+          s.vmIsTrailingZeros = true ∧ s.vm = t.vm * 10 ^ n)) ?_ ?_ h
+  · intro s hstop
+    refine ⟨0, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp
+    · simp
+    · simp
+    · intro _; simp
+    · intro hne; exact absurd rfl hne
+    · intro hflag
+      refine ⟨hflag, ?_, ?_⟩
+      · simp
       · intro hne; exact absurd rfl hne
-      · intro hflag
-        refine ⟨hflag, by simp, ?_⟩
-        intro hne; exact absurd rfl hne
-      · intro hflag
-        exact ⟨hflag, by simp⟩
-  | step hcond hloop ih =>
-      obtain ⟨n, hvr, hvm, hrem, hlast0, hlastNz, hvrFlag, hvmFlag⟩ := ih
-      simp only [zigStep4Step] at hvr hvm hrem
-      have hpow : 10 ^ (n + 1) = 10 * 10 ^ n := by
-        rw [Nat.pow_succ, Nat.mul_comm]
-      refine ⟨n + 1, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [hvr, hpow, Nat.div_div_eq_div_mul]
-      · rw [hvm, hpow, Nat.div_div_eq_div_mul]
-      · rw [hrem]
-        omega
-      · intro h0
-        exact absurd h0 (Nat.succ_ne_zero n)
-      · intro hne
-        have hsub : n + 1 - 1 = n := by omega
-        rw [hsub]
+    · intro hflag
+      exact ⟨hflag, by simp⟩
+  · intro s t hcond hloop ih
+    obtain ⟨n, hvr, hvm, hrem, hlast0, hlastNz, hvrFlag, hvmFlag⟩ := ih
+    simp only [zigStep4Step] at hvr hvm hrem
+    have hpow : 10 ^ (n + 1) = 10 * 10 ^ n := by
+      rw [Nat.pow_succ, Nat.mul_comm]
+    refine ⟨n + 1, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [hvr, hpow, Nat.div_div_eq_div_mul]
+    · rw [hvm, hpow, Nat.div_div_eq_div_mul]
+    · rw [hrem]
+      omega
+    · intro h0
+      exact absurd h0 (Nat.succ_ne_zero n)
+    · intro hne
+      have hsub : n + 1 - 1 = n := by omega
+      rw [hsub]
+      by_cases hn : n = 0
+      · rw [hlast0 hn, hn]
+        simp only [zigStep4Step, Nat.pow_zero, Nat.div_one]
+      · have hpowm : 10 ^ n = 10 * 10 ^ (n - 1) := by
+          conv => lhs; rw [show n = (n - 1) + 1 by omega]
+          rw [Nat.pow_succ, Nat.mul_comm]
+        have hdiv : ((zigStep4Step s).vr / 10 ^ (n - 1)) =
+            s.vr / 10 ^ n := by
+          simp only [zigStep4Step]
+          rw [Nat.div_div_eq_div_mul, ← hpowm]
+        rw [hlastNz hn, hdiv]
+    · intro hflag
+      obtain ⟨huFlag, huRec, huLastZero⟩ := hvrFlag hflag
+      have hsParts : s.vrIsTrailingZeros = true ∧ s.lastRemovedDigit = 0 := by
+        have h' := huFlag
+        unfold zigStep4Step at h'
+        simpa [Bool.and_eq_true, decide_eq_true_eq] using h'
+      have hrecS : s.vr = 10 * (zigStep4Step s).vr +
+          (zigStep4Step s).lastRemovedDigit := by
+        unfold zigStep4Step
+        dsimp only
+        exact (Nat.div_add_mod s.vr 10).symm
+      have hsub : n + 1 - 1 = n := by omega
+      refine ⟨hsParts.1, ?_, ?_⟩
+      · rw [if_neg (Nat.succ_ne_zero n), hsub]
         by_cases hn : n = 0
-        · rw [hlast0 hn, hn, pow_zero, Nat.div_one]
-          rfl
-        · have hpowm : 10 ^ n = 10 * 10 ^ (n - 1) := by
-            conv_lhs => rw [show n = (n - 1) + 1 by omega]
+        · have huvr : (zigStep4Step s).vr = t.vr := by
+            have h := huRec
+            rw [hn] at h
+            simpa using h
+          have htlast : t.lastRemovedDigit =
+              (zigStep4Step s).lastRemovedDigit := hlast0 hn
+          calc
+            s.vr = 10 * (zigStep4Step s).vr +
+                (zigStep4Step s).lastRemovedDigit := hrecS
+            _ = 10 * t.vr + t.lastRemovedDigit := by
+                  rw [huvr, ← htlast]
+            _ = t.vr * 10 ^ (n + 1) +
+                  t.lastRemovedDigit * 10 ^ n := by
+                  simp only [hn, Nat.zero_add, Nat.pow_one, Nat.pow_zero,
+                    Nat.mul_one]
+                  rw [Nat.mul_comm 10 t.vr]
+        · have huRec' : (zigStep4Step s).vr =
+              t.vr * 10 ^ n + t.lastRemovedDigit * 10 ^ (n - 1) := by
+            simpa [hn] using huRec
+          have hulast0 : (zigStep4Step s).lastRemovedDigit = 0 :=
+            huLastZero hn
+          have hpowm : 10 ^ n = 10 * 10 ^ (n - 1) := by
+            conv => lhs; rw [show n = (n - 1) + 1 by omega]
             rw [Nat.pow_succ, Nat.mul_comm]
-          have hdiv : ((zigStep4Step s).vr / 10 ^ (n - 1)) =
-              s.vr / 10 ^ n := by
-            simp only [zigStep4Step]
-            rw [Nat.div_div_eq_div_mul, ← hpowm]
-          rw [hlastNz hn, hdiv]
-      · intro hflag
-        obtain ⟨huFlag, huRec, huLastZero⟩ := hvrFlag hflag
-        have hsParts : s.vrIsTrailingZeros = true ∧ s.lastRemovedDigit = 0 := by
-          have h' := huFlag
-          unfold zigStep4Step at h'
-          simpa [Bool.and_eq_true, decide_eq_true_eq] using h'
-        have hrecS : s.vr = 10 * (zigStep4Step s).vr +
-            (zigStep4Step s).lastRemovedDigit := by
-          unfold zigStep4Step
-          dsimp only
-          exact (Nat.div_add_mod s.vr 10).symm
-        have hsub : n + 1 - 1 = n := by omega
-        refine ⟨hsParts.1, ?_, ?_⟩
-        · rw [if_neg (Nat.succ_ne_zero n), hsub]
-          by_cases hn : n = 0
-          · have huvr : (zigStep4Step s).vr = t.vr := by
-              have h := huRec
-              rw [hn] at h
-              simpa using h
-            have htlast : t.lastRemovedDigit =
-                (zigStep4Step s).lastRemovedDigit := hlast0 hn
-            calc
-              s.vr = 10 * (zigStep4Step s).vr +
-                  (zigStep4Step s).lastRemovedDigit := hrecS
-              _ = 10 * t.vr + t.lastRemovedDigit := by
-                    rw [huvr, ← htlast]
-              _ = t.vr * 10 ^ (n + 1) +
-                    t.lastRemovedDigit * 10 ^ n := by
-                    rw [hn, Nat.zero_add, pow_one, pow_zero, Nat.mul_one]
-                    rw [Nat.mul_comm 10 t.vr]
-          · have huRec' : (zigStep4Step s).vr =
-                t.vr * 10 ^ n + t.lastRemovedDigit * 10 ^ (n - 1) := by
-              simpa [if_neg hn] using huRec
-            have hulast0 : (zigStep4Step s).lastRemovedDigit = 0 :=
-              huLastZero hn
-            have hpowm : 10 ^ n = 10 * 10 ^ (n - 1) := by
-              conv_lhs => rw [show n = (n - 1) + 1 by omega]
-              rw [Nat.pow_succ, Nat.mul_comm]
-            have h10 : 10 * (t.vr * 10 ^ n) = t.vr * 10 ^ (n + 1) := by
+          have h10 : 10 * (t.vr * 10 ^ n) = t.vr * 10 ^ (n + 1) := by
+            rw [show 10 ^ (n + 1) = 10 * 10 ^ n by
+              rw [Nat.pow_succ, Nat.mul_comm]]
+            rw [Nat.mul_left_comm]
+          have h20 : 10 * (t.lastRemovedDigit * 10 ^ (n - 1)) =
+              t.lastRemovedDigit * 10 ^ n := by
+            rw [hpowm, Nat.mul_left_comm]
+          calc
+            s.vr = 10 * (zigStep4Step s).vr +
+                (zigStep4Step s).lastRemovedDigit := hrecS
+            _ = 10 * (zigStep4Step s).vr := by
+                  rw [hulast0, Nat.add_zero]
+            _ = 10 * (t.vr * 10 ^ n + t.lastRemovedDigit * 10 ^ (n - 1)) := by
+                  rw [huRec']
+            _ = 10 * (t.vr * 10 ^ n) +
+                  10 * (t.lastRemovedDigit * 10 ^ (n - 1)) := by
+                  rw [Nat.mul_add]
+            _ = t.vr * 10 ^ (n + 1) +
+                  t.lastRemovedDigit * 10 ^ n := by
+                  rw [h10, h20]
+      · intro _
+        exact hsParts.2
+    · intro hflag
+      obtain ⟨huFlag, huM⟩ := hvmFlag hflag
+      have hsVmParts : s.vmIsTrailingZeros = true ∧ s.vm % 10 = 0 := by
+        have h' := huFlag
+        unfold zigStep4Step at h'
+        simpa [Bool.and_eq_true, decide_eq_true_eq] using h'
+      have hrecM : s.vm = 10 * (zigStep4Step s).vm + s.vm % 10 := by
+        unfold zigStep4Step
+        dsimp only
+        exact (Nat.div_add_mod s.vm 10).symm
+      refine ⟨hsVmParts.1, ?_⟩
+      calc
+        s.vm = 10 * (zigStep4Step s).vm + s.vm % 10 := hrecM
+        _ = 10 * (zigStep4Step s).vm := by rw [hsVmParts.2, Nat.add_zero]
+        _ = 10 * (t.vm * 10 ^ n) := by rw [huM]
+        _ = t.vm * 10 ^ (n + 1) := by
               rw [show 10 ^ (n + 1) = 10 * 10 ^ n by
                 rw [Nat.pow_succ, Nat.mul_comm]]
               rw [Nat.mul_left_comm]
-            have h20 : 10 * (t.lastRemovedDigit * 10 ^ (n - 1)) =
-                t.lastRemovedDigit * 10 ^ n := by
-              rw [hpowm, Nat.mul_left_comm]
-            calc
-              s.vr = 10 * (zigStep4Step s).vr +
-                  (zigStep4Step s).lastRemovedDigit := hrecS
-              _ = 10 * (zigStep4Step s).vr := by
-                    rw [hulast0, Nat.add_zero]
-              _ = 10 * (t.vr * 10 ^ n + t.lastRemovedDigit * 10 ^ (n - 1)) := by
-                    rw [huRec']
-              _ = 10 * (t.vr * 10 ^ n) +
-                    10 * (t.lastRemovedDigit * 10 ^ (n - 1)) := by
-                    rw [Nat.mul_add]
-              _ = t.vr * 10 ^ (n + 1) +
-                    t.lastRemovedDigit * 10 ^ n := by
-                    rw [h10, h20]
-        · intro _
-          exact hsParts.2
-      · intro hflag
-        obtain ⟨huFlag, huM⟩ := hvmFlag hflag
-        have hsVmParts : s.vmIsTrailingZeros = true ∧ s.vm % 10 = 0 := by
-          have h' := huFlag
-          unfold zigStep4Step at h'
-          simpa [Bool.and_eq_true, decide_eq_true_eq] using h'
-        have hrecM : s.vm = 10 * (zigStep4Step s).vm + s.vm % 10 := by
-          unfold zigStep4Step
-          dsimp only
-          exact (Nat.div_add_mod s.vm 10).symm
-        refine ⟨hsVmParts.1, ?_⟩
-        calc
-          s.vm = 10 * (zigStep4Step s).vm + s.vm % 10 := hrecM
-          _ = 10 * (zigStep4Step s).vm := by rw [hsVmParts.2, Nat.add_zero]
-          _ = 10 * (t.vm * 10 ^ n) := by rw [huM]
-          _ = t.vm * 10 ^ (n + 1) := by
-                rw [show 10 ^ (n + 1) = 10 * 10 ^ n by
-                  rw [Nat.pow_succ, Nat.mul_comm]]
-                rw [Nat.mul_left_comm]
 
-private theorem zigTrailingLoop_reconstruct {s t : ZigStep4State}
-    (h : ZigTrailingLoop s t) :
+private theorem zigTrailingLoop_reconstruct {sInit tInit : ZigStep4State}
+    (h : ZigTrailingLoop sInit tInit) :
     ∃ n : Nat,
-      t.vr = s.vr / 10 ^ n ∧
-      t.vm = s.vm / 10 ^ n ∧
-      t.removed = s.removed + n ∧
-      (n = 0 → t.lastRemovedDigit = s.lastRemovedDigit) ∧
-      (n ≠ 0 → t.lastRemovedDigit = (s.vr / 10 ^ (n - 1)) % 10) ∧
-      (t.vrIsTrailingZeros = true →
-        s.vrIsTrailingZeros = true ∧
-        s.vr = t.vr * 10 ^ n +
-          (if n = 0 then 0 else t.lastRemovedDigit * 10 ^ (n - 1)) ∧
-        (n ≠ 0 → s.lastRemovedDigit = 0)) ∧
-      (t.vmIsTrailingZeros = true →
-        s.vmIsTrailingZeros = true ∧ s.vm = t.vm * 10 ^ n) := by
-  induction h with
-  | stop hstop =>
-      refine ⟨0, by simp, by simp, by simp, ?_, ?_, ?_, ?_⟩
-      · intro _; simp
+      tInit.vr = sInit.vr / 10 ^ n ∧
+      tInit.vm = sInit.vm / 10 ^ n ∧
+      tInit.removed = sInit.removed + n ∧
+      (n = 0 → tInit.lastRemovedDigit = sInit.lastRemovedDigit) ∧
+      (n ≠ 0 → tInit.lastRemovedDigit = (sInit.vr / 10 ^ (n - 1)) % 10) ∧
+      (tInit.vrIsTrailingZeros = true →
+        sInit.vrIsTrailingZeros = true ∧
+        sInit.vr = tInit.vr * 10 ^ n +
+          (if n = 0 then 0 else tInit.lastRemovedDigit * 10 ^ (n - 1)) ∧
+        (n ≠ 0 → sInit.lastRemovedDigit = 0)) ∧
+      (tInit.vmIsTrailingZeros = true →
+        sInit.vmIsTrailingZeros = true ∧ sInit.vm = tInit.vm * 10 ^ n) := by
+  refine ZigTrailingLoop.rec
+    (motive := fun s t _ =>
+      ∃ n : Nat,
+        t.vr = s.vr / 10 ^ n ∧
+        t.vm = s.vm / 10 ^ n ∧
+        t.removed = s.removed + n ∧
+        (n = 0 → t.lastRemovedDigit = s.lastRemovedDigit) ∧
+        (n ≠ 0 → t.lastRemovedDigit = (s.vr / 10 ^ (n - 1)) % 10) ∧
+        (t.vrIsTrailingZeros = true →
+          s.vrIsTrailingZeros = true ∧
+          s.vr = t.vr * 10 ^ n +
+            (if n = 0 then 0 else t.lastRemovedDigit * 10 ^ (n - 1)) ∧
+          (n ≠ 0 → s.lastRemovedDigit = 0)) ∧
+        (t.vmIsTrailingZeros = true →
+          s.vmIsTrailingZeros = true ∧ s.vm = t.vm * 10 ^ n)) ?_ ?_ h
+  · intro s hstop
+    refine ⟨0, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp
+    · simp
+    · simp
+    · intro _; simp
+    · intro hne; exact absurd rfl hne
+    · intro hflag
+      refine ⟨hflag, ?_, ?_⟩
+      · simp
       · intro hne; exact absurd rfl hne
-      · intro hflag
-        refine ⟨hflag, by simp, ?_⟩
-        intro hne; exact absurd rfl hne
-      · intro hflag
-        exact ⟨hflag, by simp⟩
-  | step hcond hpos hloop ih =>
-      obtain ⟨n, hvr, hvm, hrem, hlast0, hlastNz, hvrFlag, hvmFlag⟩ := ih
-      simp only [zigStep4TrailStep] at hvr hvm hrem
-      have hmod : s.vm % 10 = 0 := by
-        unfold zigStep4TrailCond at hcond
-        exact hcond
-      have hpow : 10 ^ (n + 1) = 10 * 10 ^ n := by
-        rw [Nat.pow_succ, Nat.mul_comm]
-      refine ⟨n + 1, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [hvr, hpow, Nat.div_div_eq_div_mul]
-      · rw [hvm, hpow, Nat.div_div_eq_div_mul]
-      · rw [hrem]
-        omega
-      · intro h0
-        exact absurd h0 (Nat.succ_ne_zero n)
-      · intro hne
-        have hsub : n + 1 - 1 = n := by omega
-        rw [hsub]
+    · intro hflag
+      exact ⟨hflag, by simp⟩
+  · intro s t hcond hpos hloop ih
+    obtain ⟨n, hvr, hvm, hrem, hlast0, hlastNz, hvrFlag, hvmFlag⟩ := ih
+    simp only [zigStep4TrailStep] at hvr hvm hrem
+    have hmod : s.vm % 10 = 0 := by
+      unfold zigStep4TrailCond at hcond
+      exact hcond
+    have hpow : 10 ^ (n + 1) = 10 * 10 ^ n := by
+      rw [Nat.pow_succ, Nat.mul_comm]
+    refine ⟨n + 1, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [hvr, hpow, Nat.div_div_eq_div_mul]
+    · rw [hvm, hpow, Nat.div_div_eq_div_mul]
+    · rw [hrem]
+      omega
+    · intro h0
+      exact absurd h0 (Nat.succ_ne_zero n)
+    · intro hne
+      have hsub : n + 1 - 1 = n := by omega
+      rw [hsub]
+      by_cases hn : n = 0
+      · rw [hlast0 hn, hn]
+        simp only [zigStep4TrailStep, Nat.pow_zero, Nat.div_one]
+      · have hpowm : 10 ^ n = 10 * 10 ^ (n - 1) := by
+          conv => lhs; rw [show n = (n - 1) + 1 by omega]
+          rw [Nat.pow_succ, Nat.mul_comm]
+        have hdiv : ((zigStep4TrailStep s).vr / 10 ^ (n - 1)) =
+            s.vr / 10 ^ n := by
+          simp only [zigStep4TrailStep]
+          rw [Nat.div_div_eq_div_mul, ← hpowm]
+        rw [hlastNz hn, hdiv]
+    · intro hflag
+      obtain ⟨huFlag, huRec, huLastZero⟩ := hvrFlag hflag
+      have hsParts : s.vrIsTrailingZeros = true ∧ s.lastRemovedDigit = 0 := by
+        have h' := huFlag
+        unfold zigStep4TrailStep at h'
+        simpa [Bool.and_eq_true, decide_eq_true_eq] using h'
+      have hrecS : s.vr = 10 * (zigStep4TrailStep s).vr +
+          (zigStep4TrailStep s).lastRemovedDigit := by
+        unfold zigStep4TrailStep
+        dsimp only
+        exact (Nat.div_add_mod s.vr 10).symm
+      have hsub : n + 1 - 1 = n := by omega
+      refine ⟨hsParts.1, ?_, ?_⟩
+      · rw [if_neg (Nat.succ_ne_zero n), hsub]
         by_cases hn : n = 0
-        · rw [hlast0 hn, hn, pow_zero, Nat.div_one]
-          rfl
-        · have hpowm : 10 ^ n = 10 * 10 ^ (n - 1) := by
-            conv_lhs => rw [show n = (n - 1) + 1 by omega]
+        · have huvr : (zigStep4TrailStep s).vr = t.vr := by
+            have h := huRec
+            rw [hn] at h
+            simpa using h
+          have htlast : t.lastRemovedDigit =
+              (zigStep4TrailStep s).lastRemovedDigit := hlast0 hn
+          calc
+            s.vr = 10 * (zigStep4TrailStep s).vr +
+                (zigStep4TrailStep s).lastRemovedDigit := hrecS
+            _ = 10 * t.vr + t.lastRemovedDigit := by
+                  rw [huvr, ← htlast]
+            _ = t.vr * 10 ^ (n + 1) +
+                  t.lastRemovedDigit * 10 ^ n := by
+                  simp only [hn, Nat.zero_add, Nat.pow_one, Nat.pow_zero,
+                    Nat.mul_one]
+                  rw [Nat.mul_comm 10 t.vr]
+        · have huRec' : (zigStep4TrailStep s).vr =
+              t.vr * 10 ^ n + t.lastRemovedDigit * 10 ^ (n - 1) := by
+            simpa [hn] using huRec
+          have hulast0 : (zigStep4TrailStep s).lastRemovedDigit = 0 :=
+            huLastZero hn
+          have hpowm : 10 ^ n = 10 * 10 ^ (n - 1) := by
+            conv => lhs; rw [show n = (n - 1) + 1 by omega]
             rw [Nat.pow_succ, Nat.mul_comm]
-          have hdiv : ((zigStep4TrailStep s).vr / 10 ^ (n - 1)) =
-              s.vr / 10 ^ n := by
-            simp only [zigStep4TrailStep]
-            rw [Nat.div_div_eq_div_mul, ← hpowm]
-          rw [hlastNz hn, hdiv]
-      · intro hflag
-        obtain ⟨huFlag, huRec, huLastZero⟩ := hvrFlag hflag
-        have hsParts : s.vrIsTrailingZeros = true ∧ s.lastRemovedDigit = 0 := by
-          have h' := huFlag
-          unfold zigStep4TrailStep at h'
-          simpa [Bool.and_eq_true, decide_eq_true_eq] using h'
-        have hrecS : s.vr = 10 * (zigStep4TrailStep s).vr +
-            (zigStep4TrailStep s).lastRemovedDigit := by
-          unfold zigStep4TrailStep
-          dsimp only
-          exact (Nat.div_add_mod s.vr 10).symm
-        have hsub : n + 1 - 1 = n := by omega
-        refine ⟨hsParts.1, ?_, ?_⟩
-        · rw [if_neg (Nat.succ_ne_zero n), hsub]
-          by_cases hn : n = 0
-          · have huvr : (zigStep4TrailStep s).vr = t.vr := by
-              have h := huRec
-              rw [hn] at h
-              simpa using h
-            have htlast : t.lastRemovedDigit =
-                (zigStep4TrailStep s).lastRemovedDigit := hlast0 hn
-            calc
-              s.vr = 10 * (zigStep4TrailStep s).vr +
-                  (zigStep4TrailStep s).lastRemovedDigit := hrecS
-              _ = 10 * t.vr + t.lastRemovedDigit := by
-                    rw [huvr, ← htlast]
-              _ = t.vr * 10 ^ (n + 1) +
-                    t.lastRemovedDigit * 10 ^ n := by
-                    rw [hn, Nat.zero_add, pow_one, pow_zero, Nat.mul_one]
-                    rw [Nat.mul_comm 10 t.vr]
-          · have huRec' : (zigStep4TrailStep s).vr =
-                t.vr * 10 ^ n + t.lastRemovedDigit * 10 ^ (n - 1) := by
-              simpa [if_neg hn] using huRec
-            have hulast0 : (zigStep4TrailStep s).lastRemovedDigit = 0 :=
-              huLastZero hn
-            have hpowm : 10 ^ n = 10 * 10 ^ (n - 1) := by
-              conv_lhs => rw [show n = (n - 1) + 1 by omega]
-              rw [Nat.pow_succ, Nat.mul_comm]
-            have h10 : 10 * (t.vr * 10 ^ n) = t.vr * 10 ^ (n + 1) := by
+          have h10 : 10 * (t.vr * 10 ^ n) = t.vr * 10 ^ (n + 1) := by
+            rw [show 10 ^ (n + 1) = 10 * 10 ^ n by
+              rw [Nat.pow_succ, Nat.mul_comm]]
+            rw [Nat.mul_left_comm]
+          have h20 : 10 * (t.lastRemovedDigit * 10 ^ (n - 1)) =
+              t.lastRemovedDigit * 10 ^ n := by
+            rw [hpowm, Nat.mul_left_comm]
+          calc
+            s.vr = 10 * (zigStep4TrailStep s).vr +
+                (zigStep4TrailStep s).lastRemovedDigit := hrecS
+            _ = 10 * (zigStep4TrailStep s).vr := by
+                  rw [hulast0, Nat.add_zero]
+            _ = 10 * (t.vr * 10 ^ n + t.lastRemovedDigit * 10 ^ (n - 1)) := by
+                  rw [huRec']
+            _ = 10 * (t.vr * 10 ^ n) +
+                  10 * (t.lastRemovedDigit * 10 ^ (n - 1)) := by
+                  rw [Nat.mul_add]
+            _ = t.vr * 10 ^ (n + 1) +
+                  t.lastRemovedDigit * 10 ^ n := by
+                  rw [h10, h20]
+      · intro _
+        exact hsParts.2
+    · intro hflag
+      obtain ⟨huFlag, huM⟩ := hvmFlag hflag
+      have hsFlag : s.vmIsTrailingZeros = true := by
+        simpa only [zigStep4TrailStep] using huFlag
+      have hrecM : s.vm = 10 * (zigStep4TrailStep s).vm + s.vm % 10 := by
+        unfold zigStep4TrailStep
+        dsimp only
+        exact (Nat.div_add_mod s.vm 10).symm
+      refine ⟨hsFlag, ?_⟩
+      calc
+        s.vm = 10 * (zigStep4TrailStep s).vm + s.vm % 10 := hrecM
+        _ = 10 * (zigStep4TrailStep s).vm := by rw [hmod, Nat.add_zero]
+        _ = 10 * (t.vm * 10 ^ n) := by rw [huM]
+        _ = t.vm * 10 ^ (n + 1) := by
               rw [show 10 ^ (n + 1) = 10 * 10 ^ n by
                 rw [Nat.pow_succ, Nat.mul_comm]]
               rw [Nat.mul_left_comm]
-            have h20 : 10 * (t.lastRemovedDigit * 10 ^ (n - 1)) =
-                t.lastRemovedDigit * 10 ^ n := by
-              rw [hpowm, Nat.mul_left_comm]
-            calc
-              s.vr = 10 * (zigStep4TrailStep s).vr +
-                  (zigStep4TrailStep s).lastRemovedDigit := hrecS
-              _ = 10 * (zigStep4TrailStep s).vr := by
-                    rw [hulast0, Nat.add_zero]
-              _ = 10 * (t.vr * 10 ^ n + t.lastRemovedDigit * 10 ^ (n - 1)) := by
-                    rw [huRec']
-              _ = 10 * (t.vr * 10 ^ n) +
-                    10 * (t.lastRemovedDigit * 10 ^ (n - 1)) := by
-                    rw [Nat.mul_add]
-              _ = t.vr * 10 ^ (n + 1) +
-                    t.lastRemovedDigit * 10 ^ n := by
-                    rw [h10, h20]
-        · intro _
-          exact hsParts.2
-      · intro hflag
-        obtain ⟨huFlag, huM⟩ := hvmFlag hflag
-        have hsFlag : s.vmIsTrailingZeros = true := by
-          simpa only [zigStep4TrailStep] using huFlag
-        have hrecM : s.vm = 10 * (zigStep4TrailStep s).vm + s.vm % 10 := by
-          unfold zigStep4TrailStep
-          dsimp only
-          exact (Nat.div_add_mod s.vm 10).symm
-        refine ⟨hsFlag, ?_⟩
-        calc
-          s.vm = 10 * (zigStep4TrailStep s).vm + s.vm % 10 := hrecM
-          _ = 10 * (zigStep4TrailStep s).vm := by rw [hmod, Nat.add_zero]
-          _ = 10 * (t.vm * 10 ^ n) := by rw [huM]
-          _ = t.vm * 10 ^ (n + 1) := by
-                rw [show 10 ^ (n + 1) = 10 * 10 ^ n by
-                  rw [Nat.pow_succ, Nat.mul_comm]]
-                rw [Nat.mul_left_comm]
 
 private theorem zigStep4Fn_tie_facts (iv : ZigRyuInterval) :
     let fin := zigStep4Fn (zigStep4Init iv)
@@ -347,8 +385,9 @@ private theorem zigStep4Fn_tie_facts (iv : ZigRyuInterval) :
       rw [← hs0_vm, ht_rem]
       exact hrec
   · have ht : t.vmIsTrailingZeros = true := by
-      by_contra h
-      exact hsame (by rw [hfin_if, if_neg h])
+      by_cases h : t.vmIsTrailingZeros = true
+      · exact h
+      · exact absurd (by rw [hfin_if, if_neg h]) hsame
     have hfin_trail : fin = zigTrailingLoopFn t := by
       rw [hfin_if, if_pos ht]
     have hvm_ne : t.vm ≠ 0 := by
@@ -426,7 +465,7 @@ private theorem zigStep4Fn_tie_facts (iv : ZigRyuInterval) :
               _ = fin.vr * 10 ^ (n1 + n2) +
                     fin.lastRemovedDigit * 10 ^ (n1 + n2 - 1) := by
                     rw [hp1, hp2]
-          rw [← hs0_vr, hfn, if_neg hNpos]
+          rw [← hs0_vr, hN, if_neg hNpos]
           exact hrec
     · intro hfinVmFlag
       obtain ⟨htVmFlag, htVmRec⟩ := hvmFlag2 hfinVmFlag
@@ -443,24 +482,45 @@ private theorem zigStep4Fn_tie_facts (iv : ZigRyuInterval) :
         _ = fin.vm * 10 ^ (n1 + n2) := by rw [hp]
         _ = fin.vm * 10 ^ fin.removed := by rw [hN]
 
+private theorem zigRyuTieWitness_decode :
+    zigDecodeFiniteF64 (UInt64.ofNat 0x42dff12c6e4e4aa8) =
+      ({ sign := false,
+         ieeeMantissa := 4487297782139560,
+         ieeeExponent := 1069,
+         m2 := 8990897409510056,
+         e2 := -8,
+         acceptBounds := true,
+         mmShift := 1 } : ZigDecodedF64) := by
+  unfold zigDecodeFiniteF64 zigIeeeSign zigIeeeMantissa zigIeeeExponent
+  dsimp only
+  simp only [ZigDecodedF64.mk.injEq]
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide,
+    by decide⟩
+
 private theorem zigRyuTieWitness_step3 :
     zigStep3Finite zigRyu64FullBackend
       (zigDecodeFiniteF64 (UInt64.ofNat 0x42dff12c6e4e4aa8)) =
       ({ e10 := -4,
          vr := 1404827720235946250,
          vp := 1404827720235946328,
-         vm := 1404827720235946210,
+         vm := 1404827720235946171,
          vrIsTrailingZeros := true,
          vmIsTrailingZeros := false,
          acceptBounds := true } : ZigRyuInterval) := by
-  decide
+  rw [zigRyuTieWitness_decode]
+  unfold zigStep3Finite zigRyu64FullBackend zigRyu64BackendMk
+  dsimp only
+  simp only [if_neg (by decide : ¬ ((0 : Int) ≤ (-8)))]
+  simp only [ZigRyuInterval.mk.injEq]
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide,
+    by decide⟩
 
 private theorem zigRyuTieWitness_step4 :
     zigStep4Fn (zigStep4Init (zigStep3Finite zigRyu64FullBackend
       (zigDecodeFiniteF64 (UInt64.ofNat 0x42dff12c6e4e4aa8)))) =
       ({ vr := 14048277202359462,
          vp := 14048277202359463,
-         vm := 14048277202359462,
+         vm := 14048277202359461,
          vrIsTrailingZeros := true,
          vmIsTrailingZeros := false,
          removed := 2,
@@ -469,7 +529,7 @@ private theorem zigRyuTieWitness_step4 :
   let s0 : ZigStep4State := {
     vr := 1404827720235946250,
     vp := 1404827720235946328,
-    vm := 1404827720235946210,
+    vm := 1404827720235946171,
     vrIsTrailingZeros := true,
     vmIsTrailingZeros := false,
     removed := 0,
@@ -477,7 +537,7 @@ private theorem zigRyuTieWitness_step4 :
   let s1 : ZigStep4State := {
     vr := 140482772023594625,
     vp := 140482772023594632,
-    vm := 140482772023594621,
+    vm := 140482772023594617,
     vrIsTrailingZeros := true,
     vmIsTrailingZeros := false,
     removed := 1,
@@ -485,7 +545,7 @@ private theorem zigRyuTieWitness_step4 :
   let s2 : ZigStep4State := {
     vr := 14048277202359462,
     vp := 14048277202359463,
-    vm := 14048277202359462,
+    vm := 14048277202359461,
     vrIsTrailingZeros := true,
     vmIsTrailingZeros := false,
     removed := 2,

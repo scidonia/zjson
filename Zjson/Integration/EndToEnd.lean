@@ -5,7 +5,8 @@ This module is the integration layer for the north-star terminal claim.  It
 assembles the proved codec (`E1-E4`), parser model (`L1-L2`), encoder model
 (`D1-D2`, `N1`) and C5 `PyJson` relation into the strongest kernel-checked
 theorems available at the current base, and it separates that proved core from
-the still-open source/memory walls.
+the remaining parser, Z0 and memory walls (the encoder and float-realization
+manifests are empty, 0 rows each).
 
 Two levels are stated:
 
@@ -21,7 +22,8 @@ Two levels are stated:
    `DumpsModelImplementation` are the value-carrier interfaces a shipped-source
    refinement must realize.  Their direct instances are not claimed here.
    `RemainingWallPackage` records the exact wall manifests and counts that
-   block the unconditional terminal theorem.
+   block the unconditional terminal theorem; the encoder and float-realization
+   manifests are empty (0 rows each).
 
 The external boundary X3-X5 is recorded separately in
 `terminalExternalBoundary`, using the existing `MemoryBridge.externalAssumptions`
@@ -251,19 +253,16 @@ theorem implemented_dumps_loads_canonical
 
 /-! ## Wall status: the unconditional terminal theorem is not claimed -/
 
-/-- The remaining parser, Z0, encoder and float-realization walls are nonempty
-and the memory bridge register does not claim complete.  The builder/input
-manifest is closed (0 rows). -/
+/-- The remaining parser and Z0 walls are nonempty and the memory bridge
+register does not claim complete.  The builder/input, encoder and
+float-realization manifests are closed (0 rows each). -/
 theorem endToEnd_walls_nonempty :
     0 < wallCounts.parserSource ∧ 0 < wallCounts.z0Source ∧
-    0 < wallCounts.encoderSource ∧ 0 < wallCounts.floatGaps ∧
     (Zjson.MemoryBridge.obligations.any
       (fun o => o.status != .proved)) = true := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · exact wallCounts_positive.1
-  · exact wallCounts_positive.2.1
-  · exact wallCounts_positive.2.2.1
-  · exact wallCounts_positive.2.2.2
+  · exact wallCounts_positive.2
   · exact memoryBridge_has_unproved_obligation
 
 /-- The performance gate record remains explicitly open while the runtime source

@@ -2,10 +2,10 @@
 # Conditional shipped parser/encoder refinement and materialize instantiation
 
 This module packages the current remaining wall manifests and the interfaces
-that a complete shipped parser/encoder refinement must supply.  It does not
-close, remove, weaken or re-count any wall row: the exact current manifests are
-imported and restated unchanged (the builder/input row is closed by
-`BuilderSourceWalls/TinyRunClosure.lean` and absent from the manifest):
+that a complete shipped parser/encoder refinement must supply.  It closes no
+wall row itself: the exact current manifests are imported and restated (the
+builder/input row is closed by `BuilderSourceWalls/TinyRunClosure.lean` and
+absent from the manifest; the encoder/float manifests are empty):
 
 * parser source walls: 8 rows (`parserSourceWalls`, `SourceParser.lean`);
 * Z0 feature/source walls: 3 rows (`wallRows`, `SourceClosure/Walls.lean`);
@@ -13,13 +13,14 @@ imported and restated unchanged (the builder/input row is closed by
   `zigolean_tiny_materialize` row is closed by
   `BuilderSourceWalls/TinyRunClosure.lean` and recorded in
   `closedBuilderTinyMaterializeWalls`);
-* encoder source walls: 1 row (`r8Walls`, the float-format statement wall);
-* float-realization gaps: 3 rows (`floatRealizationGaps`);
+* encoder source walls: 0 rows (`r8Walls = []`, the float-format wall being
+  discharged by the encoder float proofs);
+* float-realization gaps: 0 rows (`floatRealizationGaps = []`);
 * raw-payload/C3 walls: 0 rows (`rawPayloadResidualWalls = []`).
 
 `CurrentWallPackage` records this exact shape, with the builder/input manifest
-empty (0 rows).  The conditional interfaces below then separate the six wall
-groups:
+empty (0 rows) and the encoder/float manifests empty (0 rows each).  The
+conditional interfaces below then separate the six wall groups:
 
 * `ShippedSourceClosure` carries the completion-indexed source refinement
   `RefinesSource p oracle model` (the parser 8-row target) together with the
@@ -35,11 +36,13 @@ groups:
   `BuilderSourceWalls/TinyRunClosure.lean` and
   `closedBuilderTinyMaterializeWalls`);
 * `ShippedEncoderRefinement` carries the compact-dumps value-carrier interface
-  `DumpsModelImplementation` and the one remaining encoder/float statement wall
-  `FloatRendererWall`; the three residual gap rows recorded by that wall are the
-  unchanged `floatRealizationGaps` manifest.  The carrier and float wall are
-  independent obligations here; linking the CPython `FloatText` renderer to a
-  concrete renderer record is the separate CPython Options-lane closure.
+  `DumpsModelImplementation` and the conditional `FloatRendererWall`; the gap
+  manifests `r8Walls` and `floatRealizationGaps` are empty (0 rows), and the
+  shipped source contract is `FloatRendererSourceContract` in
+  `EncoderFloatSourceContract` (the D1 `shortPolicy` field of `FloatRendererWall`
+  is refuted for `leanFloatOps`).  The carrier and float wall are independent
+  obligations here; linking the CPython `FloatText` renderer to a concrete
+  renderer record is the separate CPython Options-lane closure.
 
 `ShippedRefinementInterface` combines these with `CurrentWallPackage` and the
 external X3-X5 trust record `ExternalX3X5Package`.  The conditional theorems
@@ -51,8 +54,8 @@ Non-vacuity witnesses instantiate the completion-indexed source refinement
 (`w_refinesSource_completion`), the materialize transition and frame
 (`allocParser`), the fallback tiny builder
 (`witness_fallbackTinyOps_admissible`), the supplied KeyCache layout
-(`keyCacheLayoutLP64_Admissible`) and the compact-dumps carrier.  The encoder /
-float wall itself remains a named hypothesis, matching the unchanged manifest;
+(`keyCacheLayoutLP64_Admissible`) and the compact-dumps carrier.  The
+conditional `FloatRendererWall` remains a named hypothesis;
 `shippedRefinementInterface_of_floatWall` shows the full interface becomes
 inhabited as soon as that wall is supplied.
 
@@ -99,20 +102,20 @@ abbrev ZParseResult := Zjson.MemoryBridge.ParseResult
 /-- The exact current remaining wall manifest shape, including the 8 parser
 rows, 3 Z0 rows, 0 builder/input rows (the `zigolean_tiny_materialize` row is
 closed by `BuilderSourceWalls/TinyRunClosure.lean` and recorded in
-`closedBuilderTinyMaterializeWalls`), 1 encoder row, 3 float-realization gaps
-and empty raw-payload/C3 residual list.  Every field is the kernel-checked
-manifest fact; the builder/input row closure happened in `TinyRunClosure`, not
-this module. -/
+`closedBuilderTinyMaterializeWalls`), 0 encoder rows, 0 float-realization gaps,
+20 wall-line coordinates and an empty raw-payload/C3 residual list.  Every
+field is the kernel-checked manifest fact; the builder/input row closure
+happened in `TinyRunClosure`, not this module. -/
 structure CurrentWallPackage : Prop where
   remaining : RemainingWallPackage
   parser_rows : Zjson.ParserProof.FusedRefinement.parserSourceWalls.length = 8
   z0_rows : Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 3
   builder_rows : Zjson.MemoryBridge.builderInputWalls.length = 0
-  encoder_rows : Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 1
-  float_gaps : Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 3
+  encoder_rows : Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 0
+  float_gaps : Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 0
   raw_c3_empty : Zjson.MemoryBridge.rawPayloadResidualWalls = []
   raw_c3_rows : Zjson.MemoryBridge.rawPayloadResidualWalls.length = 0
-  lines_length : wallLines.length = 24
+  lines_length : wallLines.length = 20
 
 theorem currentWallPackage : CurrentWallPackage where
   remaining := remainingWallPackage
@@ -128,7 +131,7 @@ theorem currentWallPackage : CurrentWallPackage where
 theorem currentWallPackage_counts :
     wallCounts =
       { parserSource := 8, z0Source := 3, builderInput := 0,
-        encoderSource := 1, rawPayload := 0, floatGaps := 3 } :=
+        encoderSource := 0, rawPayload := 0, floatGaps := 0 } :=
   currentWallPackage.remaining.counts
 
 theorem raw_c3_residual_empty :
@@ -266,13 +269,14 @@ theorem ShippedParserRefinement.toShippedLoadsRefinement
 /-! ## Encoder refinement interface -/
 
 /-- The shipped encoder refinement interface: the compact-dumps value carrier
-agrees with the pure encoder (`DumpsModelImplementation`) and the one exact
-remaining encoder/float statement wall `FloatRendererWall` holds over the
-pinned source float functions and renderers.  The three residual gap rows are
-the unchanged `floatRealizationGaps` manifest.  These are independent
-obligations: the CPython Options lane links the `FloatText` carrier to a
-concrete renderer record, while this interface records the carrier and the
-source float wall separately. -/
+agrees with the pure encoder (`DumpsModelImplementation`) and the conditional
+`FloatRendererWall` holds over the supplied source float functions and
+renderers.  The encoder and float gap manifests are empty (0 rows each); the
+shipped source contract is `FloatRendererSourceContract` in
+`EncoderFloatSourceContract`.  These are independent obligations: the CPython
+Options lane links the `FloatText` carrier to a concrete renderer record,
+while this interface records the carrier and the source float wall
+separately. -/
 structure ShippedEncoderRefinement
     (dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
       Except Zjson.Python.Dumps.DumpsError Bytes)
@@ -322,7 +326,7 @@ theorem ShippedEncoderRefinement.float_policies
 /-! ## Combined conditional interface -/
 
 /-- The full conditional shipped-refinement interface.  It records the exact
-unchanged current wall package, the external X3-X5 trust record, the parser /
+current wall package, the external X3-X5 trust record, the parser /
 builder / materialize interfaces, and the encoder interface. -/
 structure ShippedRefinementInterface
     (p : Zjson.Theory.ZigSubset.Program)
@@ -672,8 +676,8 @@ theorem shippedParserRefinement_witness :
         tiny_materialize :=
           Zjson.MemoryBridge.witness_fallbackTinyOps_admissible } }
 
-/-- The full conditional interface is non-vacuous modulo the one exact
-remaining float wall: supplying `FloatRendererWall` inhabits every field of
+/-- The full conditional interface is non-vacuous modulo the conditional
+`FloatRendererWall` hypothesis: supplying it inhabits every field of
 `ShippedRefinementInterface` simultaneously.  The witness uses the pure model
 carrier and the toy/stub parser, materializer and tiny-builder instances; it
 demonstrates logical inhabitation of the interfaces, not realization by the
