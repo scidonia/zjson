@@ -17,6 +17,8 @@ set_option maxRecDepth 200000
 namespace Zjson.Theory.ZigSubset.Encoder
 
 open Zjson.Python.Dumps
+open LeanLLVM.JSON
+open LeanLLVM.JSON.ByteString
 
 /-- The short-form search agrees between a lowered primitive record and the
 Lean primitive record whenever the candidate observations agree on `1..9`. -/
@@ -26,32 +28,32 @@ private theorem zigShortSearchFromOps_eq_lean_of_cand
       zigCandidateObsFromOps ops f k =
         zigCandidateObsFromOps leanFloatOps f k)
     (hsign : ops.signbit f = leanFloatOps.signbit f) :
-    ∀ k : Nat, 1 ≤ k → ∀ fuel : Nat,
+    ∀ fuel : Nat, ∀ k : Nat, 1 ≤ k →
       zigShortSearchFromOps ops f k fuel =
         zigShortSearchFromOps leanFloatOps f k fuel := by
-  intro k fuel
-  induction fuel generalizing k with
-  | zero => intro _; rfl
+  intro fuel
+  induction fuel with
+  | zero => intro k _; rfl
   | succ fuel ih =>
-      intro hk1
+      intro k hk1
       unfold zigShortSearchFromOps
       dsimp only
       by_cases hk9 : k ≤ 9
-      · rw [if_pos hk9]
-        dsimp only
+      · simp only [if_pos hk9]
         simp only [hcand k hk1 hk9]
         by_cases hin :
             (zigCandidateObsFromOps leanFloatOps f k).inRange = true
         · simp only [if_pos hin]
           by_cases hrt :
               (zigCandidateObsFromOps leanFloatOps f k).roundTrips = true
-          · rw [if_pos hrt]
-            rw [hsign]
-          · rw [if_neg hrt]
+          · simp only [if_pos hrt]
+            exact congrArg (fun s => some (shortFormBytesList s
+              (zigCandidateObsFromOps leanFloatOps f k).m k)) hsign
+          · simp only [if_neg hrt]
             exact ih (k + 1) (by omega)
-        · rw [if_neg hin]
+        · simp only [if_neg hin]
           exact ih (k + 1) (by omega)
-      · rw [if_neg hk9]
+      · simp only [if_neg hk9]
 
 /-- At a zero-branch input, the lowered source bundle and the Lean primitive
 bundle produce the same short-form output. -/
@@ -101,7 +103,7 @@ private theorem zigShortFormBytes_none_eq_of_ops_none
       cases hwriteOps
     · cases hb : ops.beq (ops.abs f) (0.0 : Float) with
       | false => rfl
-      | true => exact (absurd hb hz).elim
+      | true => exact absurd hb hz
   have hzeroLean :
       leanFloatOps.beq (leanFloatOps.abs f) (0.0 : Float) = false := by
     simpa [leanFloatOps, hx3.beq_eq, hx3.abs_eq] using hzeroFalse
@@ -230,7 +232,7 @@ private theorem zigShortFormBytes_eq_lean_of_range
     have h := hobs.2.2.2.2.2.2 k hk1 hk9
     simpa only [zigShortObsFromOps] using h
   have hsearch :=
-    zigShortSearchFromOps_eq_lean_of_cand hcand hsign 1 (by decide) 9
+    zigShortSearchFromOps_eq_lean_of_cand hcand hsign 9 1 (by decide)
   have hwrite : zigWriteShortFloatFromOps ops f =
       zigWriteShortFloatFromOps leanFloatOps f := by
     unfold zigWriteShortFloatFromOps
@@ -266,7 +268,7 @@ private theorem zigShortFormBytes_eq_lean_of_range
               (zigRoundToIntegerFromOps leanFloatOps (leanFloatOps.abs f))
               (leanFloatOps.abs f) with
           | false => rfl
-          | true => exact (absurd hb hint).elim
+          | true => exact absurd hb hint
         exact hIntEq.trans hl
       have hintOpsNot : ¬ (ops.beq
           (zigRoundToIntegerFromOps ops (ops.abs f)) (ops.abs f) = true) := by
