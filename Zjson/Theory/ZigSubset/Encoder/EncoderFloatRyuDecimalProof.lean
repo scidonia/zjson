@@ -3813,13 +3813,17 @@ private theorem step3_pos_vmTrailing_of_lower_eq
           rw [hLval]
           have hrepr : 4 * d.m2 - 2 = 2 + 4 * (d.m2 - 1) := by
             have h1 : 4 * d.m2 = 4 + 4 * (d.m2 - 1) := by
-              rw [<- Nat.mul_add, Nat.add_sub_of_le (Nat.succ_le_of_lt hm2pos)]
+              calc
+                4 * d.m2 = 4 * ((d.m2 - 1) + 1) := by
+                  rw [Nat.sub_add_cancel (Nat.succ_le_of_lt hm2pos)]
+                _ = 4 * (d.m2 - 1) + 4 := by rw [Nat.mul_add, Nat.mul_one]
+                _ = 4 + 4 * (d.m2 - 1) := by rw [Nat.add_comm]
             calc
               4 * d.m2 - 2 = (4 + 4 * (d.m2 - 1)) - 2 := by rw [h1]
               _ = (2 + (2 + 4 * (d.m2 - 1))) - 2 := by
                 rw [show (4 : Nat) = 2 + 2 by decide, Nat.add_assoc]
               _ = 2 + 4 * (d.m2 - 1) := by rw [Nat.add_sub_cancel_left]
-          rw [hrepr, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by decide : 2 < 4)]
+          rw [hrepr, Nat.add_mul_mod_self_left]
         rcases hc13 with hc1 | hc2 | hc3
         · have hL1 : L = 11920928955078125 := by rw [hc, hc1, h5_23, Nat.mul_one]
           rw [hL1] at hLmod4
@@ -3830,7 +3834,7 @@ private theorem step3_pos_vmTrailing_of_lower_eq
             dsimp only [L]
             rw [hm1, Nat.sub_sub]
           have hadd2 : 4 * d.m2 - 2 = 23841857910156250 := by
-            rw [hadd, hL2]; decide
+            rw [hadd, hL2]
           have hge : 2 ≤ 4 * d.m2 :=
             Nat.le_trans (by decide : 2 ≤ 4 * 1)
               (Nat.mul_le_mul_left 4 (Nat.succ_le_of_lt hm2pos))
@@ -3848,12 +3852,14 @@ private theorem step3_pos_vmTrailing_of_lower_eq
           have hbad : (3 * 11920928955078125 : Nat) % 4 ≠ 2 := by decide
           exact hbad hLmod4
   have h5dvdLq : 5 ^ q ∣ L := by
-    have hle : q ≤ q + n + 1 := by omega
+    have hle : q ≤ q + n + 1 := by
+      simpa only [Nat.add_assoc] using Nat.le_add_right q (n + 1)
     exact Nat.dvd_trans (Nat.pow_dvd_pow 5 hle) h5dvdL
-  have hmv_mod : d.m2 * 4 % 5 ≠ 0 := by
+  have hmv_mod : 4 * d.m2 % 5 ≠ 0 := by
     intro h0
     have hL5 : 5 ∣ L :=
-      Nat.dvd_trans (Nat.pow_dvd_pow 5 (by decide : 1 ≤ q + n + 1)) h5dvdL
+      Nat.dvd_trans (Nat.pow_dvd_pow 5
+        (Nat.succ_le_succ (Nat.zero_le (q + n)))) h5dvdL
     have hmod5 : L % 5 = 0 := Nat.mod_eq_zero_of_dvd hL5
     have hadd : 4 * d.m2 = L + 1 + d.mmShift := by dsimp only [L]; omega
     rw [hadd] at h0
@@ -4042,10 +4048,10 @@ private theorem minNormal_step4_values_fields (t : ZigRyu64Backend)
     rw [hvmF, hm2, hmm, hP, hD]
     decide
   have hivr : iv.vr = 222507385850720138 := by
-    rw [hvrF, hm2, hmm, hP, hD]
+    rw [hvrF, hm2, hP, hD]
     decide
   have hivp : iv.vp = 222507385850720163 := by
-    rw [haccVpF hacc, hm2, hmm, hP, hD]
+    rw [haccVpF hacc, hm2, hP, hD]
     decide
   have he2neg : ¬ 0 ≤ d.e2 := by rw [he2]; decide
   have hivflag : iv.vmIsTrailingZeros = false := by
@@ -4071,9 +4077,9 @@ private theorem minNormal_step4_values_fields (t : ZigRyu64Backend)
   have hloop : zigShortestLoopFn (zigStep4Init iv) =
       zigStep4Step (zigStep4Init iv) := by
     rw [zigShortestLoopFn]
-    rw [if_pos hcond0]
+    rw [dif_pos hcond0]
     rw [zigShortestLoopFn]
-    rw [if_neg hcond1]
+    rw [dif_neg hcond1]
   have hstepflag : (zigStep4Step (zigStep4Init iv)).vmIsTrailingZeros = false := by
     dsimp only [zigStep4Step, zigStep4Init]
     rw [hivflag]
@@ -4144,7 +4150,7 @@ private theorem step4_lower_eq_normal (t : ZigRyu64Backend)
     (bits : UInt64)
     (hfin : Float.isFinite (Float.ofBits bits) = true)
     (hnz : zigIeeeExponent bits ≠ 0 ∨ zigIeeeMantissa bits ≠ 0)
-    (K : Nat) :
+    (K : Nat) (hKmod : K % 10 = 0) :
     let d := zigDecodeFiniteF64 bits
     let iv := zigStep3Finite t d
     let fin := zigStep4Fn (zigStep4Init iv)
