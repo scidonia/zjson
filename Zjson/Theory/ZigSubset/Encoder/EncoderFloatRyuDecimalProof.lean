@@ -26,6 +26,7 @@ import Zjson.Python.Dumps
 set_option autoImplicit false
 set_option linter.unusedVariables false
 set_option maxRecDepth 200000
+set_option exponentiation.threshold 2000
 
 namespace Zjson.Theory.ZigSubset.Encoder
 
@@ -3676,6 +3677,25 @@ private theorem decode_mmShift_zero_m2 (bits : UInt64) :
     · simp [hm, he]
   · simp [hm] at h
 
+private theorem decode_mm_ne_true_fields (bits : UInt64)
+    (hne : (zigDecodeFiniteF64 bits).mmShift ≠
+      zigTrueMmShift (zigDecodeFiniteF64 bits)) :
+    (zigDecodeFiniteF64 bits).m2 = 2 ^ 52 ∧
+    (zigDecodeFiniteF64 bits).e2 = -1076 ∧
+    (zigDecodeFiniteF64 bits).mmShift = 0 ∧
+    zigTrueMmShift (zigDecodeFiniteF64 bits) = 1 ∧
+    (zigDecodeFiniteF64 bits).acceptBounds = true := by
+  unfold zigDecodeFiniteF64 zigTrueMmShift at hne ⊢
+  dsimp only at hne ⊢
+  by_cases hm : zigIeeeMantissa bits = 0
+  · by_cases he : zigIeeeExponent bits = 0
+    · simp [hm, he] at hne
+    · by_cases he1 : zigIeeeExponent bits = 1
+      · refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp [hm, he, he1]
+      · have hge2 : 2 ≤ zigIeeeExponent bits := by omega
+        simp [hm, he, hge2] at hne
+  · simp [hm] at hne
+
 private theorem step3_pos_vmTrailing_of_lower_eq
     (t : ZigRyu64Backend) (hb1 : t.bound1 = 21) (d : ZigDecodedF64)
     (he2 : 0 ≤ d.e2) (he2le : d.e2 ≤ 969)
@@ -3845,7 +3865,7 @@ private theorem step3_pos_vmTrailing_of_lower_eq
             have hconst : 23841857910156252 = 4 * 5960464477539063 := by decide
             rw [hconst] at h4eq
             exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 4) h4eq
-          have hbad : d.m2 % 2 = 1 := by rw [hm2eq]; decide
+          have hbad : d.m2 % 2 = 1 := by rw [hm2eq]
           exact (by decide : (0 : Nat) ≠ 1) (hpar ▸ hbad)
         · have hL3 : L = 3 * 11920928955078125 := by rw [hc, hc3, h5_23]
           rw [hL3] at hLmod4
@@ -4046,13 +4066,10 @@ private theorem minNormal_step4_values_fields (t : ZigRyu64Backend)
     rw [hto, hq751]
   have hivm : iv.vm = 222507385850720125 := by
     rw [hvmF, hm2, hmm, hP, hD]
-    decide
   have hivr : iv.vr = 222507385850720138 := by
     rw [hvrF, hm2, hP, hD]
-    decide
   have hivp : iv.vp = 222507385850720163 := by
     rw [haccVpF hacc, hm2, hP, hD]
-    decide
   have he2neg : ¬ 0 ≤ d.e2 := by rw [he2]; decide
   have hivflag : iv.vmIsTrailingZeros = false := by
     dsimp only [iv]
@@ -4104,6 +4121,127 @@ private theorem minNormal_step4_values_fields (t : ZigRyu64Backend)
   · rw [hfin_eq]
     dsimp only [zigStep4Step, zigStep4Init]
     rw [hivp]
+
+private theorem four_mul_sub_two_minNormal (m : Nat) (hm : 0 < m) :
+    (4 * m - 2) % 4 = 2 := by
+  have hrepr : 4 * m - 2 = 2 + 4 * (m - 1) := by omega
+  rw [hrepr, Nat.add_mul_mod_self_left]
+
+private theorem minNormal_lowerSharp_fields (t : ZigRyu64Backend)
+    (ht : t = zigRyu64FullBackend ∨ t = zigRyu64SmallBackend)
+    (bits : UInt64)
+    (hm2 : (zigDecodeFiniteF64 bits).m2 = 2 ^ 52)
+    (he2 : (zigDecodeFiniteF64 bits).e2 = -1076)
+    (hmm : (zigDecodeFiniteF64 bits).mmShift = 0)
+    (htrue : zigTrueMmShift (zigDecodeFiniteF64 bits) = 1)
+    (hacc : (zigDecodeFiniteF64 bits).acceptBounds = true) :
+    let d := zigDecodeFiniteF64 bits
+    let iv := zigStep3Finite t d
+    let fin := zigStep4Fn (zigStep4Init iv)
+    let P := ryuStepP d
+    let D := ryuStepD d
+    let N := 10 ^ fin.removed
+    let Ltrue := 4 * d.m2 - 1 - zigTrueMmShift d
+    (∀ K : Nat, 0 < K -> K % 10 = 0 -> Ltrue * P < K * D * N -> fin.vm < K) ∧
+    (∀ K : Nat, 0 < K -> K % 10 = 0 -> Ltrue * P = K * D * N ->
+      d.acceptBounds = true -> fin.vm = K ∧ fin.vmIsTrailingZeros = true) := by
+  intro d iv fin P D N Ltrue
+  have hvals := minNormal_step4_values_fields t ht bits hm2 he2 hmm hacc
+  have hvals' : fin.removed = 1 ∧ fin.vm = 22250738585072012 ∧
+      fin.vr = 22250738585072013 ∧ fin.vp = 22250738585072016 := by
+    simpa only [d, fin] using hvals
+  have hP : P = 5 ^ 1076 := by
+    dsimp only [P, ryuStepP]
+    rw [he2]
+    rw [if_neg (by decide : ¬ (0 : Int) ≤ (-1076 : Int))]
+    have hto : (-(-1076 : Int)).toNat = 1076 := by decide
+    rw [hto]
+  have hD : D = 10 ^ 751 := by
+    dsimp only [D, ryuStepD]
+    rw [he2]
+    rw [if_neg (by decide : ¬ (0 : Int) ≤ (-1076 : Int))]
+    have hto : (-(-1076 : Int)).toNat = 1076 := by decide
+    have hq751 : zigNegStep3Q 1076 = 751 := by decide
+    rw [hto, hq751]
+  have hN : N = 10 := by
+    dsimp only [N]
+    rw [hvals'.1]
+  have hL : Ltrue = 18014398509481982 := by
+    dsimp only [Ltrue]
+    rw [hm2, htrue]
+  have hT : D * N = 10 ^ 752 := by
+    rw [hD, hN]
+  have hpowfac : 5 ^ 1076 = 5 ^ 324 * 5 ^ 752 := by
+    rw [show (1076 : Nat) = 324 + 752 by decide, Nat.pow_add]
+  have hpow10 : 10 ^ 752 = 2 ^ 752 * 5 ^ 752 := by
+    rw [show (10 : Nat) = 2 * 5 by decide, Nat.mul_pow]
+  have hbound : 22250738585072010 * 2 ^ 752 ≤
+      18014398509481982 * 5 ^ 324 := by decide
+  have hbound10 : 22250738585072010 * 10 ^ 752 ≤
+      18014398509481982 * 5 ^ 1076 := by
+    have hmul := Nat.mul_le_mul_right (5 ^ 752) hbound
+    calc
+      22250738585072010 * 10 ^ 752
+          = (22250738585072010 * 2 ^ 752) * 5 ^ 752 := by rw [hpow10]
+      _ ≤ (18014398509481982 * 5 ^ 324) * 5 ^ 752 := hmul
+      _ = 18014398509481982 * 5 ^ 1076 := by rw [hpowfac]
+  have hKL : ∀ K : Nat, K % 10 = 0 -> K ≤ 22250738585072012 ->
+      K ≤ 22250738585072010 := by
+    intro K hKmod hle
+    obtain ⟨r, hr⟩ := Nat.dvd_of_mod_eq_zero hKmod
+    omega
+  constructor
+  · intro K hKpos hKmod hlow
+    rw [hvals'.2.1]
+    by_cases hle : K ≤ 22250738585072012
+    · exfalso
+      have hKle := hKL K hKmod hle
+      have hlow' : 18014398509481982 * 5 ^ 1076 < K * 10 ^ 752 := by
+        rw [hL, hP, hD, hN] at hlow
+        have h10 : 10 ^ 751 * 10 = 10 ^ 752 := by
+          rw [show (752 : Nat) = 751 + 1 by decide, Nat.pow_succ]
+        simpa only [Nat.mul_assoc, h10] using hlow
+      have hKleR : K * 10 ^ 752 ≤ 22250738585072010 * 10 ^ 752 :=
+        Nat.mul_le_mul_right (10 ^ 752) hKle
+      exact (Nat.lt_irrefl _) (Nat.lt_of_lt_of_le hlow'
+        (Nat.le_trans hKleR hbound10))
+    · exact Nat.lt_of_not_le hle
+  · intro K hKpos hKmod heq haccK
+    exfalso
+    have heq' : 18014398509481982 * 5 ^ 1076 = K * 10 ^ 752 := by
+      rw [hL, hP, hD, hN] at heq
+      have h10 : 10 ^ 751 * 10 = 10 ^ 752 := by
+        rw [show (752 : Nat) = 751 + 1 by decide, Nat.pow_succ]
+      simpa only [Nat.mul_assoc, h10] using heq
+    obtain ⟨r, hr⟩ := Nat.dvd_of_mod_eq_zero hKmod
+    rw [hr] at heq'
+    have hRmod : (r * 10 ^ 753) % 4 = 0 := by
+      have hdiv : 4 ∣ 10 ^ 753 := by
+        refine ⟨25 * 10 ^ 751, ?_⟩
+        have hp : (10 : Nat) ^ 753 = 10 ^ 2 * 10 ^ 751 := by
+          rw [<- Nat.pow_add]
+        rw [hp, show (10 : Nat) ^ 2 = 4 * 25 by decide]
+      have hdvdR : 4 ∣ r * 10 ^ 753 := by
+        obtain ⟨c, hc⟩ := hdiv
+        refine ⟨r * c, ?_⟩
+        rw [hc]
+        ac_rfl
+      exact Nat.mod_eq_zero_of_dvd hdvdR
+    have hEqMod : (18014398509481982 * 5 ^ 1076) % 4 = 2 := by
+      have h5 : 5 ^ 1076 % 4 = 1 := by
+        rw [Nat.pow_mod, show (5 : Nat) % 4 = 1 by decide]
+      calc
+        (18014398509481982 * 5 ^ 1076) % 4
+            = ((18014398509481982 % 4) * (5 ^ 1076 % 4)) % 4 := by
+              rw [Nat.mul_mod]
+        _ = (2 * 1) % 4 := by
+          rw [h5]
+        _ = 2 := by decide
+    have hLmod : (18014398509481982 * 5 ^ 1076) % 4 = (r * 10 ^ 753) % 4 :=
+      congrArg (fun x => x % 4) (by
+        rwa [show (10 * r) * 10 ^ 752 = r * 10 ^ 753 by ac_rfl] at heq')
+    rw [hRmod, hEqMod] at hLmod
+    exact (by decide : (2 : Nat) ≠ 0) hLmod
 
 private theorem step4_lower_strict_normal (t : ZigRyu64Backend)
     (ht : t = zigRyu64FullBackend ∨ t = zigRyu64SmallBackend)
@@ -4223,21 +4361,22 @@ private theorem step4_lower_eq_normal (t : ZigRyu64Backend)
         rw [<- heq]
         exact Nat.mul_pos hLtruePos hPpos
       rw [hK0] at hpos
-      exact (Nat.lt_irrefl 0) hpos
+      have h00 : (0 : Nat) < 0 := by simpa using hpos
+      exact (Nat.lt_irrefl 0) h00
     · exact Nat.pos_of_ne_zero hK0
   have hsrc : iv.vmIsTrailingZeros = true := by
     change (zigStep3Finite t d).vmIsTrailingZeros = true
     by_cases he2 : 0 ≤ d.e2
     · have heqPos : (4 * d.m2 - 1 - d.mmShift) * 2 ^ d.e2.toNat =
           K * (10 ^ zigPosStep3Q d.e2.toNat) * 10 ^ fin.removed := by
-        simpa only [Ltrue, P, D, N, ryuStepP, ryuStepD, he2, hmmEq] using heq
+        simpa only [Ltrue, P, D, N, ryuStepP, ryuStepD, if_pos he2, hmmEq] using heq
       exact step3_pos_vmTrailing_of_lower_eq t hshape.bound1_eq d he2
         he2b.2 hm2lt hmmle hm2pos hacc haccParity hmm0m2 K fin.removed
         hKmod heqPos
     · have heqNeg : (4 * d.m2 - 1 - d.mmShift) * 5 ^ (-d.e2).toNat =
           K * (10 ^ zigNegStep3Q (-d.e2).toNat) * 10 ^ fin.removed := by
-        simpa only [Ltrue, P, D, N, ryuStepP, ryuStepD, he2, hmmEq] using heq
-      exact step3_neg_vmTrailing_of_lower_eq t d (by omega) he2b.1 hmmle
+        simpa only [Ltrue, P, D, N, ryuStepP, ryuStepD, if_neg he2, hmmEq] using heq
+      exact step3_neg_vmTrailing_of_lower_eq t d he2 he2b.1 hmmle
         hm2pos hacc K fin.removed hKmod heqNeg
   have hs0pos : 0 < (zigStep4Init iv).vm := by
     dsimp only [zigStep4Init]
@@ -4258,6 +4397,7 @@ private theorem step4_lower_eq_normal (t : ZigRyu64Backend)
       rw [hrem2]
       exact Nat.le_add_right t0.removed n2
     · rw [if_neg htf]
+      exact Nat.le_refl _
   have hdiv : 10 ^ (t0.removed - (zigStep4Init iv).removed) ∣
       (zigStep4Init iv).vm := by
     have hs0rem : (zigStep4Init iv).removed = 0 := rfl
@@ -4273,7 +4413,8 @@ private theorem step4_lower_eq_normal (t : ZigRyu64Backend)
     exact Nat.dvd_trans hpowdvd hNdvd
   have ht0flag : t0.vmIsTrailingZeros = true :=
     zigShortestLoop_vmIsTrailingZeros_preserved
-      (zigShortestLoopFn_run (zigStep4Init iv)) (by simpa [t0] using hsrc) hdiv
+      (zigShortestLoopFn_run (zigStep4Init iv))
+      (by simpa only [zigStep4Init] using hsrc) hdiv
   have hfinflag : fin.vmIsTrailingZeros = true := by
     dsimp only [fin]
     unfold zigStep4Fn
@@ -4281,6 +4422,61 @@ private theorem step4_lower_eq_normal (t : ZigRyu64Backend)
     rw [if_pos (by simpa [t0] using ht0flag)]
     exact zigTrailingLoopFn_vmIsTrailingZeros_preserved t0 (by simpa [t0] using ht0flag)
   exact ⟨hvmK, hfinflag⟩
+
+private theorem ryuStep4LowerSharp_proved (t : ZigRyu64Backend)
+    (ht : t = zigRyu64FullBackend ∨ t = zigRyu64SmallBackend) :
+    RyuStep4LowerSharp t := by
+  intro bits hfin hnz d iv fin P D N Ltrue
+  have hdcode : zigDecodeFiniteF64 bits = d := rfl
+  constructor
+  · intro K hKpos hKmod hlow
+    by_cases hmmEq : d.mmShift = zigTrueMmShift d
+    · have hmmEq' : (zigDecodeFiniteF64 bits).mmShift =
+          zigTrueMmShift (zigDecodeFiniteF64 bits) := by
+        simpa only [d] using hmmEq
+      have hlow' : (4 * (zigDecodeFiniteF64 bits).m2 - 1 -
+            zigTrueMmShift (zigDecodeFiniteF64 bits)) * ryuStepP (zigDecodeFiniteF64 bits) <
+          K * ryuStepD (zigDecodeFiniteF64 bits) * 10 ^
+            (zigStep4Fn (zigStep4Init (zigStep3Finite t (zigDecodeFiniteF64 bits)))).removed := by
+        simpa only [d, iv, fin, P, D, N, Ltrue] using hlow
+      have h := step4_lower_strict_normal t ht bits hfin hnz K hmmEq' hlow'
+      simpa only [d, iv, fin, P, D, N, Ltrue] using h
+    · have hne : (zigDecodeFiniteF64 bits).mmShift ≠
+          zigTrueMmShift (zigDecodeFiniteF64 bits) := by
+        simpa only [d] using hmmEq
+      have hf := decode_mm_ne_true_fields bits hne
+      have hlow' : (4 * (zigDecodeFiniteF64 bits).m2 - 1 -
+            zigTrueMmShift (zigDecodeFiniteF64 bits)) * ryuStepP (zigDecodeFiniteF64 bits) <
+          K * ryuStepD (zigDecodeFiniteF64 bits) * 10 ^
+            (zigStep4Fn (zigStep4Init (zigStep3Finite t (zigDecodeFiniteF64 bits)))).removed := by
+        simpa only [d, iv, fin, P, D, N, Ltrue] using hlow
+      have h := (minNormal_lowerSharp_fields t ht bits
+        hf.1 hf.2.1 hf.2.2.1 hf.2.2.2.1 hf.2.2.2.2).1 K hKpos hKmod hlow'
+      simpa only [d, iv, fin, P, D, N, Ltrue] using h
+  · intro K hKpos hKmod heq hacc
+    by_cases hmmEq : d.mmShift = zigTrueMmShift d
+    · have hmmEq' : (zigDecodeFiniteF64 bits).mmShift =
+          zigTrueMmShift (zigDecodeFiniteF64 bits) := by
+        simpa only [d] using hmmEq
+      have heq' : (4 * (zigDecodeFiniteF64 bits).m2 - 1 -
+            zigTrueMmShift (zigDecodeFiniteF64 bits)) * ryuStepP (zigDecodeFiniteF64 bits) =
+          K * ryuStepD (zigDecodeFiniteF64 bits) * 10 ^
+            (zigStep4Fn (zigStep4Init (zigStep3Finite t (zigDecodeFiniteF64 bits)))).removed := by
+        simpa only [d, iv, fin, P, D, N, Ltrue] using heq
+      have h := step4_lower_eq_normal t ht bits hfin hnz K hKmod hmmEq' hacc heq'
+      simpa only [d, iv, fin, P, D, N, Ltrue] using h
+    · have hne : (zigDecodeFiniteF64 bits).mmShift ≠
+          zigTrueMmShift (zigDecodeFiniteF64 bits) := by
+        simpa only [d] using hmmEq
+      have hf := decode_mm_ne_true_fields bits hne
+      have heq' : (4 * (zigDecodeFiniteF64 bits).m2 - 1 -
+            zigTrueMmShift (zigDecodeFiniteF64 bits)) * ryuStepP (zigDecodeFiniteF64 bits) =
+          K * ryuStepD (zigDecodeFiniteF64 bits) * 10 ^
+            (zigStep4Fn (zigStep4Init (zigStep3Finite t (zigDecodeFiniteF64 bits)))).removed := by
+        simpa only [d, iv, fin, P, D, N, Ltrue] using heq
+      have h := (minNormal_lowerSharp_fields t ht bits
+        hf.1 hf.2.1 hf.2.2.1 hf.2.2.2.1 hf.2.2.2.2).2 K hKpos hKmod heq' hacc
+      simpa only [d, iv, fin, P, D, N, Ltrue] using h
 
 private theorem ryuStep4SharpEndpoints_of_core_and_lower (t : ZigRyu64Backend)
     (ht : t = zigRyu64FullBackend ∨ t = zigRyu64SmallBackend)
@@ -4641,6 +4837,12 @@ private theorem ryuShortestGrid_of_lowerSharp (t : ZigRyu64Backend)
     (hlower : RyuStep4LowerSharp t) :
     RyuShortestGrid t :=
   ryuShortestGrid_of_sharp t ht hcont (ryuStep4SharpEndpoints_of_core_and_lower t ht hlower)
+
+private theorem ryuShortestGrid_proved (t : ZigRyu64Backend)
+    (ht : t = zigRyu64FullBackend ∨ t = zigRyu64SmallBackend)
+    (hcont : ZigRyuExactIntervalContainment t) :
+    RyuShortestGrid t :=
+  ryuShortestGrid_of_lowerSharp t ht hcont (ryuStep4LowerSharp_proved t ht)
 
 private theorem competitor_mantissa_pos (bits : UInt64)
     (hfin : Float.isFinite (Float.ofBits bits) = true)
@@ -5099,5 +5301,11 @@ theorem zigRyuShortestDecimal_of_interval_grid
     ZigRyuShortestDecimal t :=
   zigRyuShortestDecimal_of_bridge t ht hcont
     (ryuShortestBridge_of_grid t hcont hgrid)
+
+theorem zigRyuShortestGrid_proved (t : ZigRyu64Backend)
+    (ht : t = zigRyu64FullBackend ∨ t = zigRyu64SmallBackend)
+    (hcont : ZigRyuExactIntervalContainment t) :
+    RyuShortestGrid t :=
+  ryuShortestGrid_proved t ht hcont
 
 end Zjson.Theory.ZigSubset.Encoder

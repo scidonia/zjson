@@ -12,6 +12,7 @@ import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRealization
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatTieResidual
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuIntervalProof
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuSharpEndpoints
+import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuDecimalProof
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -1657,13 +1658,19 @@ theorem zigRyuExactIntervalContainment_proved (t : ZigRyu64Backend)
 
 theorem zigRyuDecimalModel_proved (t : ZigRyu64Backend)
     (ht : t = zigRyu64FullBackend ∨ t = zigRyu64SmallBackend) :
-    ZigRyuDecimalModel t := by
-  sorry
+    ZigRyuDecimalModel t :=
+  zigRyuDecimalModel_of_interval_proved t ht
+    (zigRyuExactIntervalContainment_proved t ht)
+    floatModelOfScientificInterval_proved
 
 theorem zigRyuShortestDecimal_proved (t : ZigRyu64Backend)
     (ht : t = zigRyu64FullBackend ∨ t = zigRyu64SmallBackend) :
-    ZigRyuShortestDecimal t := by
-  sorry
+    ZigRyuShortestDecimal t :=
+  zigRyuShortestDecimal_of_interval_grid t ht
+    (zigRyuExactIntervalContainment_proved t ht)
+    floatModelOfScientificInterval_proved
+    (zigRyuShortestGrid_proved t ht
+      (zigRyuExactIntervalContainment_proved t ht))
 
 theorem zigRenderScientific_scientificSpec_proved (t : ZigRyu64Backend)
     (ht : t = zigRyu64FullBackend ∨ t = zigRyu64SmallBackend) (f : Float)
