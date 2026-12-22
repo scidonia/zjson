@@ -1,9 +1,9 @@
 /-
-Exact remaining float-realization manifest summary and the unrealizability of
-the refined float wall at Lean's primitive operations.
+Empty float-realization manifest summary and the unrealizability of the
+refined float wall at Lean's primitive operations.
 
-`floatResidualManifest_exact` records the exact row counts of the remaining
-wall manifests and the discharged X3 compiler boundary at `leanFloatOps`.
+`floatResidualManifest_exact` records that all five float-realization manifests
+are empty and that the X3 compiler boundary holds at `leanFloatOps`.
 `not_zigFloatRealizationWall_leanFloatOps` transports the wall's
 `ShortFormPolicy` along `shortForm_eq` to `zigShortFormBytes leanFloatOps` and
 contradicts the refuted D1 short-form policy, so no `ZigFloatRealizationWall`
@@ -22,11 +22,11 @@ namespace Zjson.Theory.ZigSubset.Encoder
 open Zjson.Python.Dumps
 
 theorem floatResidualManifest_exact :
-    Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 1 ∧
-    Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 3 ∧
-    Zjson.Theory.ZigSubset.Encoder.floatRealizationResidualGaps.length = 3 ∧
-    Zjson.Theory.ZigSubset.Encoder.floatLoweringBlockers.length = 3 ∧
-    Zjson.Theory.ZigSubset.Encoder.floatModelResiduals.length = 2 ∧
+    Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 0 ∧
+    Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 0 ∧
+    Zjson.Theory.ZigSubset.Encoder.floatRealizationResidualGaps.length = 0 ∧
+    Zjson.Theory.ZigSubset.Encoder.floatLoweringBlockers.length = 0 ∧
+    Zjson.Theory.ZigSubset.Encoder.floatModelResiduals.length = 0 ∧
     FloatX3CompilerBoundary leanFloatOps :=
   ⟨r8Walls_length, floatRealizationGaps_length,
     floatRealizationResidualGaps_shape.1,
@@ -66,39 +66,23 @@ theorem not_zigFloatRealizationWall_leanFloatOps :
 example : FloatX3CompilerBoundary leanFloatOps :=
   ⟨zigCompilerLoweringAssumption_mem, zigF64OperationLowering_lean⟩
 
-example : Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 1 :=
+example : Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 0 :=
   r8Walls_length
 
-example : Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 3 :=
+example : Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 0 :=
   floatRealizationGaps_length
 
 example :
-    Zjson.Theory.ZigSubset.Encoder.floatRealizationResidualGaps.length = 3 :=
+    Zjson.Theory.ZigSubset.Encoder.floatRealizationResidualGaps.length = 0 :=
   floatRealizationResidualGaps_shape.1
 
 example :
-    Zjson.Theory.ZigSubset.Encoder.floatLoweringBlockers.length = 3 :=
+    Zjson.Theory.ZigSubset.Encoder.floatLoweringBlockers.length = 0 :=
   floatLoweringBlockers_shape.1
 
 example :
-    Zjson.Theory.ZigSubset.Encoder.floatModelResiduals.length = 2 :=
+    Zjson.Theory.ZigSubset.Encoder.floatModelResiduals.length = 0 :=
   floatModelResiduals_shape.1
-
-example :
-    floatRealizationGaps.any (fun r => r.gap == "std-scientific-render") =
-      true := by decide
-
-example :
-    floatRealizationResidualGaps.any
-      (fun r => r.gap == "zig-ryu64-interval-roundtrip") = true := by decide
-
-example :
-    floatLoweringBlockers.any (fun r => r.gap == "f64-short-form") =
-      true := by decide
-
-example :
-    floatModelResiduals.any (fun r => r.gap == "lean-float-round-opaque") =
-      true := by decide
 
 #print axioms floatResidualManifest_exact
 #print axioms not_zigFloatRealizationWall_leanFloatOps

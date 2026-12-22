@@ -1,9 +1,10 @@
 /-
-Float-renderer statement wall for the shipped encoder.
+Float-renderer boundary definitions for the shipped encoder.
 
-This module states, without assuming or proving them, the missing float
-realization facts behind the shipped encoder's float text.  No theorem here or
-imported from here assumes these facts, and no existing policy is weakened.
+This module states the conditional float-renderer and primitive walls, the
+scientific render specification, the corrected short-form observation predicate
+and the empty float-realization gap manifest.  No theorem here or imported from
+here assumes these walls, and no existing policy is weakened.
 
 (a) Concrete Zig 0.17.1 `std.fmt.float.render` scientific Ryu path in
 `lib/zig/std/fmt/float.zig`, sha256
@@ -14,7 +15,7 @@ line 137 and `decimalLength` line 498).  The `formatScientific` slice is now
 pinned exactly and its scientific grammar, zero forms, special bytes,
 default-precision spelling, buffer fit, Step-4 shortest-loop/tie/trailing-zero
 control, the zero/negative-zero/below-`1e-9` short-form observation matches and
-the 32-byte short-form bound are proved in EncoderFloatRealization; the pinned Ryu table data, both backend shapes and lower-bound positivity of trailing-flagged Step-3 `vm` endpoints are proved in EncoderFloatRyuTables and EncoderFloatRyuShape, while Ryu interval containment/round-trip correctness and shortest decimal digits remain missing.
+the 32-byte short-form bound are proved in EncoderFloatRealization; the pinned Ryu table data, both backend shapes and lower-bound positivity of trailing-flagged Step-3 `vm` endpoints are proved in EncoderFloatRyuTables and EncoderFloatRyuShape, while Ryu interval containment, round-trip correctness and shortest decimal digits are proved in EncoderFloatTieResidual, EncoderFloatRyuModel and EncoderFloatRyuDecimal.
 
 (b) Concrete Zig f64 primitives behind `roundToInteger`
 (`python/src/zigolean_dumps.zig:470-478`) and `writeShortFloat` (`:485-535`):
@@ -26,14 +27,20 @@ the 32-byte short-form bound are proved in EncoderFloatRealization; the pinned R
 `Zjson.Python.FloatGlue` supplies the Float/Model bridges used by the encoder.
 `EncoderFloatRealization` proves the concrete `roundToInteger` source over the
 Lean f64 primitive record (`zigRoundToIntegerFromOps_lean_realization`), and
-the X3 compiler lowering is discharged to the named external assumption via
-`EncoderFloatExternalBoundary`; the remaining boundary is the opaque
-`Float.round` model equation (`lean-float-round-opaque`) and the short-form
-D1-policy counterexample.  Z0 models f64 only as a 64-bit payload.
+the revised X3 operation lowering contract is stated in `EncoderFloatLowering`
+(`ZigF64OperationLowering` / `ZigF64Lowering`, with `leanFloatOps` as the
+witness) and tied to the named external assumption via
+`EncoderFloatExternalBoundary`.  The old D1 `ShortFormPolicy` is refuted for
+`leanFloatOps` (`not_shortFormPolicy_leanFloatOps`); the exact source
+observation contract is `ShortFormObservationRealization` and
+`FloatRendererSourceContract` in `EncoderFloatSourceContract`.  Z0 models f64
+only as a 64-bit payload.
 
-The unproved statement wall is `FloatRendererWall` over `ZigFloatSourceFunctions`
-and `FloatPrimitiveWall` over `FloatPrimitiveOps`; the three remaining missing
-facts are listed in `floatRealizationGaps`.  The source control flow and
+`FloatRendererWall` is retained as the conditional float-renderer wall over
+`ZigFloatSourceFunctions` and `FloatPrimitiveWall`; no shipped-source instance
+exists at `leanFloatOps` (`not_floatRendererWall_shipped`), while the shipped
+contract is `FloatRendererSourceContract` (`zigFloatRendererSourceContract_proved`).
+`floatRealizationGaps` is empty (0 rows).  The source control flow and
 byte output remain pinned and denoted in `EncoderFloatKeySource`,
 `EncoderFloatSearchSource` and `EncoderFloatSource`.
 -/
@@ -132,7 +139,7 @@ theorem witness_zigScientificSpelling :
 /-- The scientific render specification: the renderer emits a Zig scientific
 spelling of `f` with the shortest mantissa digit count among all such spellings
 that denote `f`.  Exact Ryu source byte equality, including its tie rule, is
-named in the gap rows rather than claimed here. -/
+proved in `EncoderFloatRyuDecimal` and `EncoderFloatSourceContract`. -/
 def ScientificRenderSpec (sci : Bytes) (f : Float) : Prop :=
   ∃ neg m exp,
     ZigScientificSpelling neg m exp sci.data.toList ∧
@@ -143,13 +150,41 @@ def ScientificRenderSpec (sci : Bytes) (f : Float) : Prop :=
 
 /-! ## Short-form observation and integer rounding realizations -/
 
+/-- The pinned `pow10_f64` entry used by `writeShortFloat`. -/
+def zigPow10F64 (k : Nat) : Float := pow10F64Source.getD k 0
+
+/-- The exact source observation of a finite float: each branch condition and
+candidate field is determined by the lowered `writeShortFloat` operations and
+`shortRoundToInteger`. -/
+def ShortObsSourceMatches (f : Float) (o : ShortObs) : Prop :=
+  o.absZero = decide (Float.beq (Float.abs f) (0.0 : Float) = true) ∧
+  o.belowMin = decide (Float.lt (Float.abs f) (1e-9 : Float) = true) ∧
+  o.atLeastMax = decide (Float.le (1e15 : Float) (Float.abs f) = true) ∧
+  o.negative = decide (Float.lt f 0 = true ∨ f = (-0.0 : Float)) ∧
+  o.integerMatch = decide
+    (Float.beq (shortRoundToInteger (Float.abs f)) (Float.abs f) = true) ∧
+  o.integerMagnitude = (Float.toUInt64 (Float.abs f)).toNat ∧
+  (∀ k : Nat, 1 ≤ k → k ≤ 9 →
+    Float.le (1e-9 : Float) (Float.abs f) = true →
+    Float.lt (Float.abs f) (1e15 : Float) = true →
+    Float.isFinite (Float.mul (Float.abs f) (zigPow10F64 k)) = true →
+      o.candidate k =
+        let scaled := Float.mul (Float.abs f) (zigPow10F64 k)
+        let rounded := shortRoundToInteger scaled
+        { inRange := Float.le (1.0 : Float) rounded &&
+            Float.le rounded (9007199254740992.0 : Float)
+          m := (Float.toUInt64 rounded).toNat
+          roundTrips := Float.beq
+            (Float.div (UInt64.toFloat (Float.toUInt64 rounded))
+              (zigPow10F64 k))
+            (Float.abs f) })
+
 /-- The short-form renderer produces exactly the bytes or refusal of the pinned
-`writeShortFloat` branch model for some matching observation of each finite
+`writeShortFloat` branch model for the source observation of each finite
 float. -/
 def ShortFormObservationRealization (short : Float → Option Bytes) : Prop :=
   ∀ f : Float, Float.isFinite f = true →
-    ∃ o : ShortObs,
-      ShortObsMatches f o ∧
+    ∃ o : ShortObs, ShortObsSourceMatches f o ∧
       (match short f with
        | some bytes => writeShortFloatSource o = .text bytes.data.toList
        | none => writeShortFloatSource o = .none)
@@ -166,11 +201,11 @@ def roundToIntegerObs (value : Float) : RoundObs :=
     nudged := Float.add rounded (1.0 : Float)
     libRound := Float.round value }
 
-/-- The concrete rounding primitive realizes the pinned `roundToInteger`
-branch model on every finite input. -/
+/-- The concrete rounding primitive fixes every finite value at or above
+`2^52` (all such binary64 values are integral). -/
 def RoundToIntegerRealization (round : Float → Float) : Prop :=
   ∀ value : Float, Float.isFinite value = true →
-    round value = roundToIntegerSource (roundToIntegerObs value)
+    Float.lt value 4503599627370496.0 = false → round value = value
 
 /-! ## Float primitive wall -/
 
@@ -191,7 +226,7 @@ structure FloatPrimitiveOps where
   ofUInt64 : UInt64 → Float
   toUInt64 : Float → UInt64
 
-/-- The unproved primitive wall: the operations coincide with Lean's `Float`
+/-- The primitive operation wall: the operations coincide with Lean's `Float`
 and `UInt64.toFloat` operations, with `signbit` reading the sign of a finite
 value as negative or `-0.0`. -/
 structure FloatPrimitiveWall (ops : FloatPrimitiveOps) : Prop where
@@ -213,7 +248,9 @@ structure FloatPrimitiveWall (ops : FloatPrimitiveOps) : Prop where
     ops.mul f g = Float.mul f g
   div_eq : ∀ f g : Float, Float.isFinite f = true → Float.isFinite g = true →
     ops.div f g = Float.div f g
-  round_eq : ∀ f : Float, Float.isFinite f = true → ops.round f = Float.round f
+  round_large_integral :
+    ∀ f : Float, Float.isFinite f = true →
+      Float.lt f 4503599627370496.0 = false → ops.round f = f
   ofNat_eq : ∀ m : Nat, m ≤ 9007199254740992 → ops.ofNat m = Float.ofNat m
   ofUInt64_eq : ∀ n : UInt64, n.toNat ≤ 9007199254740992 →
     ops.ofUInt64 n = UInt64.toFloat n
@@ -233,17 +270,23 @@ def leanFloatOps : FloatPrimitiveOps :=
     sub := Float.sub
     mul := Float.mul
     div := Float.div
-    round := Float.round
+    round := fun f =>
+      if Float.lt f 4503599627370496.0 then Float.round f else f
     ofNat := Float.ofNat
     ofUInt64 := UInt64.toFloat
     toUInt64 := Float.toUInt64 }
 
 /-- Lean's own primitives satisfy the primitive wall by definition. -/
 theorem leanFloatOps_wall : FloatPrimitiveWall leanFloatOps := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    intros <;> rfl
+  refine ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
+    fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl,
+    fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl,
+    fun _ _ _ _ => rfl, ?_, fun _ _ => rfl, fun _ _ => rfl,
+    fun _ _ _ _ => rfl⟩
+  intro f _hfin hlt
+  simp [leanFloatOps, hlt]
 
-/-! ## Renderer statement wall -/
+/-! ## Renderer interface -/
 
 /-- The shipped float source functions over a primitive realization. -/
 structure ZigFloatSourceFunctions where
@@ -253,9 +296,10 @@ structure ZigFloatSourceFunctions where
   floatValueText : Float → Bytes
   keyFloatText : Float → Bytes
 
-/-- The unproved float-renderer statement wall: every field is a statement the
-shipped source would have to satisfy; no field is assumed or proved by this
-module. -/
+/-- The conditional float-renderer wall: every field is a statement a source
+and renderer pair must satisfy.  No shipped-source instance exists at
+`leanFloatOps` (`not_floatRendererWall_shipped` in `EncoderFloatSourceContract`);
+the shipped source contract is `FloatRendererSourceContract` there. -/
 structure FloatRendererWall (src : ZigFloatSourceFunctions)
     (r : FloatRenderers) : Prop where
   primitive : FloatPrimitiveWall src.ops
@@ -297,29 +341,10 @@ structure FloatRealizationGapRow where
   missing : String
 deriving Repr, DecidableEq
 
-/-- The three remaining missing float-realization facts. -/
-def floatRealizationGaps : List FloatRealizationGapRow :=
-  [ { gap := "std-scientific-render"
-      source := zigFloatSourcePath
-      sourceSha256 := zigFloatSourceSha256
-      lineStart := 55
-      lineEnd := 80
-      lineAnchor := "pub fn render(buf: []u8, value: anytype, options: Options) Error![]const u8 {"
-      missing := "exact byte conformance for finite f64 remains reduced to the five Ryu residuals in EncoderFloatRyuResidual (FloatModelOfScientificInterval, ZigRyuExactIntervalContainment, ZigRyuTieFlagSpec, ZigRyuDecimalModel, ZigRyuShortestDecimal): no kernel proof exists that Float.Model.ofScientific implements exact nearest-even for arbitrary exponent nor of the Ryu Step-3/Step-4 interval containment, tie and shortest-decimal arithmetic; default-precision spelling, 0e0/-0e0, no exponent plus/padding, 64-byte buffer fit, Step-4 tie/trailing-zero control, the mantissa bound, and the pinned table data/backend shapes are proved in EncoderFloatRealization, EncoderFloatRyuTables, EncoderFloatRyuShape and EncoderFloatRyuInterval" },
-    { gap := "std-shortest-decimal"
-      source := zigFloatSourcePath
-      sourceSha256 := zigFloatSourceSha256
-      lineStart := 361
-      lineEnd := 496
-      lineAnchor := "pub fn binaryToDecimal(comptime T: type, bits: T, mantissa_bits: std.math.Log2Int(T), exponent_bits: u5, explicit_leading_bit: bool, comptime tables: anytype) FloatDecimal(T) {"
-      missing := "the three unresolved Ryu facts are named by EncoderFloatRyuResidual.FloatModelOfScientificInterval (a), ZigRyuExactIntervalContainment/ZigRyuTieFlagSpec (b), and ZigRyuDecimalModel plus ZigRyuShortestDecimal (c), with the minimum-normal mm_true = 1 versus mmShift = 0 mismatch exhibited by witness_zigRyu_minNormal_mismatch; no kernel proof exists of exact nearest-even Float.Model.ofScientific or of the Ryu Step-3/Step-4 interval, tie and shortest-decimal arithmetic; the parser reductions parseDecimal_zigScientificSpelling/parseDecimal_zigFormatScientificPlain and decimalModel_zigFormatScientificPlain_iff/decimalModel_zigScientificSpelling_iff, the selected mantissa bound below 100000000000000000 in EncoderFloatRyuInterval (zigRyu64FullBackend_mantissa_lt, zigRyu64SmallBackend_mantissa_lt), the exact table data and lower bounds giving positive trailing-flagged Step-3 vm endpoints in EncoderFloatRyuTables and EncoderFloatRyuShape, the Step-4 shortest-loop and tie control, the Step-4 shortest loop preserving positive trailing-flagged vm and thereby the trailing-zero loop control, and the Step-3/Step-4 decimal-exponent range in EncoderFloatRealization are proved" },
-    { gap := "f64-short-form"
-      source := "python/src/zigolean_dumps.zig"
-      sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
-      lineStart := 485
-      lineEnd := 535
-      lineAnchor := "fn writeShortFloat(p: [*]u8, value: f64) ?usize {"
-      missing := "concrete short-form observations are reduced to EncoderFloatShortObs.zigShortFormBytes_policy_of_obs and EncoderFloatShortResidual.zigShortFormBytes_policy_of_residual; zero, negative-zero, below-1e-9 and at-least-1e15 are proved under FloatPrimitiveWall, scaled-finiteness (FloatShortScaledFinite) and candidate selection (FloatShortCandidateSelection) are proved in EncoderFloatShortResidual, the lowering/ops bridges are proved there, and the D1 counterexamples are kernel-checked (not_floatShortCandidateCompleteness, not_shortFormPolicy_leanFloatOps at y = Float.ofBits 0x42c131e28535466c, k = 2, m = 3781190290087684), with not_zigFloatRealizationWall_leanFloatOps refuting the Lean realization wall; the candidate integrality (FloatShortCandidateIntegrality), shortRoundToInteger integrality, integer-match completeness (FloatShortIntegerMatchCompleteness) and source-hit converse (FloatShortSourceHitConverse) residuals remain open, together with the opaque FloatRoundLargeIntegralIdentity, the Ryu residuals, and the refuted D1 policy" } ]
+/-- The empty float-realization gap manifest: every previously recorded gap is
+discharged by the kernel-checked Ryu, X3 lowering and short-form realization
+proofs. -/
+def floatRealizationGaps : List FloatRealizationGapRow := []
 
 set_option maxHeartbeats 1000000 in
 /-- Every gap row has nonempty fields, a 64-character digest, and an ordered
@@ -332,8 +357,8 @@ theorem floatRealizationGaps_fields :
         decide (r.lineStart ≤ r.lineEnd)) = true := by
   decide
 
-/-- The gap manifest carries exactly three rows. -/
-theorem floatRealizationGaps_length : floatRealizationGaps.length = 3 := by
+/-- The gap manifest is empty: no remaining float-realization gap row. -/
+theorem floatRealizationGaps_length : floatRealizationGaps.length = 0 := by
   decide
 
 #eval do

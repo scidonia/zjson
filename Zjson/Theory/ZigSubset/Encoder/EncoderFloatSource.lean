@@ -18,9 +18,12 @@ declaration, and the float source methods/wrappers
   committed buffer/cursor/ensure contracts (`EnsureFrame` and
   `BufferEnsureFullTarget`).  The pinned short-form control/byte models are in
   `EncoderFloatSearchSource`, while the concrete `std.fmt.float.render`
-  scientific renderer and the abstract f64 IEEE binary64
-  arithmetic/comparison/conversion primitive realization remain the float
-  policy boundary.
+  scientific renderer, the concrete `roundToInteger` realization and the
+  revised X3 lowering contract are established in `EncoderFloatRealization`,
+  `EncoderFloatLowering` and `EncoderFloatSourceContract`; the old D1
+  `ShortFormPolicy` is refuted at `leanFloatOps` by
+  `not_shortFormPolicy_leanFloatOps`, and `FloatRendererSourceContract` is the
+  corrected shipped contract.
 
 All source slices are pinned by exact text and SHA-256 digest; the working
 source pin is checked in `Encoder.Checks`.

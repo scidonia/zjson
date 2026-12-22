@@ -13,19 +13,34 @@ and `f64-short-form` targets:
   versions of the zero and below-min clauses remain in `EncoderFloatRealization`);
 * the nonnegative finite comparison facts used to separate the short-form
   observation branches;
-* the exact reduction of `f64-short-form`: if every finite float's concrete
-  primitive observation satisfies `ShortObsMatches`, then
-  `ShortFormPolicy (zigShortFormBytes ops)` holds.  The byte strings, the
-  branch order, and the search control are therefore closed; only the
-  remaining observation disjuncts (the integer, `k = 1..9` candidate-search
-  hit, and no-form branches requiring internal `Float.Model` arithmetic
-  lemmas, together with `FloatRoundLargeIntegralIdentity` for scaled
-  candidates) stay open.  For every finite float, the zero/negative-zero,
-  below-min and at-least-max clauses in the policy reduction are supplied by
-  the finite-wall results below.
+* the exact reduction of the D1 `f64-short-form` policy:
+  `zigShortFormBytes_policy_of_obs` shows that if every finite float's
+  concrete primitive observation satisfies `ShortObsMatches`, then
+  `ShortFormPolicy (zigShortFormBytes ops)` holds; the zero/negative-zero,
+  below-min, at-least-max, range and integer observation facts are proved
+  here (`zigShortObsFromOps_zero_matches_of_wall`,
+  `zigShortObsFromOps_belowMin_matches_of_wall`,
+  `zigShortObsFromOps_atLeastMax_matches`, `zigShortObsFromOps_range_fields`
+  and `zigShortObsFromOps_integer_matches_of_wall`).  The D1
+  `ShortFormPolicy` itself is refuted at `leanFloatOps` by
+  `not_shortFormPolicy_leanFloatOps`.  The corrected shipped observation
+  contract is `ShortFormObservationRealization`, proved for
+  `zigShortFormBytes ops` under the X3 boundary in `EncoderFloatShortModel`
+  (`zigShortFormBytes_shortFormObservationRealization`); the associated
+  short-form obligations `FloatShortScaledFinite`,
+  `FloatShortCandidateSelection`, `FloatShortIntegerMatchCompleteness`,
+  `FloatShortSourceHitConverse` and `FloatShortCandidateIntegrality` are all
+  proved (`floatShortScaledFinite_proved`,
+  `floatShortCandidateSelection_proved`,
+  `floatShortIntegerMatchCompleteness_proved`,
+  `floatShortSourceHitConverse_proved` and
+  `floatShortCandidateIntegrality_proved`).  The corrected shipped source
+  contract is `FloatRendererSourceContract` in `EncoderFloatSourceContract`,
+  whose X3 lowering uses the `round_large_integral` field instead of the old
+  library round identity.
 
-The module does not edit any shared wall manifest or count.  The residual
-blockers are classified in `EncoderFloatLowering.floatLoweringBlockers`.
+The module does not edit any shared wall manifest or count.
+`EncoderFloatLowering.floatLoweringBlockers` is empty (0 rows).
 -/
 import Init.Data.Order.Ord
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatLowering
@@ -513,7 +528,7 @@ theorem zigShortObsFromOps_integer_matches_of_wall
   exact ⟨m, hfin, hle9, hlt15, hsel, hr.1, hr.2.1, hr.2.2.1,
     hi.1, hi.2, hr.2.2.2⟩
 
-/-- Under the exact missing `Float.round` identity, a finite scaled candidate
+/-- Under the named `FloatRoundLargeIntegralIdentity`, a finite scaled candidate
 rounds identically in the concrete primitive model and in the D1
 `shortCandidateRounded` source for every search index `k ≤ 9`. -/
 theorem zigCandidateRounded_eq_shortCandidateRounded

@@ -28,9 +28,11 @@ table `base`/`offset`/`delta`/`shift`/offset-correction arithmetic, and
 `mulShift` is the pinned `mulShift64` model.  `zigMulShift64_pairValue`
 identifies `mulShift64` with the floor of `m * (lo + hi * 2^64) / 2^j`
 modulo `2^64`, the interval scaling used by the pinned backend.  The table
-value bounds and all-entries shape checks are kernel-checked; the full Ryu
-interval-containment/roundtrip/shortest correctness remains the residual
-wall in `EncoderFloatRealization`.
+value bounds and all-entries shape checks are kernel-checked; full Ryu
+interval-containment, round-trip and shortest-decimal correctness are proved
+for both concrete shipped backends in `EncoderFloatRyuDecimal`
+(`zigRyuExactIntervalContainment_proved`, `zigRyuDecimalModel_proved`,
+`zigRyuShortestDecimal_proved`).
 -/
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatSource
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuSource

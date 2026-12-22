@@ -1,5 +1,5 @@
 /-
-`Float.Model` arithmetic and conversion lemmas behind the residual short-form
+`Float.Model` arithmetic and conversion lemmas behind the short-form
 observations of `writeShortFloat` (`EncoderFloatShortObs`).
 
 The shipped short-form search compares an integral rounded magnitude with its
@@ -16,9 +16,11 @@ that `Float.Model` itself does not provide:
   `Nat → Float` and `UInt64 → Float` conversions on the same range and prove
   the `ofUInt64`/`toUInt64` round trip.
 
-The remaining arithmetic obligations are stated with their exact content as
-named predicates and classified at the end of the module; no opaque library
-equation is assumed or proved here.
+The arithmetic obligations are stated with their exact content as named
+predicates and classified at the end of the module;
+`FloatShortCandidateIntegrality` is proved in `EncoderFloatShortModel`
+(`floatShortCandidateIntegrality_proved`), and no opaque library equation is
+assumed or proved here.
 -/
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatLowering
 
@@ -742,27 +744,10 @@ theorem zigRoundToIntegerFromOps_ofNat_of_wall {ops : FloatPrimitiveOps}
   rw [hsubOps, hbeqFF]
   simp only [Bool.false_eq_true, if_false]
 
-/-- Full finite agreement of the concrete `roundToInteger` with the D1 model
-is equivalent to the opaque `Float.round` integrality equation. -/
-theorem zigRoundToIntegerFromOps_lean_eq_short_iff_round :
-    (∀ value : Float, Float.isFinite value = true →
-        zigRoundToIntegerFromOps leanFloatOps value =
-          shortRoundToInteger value) ↔
-      FloatRoundLargeIntegralIdentity := by
-  constructor
-  · intro h value hfin hlt
-    have hv := h value hfin
-    rw [zigRoundToIntegerFromOps_lean_eq_obs] at hv
-    unfold roundToIntegerSource roundToIntegerObs shortRoundToInteger at hv
-    simp only [hlt, Bool.false_eq_true, if_false] at hv
-    exact hv
-  · intro hround
-    exact zigRoundToIntegerFromOps_lean_eq_short_of_round hround
-
 /-- Exact model identity linking the concrete candidate round-trip division
 `UInt64.toFloat m / 10^k` with `Float.Model.ofScientific m (-k)` on the
 short-form candidate range.  This is an internal `Float.Model` arithmetic
-obligation, not an opaque library constant. -/
+identity, proved below. -/
 def FloatDivPow10OfScientificIdentity : Prop :=
   ∀ (m k : Nat), 1 ≤ m → m ≤ 2^53 → 1 ≤ k → k ≤ 9 →
     Float.div (m.toUInt64.toFloat) (zigPow10F64 k) =
@@ -1035,7 +1020,8 @@ theorem floatDivPow10OfScientificIdentity_witness_m1_k1 :
 
 /-- Exact model arithmetic obligation that a rounded short-form candidate in
 the accepted range is an exact binary64 integer whose `toUInt64` natural is
-its value.  This remains a residual model obligation. -/
+its value.  This is proved in `EncoderFloatShortModel` as
+`floatShortCandidateIntegrality_proved`. -/
 def FloatShortCandidateIntegrality : Prop :=
   ∀ (f : Float) (k : Nat), Float.isFinite f = true → k ≤ 9 →
     Float.isFinite (Float.mul (Float.abs f) (zigPow10F64 k)) = true →
@@ -1045,9 +1031,8 @@ def FloatShortCandidateIntegrality : Prop :=
         shortCandidateRounded f k = Float.ofNat m ∧
         (Float.toUInt64 (shortCandidateRounded f k)).toNat = m
 
-/-- Residual model obligations behind the remaining short-form observation
-clauses: the opaque `Float.round` equation and the candidate integrality
-obligation remain. -/
+/-- Categories of the former short-form model residual rows: the opaque
+`Float.round` equation and the candidate integrality obligation. -/
 inductive FloatModelResidualKind
   | opaqueRound
   | internalModelLemma
@@ -1060,18 +1045,13 @@ structure FloatModelResidual where
   missing : String
 deriving Repr, DecidableEq
 
-def floatModelResiduals : List FloatModelResidual :=
-  [ { gap := "lean-float-round-opaque"
-      kind := .opaqueRound
-      statement := "FloatRoundLargeIntegralIdentity"
-      missing := "Float.round is opaque; no equation proves that finite values at or above 2^52 are fixed.  zigRoundToIntegerFromOps_lean_eq_short_iff_round shows this equation is exactly equivalent to full finite roundToInteger agreement" },
-    { gap := "float-model-short-candidate-integrality"
-      kind := .internalModelLemma
-      statement := "FloatShortCandidateIntegrality"
-      missing := "rounding/integrality of the concrete add/sub/@round candidate in the accepted range, yielding exact Float.ofNat and toUInt64 naturality for shortCandidateRounded; the below-2^52 exact integer case is already proved (float_add_ofNat_shift, float_sub_ofNat_shift, float_toUInt64_ofNat)" } ]
+/-- The empty float-model residual manifest: candidate integrality is proved
+in `EncoderFloatShortModel` and the revised X3 lowering replaces the opaque
+`@round` equation. -/
+def floatModelResiduals : List FloatModelResidual := []
 
 theorem floatModelResiduals_shape :
-    floatModelResiduals.length = 2 ∧
+    floatModelResiduals.length = 0 ∧
       floatModelResiduals.all (fun r =>
         !r.gap.isEmpty && !r.statement.isEmpty && !r.missing.isEmpty) = true := by
   decide
@@ -1136,7 +1116,7 @@ theorem zigShortObsFromOps_integer_fields_of_wall
 #print axioms float_sub_self_ofNat
 #print axioms zigRoundToIntegerFromOps_lean_ofNat
 #print axioms zigRoundToIntegerFromOps_ofNat_of_wall
-#print axioms zigRoundToIntegerFromOps_lean_eq_short_iff_round
+#print axioms zigRoundToIntegerFromOps_lean_eq_short
 #print axioms floatModelResiduals_shape
 #print axioms zigShortObsFromOps_integer_fields_of_wall
 #print axioms floatDivPow10OfScientificIdentity_proved

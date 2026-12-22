@@ -6,10 +6,11 @@ This module connects `EncoderFloatRyuApprox`'s kernel-checked table
 approximation bounds to `zigStep3Finite`, and proves the Step-4 endpoint
 width/selected-mantissa theorem for concrete decoded binary64 values.  The
 Step-3 endpoint bounds are one-unit floor approximations around the exact
-scaled endpoints, not yet the exact rational rounding-interval containment of
-the selected decimal; that containment nuance, the `DecimalModel` round-trip of
-the selected decimal, and the shortest-digit clause are not concluded here and
-stay named in the residual wall.
+scaled endpoints.  The exact rational rounding-interval containment of the
+selected decimal, its `DecimalModel` round-trip, and the shortest-digit clause
+are proved for both concrete shipped backends in `EncoderFloatRyuDecimal`
+(`zigRyuExactIntervalContainment_proved`, `zigRyuDecimalModel_proved`,
+`zigRyuShortestDecimal_proved`).
 -/
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuShape
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuApprox
@@ -1214,7 +1215,7 @@ private theorem zigBinaryToDecimalF64_mantissa_lt_mk
 
 /-- The pinned `Backend64_TablesFull` Ryu backend selects mantissas below
 `10^17` for every finite binary64 bit pattern. -/
-private theorem zigRyu64FullBackend_mantissa_lt :
+theorem zigRyu64FullBackend_mantissa_lt :
     ∀ bits : UInt64, Float.isFinite (Float.ofBits bits) = true →
       (zigBinaryToDecimalF64 zigRyu64FullBackend bits).mantissa <
         100000000000000000 :=
@@ -1224,7 +1225,7 @@ private theorem zigRyu64FullBackend_mantissa_lt :
 
 /-- The pinned `Backend64_TablesSmall` Ryu backend selects mantissas below
 `10^17` for every finite binary64 bit pattern. -/
-private theorem zigRyu64SmallBackend_mantissa_lt :
+theorem zigRyu64SmallBackend_mantissa_lt :
     ∀ bits : UInt64, Float.isFinite (Float.ofBits bits) = true →
       (zigBinaryToDecimalF64 zigRyu64SmallBackend bits).mantissa <
         100000000000000000 :=
@@ -1242,7 +1243,7 @@ private theorem int_add_sub_shift_self (a c : Int) :
 
 /-- `parseDecimal?` reads a restricted scientific spelling as the decimal
 `±m × 10^(exp - (digitCount m - 1))` denoted by the normalized spelling. -/
-private theorem parseDecimal_zigScientificSpelling {neg : Bool} {m : Nat} {exp : Int}
+theorem parseDecimal_zigScientificSpelling {neg : Bool} {m : Nat} {exp : Int}
     {sci : List UInt8} (h : ZigScientificSpelling neg m exp sci) :
     Zjson.Python.Dumps.parseDecimal?
         (LeanLLVM.JSON.ByteString.literal sci) =
@@ -1267,7 +1268,7 @@ private theorem parseDecimal_zigScientificSpelling {neg : Bool} {m : Nat} {exp :
 
 /-- `parseDecimal?` reads the default-precision finite scientific bytes of a
 decimal as exactly that decimal's sign, mantissa and exponent. -/
-private theorem parseDecimal_zigFormatScientificPlain (d : ZigFloatDecimal)
+theorem parseDecimal_zigFormatScientificPlain (d : ZigFloatDecimal)
     (hm : d.mantissa < 100000000000000000)
     (hexp : (d.exponent +
       (Zjson.Python.Dumps.digitCount d.mantissa : Int) - 1).natAbs <
@@ -1290,7 +1291,7 @@ private theorem parseDecimal_zigFormatScientificPlain (d : ZigFloatDecimal)
 
 /-- Byte-level `DecimalModel` of the default-precision scientific bytes is the
 exact `Float.Model.ofScientific` model equation for the parsed decimal. -/
-private theorem decimalModel_zigFormatScientificPlain_iff
+theorem decimalModel_zigFormatScientificPlain_iff
     (d : ZigFloatDecimal) (f : Float)
     (hm : d.mantissa < 100000000000000000)
     (hexp : (d.exponent +
@@ -1308,7 +1309,7 @@ private theorem decimalModel_zigFormatScientificPlain_iff
 
 /-- Byte-level `DecimalModel` of a restricted scientific spelling is the
 `Float.Model.ofScientific` equation for its normalized mantissa and exponent. -/
-private theorem decimalModel_zigScientificSpelling_iff
+theorem decimalModel_zigScientificSpelling_iff
     {neg : Bool} {m : Nat} {exp : Int} {sci : List UInt8}
     (hsci : ZigScientificSpelling neg m exp sci) (f : Float) :
     Zjson.Python.Dumps.DecimalModel (LeanLLVM.JSON.ByteString.literal sci) f ↔

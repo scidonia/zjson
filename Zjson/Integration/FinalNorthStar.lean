@@ -13,8 +13,8 @@ The terminal statement is stated over the shipped-implementation carriers
 conditional on exactly these four named packages:
 
 * `RemainingWallPredicate` — the exact remaining wall family counts (parser
-  source 8, Z0 source 3, builder/input 0, encoder source 1, raw-payload/C3 0,
-  float gaps 3); the derived `WallPredicateInterface` adds the 24-wall-line
+  source 8, Z0 source 3, builder/input 0, encoder source 0, raw-payload/C3 0,
+  float gaps 0); the derived `WallPredicateInterface` adds the 20-wall-line
   package, the closed builder/input named row (`closedBuilderTinyMaterializeWalls`
   records `zigolean_tiny_materialize`, closed by
   `BuilderSourceWalls/TinyRunClosure.lean`), the empty raw/C3 residual list and
@@ -59,7 +59,7 @@ per the reduction; it is not an unconditional proof of the shipped source.
 ## What remains open at this base
 
 `FinalNorthStarBlockers` records the kernel-checked blocker subset: the six
-wall-family counts, the 24 `wallLines` coordinates (positive line anchors), the
+wall-family counts, the 20 `wallLines` coordinates (positive line anchors), the
 unproved memory-bridge obligation register and the concrete M2/M3/M4
 statuses, the five external assumptions and the five-entry CPython boundary
 with four open entries plus the refuted `X4-hash` entry, and the open C6
@@ -662,9 +662,9 @@ structure FinalNorthStarBlockers : Prop where
   wall_counts_exact :
     wallCounts =
       ({ parserSource := 8, z0Source := 3, builderInput := 0,
-         encoderSource := 1, rawPayload := 0, floatGaps := 3 } :
+         encoderSource := 0, rawPayload := 0, floatGaps := 0 } :
         WallCounts)
-  wall_lines_length : wallLines.length = 24
+  wall_lines_length : wallLines.length = 20
   wall_lines_coordinates :
     wallLines.all (fun w => 0 < w.line) = true
   parser_source_rows :
@@ -674,11 +674,11 @@ structure FinalNorthStarBlockers : Prop where
   builder_input_rows :
     Zjson.MemoryBridge.builderInputWalls.length = 0
   encoder_source_rows :
-    Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 1
+    Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 0
   raw_c3_empty :
     Zjson.MemoryBridge.rawPayloadResidualWalls = []
   float_gap_rows :
-    Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 3
+    Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 0
   builder_wall_closed :
     Zjson.MemoryBridge.builderInputWalls = [] ∧
     Zjson.MemoryBridge.builderInputWallZ0Features = [] ∧
@@ -768,10 +768,6 @@ def finalBlockerRows : List FinalBlockerRow :=
       "parserSourceWalls at Zjson/ParserProof/FusedRefinement/SourceParser.lean:424; parserSourceWalls_count at :434"⟩,
     ⟨"z0-source-walls", "3 rows remaining",
       "wallRows at Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:56; wallRows_length at :95"⟩,
-    ⟨"encoder-source-walls", "1 row remaining (float-format statement wall)",
-      "r8Walls at Zjson/Theory/ZigSubset/Encoder/RefinementWalls.lean:118; r8Walls_length at :134"⟩,
-    ⟨"float-realization-gaps", "3 rows remaining",
-      "floatRealizationGaps at Zjson/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean:301; floatRealizationGaps_length at :336"⟩,
     ⟨"raw-payload-c3-walls", "0 rows remaining",
       "rawPayloadResidualWalls = [] at Zjson/MemoryBridge/RawPayloadBridge.lean; the C3 clause residual is closed"⟩,
     ⟨"memory-bridge-register", "open",
@@ -787,7 +783,7 @@ def finalBlockerRows : List FinalBlockerRow :=
     ⟨"release-z8-closure-z7", "blocked",
       "Release verification waits on Z2-Z7 closure and exact wheel/Lean/audit/pin evidence; release-record.sh and release-record-contract.sh now pass, while other legacy release checks still reference removed Zigolean/, source-verification/ and perf/ trees; remote check-lean/wheel/smoke checks are observations, not a release claim"⟩ ]
 
-theorem finalBlockerRows_length : finalBlockerRows.length = 11 := by decide
+theorem finalBlockerRows_length : finalBlockerRows.length = 9 := by decide
 
 theorem finalBlockerRows_ids_distinct :
     (finalBlockerRows.map (fun r => r.id)).Nodup := by decide
