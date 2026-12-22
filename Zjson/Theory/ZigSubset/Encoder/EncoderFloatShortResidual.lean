@@ -1,5 +1,5 @@
 /-
-Named short-form residual predicates and reductions for the shipped
+Named short-form predicates and reductions for the shipped
 `writeShortFloat` search (`python/src/zigolean_dumps.zig:485-535`).
 
 `floatShortScaledFinite_proved` and `floatShortCandidateSelection_proved` are
@@ -11,11 +11,17 @@ The conditional reduction `zigShortObsFromOps_matches_of_residual` /
 `zigShortFormBytes_policy_of_residual` is conditioned on the now-refuted
 `FloatShortCandidateCompleteness` (along with `FloatRoundLargeIntegralIdentity`
 and the ops bridges), not on `FloatShortCandidateIntegrality` or
-`shortRoundToInteger` integrality. The true remaining unproved residuals are
-`FloatShortIntegerMatchCompleteness` and `FloatShortSourceHitConverse` (plus
-`FloatRoundLargeIntegralIdentity` where applicable). `FloatShortCandidateIntegrality`
-is stated in `EncoderFloatModelLemmas` with no consumer here, while
-shortRoundToInteger integrality remains an unstated removed residual.
+`shortRoundToInteger` integrality. `FloatShortIntegerMatchCompleteness` and
+`FloatShortSourceHitConverse` are proved in `EncoderFloatShortModel` as
+`floatShortIntegerMatchCompleteness_proved` and
+`floatShortSourceHitConverse_proved`; `FloatShortCandidateIntegrality` (stated
+in `EncoderFloatModelLemmas`) is proved there as
+`floatShortCandidateIntegrality_proved`, and the former `shortRoundToInteger`
+integrality obligation is covered by `shortRoundToInteger_below_eq_ofNat` and
+`floatShortCandidateIntegrality_proved`. The old D1 short-form policy is
+refuted at `leanFloatOps` by `not_shortFormPolicy_leanFloatOps`, while
+`FloatRendererSourceContract` in `EncoderFloatSourceContract` is the corrected
+shipped contract.
 -/
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatShortObs
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatModelLemmas
@@ -729,7 +735,7 @@ theorem zigShortObsFromOps_integer_matches_of_wall_range {ops : FloatPrimitiveOp
   exact zigShortObsFromOps_integer_matches_of_wall hw hfin hle9 hlt15 hsel
     (shortIntegerSelected_lt_two_pow52 hfin hlt15 hsel)
 
-/-- Short-form observation match reduction to the named residual predicates. -/
+/-- Short-form observation match reduction to the named short-form predicates. -/
 theorem zigShortObsFromOps_matches_of_residual {ops : FloatPrimitiveOps} (hw : FloatPrimitiveWall ops) (hscaled : FloatShortScaledFinite) (hsel : FloatShortCandidateSelection) (hcomplete : FloatShortCandidateCompleteness) (hhitconverse : FloatShortSourceHitConverse) (hint : FloatShortIntegerMatchCompleteness) (hround : FloatRoundLargeIntegralIdentity) (hbint : FloatShortOpsIntegerMatchBridge ops) (hbcand : FloatShortOpsCandidateBridge ops) : ∀ f : Float, Float.isFinite f = true → ShortObsMatches f (zigShortObsFromOps ops f) := by
   intro f hfin
   by_cases hf0 : f = 0
@@ -852,7 +858,7 @@ theorem zigShortObsFromOps_matches_of_residual {ops : FloatPrimitiveOps} (hw : F
     refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ?_)))))
     exact ⟨hfin, hle9, hlt15, hnof, hnosr, hoz, hbm, ham, himFalse, hnoHit⟩
 
-/-- Short-form policy reduction to the named residual predicates. -/
+/-- Short-form policy reduction to the named short-form predicates. -/
 theorem zigShortFormBytes_policy_of_residual {ops : FloatPrimitiveOps} (hw : FloatPrimitiveWall ops) (hscaled : FloatShortScaledFinite) (hsel : FloatShortCandidateSelection) (hcomplete : FloatShortCandidateCompleteness) (hhitconverse : FloatShortSourceHitConverse) (hint : FloatShortIntegerMatchCompleteness) (hround : FloatRoundLargeIntegralIdentity) (hbint : FloatShortOpsIntegerMatchBridge ops) (hbcand : FloatShortOpsCandidateBridge ops) : ShortFormPolicy (zigShortFormBytes ops) := by
   apply zigShortFormBytes_policy_of_obs
   intro f hfin
@@ -1027,7 +1033,7 @@ theorem witness_floatShortOpsCandidateBridge : Float.isFinite (1.5 : Float) = tr
 #print axioms witness_floatShortOpsIntegerMatchBridge
 #print axioms witness_floatShortOpsCandidateBridge
 
-/-! ## Short-form residual theorems -/
+/-! ## Short-form closure theorems -/
 
 open Float.Model Float.Model.UnpackedFloat
 open LeanLLVM.JSON

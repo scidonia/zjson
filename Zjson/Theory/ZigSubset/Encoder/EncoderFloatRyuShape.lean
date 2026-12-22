@@ -5,9 +5,11 @@ This module instantiates `ZigRyu64BackendShape` for the exact
 `Backend64_TablesFull` and `Backend64_TablesSmall` table computations of
 `EncoderFloatRyuTables`, proving the structural constants, the `mulShift64`
 `u64` range, and the Step-3 trailing-flagged lower-endpoint positivity from
-the kernel-checked table value bounds.  The remaining Ryu interval
-containment, decimal round trip and shortest-digit correctness stay in the
-named residual wall in `EncoderFloatRealization`.
+the kernel-checked table value bounds.  Ryu interval containment, decimal
+round trip and shortest-digit correctness are proved for both concrete
+shipped backends in `EncoderFloatRyuDecimal`
+(`zigRyuExactIntervalContainment_proved`, `zigRyuDecimalModel_proved`,
+`zigRyuShortestDecimal_proved`).
 -/
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRealization
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuTables

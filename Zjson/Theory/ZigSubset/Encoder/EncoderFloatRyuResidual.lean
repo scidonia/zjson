@@ -1,12 +1,20 @@
 /-
-Exact-rational residual predicates for the binary64 scientific-rendering
-obligations (`std-scientific-render`, `std-shortest-decimal`).
+Exact-rational predicates for the binary64 scientific-rendering obligations
+(`std-scientific-render`, `std-shortest-decimal`).
 
 The predicates name the arbitrary-exponent `Float.Model.ofScientific`
 nearest-even interval semantics, the exact Step-3/Step-4 rounding-interval
 containment and tie/flag semantics, the decimal round trip, and shortest-digit
 minimality, together with the exact-rational helpers and the minimum-normal
-`mmShift` mismatch witness.
+`mmShift` mismatch witness.  `FloatModelOfScientificInterval` is proved in
+`EncoderFloatRyuModel` (`floatModelOfScientificInterval_proved`);
+`ZigRyuTieFlagSpec` is refuted at `0x42dff12c6e4e4aa8` in
+`EncoderFloatTieResidual` and replaced by the proved
+`ZigRyuTieFlagSpecCorrected` (`zigRyuTieFlagSpecCorrected_proved`);
+`ZigRyuExactIntervalContainment`, `ZigRyuDecimalModel` and
+`ZigRyuShortestDecimal` are proved for both concrete shipped backends in
+`EncoderFloatRyuDecimal` (`zigRyuExactIntervalContainment_proved`,
+`zigRyuDecimalModel_proved`, `zigRyuShortestDecimal_proved`).
 -/
 import Zjson.Python.Dumps
 import Zjson.Python.FloatGlue
@@ -89,7 +97,7 @@ def NearestEvenBinary64 (r : ExactRat) (u : Float.Model.UnpackedFloat) : Prop :=
         (exactRatDist r (exactUnpackedValue u)) →
       u = v ∨ (unpackedEven u ∧ ¬ unpackedEven v))
 
-/-- Residual (a): arbitrary-exponent `Float.Model.ofScientific` is exact
+/-- Named obligation (a): arbitrary-exponent `Float.Model.ofScientific` is exact
 nearest-even binary64 rounding inside the finite range. -/
 def FloatModelOfScientificInterval : Prop :=
   ∀ (m : Nat) (e : Int), 0 < m →
@@ -119,7 +127,7 @@ def ExactBinary64IntervalContains (d : ZigDecodedF64) (m : Nat) (e : Int) : Prop
     (exactRatEq lo v ∧ d.acceptBounds = true) ∨
     (exactRatEq hi v ∧ d.acceptBounds = true)
 
-/-- Residual (b): the Step-3/Step-4 selected decimal lies in the exact
+/-- Named obligation (b): the Step-3/Step-4 selected decimal lies in the exact
 rounding interval of the finite nonzero binary64 input, including the
 minimum-normal mm_true = 1 versus source mmShift = 0 mismatch. -/
 def ZigRyuExactIntervalContainment (t : ZigRyu64Backend) : Prop :=
@@ -132,8 +140,10 @@ def ZigRyuExactIntervalContainment (t : ZigRyu64Backend) : Prop :=
     let e := iv.e10 + (fin.removed : Int)
     1 ≤ m ∧ ExactBinary64IntervalContains d m e
 
-/-- Residual (b) tie/flag clause: exact Step-4 flag and last-removed-digit
-semantics. -/
+/-- Named obligation (b) tie/flag clause: exact Step-4 flag and last-removed-digit
+semantics.  This clause is refuted at `0x42dff12c6e4e4aa8` in
+`EncoderFloatTieResidual` (`zigRyuTieFlagSpec_refuted`) and replaced by
+`ZigRyuTieFlagSpecCorrected` there (`zigRyuTieFlagSpecCorrected_proved`). -/
 def ZigRyuTieFlagSpec (t : ZigRyu64Backend) : Prop :=
   ∀ bits : UInt64, Float.isFinite (Float.ofBits bits) = true →
     (zigIeeeExponent bits ≠ 0 ∨ zigIeeeMantissa bits ≠ 0) →
@@ -149,14 +159,14 @@ def ZigRyuTieFlagSpec (t : ZigRyu64Backend) : Prop :=
       (fin.vmIsTrailingZeros = true →
         iv.vm = fin.vm * 10 ^ fin.removed)
 
-/-- Residual (c) decimal round trip. -/
+/-- Named obligation (c) decimal round trip. -/
 def ZigRyuDecimalModel (t : ZigRyu64Backend) : Prop :=
   ∀ bits : UInt64, Float.isFinite (Float.ofBits bits) = true →
     DecimalModel
       (literal (zigFormatScientificPlain (zigBinaryToDecimalF64 t bits)))
       (Float.ofBits bits)
 
-/-- Residual (c) all-exponent shortest-digit minimality. -/
+/-- Named obligation (c) all-exponent shortest-digit minimality. -/
 def ZigRyuShortestDecimal (t : ZigRyu64Backend) : Prop :=
   ∀ bits : UInt64, Float.isFinite (Float.ofBits bits) = true →
     ∀ (neg : Bool) (m : Nat) (exp : Int) (sci : List UInt8),

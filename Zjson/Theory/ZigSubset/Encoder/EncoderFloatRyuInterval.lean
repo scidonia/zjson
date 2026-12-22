@@ -6,10 +6,11 @@ This module connects `EncoderFloatRyuApprox`'s kernel-checked table
 approximation bounds to `zigStep3Finite`, and proves the Step-4 endpoint
 width/selected-mantissa theorem for concrete decoded binary64 values.  The
 Step-3 endpoint bounds are one-unit floor approximations around the exact
-scaled endpoints, not yet the exact rational rounding-interval containment of
-the selected decimal; that containment nuance, the `DecimalModel` round-trip of
-the selected decimal, and the shortest-digit clause are not concluded here and
-stay named in the residual wall.
+scaled endpoints.  The exact rational rounding-interval containment of the
+selected decimal, its `DecimalModel` round-trip, and the shortest-digit clause
+are proved for both concrete shipped backends in `EncoderFloatRyuDecimal`
+(`zigRyuExactIntervalContainment_proved`, `zigRyuDecimalModel_proved`,
+`zigRyuShortestDecimal_proved`).
 -/
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuShape
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRyuApprox

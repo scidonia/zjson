@@ -8,10 +8,12 @@ first lowercase `e` split, signed decimal exponent parse, dot-skipped mantissa
 digits, the positional branch for `-5 ≤ exp < 16` with its integer `.0` and
 leading-zero forms, and the scientific branch with explicit exponent sign and
 unpadded magnitude.  The concrete `std.fmt.float.render` scientific renderer
-remains the supplied-renderer float boundary; this module proves the source's
-pure reformatting equals D1's `KeyTextPolicy` text for every accepted
-scientific spelling.  `Encoder.Checks` verifies the source pin anchor and digest
-shape.
+and the corrected shipped source contract are established in
+`EncoderFloatRealization` and `EncoderFloatSourceContract`
+(`FloatRendererSourceContract`, `zigFloatRendererSourceContract_proved`); this
+module proves the source's pure reformatting equals D1's `KeyTextPolicy` text
+for every accepted scientific spelling.  `Encoder.Checks` verifies the source
+pin anchor and digest shape.
 -/
 import Zjson.Python.Dumps
 import Zjson.Theory.ZigSubset.Encoder.DecimalTextSource

@@ -9,9 +9,13 @@ source branch order over abstract arithmetic/comparison/candidate observations:
 nudge) from the `@round` fallback; `writeShortFloat` handles `±0`, the
 out-of-range `none` refusal, the integral `m e0` form, and the `k = 1..9`
 first-hit search emitting `±m e-k` or `none`.  The concrete f64 IEEE binary64
-arithmetic/comparison/conversion realization remains the float policy boundary;
-the pure branch and byte models refine D1's `ShortFormPolicy`.
-`Encoder.Checks` verifies the source pin anchors and digest shapes.
+arithmetic/comparison/conversion realization is named by the revised X3
+lowering contract in `EncoderFloatLowering` and tied to the named external
+assumption in `EncoderFloatExternalBoundary`; the old D1 `ShortFormPolicy` is
+refuted at `leanFloatOps` by `not_shortFormPolicy_leanFloatOps`, and the
+corrected shipped contract is `FloatRendererSourceContract` in
+`EncoderFloatSourceContract`.  `Encoder.Checks` verifies the source pin
+anchors and digest shapes.
 -/
 import Zjson.Python.Dumps
 import Zjson.Theory.ZigSubset.Encoder.IntSource
