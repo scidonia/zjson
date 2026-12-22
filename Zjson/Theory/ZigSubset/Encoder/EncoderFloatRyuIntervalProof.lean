@@ -2446,16 +2446,18 @@ private theorem zigStep4_all_equal_roundUp_false
   have hfin_vp' : fin.vp = iv.vp / W := hfin_vp
   have hivvm : iv.vm = fin.vm * W := hvmTie hvmT
   have hra_eq : iv.vm % W = 0 := by
-    have h := Nat.div_add_mod iv.vm W
-    rw [← hfin_vm'] at h
-    rw [hivvm] at h
-    have hWpos' : 0 < W := hWpos
-    -- h : W * fin.vm + iv.vm % W = fin.vm * W
-    have hcomm : W * fin.vm = fin.vm * W := Nat.mul_comm _ _
-    rw [hcomm] at h
-    have h' : fin.vm * W + iv.vm % W = fin.vm * W + 0 := by
+    rw [hivvm]
+    let rem := (fin.vm * W) % W
+    have hdivmod := Nat.div_add_mod (fin.vm * W) W
+    have hdiv : (fin.vm * W) / W = fin.vm := by
+      rw [Nat.mul_comm fin.vm W]
+      exact Nat.mul_div_cancel_left fin.vm hWpos
+    rw [hdiv] at hdivmod
+    have h' : fin.vm * W + rem = fin.vm * W + 0 := by
       rw [Nat.add_zero]
-      exact h
+      calc
+        fin.vm * W + rem = W * fin.vm + rem := by rw [Nat.mul_comm fin.vm W]
+        _ = fin.vm * W := hdivmod
     exact Nat.add_left_cancel h'
   have hAval : (L * P) / D = fin.vm * W := by
     rw [← hA, hivvm]
@@ -2484,7 +2486,6 @@ private theorem zigStep4_all_equal_roundUp_false
     have hCmul : C * P = D * (fin.vm * W) + k * P := by
       rw [hCk, Nat.add_mul, hLP, Nat.mul_comm (fin.vm * W) D]
     rw [hCmul, Nat.mul_add_div hD]
-    rfl
   have hb_eq : fin.vr = fin.vm + q0 / W := by
     rw [hfin_vr', hBcalc]
     have hcomm : fin.vm * W + q0 = W * fin.vm + q0 := by
@@ -2509,7 +2510,6 @@ private theorem zigStep4_all_equal_roundUp_false
     have hUmul : (U * P) = D * (fin.vm * W) + (k + 2) * P := by
       rw [hUk, Nat.add_mul, hLP, Nat.mul_comm (fin.vm * W) D]
     rw [hUmul, Nat.mul_add_div hD]
-    rfl
   have hVdecomp : iv.vp = fin.vp * W + iv.vp % W := by
     have h := Nat.div_add_mod iv.vp W
     rw [← hfin_vp'] at h
@@ -3109,5 +3109,105 @@ theorem zigStep4_grid_bounds_exact
     rw [Nat.zero_mul, Nat.zero_mul] at hloB
     omega
   exact ⟨hm1, hloB, hhiB, hlo_strict⟩
+
+private theorem zigPow5Factor_le_of_pow_dvd_aux :
+    ∀ (p v : Nat), 0 < v → 5 ^ p ∣ v → p ≤ zigPow5Factor v := by
+  intro p
+  induction p with
+  | zero =>
+      intro v hv h
+      omega
+  | succ p ih =>
+      intro v hv h
+      have h5pow : 5 ∣ 5 ^ (p + 1) :=
+        ⟨5 ^ p, by rw [Nat.pow_succ, Nat.mul_comm]⟩
+      have h5 : 5 ∣ v := Nat.dvd_trans h5pow h
+      have hvmod : v % 5 = 0 := Nat.mod_eq_zero_of_dvd h5
+      have hvne : v ≠ 0 := Nat.ne_of_gt hv
+      have hstep : zigPow5Factor v = 1 + zigPow5Factor (v / 5) := by
+        rw [zigPow5Factor.eq_1]
+        simp [hvne, hvmod]
+      have hdiv : 5 ^ p ∣ v / 5 := by
+        rcases h with ⟨k, hk⟩
+        refine ⟨k, ?_⟩
+        rw [hk, Nat.pow_succ]
+        rw [show 5 ^ p * 5 * k = 5 * (5 ^ p * k) by ac_rfl]
+        rw [Nat.mul_div_cancel_left (5 ^ p * k) (by decide : 0 < 5)]
+      have hv5pos : 0 < v / 5 := by
+        apply Nat.pos_of_ne_zero
+        intro h0
+        have hle : v < 5 := by
+          have := Nat.div_mul_le_self v 5
+          rw [h0, Nat.zero_mul] at this
+          omega
+        have hmodv : v % 5 = v := Nat.mod_eq_of_lt hle
+        rw [hmodv] at hvmod
+        omega
+      have := ih (v / 5) hv5pos hdiv
+      omega
+
+theorem zigPow5Factor_ge_of_pow_dvd {v p : Nat} (hv : 0 < v)
+    (h : 5 ^ p ∣ v) : p ≤ zigPow5Factor v :=
+  zigPow5Factor_le_of_pow_dvd_aux p v hv h
+
+/-- Converse of `zigMultipleOfPowerOf5_dvd` for nonzero values. -/
+theorem zigMultipleOfPowerOf5_iff {v p : Nat} (hv : v ≠ 0) :
+    zigMultipleOfPowerOf5 v p = true <-> 5 ^ p ∣ v := by
+  constructor
+  · exact zigMultipleOfPowerOf5_dvd
+  · intro h
+    unfold zigMultipleOfPowerOf5
+    exact decide_eq_true (zigPow5Factor_ge_of_pow_dvd (Nat.pos_of_ne_zero hv) h)
+
+/-- Concrete minimum-normal negative-branch Step-3 indices (`d=2^52`,
+`e2=-1076`). These avoid evaluating the large table entries for the purely
+index-level side conditions. -/
+theorem zigNegStep3Q_minNormal : zigNegStep3Q 1076 = 751 := by decide
+
+theorem zigNegStep3I_minNormal : zigNegStep3I 1076 = 325 := by decide
+
+theorem zigNegStep3J_minNormal : zigNegStep3J 1076 = 121 := by decide
+
+/-- Forward preservation of `vmIsTrailingZeros` along the shortest-decimal
+loop: if the initial flag is set and every removed digit leaves `vm` divisible
+by the removed power of ten, the final flag stays set. -/
+theorem zigShortestLoop_vmIsTrailingZeros_preserved {s t : ZigStep4State}
+    (h : ZigShortestLoop s t)
+    (hs : s.vmIsTrailingZeros = true)
+    (hdiv : 10 ^ (t.removed - s.removed) ∣ s.vm) :
+    t.vmIsTrailingZeros = true := by
+  revert hs hdiv
+  induction h with
+  | stop hstop =>
+      intro hs hdiv
+      exact hs
+  | @step s t hcond hloop ih =>
+      intro hs hdiv
+      obtain ⟨n, hvr, hvp, hvm, hrem, _⟩ := zigShortestLoop_step_digits hloop
+      have hk : t.removed - s.removed = n + 1 := by
+        have hrem' : t.removed = s.removed + 1 + n := by
+          simpa [zigStep4Step] using hrem
+        omega
+      rw [hk] at hdiv
+      have hdiv10 : 10 ∣ s.vm := by
+        have hpow : 10 ∣ 10 ^ (n + 1) := by
+          rw [Nat.pow_succ]
+          exact ⟨10 ^ n, by rw [Nat.mul_comm]⟩
+        exact Nat.dvd_trans hpow hdiv
+      have hstepFlag : (zigStep4Step s).vmIsTrailingZeros = true := by
+        have hmod : s.vm % 10 = 0 := Nat.mod_eq_zero_of_dvd hdiv10
+        have hdec : decide (s.vm % 10 = 0) = true := decide_eq_true hmod
+        simp [zigStep4Step, hs, hdec]
+      apply ih hstepFlag
+      have hexp : t.removed - (zigStep4Step s).removed = n := by
+        have hrem' : t.removed = (zigStep4Step s).removed + n := hrem
+        omega
+      rw [hexp]
+      rcases hdiv with ⟨c, hc⟩
+      refine ⟨c, ?_⟩
+      dsimp only [zigStep4Step]
+      rw [hc, Nat.pow_succ]
+      rw [show 10 ^ n * 10 * c = 10 * (10 ^ n * c) by ac_rfl]
+      exact Nat.mul_div_cancel_left (10 ^ n * c) (by decide : 0 < 10)
 
 end Zjson.Theory.ZigSubset.Encoder
