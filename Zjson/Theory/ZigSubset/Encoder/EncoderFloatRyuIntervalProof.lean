@@ -185,7 +185,8 @@ def ZigStep3RawBounds (iv : ZigRyuInterval) (P D L C U : Nat) : Prop :=
         ((U * P) / D ≤ R U ∧ R U ≤ (U * P) / D + 1)) ∨
       (((L * P) / D - 1 ≤ R L ∧ R L ≤ (L * P) / D) ∧
         ((C * P) / D - 1 ≤ R C ∧ R C ≤ (C * P) / D) ∧
-        ((U * P) / D - 1 ≤ R U ∧ R U ≤ (U * P) / D)))
+        ((U * P) / D - 1 ≤ R U ∧ R U ≤ (U * P) / D))) ∧
+    iv.vr - iv.vm ≤ iv.vp - iv.vr + 2
 
 
 private theorem list_all_range_true' (n : Nat) (f : Nat → Bool)
@@ -308,6 +309,130 @@ theorem zigStep3Pos_bounds_up
   refine ⟨hvm, hvr, hvp, ?_⟩
   exact ⟨hvmb.2.1 hup0, hvcb.2.1 hup0, hvub.2.1 hup0⟩
 
+private theorem div_add_eq_div_add (n h m : Nat) (hm : 0 < m) :
+    (n + h) / m = n / m + h / m + (n % m + h % m) / m := by
+  have hn := Nat.div_add_mod n m
+  have hh := Nat.div_add_mod h m
+  have hsum : n + h = m * (n / m + h / m) + (n % m + h % m) := by
+    conv =>
+      lhs
+      rw [← hn, ← hh]
+    rw [Nat.mul_add]
+    omega
+  rw [hsum, Nat.mul_add_div hm (n / m + h / m) (n % m + h % m)]
+
+private theorem floor_equal_step_gap (a H m : Nat) (hm : 0 < m) :
+    2 * ((a + H) / m) ≤ a / m + (a + 2 * H) / m + 1 := by
+  have hmoda := Nat.mod_lt a hm
+  have hmodH := Nat.mod_lt H hm
+  have hc1 : (a % m + H % m) / m ≤ 1 := by
+    have hlt : (a % m + H % m) / m < 2 := by
+      rw [Nat.div_lt_iff_lt_mul hm]
+      have h2 : (2 : Nat) * m = m + m := by rw [Nat.two_mul]
+      rw [h2]
+      omega
+    omega
+  have h1 : (a + H) / m = a / m + H / m + (a % m + H % m) / m :=
+    div_add_eq_div_add a H m hm
+  have h2 : (a + 2 * H) / m =
+      (a + H) / m + H / m + ((a + H) % m + H % m) / m := by
+    have h := div_add_eq_div_add (a + H) H m hm
+    have hsum2 : a + H + H = a + 2 * H := by omega
+    rw [hsum2] at h
+    exact h
+  rw [h2, h1]
+  clear h1 h2
+  have hc2 : 0 ≤ ((a + H) % m + H % m) / m := Nat.zero_le _
+  omega
+
+private theorem floor_step_half_gap (a H m : Nat) (hm : 0 < m) :
+    2 * ((a + H) / m) ≤ a / m + (a + 3 * H) / m + 1 := by
+  have hmoda := Nat.mod_lt a hm
+  have hmodH := Nat.mod_lt H hm
+  have hc1 : (a % m + H % m) / m ≤ 1 := by
+    have hlt : (a % m + H % m) / m < 2 := by
+      rw [Nat.div_lt_iff_lt_mul hm]
+      have h2 : (2 : Nat) * m = m + m := by rw [Nat.two_mul]
+      rw [h2]
+      omega
+    omega
+  have h1 : (a + H) / m = a / m + H / m + (a % m + H % m) / m :=
+    div_add_eq_div_add a H m hm
+  have h2 : (a + 3 * H) / m =
+      (a + H) / m + (2 * H) / m + ((a + H) % m + (2 * H) % m) / m := by
+    have h := div_add_eq_div_add (a + H) (2 * H) m hm
+    have hsum2 : a + H + 2 * H = a + 3 * H := by omega
+    rw [hsum2] at h
+    exact h
+  have h2H : 2 * (H / m) ≤ (2 * H) / m := by
+    have hh := div_add_eq_div_add H H m hm
+    have hsumH : H + H = 2 * H := by omega
+    rw [hsumH] at hh
+    rw [hh]
+    clear hh
+    have hc2 : 0 ≤ (H % m + H % m) / m := Nat.zero_le _
+    omega
+  rw [h2, h1]
+  clear h1 h2
+  have hc2 : 0 ≤ ((a + H) % m + (2 * H) % m) / m := Nat.zero_le _
+  omega
+
+private theorem div_gap_of_two_mul_le {a b c : Nat} (hab : a ≤ b)
+    (hbc : b ≤ c) (h : 2 * b ≤ a + c + 1) :
+    b - a ≤ c - b + 1 := by
+  omega
+
+private theorem raw_gap_of_common_R (iv : ZigRyuInterval) (R : Nat → Nat)
+    (L C U V M : Nat) (hvm : iv.vm = R L) (hvr : iv.vr = R C)
+    (hCcases : C = L + 1 ∨ C = L + 2) (hU : U = C + 2)
+    (hvp : iv.vp = R U ∨ iv.vp = R U - 1)
+    (hV : 0 < V) (hM : 0 < M)
+    (hR : ∀ m : Nat, R m = (m * V) / M) :
+    iv.vr - iv.vm ≤ iv.vp - iv.vr + 2 := by
+  have hLCle : L ≤ C := by omega
+  have hCUle : C ≤ U := by omega
+  have hmono : ∀ {a b : Nat}, a ≤ b → R a ≤ R b := by
+    intro a b hab
+    rw [hR a, hR b]
+    exact Nat.div_le_div_right (Nat.mul_le_mul_right V hab)
+  have hRLRC : R L ≤ R C := hmono hLCle
+  have hRCRU : R C ≤ R U := hmono hCUle
+  have hgapAdd : 2 * R C ≤ R L + R U + 1 := by
+    rcases hCcases with hC1 | hC2
+    · have hCmul : C * V = L * V + V := by
+        rw [hC1, Nat.add_mul, Nat.one_mul]
+      have hUmul : U * V = L * V + 3 * V := by
+        have hUL : U = L + 3 := by omega
+        rw [hUL, Nat.add_mul]
+      have h := floor_step_half_gap (L * V) V M hM
+      have hCH : L * V + V = C * V := hCmul.symm
+      rw [hCH] at h
+      have hUH : L * V + 3 * V = U * V := hUmul.symm
+      rw [hUH] at h
+      simpa [hR L, hR C, hR U] using h
+    · have hCmul : C * V = L * V + 2 * V := by
+        rw [hC2, Nat.add_mul]
+      have hUmul : U * V = L * V + 2 * (2 * V) := by
+        have hUL : U = L + 4 := by omega
+        have h4 : (4 : Nat) * V = 2 * (2 * V) := by
+          rw [← Nat.mul_assoc]
+        rw [hUL, Nat.add_mul, h4]
+      have h := floor_equal_step_gap (L * V) (2 * V) M hM
+      have hCH : L * V + 2 * V = C * V := hCmul.symm
+      rw [hCH] at h
+      have hUH : L * V + 2 * (2 * V) = U * V := hUmul.symm
+      rw [hUH] at h
+      simpa [hR L, hR C, hR U] using h
+  have hgapSub : R C - R L ≤ R U - R C + 1 := by
+    have h := div_gap_of_two_mul_le hRLRC hRCRU hgapAdd
+    -- h uses R directly already (hgapAdd rewritten with hR? wait hgapAdd is in R C terms)
+    exact h
+  rcases hvp with hvpU | hvpU
+  · rw [hvm, hvr, hvpU]
+    omega
+  · rw [hvm, hvr, hvpU]
+    omega
+
 theorem rawBounds_of_pos
     (inv pow : Nat → ZigU64Pair)
     (hinv : ∀ q : Nat, q ≤ 290 → zigInvPow5PairApprox q (inv q))
@@ -317,12 +442,57 @@ theorem rawBounds_of_pos
     ZigStep3RawBounds (zigStep3Finite (zigRyu64BackendMk inv pow) d)
       (2 ^ d.e2.toNat) (10 ^ zigPosStep3Q d.e2.toNat)
       (4 * d.m2 - 1 - d.mmShift) (4 * d.m2) (4 * d.m2 + 2) := by
+  let q := zigPosStep3Q d.e2.toNat
+  let j := zigPosStep3J d.e2.toNat
+  let L := 4 * d.m2 - 1 - d.mmShift
+  let C := 4 * d.m2
+  let U := 4 * d.m2 + 2
+  let V := zigPairValue (inv q)
+  let M := 2 ^ j
+  let R : Nat → Nat := fun m => (m * V) / M
+  let iv := zigStep3Finite (zigRyu64BackendMk inv pow) d
   have h := zigStep3Pos_bounds_up inv pow hinv hinvUp d he2 he2le hm2lt hmm hm2pos
   dsimp only at h
   obtain ⟨hvm, hvr, hvp, hb⟩ := h
-  refine ⟨fun m => (m * zigPairValue (inv (zigPosStep3Q d.e2.toNat))) /
-      2 ^ zigPosStep3J d.e2.toNat, hvm, hvr, hvp, ?_⟩
-  exact Or.inl hb
+  have heNat : d.e2.toNat ≤ 969 := by
+    have hcast : ((d.e2.toNat : Nat) : Int) = d.e2 := Int.toNat_of_nonneg he2
+    omega
+  have hq290 : q ≤ 290 := zigPosStep3Q_le_290 d.e2.toNat heNat
+  have hVpos : 0 < V := by
+    have hp := (hinv q hq290).1.1
+    dsimp only [V]
+    omega
+  have hMpos : 0 < M := Nat.two_pow_pos _
+  have hCcases : C = L + 1 ∨ C = L + 2 := by
+    rcases Nat.eq_zero_or_pos d.mmShift with h0 | hpos
+    · left
+      dsimp only [L, C]
+      omega
+    · have h1 : d.mmShift = 1 := by omega
+      right
+      dsimp only [L, C]
+      omega
+  have hUeq : U = C + 2 := by
+    dsimp only [C, U]
+  have hvmR : iv.vm = R L := by
+    simpa only [iv, R, L, V, M, q, j] using hvm
+  have hvrR : iv.vr = R C := by
+    simpa only [iv, R, C, V, M, q, j] using hvr
+  have hvpEq : iv.vp = R U ∨ iv.vp = R U - 1 := by
+    rcases hvp with h | ⟨h, _⟩
+    · exact Or.inl (by simpa only [iv, R, U, V, M, q, j] using h)
+    · exact Or.inr (by simpa only [iv, R, U, V, M, q, j] using h)
+  have hvpOut : iv.vp = R U ∨
+      (iv.vp = R U - 1 ∧ 10 ^ q ∣ U * 2 ^ d.e2.toNat) := by
+    rcases hvp with h | ⟨h, hd⟩
+    · exact Or.inl (by simpa only [iv, R, U, V, M, q, j] using h)
+    · have hd' : 10 ^ q ∣ U * 2 ^ d.e2.toNat := by
+        simpa only [U, q] using hd
+      exact Or.inr ⟨by simpa only [iv, R, U, V, M, q, j] using h, hd'⟩
+  refine ⟨R, hvmR, hvrR, hvpOut, ?_, ?_⟩
+  · exact Or.inl (by simpa only [R, L, C, U, V, M, q, j] using hb)
+  · exact raw_gap_of_common_R iv R L C U V M hvmR hvrR hCcases hUeq hvpEq
+      hVpos hMpos (fun m => rfl)
 
 theorem rawBounds_of_neg
     (inv pow : Nat → ZigU64Pair)
@@ -333,14 +503,62 @@ theorem rawBounds_of_neg
     ZigStep3RawBounds (zigStep3Finite (zigRyu64BackendMk inv pow) d)
       (5 ^ (-d.e2).toNat) (10 ^ zigNegStep3Q (-d.e2).toNat)
       (4 * d.m2 - 1 - d.mmShift) (4 * d.m2) (4 * d.m2 + 2) := by
+  let n := (-d.e2).toNat
+  let i := zigNegStep3I n
+  let q := zigNegStep3Q n
+  let j := zigNegStep3J n
+  let L := 4 * d.m2 - 1 - d.mmShift
+  let C := 4 * d.m2
+  let U := 4 * d.m2 + 2
+  let V := zigPairValue (pow i)
+  let M := 2 ^ j
+  let R : Nat → Nat := fun m => (m * V) / M
+  let iv := zigStep3Finite (zigRyu64BackendMk inv pow) d
   have h := zigStep3Neg_bounds inv pow hpow d he2 he2ge hm2lt hmm hm2pos
   dsimp only at h
   obtain ⟨hvm, hvr, hvp, hb⟩ := h
-  refine ⟨fun m => (m * zigPairValue (pow (zigNegStep3I (-d.e2).toNat))) /
-      2 ^ zigNegStep3J (-d.e2).toNat, hvm, hvr, hvp, ?_⟩
-  rcases hb with hup | hdown
-  · exact Or.inl hup
-  · exact Or.inr hdown
+  have hn : n ≤ 1076 := by
+    have hcast : (((-d.e2).toNat : Nat) : Int) = -d.e2 :=
+      Int.toNat_of_nonneg (by omega)
+    omega
+  have hilt : i < 326 := zigNegStep3I_lt_326 n hn
+  have hVpos : 0 < V := by
+    have hp := (hpow i hilt).1.1
+    dsimp only [V]
+    omega
+  have hMpos : 0 < M := Nat.two_pow_pos _
+  have hCcases : C = L + 1 ∨ C = L + 2 := by
+    rcases Nat.eq_zero_or_pos d.mmShift with h0 | hpos
+    · left
+      dsimp only [L, C]
+      omega
+    · have h1 : d.mmShift = 1 := by omega
+      right
+      dsimp only [L, C]
+      omega
+  have hUeq : U = C + 2 := by
+    dsimp only [C, U]
+  have hvmR : iv.vm = R L := by
+    simpa only [iv, R, L, V, M, i, n, j] using hvm
+  have hvrR : iv.vr = R C := by
+    simpa only [iv, R, C, V, M, i, n, j] using hvr
+  have hvpEq : iv.vp = R U ∨ iv.vp = R U - 1 := by
+    rcases hvp with h | ⟨h, _⟩
+    · exact Or.inl (by simpa only [iv, R, U, V, M, i, n, j] using h)
+    · exact Or.inr (by simpa only [iv, R, U, V, M, i, n, j] using h)
+  have hvpOut : iv.vp = R U ∨
+      (iv.vp = R U - 1 ∧ 10 ^ q ∣ U * 5 ^ n) := by
+    rcases hvp with h | ⟨h, hd⟩
+    · exact Or.inl (by simpa only [iv, R, U, V, M, i, n, j] using h)
+    · have hd' : 10 ^ q ∣ U * 5 ^ n := by
+        simpa only [U, q] using hd
+      exact Or.inr ⟨by simpa only [iv, R, U, V, M, i, n, j] using h, hd'⟩
+  refine ⟨R, hvmR, hvrR, hvpOut, ?_, ?_⟩
+  · rcases hb with hup | hdown
+    · exact Or.inl (by simpa only [R, L, C, U, V, M, q, i, n, j] using hup)
+    · exact Or.inr (by simpa only [R, L, C, U, V, M, q, i, n, j] using hdown)
+  · exact raw_gap_of_common_R iv R L C U V M hvmR hvrR hCcases hUeq hvpEq
+      hVpos hMpos (fun m => rfl)
 
 /-- Step-4 grid bounds from the raw Step-3 endpoint bounds.  The proof is the
 case split recorded in the C16 blueprint: up/down table error, round-up and
@@ -1819,5 +2037,1077 @@ theorem rawBounds_of_neg_vmTrailing_le
       ≤ (L * zigPairValue (pow i)) / 2 ^ (zigNegStep3J n) := hfloorle
     _ = zigMulShift64 L (pow i) (zigNegStep3J n : Int) := hR.symm
     _ = iv.vm := hvm_eq.symm
+
+/-! ## Exact Step-3 floor grid and Step-4 tie wiring -/
+
+/-- The exact-floor endpoint gap for the source interval coefficients:
+with `C = 4*m2`, `L = C - 1 - mm`, `U = C + 2`, the two consecutive floor
+steps from `L` to `C` and from `C` to `U` satisfy
+`2 * floor(C*P/D) ≤ floor(L*P/D) + floor(U*P/D) + 1`. -/
+theorem zigStep3_exact_floor_gap
+    (m2 mm P D : Nat) (hm2pos : 0 < m2) (hmm : mm ≤ 1) (hD : 0 < D) :
+    2 * ((4 * m2 * P) / D) ≤
+      ((4 * m2 - 1 - mm) * P) / D +
+        ((4 * m2 + 2) * P) / D + 1 := by
+  have hmm01 : mm = 0 ∨ mm = 1 := by omega
+  rcases hmm01 with rfl | rfl
+  · have hsub : 4 * m2 - 1 + 1 = 4 * m2 := by omega
+    have hsub3 : 4 * m2 - 1 + 3 = 4 * m2 + 2 := by omega
+    have h := floor_step_half_gap ((4 * m2 - 1) * P) P D hD
+    have hC : (4 * m2 - 1) * P + P = (4 * m2) * P := by
+      calc
+        (4 * m2 - 1) * P + P = (4 * m2 - 1) * P + 1 * P := by
+          rw [Nat.one_mul]
+        _ = ((4 * m2 - 1) + 1) * P := by rw [Nat.add_mul]
+        _ = (4 * m2) * P := by rw [hsub]
+    have hU : (4 * m2 - 1) * P + 3 * P = (4 * m2 + 2) * P := by
+      rw [← Nat.add_mul, hsub3]
+    rw [hC, hU] at h
+    simpa using h
+  · have hsub : 4 * m2 - 1 - 1 = 4 * m2 - 2 := by omega
+    have hsub2 : 4 * m2 - 2 + 2 = 4 * m2 := by omega
+    have hsub4 : 4 * m2 - 2 + 4 = 4 * m2 + 2 := by omega
+    have h := floor_equal_step_gap ((4 * m2 - 2) * P) (2 * P) D hD
+    have hC : (4 * m2 - 2) * P + 2 * P = (4 * m2) * P := by
+      rw [← Nat.add_mul, hsub2]
+    have h2P : 2 * (2 * P) = 4 * P := by
+      rw [← Nat.mul_assoc]
+    have hU : (4 * m2 - 2) * P + 2 * (2 * P) = (4 * m2 + 2) * P := by
+      rw [h2P, ← Nat.add_mul, hsub4]
+    rw [hC, hU] at h
+    simpa [hsub] using h
+
+/-- A shortest loop with at least one step exits with `vp > vm`. -/
+theorem zigShortestLoop_vp_gt_vm {s t : ZigStep4State}
+    (h : ZigShortestLoop s t) (hne : s ≠ t) : t.vp > t.vm := by
+  refine ZigShortestLoop.rec
+    (motive := fun s t _ => s ≠ t → t.vp > t.vm) ?_ ?_ h hne
+  · intro s hstop hne
+    exact absurd rfl hne
+  · intro s u hcond hloop ih hne
+    by_cases heq : zigStep4Step s = u
+    · subst heq
+      simpa [zigStep4Step, zigStep4Cond] using hcond
+    · exact ih heq
+
+/-- If the trailing loop of Step 4 is invoked, it preserves a true
+`vmIsTrailingZeros` flag. -/
+theorem zigTrailingLoopFn_vmIsTrailingZeros_preserved (s : ZigStep4State)
+    (hflag : s.vmIsTrailingZeros = true) :
+    (zigTrailingLoopFn s).vmIsTrailingZeros = true := by
+  by_cases h0 : s.vm = 0
+  · have hdef : zigTrailingLoopFn s = s := by
+      conv => lhs; rw [zigTrailingLoopFn]
+      rw [if_pos h0]
+    rwa [hdef]
+  · have hpos : 0 < s.vm := Nat.pos_of_ne_zero h0
+    obtain ⟨n, _, _, _, _, hvmT, _⟩ :=
+      zigTrailingLoop_step_digits (zigTrailingLoopFn_run hpos)
+    rw [hvmT]
+    exact hflag
+
+/-- An all-equal final Step-4 state can only arise from the trailing loop, so
+its `vmIsTrailingZeros` flag is true. -/
+theorem zigStep4_all_equal_imp_vmIsTrailingZeros (iv : ZigRyuInterval)
+    (hBA : iv.vm < iv.vr) :
+    let fin := zigStep4Fn (zigStep4Init iv)
+    fin.vm = fin.vr → fin.vr = fin.vp → fin.vmIsTrailingZeros = true := by
+  intro fin hvmvr hvrvp
+  let s0 := zigStep4Init iv
+  let t := zigShortestLoopFn s0
+  have hfinDef : zigStep4Fn s0 =
+      if t.vmIsTrailingZeros then zigTrailingLoopFn t else t := rfl
+  by_cases ht : t.vmIsTrailingZeros = true
+  · have hfinTrail : fin = zigTrailingLoopFn t := by
+      dsimp only [fin]
+      rw [hfinDef, if_pos ht]
+    rw [hfinTrail]
+    exact zigTrailingLoopFn_vmIsTrailingZeros_preserved t ht
+  · have hfinT : fin = t := by
+      dsimp only [fin]
+      rw [hfinDef, if_neg ht]
+    have htvmvr : t.vm = t.vr := by rw [← hfinT]; exact hvmvr
+    have htvrvp : t.vr = t.vp := by rw [← hfinT]; exact hvrvp
+    have hrun := zigShortestLoop_step_digits (zigShortestLoopFn_run s0)
+    obtain ⟨n1, hvr1, hvp1, hvm1, hrem1, _⟩ := hrun
+    by_cases hn0 : n1 = 0
+    · have hvm1' : t.vm = iv.vm := by
+        dsimp only [t]
+        rw [hvm1, hn0]
+        simp [s0, zigStep4Init]
+      have hvr1' : t.vr = iv.vr := by
+        dsimp only [t]
+        rw [hvr1, hn0]
+        simp [s0, zigStep4Init]
+      omega
+    · have hne : s0 ≠ t := by
+        intro heq
+        have hremt : t.removed = n1 := by
+          have h := hrem1
+          dsimp only [t]
+          simpa [s0, zigStep4Init] using h
+        rw [← heq] at hremt
+        simp [s0, zigStep4Init] at hremt
+        omega
+      have hgt : t.vp > t.vm :=
+        zigShortestLoop_vp_gt_vm (zigShortestLoopFn_run s0) hne
+      omega
+
+/-- A true `vmIsTrailingZeros` flag in Step 3 forces `acceptBounds = true`. -/
+theorem zigStep3_vmIsTrailingZeros_accept (t : ZigRyu64Backend) (d : ZigDecodedF64)
+    (h : (zigStep3Finite t d).vmIsTrailingZeros = true) :
+    d.acceptBounds = true := by
+  unfold zigStep3Finite at h
+  split at h
+  · dsimp only at h
+    by_cases hb : decide (zigLog10Pow2 d.e2.toNat -
+        (if 3 < d.e2 then 1 else 0) ≤ t.bound1) = true
+    · rw [if_pos hb] at h
+      by_cases hc : (decide (4 * d.m2 % 5 ≠ 0) && d.acceptBounds) = true
+      · rw [if_pos hc] at h
+        exact (Bool.and_eq_true _ _).mp hc |>.2
+      · rw [if_neg hc] at h
+        simp at h
+    · rw [if_neg hb] at h
+      simp at h
+  · dsimp only at h
+    by_cases hq : decide (zigLog10Pow5 (-d.e2).toNat -
+        (if 1 < -d.e2 then 1 else 0) ≤ 1) = true
+    · rw [if_pos hq] at h
+      by_cases ha : d.acceptBounds = true
+      · exact ha
+      · rw [if_neg ha] at h
+        simp at h
+    · rw [if_neg hq] at h
+      simp at h
+
+/-- In the positive branch, an accepted upper bound takes the unadjusted
+`mulShift64` value. -/
+theorem zigStep3Finite_pos_vp_eq_of_accept
+    (inv pow : Nat → ZigU64Pair) (d : ZigDecodedF64)
+    (he2 : 0 ≤ d.e2) (he2le : d.e2 ≤ 969)
+    (hacc : d.acceptBounds = true) :
+    let e := d.e2.toNat
+    let q := zigPosStep3Q e
+    let j := zigPosStep3J e
+    (zigStep3Finite (zigRyu64BackendMk inv pow) d).vp =
+      zigMulShift64 (4 * d.m2 + 2) (inv q) (j : Int) := by
+  intro e q j
+  have heInt : (e : Int) = d.e2 := Int.toNat_of_nonneg he2
+  have hqDef : q = zigLog10Pow2 e - (if 3 < d.e2 then 1 else 0) := by
+    show zigPosStep3Q e = _
+    unfold zigPosStep3Q
+    congr 1
+    have hiff : 3 < d.e2 ↔ 3 < e := by omega
+    by_cases h : 3 < d.e2
+    · have h' : 3 < e := hiff.mp h
+      simp [h, h']
+    · have h' : ¬ 3 < e := fun hh => h (hiff.mpr hh)
+      simp [h, h']
+  have heNat : e ≤ 969 := by omega
+  have hJ := zigPosStep3J_int_eq e heNat
+  rw [heInt] at hJ
+  have hJ3 : ((j : Nat) : Int) =
+      -d.e2 + (q : Int) +
+        (((125 : Nat) : Int) + (zigPow5Bits q : Int) - 1) := by
+    change ((zigPosStep3J e : Nat) : Int) =
+      -d.e2 + (zigPosStep3Q e : Int) +
+        ((125 : Int) + (zigPow5Bits (zigPosStep3Q e) : Int) - 1)
+    exact hJ
+  have hqrew : zigLog10Pow2 d.e2.toNat -
+      (if 3 < d.e2 then 1 else 0) = q := hqDef.symm
+  unfold zigStep3Finite
+  rw [if_pos he2]
+  dsimp only
+  rw [hqrew]
+  rw [show (zigRyu64BackendMk inv pow).pow5InvBitCount = 125 from rfl]
+  rw [← hJ3]
+  by_cases h1 : decide (q ≤ (zigRyu64BackendMk inv pow).bound1) = true
+  · rw [if_pos h1]
+    by_cases h2 : (decide (4 * d.m2 % 5 ≠ 0) && !d.acceptBounds) = true
+    · simp [hacc] at h2
+    · rw [if_neg h2]
+      rfl
+  · rw [if_neg h1]
+    rfl
+
+/-- In the negative branch, an accepted upper bound takes the unadjusted
+`mulShift64` value. -/
+theorem zigStep3Finite_neg_vp_eq_of_accept
+    (inv pow : Nat → ZigU64Pair) (d : ZigDecodedF64)
+    (he2 : ¬ 0 ≤ d.e2) (he2ge : -1076 ≤ d.e2)
+    (hacc : d.acceptBounds = true) :
+    let n := (-d.e2).toNat
+    let q := zigNegStep3Q n
+    let i := zigNegStep3I n
+    let j := zigNegStep3J n
+    (zigStep3Finite (zigRyu64BackendMk inv pow) d).vp =
+      zigMulShift64 (4 * d.m2 + 2) (pow i) (j : Int) := by
+  intro n q i j
+  have hneg : d.e2 < 0 := by omega
+  have heInt : (n : Int) = -d.e2 := Int.toNat_of_nonneg (by omega)
+  have hn : n ≤ 1076 := by omega
+  have hqDef : q = zigLog10Pow5 n - (if 1 < -d.e2 then 1 else 0) := by
+    show zigNegStep3Q n = _
+    unfold zigNegStep3Q
+    congr 1
+    have hiff : 1 < -d.e2 ↔ 1 < n := by omega
+    by_cases h : 1 < -d.e2
+    · have h' : 1 < n := hiff.mp h
+      simp [h, h']
+    · have h' : ¬ 1 < n := fun hh => h (hiff.mpr hh)
+      simp [h, h']
+  have hiDef : i = n - (zigLog10Pow5 n - (if 1 < -d.e2 then 1 else 0)) := by
+    show n - q = _
+    rw [hqDef]
+  have hJ := zigNegStep3J_int_eq n hn
+  have hJ' : ((j : Nat) : Int) =
+      (q : Int) - ((zigPow5Bits i : Int) - ((125 : Nat) : Int)) := by
+    change ((zigNegStep3J n : Nat) : Int) =
+      (zigNegStep3Q n : Int) -
+        ((zigPow5Bits (zigNegStep3I n) : Int) - 125)
+    simpa using hJ
+  have hqrew : zigLog10Pow5 (-d.e2).toNat -
+      (if 1 < -d.e2 then 1 else 0) = q := hqDef.symm
+  have hirew : (-d.e2).toNat - q = i := rfl
+  unfold zigStep3Finite
+  rw [if_neg he2]
+  dsimp only
+  rw [hqrew, hirew]
+  rw [show (zigRyu64BackendMk inv pow).pow5BitCount = 125 from rfl]
+  rw [← hJ']
+  by_cases h1 : decide (q ≤ 1) = true
+  · rw [if_pos h1]
+    by_cases h2 : (!d.acceptBounds) = true
+    · simp [hacc] at h2
+    · rw [if_neg h2]
+      rfl
+  · rw [if_neg h1]
+    rfl
+
+private theorem nat_le_of_mul_le_mul_right {a b c : Nat} (hc : 0 < c)
+    (h : a * c ≤ b * c) : a ≤ b := by
+  apply Classical.byContradiction
+  intro hnot
+  have hlt : b < a := Nat.lt_of_not_le hnot
+  have := Nat.mul_lt_mul_of_pos_right hlt hc
+  omega
+
+/-- The upper-tie boundary configuration contradicts the exact floor gap. -/
+private theorem zigStep4_upper_tie_boundary_impossible
+    (m2 mm P D L C U W b : Nat)
+    (hm2pos : 0 < m2) (hmm : mm ≤ 1) (hD : 0 < D)
+    (hL : L = 4 * m2 - 1 - mm) (hC : C = 4 * m2)
+    (hU : U = 4 * m2 + 2)
+    (hWeven : W = W / 2 + W / 2) (hWpos : 0 < W)
+    (hA : (L * P) / D + 1 = b * W)
+    (hB : (C * P) / D = b * W + W / 2)
+    (hQ : (U * P) / D = b * W + W)
+    (hDvd : D ∣ U * P) : False := by
+  let Q := (U * P) / D
+  have hQeq : Q = b * W + W := hQ
+  have hQpow : Q * D = U * P := by
+    dsimp only [Q]
+    exact Nat.div_mul_cancel hDvd
+  have hUL : U = L + (3 + mm) := by
+    have hm2ge : 1 ≤ m2 := hm2pos
+    have h4ge : 4 * 1 ≤ 4 * m2 := Nat.mul_le_mul_left 4 hm2ge
+    omega
+  have hk4 : 3 + mm ≤ 4 := by omega
+  have hBD : (b * W + W / 2) * D ≤ C * P := by
+    have h := Nat.div_mul_le_self (C * P) D
+    rw [hB] at h
+    exact h
+  have hCplus : C * P + 2 * P = U * P := by
+    have hC2 : C + 2 = U := by omega
+    rw [← hC2, Nat.add_mul]
+  have hBDplus : (b * W + W / 2) * D + 2 * P ≤ (b * W + W) * D := by
+    calc
+      (b * W + W / 2) * D + 2 * P ≤ C * P + 2 * P :=
+        Nat.add_le_add_right hBD _
+      _ = U * P := hCplus
+      _ = Q * D := hQpow.symm
+      _ = (b * W + W) * D := by rw [hQeq, Nat.add_mul]
+  let X := (W / 2) * D
+  have hsum : (b * W) * D + X + 2 * P ≤ (b * W) * D + W * D := by
+    have hl : (b * W + W / 2) * D + 2 * P = (b * W) * D + X + 2 * P := by
+      rw [Nat.add_mul]
+    have hr : (b * W + W) * D = (b * W) * D + W * D := by
+      rw [Nat.add_mul]
+    rw [hl, hr] at hBDplus
+    exact hBDplus
+  have hX2P : X + 2 * P ≤ W * D := by
+    have hsum' : (b * W) * D + (X + 2 * P) ≤
+        (b * W) * D + W * D := by
+      simpa [Nat.add_assoc] using hsum
+    exact Nat.add_le_add_iff_left.mp hsum'
+  have hWD : W * D = X + X := by
+    calc
+      W * D = (W / 2 + W / 2) * D := congrArg (fun x => x * D) hWeven
+      _ = (W / 2) * D + (W / 2) * D := Nat.add_mul _ _ _
+      _ = X + X := rfl
+  have h2P : 2 * P ≤ X := by
+    have h := hX2P
+    rw [hWD] at h
+    exact Nat.add_le_add_iff_left.mp h
+  have hkP : (3 + mm) * P ≤ W * D := by
+    have h4P : 4 * P = 2 * P + 2 * P := by
+      rw [show (4 : Nat) = 2 + 2 by decide, Nat.add_mul]
+    have h4le : 4 * P ≤ W * D := by
+      rw [h4P, hWD]
+      exact Nat.add_le_add h2P h2P
+    exact Nat.le_trans (Nat.mul_le_mul_right P hk4) h4le
+  have hLP : L * P + (3 + mm) * P = Q * D := by
+    rw [← Nat.add_mul, ← hUL, hQpow]
+  have hWQ : W ≤ Q := by
+    rw [hQeq]
+    exact Nat.le_add_left W (b * W)
+  have hleLP : (Q - W) * D ≤ L * P := by
+    have hle1 : (Q - W) * D + (3 + mm) * P ≤
+        L * P + (3 + mm) * P := by
+      calc
+        (Q - W) * D + (3 + mm) * P ≤ (Q - W) * D + W * D :=
+          Nat.add_le_add_left hkP _
+        _ = Q * D := by
+          rw [← Nat.add_mul, Nat.sub_add_cancel hWQ]
+        _ = L * P + (3 + mm) * P := hLP.symm
+    have hcomm : (3 + mm) * P + (Q - W) * D ≤
+        (3 + mm) * P + L * P := by
+      simpa [Nat.add_comm] using hle1
+    exact Nat.add_le_add_iff_left.mp hcomm
+  have hAle : Q - W ≤ (L * P) / D :=
+    (Nat.le_div_iff_mul_le hD).mpr hleLP
+  have hQsub : Q - W = b * W := by omega
+  rw [hQsub] at hAle
+  omega
+
+/-- If `W = 10 * W10` and `l = (B / W10) % 10`, then `l` is the digit
+of `B % W` at scale `W10`. -/
+private theorem last_digit_eq_rem_div
+    (B b W W10 l : Nat) (hW : W = 10 * W10) (hW10 : 0 < W10)
+    (hB : B = b * W + B % W)
+    (hl : l = (B / W10) % 10) :
+    l = (B % W) / W10 := by
+  let r := B % W
+  have hWpos : 0 < W := by omega
+  have hB' : B = b * W + r := hB
+  have hBW : B = W10 * (b * 10) + r := by
+    rw [hB']
+    have hmul : b * W = W10 * (b * 10) := by
+      rw [hW]
+      ac_rfl
+    rw [hmul]
+  have hdiv : B / W10 = b * 10 + r / W10 := by
+    rw [hBW, Nat.mul_add_div hW10]
+  have hmodlt : r < W := Nat.mod_lt B hWpos
+  have hlt : r / W10 < 10 := by
+    rw [Nat.div_lt_iff_lt_mul hW10]
+    omega
+  change l = r / W10
+  rw [hl, hdiv]
+  rw [Nat.mul_comm b 10, Nat.add_comm (10 * b), Nat.add_mul_mod_self_left,
+    Nat.mod_eq_of_lt hlt]
+
+/-- In a final all-equal Step-4 state, the round-up decision is false: the
+last removed digit is at most four and both the tie flag and trailing flag
+prevent the `vr = vm` branch. -/
+private theorem zigStep4_all_equal_roundUp_false
+    (iv : ZigRyuInterval) (fin : ZigStep4State) (m2 mm P D L C U : Nat)
+    (hL : L = 4 * m2 - 1 - mm) (hC : C = 4 * m2)
+    (hU : U = 4 * m2 + 2)
+    (hm2pos : 0 < m2) (hmm : mm ≤ 1) (hD : 0 < D)
+    (hA : iv.vm = (L * P) / D) (hB : iv.vr = (C * P) / D)
+    (hQ : iv.vp = (U * P) / D)
+    (hfin_vm : fin.vm = iv.vm / 10 ^ fin.removed)
+    (hfin_vr : fin.vr = iv.vr / 10 ^ fin.removed)
+    (hfin_vp : fin.vp = iv.vp / 10 ^ fin.removed)
+    (heqvm : fin.vm = fin.vr) (heqvp : fin.vr = fin.vp)
+    (hvmTie : fin.vmIsTrailingZeros = true →
+      iv.vm = fin.vm * 10 ^ fin.removed)
+    (hvmT : fin.vmIsTrailingZeros = true)
+    (hacc : iv.acceptBounds = true)
+    (hDvd : D ∣ L * P)
+    (hn : fin.removed ≠ 0)
+    (hlast : fin.lastRemovedDigit =
+      (iv.vr / 10 ^ (fin.removed - 1)) % 10) :
+    zigStep4RoundUp iv.acceptBounds fin = false := by
+  let n := fin.removed
+  let W := 10 ^ n
+  let W10 := 10 ^ (n - 1)
+  have hWpos : 0 < W := Nat.pow_pos (by decide : 0 < 10)
+  have hW10pos : 0 < W10 := Nat.pow_pos (by decide : 0 < 10)
+  have hW : W = 10 * W10 := by
+    dsimp only [W, W10, n]
+    conv => lhs; rw [show fin.removed = (fin.removed - 1) + 1 by omega]
+    rw [Nat.pow_succ]
+    exact Nat.mul_comm _ _
+  have hfin_vm' : fin.vm = iv.vm / W := hfin_vm
+  have hfin_vr' : fin.vr = iv.vr / W := hfin_vr
+  have hfin_vp' : fin.vp = iv.vp / W := hfin_vp
+  have hivvm : iv.vm = fin.vm * W := hvmTie hvmT
+  have hra_eq : iv.vm % W = 0 := by
+    have h := Nat.div_add_mod iv.vm W
+    rw [← hfin_vm'] at h
+    rw [hivvm] at h
+    have hWpos' : 0 < W := hWpos
+    -- h : W * fin.vm + iv.vm % W = fin.vm * W
+    have hcomm : W * fin.vm = fin.vm * W := Nat.mul_comm _ _
+    rw [hcomm] at h
+    have h' : fin.vm * W + iv.vm % W = fin.vm * W + 0 := by
+      rw [Nat.add_zero]
+      exact h
+    exact Nat.add_left_cancel h'
+  have hAval : (L * P) / D = fin.vm * W := by
+    rw [← hA, hivvm]
+  have hLP : L * P = (fin.vm * W) * D := by
+    have h := Nat.div_mul_cancel hDvd
+    rw [← hA, hivvm] at h
+    exact h.symm
+  have hCL : C = L + (1 + mm) := by
+    have hm2ge : 1 ≤ m2 := hm2pos
+    have h4ge : 4 * 1 ≤ 4 * m2 := Nat.mul_le_mul_left 4 hm2ge
+    omega
+  have hUL : U = L + (3 + mm) := by
+    have hm2ge : 1 ≤ m2 := hm2pos
+    have h4ge : 4 * 1 ≤ 4 * m2 := Nat.mul_le_mul_left 4 hm2ge
+    omega
+  let k := 1 + mm
+  have hk2 : k ≤ 2 := by omega
+  have hCk : C = L + k := hCL
+  have hUk : U = L + (k + 2) := by
+    have : k + 2 = 3 + mm := by omega
+    rw [this]
+    exact hUL
+  let q0 := (k * P) / D
+  have hBcalc : iv.vr = fin.vm * W + q0 := by
+    rw [hB]
+    have hCmul : C * P = D * (fin.vm * W) + k * P := by
+      rw [hCk, Nat.add_mul, hLP, Nat.mul_comm (fin.vm * W) D]
+    rw [hCmul, Nat.mul_add_div hD]
+    rfl
+  have hb_eq : fin.vr = fin.vm + q0 / W := by
+    rw [hfin_vr', hBcalc]
+    have hcomm : fin.vm * W + q0 = W * fin.vm + q0 := by
+      rw [Nat.mul_comm]
+    rw [hcomm, Nat.mul_add_div hWpos]
+  have hq0W0 : q0 / W = 0 := by
+    omega
+  have hq0lt : q0 < W := by
+    apply Classical.byContradiction
+    intro hnot
+    have hWle : W ≤ q0 := Nat.le_of_not_lt hnot
+    have hpos : 1 ≤ q0 / W := by
+      rw [Nat.le_div_iff_mul_le hWpos]
+      simpa using hWle
+    omega
+  have hrb : iv.vr % W = q0 := by
+    rw [hBcalc, Nat.add_comm (fin.vm * W) q0, Nat.mul_comm fin.vm W,
+      Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hq0lt]
+  let q2 := ((k + 2) * P) / D
+  have hVcalc : iv.vp = fin.vm * W + q2 := by
+    rw [hQ]
+    have hUmul : (U * P) = D * (fin.vm * W) + (k + 2) * P := by
+      rw [hUk, Nat.add_mul, hLP, Nat.mul_comm (fin.vm * W) D]
+    rw [hUmul, Nat.mul_add_div hD]
+    rfl
+  have hVdecomp : iv.vp = fin.vp * W + iv.vp % W := by
+    have h := Nat.div_add_mod iv.vp W
+    rw [← hfin_vp'] at h
+    rw [Nat.mul_comm] at h
+    exact h.symm
+  have hq2eq : q2 = iv.vp % W := by
+    have h2 : iv.vp = fin.vm * W + iv.vp % W := by
+      have h := hVdecomp
+      rw [← heqvp, ← heqvm] at h
+      exact h
+    have heq : fin.vm * W + q2 = fin.vm * W + iv.vp % W := by
+      rw [← hVcalc]
+      exact h2
+    exact Nat.add_left_cancel heq
+  have hq2lt : q2 < W := by
+    rw [hq2eq]
+    exact Nat.mod_lt _ hWpos
+  have hUP : (k + 2) * P < W * D := by
+    have h := hq2lt
+    dsimp only [q2] at h
+    exact (Nat.div_lt_iff_lt_mul hD).mp h
+  have hW10half : W / 2 = 5 * W10 := by
+    have hW2 : W = 2 * (5 * W10) := by
+      rw [hW]
+      omega
+    rw [hW2]
+    exact Nat.mul_div_cancel_left (5 * W10) (by decide : 0 < 2)
+  have hq0half : q0 < W / 2 := by
+    rw [show q0 = (k * P) / D from rfl]
+    rw [Nat.div_lt_iff_lt_mul hD]
+    have hWeven : W = W / 2 + W / 2 := by
+      have hW2 : W = 2 * (5 * W10) := by rw [hW]; omega
+      have hhalf : W / 2 = 5 * W10 := by
+        rw [hW2]
+        exact Nat.mul_div_cancel_left (5 * W10) (by decide : 0 < 2)
+      omega
+    have hWD2 : W * D = (W / 2) * D + (W / 2) * D := by
+      calc
+        W * D = (W / 2 + W / 2) * D := congrArg (fun x => x * D) hWeven
+        _ = (W / 2) * D + (W / 2) * D := Nat.add_mul _ _ _
+    have hcases : k = 1 ∨ k = 2 := by omega
+    rcases hcases with hk1 | hk2
+    · rw [hk1]
+      have h3 : 3 * P < W * D := by simpa [hk1] using hUP
+      rw [hWD2] at h3
+      omega
+    · rw [hk2]
+      have h4 : 4 * P < W * D := by simpa [hk2, Nat.add_assoc] using hUP
+      rw [hWD2] at h4
+      omega
+  have hl_le4 : fin.lastRemovedDigit ≤ 4 := by
+    have hlval : fin.lastRemovedDigit = (iv.vr % W) / W10 := by
+      have hBmod : iv.vr = fin.vr * W + iv.vr % W := by
+        have h := Nat.div_add_mod iv.vr W
+        rw [← hfin_vr'] at h
+        rw [Nat.mul_comm] at h
+        exact h.symm
+      exact last_digit_eq_rem_div iv.vr fin.vr W W10 fin.lastRemovedDigit
+        hW hW10pos hBmod (by simpa [W, W10, n] using hlast)
+    rw [hlval, hrb]
+    have hlt5 : q0 / W10 < 5 := by
+      rw [Nat.div_lt_iff_lt_mul hW10pos]
+      rw [← hW10half]
+      exact hq0half
+    omega
+  have h1 : (decide (fin.vr = fin.vm) &&
+      (!iv.acceptBounds || !fin.vmIsTrailingZeros)) = false := by
+    have hvr : fin.vr = fin.vm := heqvm.symm
+    simp [hvr, hacc, hvmT]
+  have h2 : decide (5 ≤ zigStep4TieLast fin) = false := by
+    have htie : zigStep4TieLast fin ≤ 4 := by
+      unfold zigStep4TieLast
+      split <;> omega
+    apply decide_eq_false
+    omega
+  unfold zigStep4RoundUp
+  rw [h1, h2]
+  rfl
+
+/-- If Step 4 rounds up, the final `vr` is strictly below the final `vp`.
+This is the source-side upper-tie exclusion: the only configuration where an
+up-round could meet the upper endpoint is reduced by the gap field to an
+impossible exact-floor boundary, and the all-equal case stays below five. -/
+theorem zigStep4_roundUp_true_vr_lt_vp
+    (iv : ZigRyuInterval) (fin : ZigStep4State)
+    (m2 mm P D L C U : Nat)
+    (hL : L = 4 * m2 - 1 - mm) (hC : C = 4 * m2)
+    (hU : U = 4 * m2 + 2)
+    (hm2pos : 0 < m2) (hmm : mm ≤ 1) (hD : 0 < D) (hPD : D ≤ P)
+    (hA : iv.vm = (L * P) / D) (hB : iv.vr = (C * P) / D)
+    (hQcases : iv.vp = (U * P) / D ∨
+      (iv.vp = (U * P) / D - 1 ∧ D ∣ U * P))
+    (hgap : iv.vr - iv.vm ≤ iv.vp - iv.vr + 2)
+    (horder : iv.vm ≤ iv.vr ∧ iv.vr ≤ iv.vp)
+    (hfin_vm : fin.vm = iv.vm / 10 ^ fin.removed)
+    (hfin_vr : fin.vr = iv.vr / 10 ^ fin.removed)
+    (hfin_vp : fin.vp = iv.vp / 10 ^ fin.removed)
+    (hfin_order : fin.vm ≤ fin.vr ∧ fin.vr ≤ fin.vp)
+    (hvmTie : fin.vmIsTrailingZeros = true →
+      iv.vm = fin.vm * 10 ^ fin.removed)
+    (hlast0 : fin.removed = 0 → fin.lastRemovedDigit = 0)
+    (hlast : fin.removed ≠ 0 → fin.lastRemovedDigit =
+      (iv.vr / 10 ^ (fin.removed - 1)) % 10)
+    (hvmDvd : fin.vmIsTrailingZeros = true → D ∣ L * P)
+    (hvmAcc : fin.vmIsTrailingZeros = true → iv.acceptBounds = true)
+    (hAccVp : iv.acceptBounds = true → iv.vp = (U * P) / D)
+    (hallTrail : fin.vm = fin.vr → fin.vr = fin.vp →
+      fin.vmIsTrailingZeros = true) :
+    zigStep4RoundUp iv.acceptBounds fin = true → fin.vr < fin.vp := by
+  intro hru
+  apply Classical.byContradiction
+  intro hnot
+  have hvp_le_vr : fin.vp ≤ fin.vr := Nat.le_of_not_lt hnot
+  have hbc : fin.vr = fin.vp := by
+    have := hfin_order.2
+    omega
+  have hCgeL : L + 1 ≤ C := by omega
+  have hBA : iv.vm < iv.vr := by
+    have h := mul_div_gap_one (X := L) (Y := C) (P := P) (D := D)
+      hD hPD hCgeL
+    rw [← hA, ← hB] at h
+    omega
+  have hgfloor : 2 * iv.vr ≤ iv.vm + (U * P) / D + 1 := by
+    have h := zigStep3_exact_floor_gap m2 mm P D hm2pos hmm hD
+    have h4ge : 1 + mm ≤ 4 * m2 := by
+      have hm2ge : 1 ≤ m2 := hm2pos
+      have h4 : 4 * 1 ≤ 4 * m2 := Nat.mul_le_mul_left 4 hm2ge
+      omega
+    have hL' : 4 * m2 - 1 - mm = L := hL.symm
+    have hC' : 4 * m2 = C := hC.symm
+    have hU' : 4 * m2 + 2 = U := hU.symm
+    rw [hL', hU', hC'] at h
+    rw [hA, hB]
+    exact h
+  have hQle : iv.vp ≤ (U * P) / D := by
+    rcases hQcases with h | ⟨h, _⟩
+    · rw [h]
+      omega
+    · rw [h]
+      exact Nat.sub_le _ _
+  let n := fin.removed
+  let W := 10 ^ n
+  have hWpos : 0 < W := Nat.pow_pos (by decide : 0 < 10)
+  let a := fin.vm
+  let b := fin.vr
+  let ra := iv.vm % W
+  let rb := iv.vr % W
+  let rc := iv.vp % W
+  have hWfin_vm : fin.vm = iv.vm / W := hfin_vm
+  have hWfin_vr : fin.vr = iv.vr / W := hfin_vr
+  have hWfin_vp : fin.vp = iv.vp / W := hfin_vp
+  have hAdec : a * W + ra = iv.vm := by
+    have h := Nat.div_add_mod iv.vm W
+    rw [← hWfin_vm, Nat.mul_comm] at h
+    exact h
+  have hBdec : b * W + rb = iv.vr := by
+    have h := Nat.div_add_mod iv.vr W
+    rw [← hWfin_vr, Nat.mul_comm] at h
+    exact h
+  have hVdec : iv.vp = fin.vp * W + rc := by
+    have h := Nat.div_add_mod iv.vp W
+    rw [← hWfin_vp, Nat.mul_comm] at h
+    exact h.symm
+  have hra_lt : ra < W := Nat.mod_lt _ hWpos
+  have hrb_lt : rb < W := Nat.mod_lt _ hWpos
+  have hrc_lt : rc < W := Nat.mod_lt _ hWpos
+  have hgap2 : 2 * iv.vr ≤ iv.vm + iv.vp + 2 := by
+    have h1 := horder.1
+    omega
+  by_cases hab : fin.vm = fin.vr
+  · -- all equal
+    have heq_all : fin.vm = fin.vr ∧ fin.vr = fin.vp := ⟨hab, hbc⟩
+    have hvmT : fin.vmIsTrailingZeros = true :=
+      hallTrail heq_all.1 heq_all.2
+    have hacc : iv.acceptBounds = true := hvmAcc hvmT
+    have hQeq : iv.vp = (U * P) / D := hAccVp hacc
+    have hn : fin.removed ≠ 0 := by
+      intro h0
+      have hW1 : W = 1 := by
+        dsimp only [W, n]
+        rw [h0, Nat.pow_zero]
+      have hfm : fin.vm = iv.vm := by
+        have h := hWfin_vm
+        rw [hW1, Nat.div_one] at h
+        exact h
+      have hfr : fin.vr = iv.vr := by
+        have h := hWfin_vr
+        rw [hW1, Nat.div_one] at h
+        exact h
+      have : iv.vm = iv.vr := by
+        rw [← hfm, ← hfr, hab]
+      omega
+    have hru_false := zigStep4_all_equal_roundUp_false iv fin m2 mm P D L C U
+      hL hC hU hm2pos hmm hD hA hB hQeq
+      hWfin_vm hWfin_vr hWfin_vp hab hbc hvmTie hvmT hacc
+      (hvmDvd hvmT) hn (hlast hn)
+    rw [hru_false] at hru
+    contradiction
+  · -- a < b, round-up comes from the last removed digit, forcing boundary
+    have hablt : fin.vm < fin.vr := by
+      have := hfin_order.1
+      omega
+    have hru_tie : 5 ≤ zigStep4TieLast fin := by
+      have hcases := hru
+      unfold zigStep4RoundUp at hcases
+      rcases (Bool.or_eq_true _ _).mp hcases with hfirst | hsecond
+      · exfalso
+        have hvrne : ¬ fin.vr = fin.vm := by
+          intro he
+          exact hab he.symm
+        have hfalse : (decide (fin.vr = fin.vm) &&
+            (!iv.acceptBounds || !fin.vmIsTrailingZeros)) = false := by
+          simp [hvrne]
+        rw [hfalse] at hfirst
+        contradiction
+      · exact of_decide_eq_true hsecond
+    have hlast_ge5 : 5 ≤ fin.lastRemovedDigit := by
+      unfold zigStep4TieLast at hru_tie
+      split at hru_tie
+      · omega
+      · exact hru_tie
+    have hn : fin.removed ≠ 0 := by
+      intro h0
+      have := hlast0 h0
+      omega
+    have hW10 : W = 10 * 10 ^ (n - 1) := by
+      dsimp only [W, n]
+      conv => lhs; rw [show fin.removed = (fin.removed - 1) + 1 by omega]
+      rw [Nat.pow_succ]
+      exact Nat.mul_comm _ _
+    have hW10pos : 0 < 10 ^ (n - 1) := Nat.pow_pos (by decide : 0 < 10)
+    have hl : fin.lastRemovedDigit =
+        (iv.vr % W) / (10 ^ (n - 1)) := by
+      have hBmod : iv.vr = b * W + iv.vr % W := by
+        have h := Nat.div_add_mod iv.vr W
+        rw [← hWfin_vr, Nat.mul_comm] at h
+        exact h.symm
+      have hl0 : fin.lastRemovedDigit =
+          (iv.vr / 10 ^ (n - 1)) % 10 := by simpa [n] using hlast hn
+      exact last_digit_eq_rem_div iv.vr b W (10 ^ (n - 1))
+        fin.lastRemovedDigit hW10 hW10pos hBmod hl0
+    have hrbl : rb = fin.lastRemovedDigit * (10 ^ (n - 1)) +
+        rb % (10 ^ (n - 1)) := by
+      have h := Nat.div_add_mod rb (10 ^ (n - 1))
+      have hdiv : rb / (10 ^ (n - 1)) = fin.lastRemovedDigit := hl.symm
+      rw [hdiv, Nat.mul_comm] at h
+      exact h.symm
+    have hrb_ge : W / 2 ≤ rb := by
+      have hW10half : W = 2 * (5 * 10 ^ (n - 1)) := by
+        rw [hW10]
+        omega
+      have hhalf : W / 2 = 5 * 10 ^ (n - 1) := by
+        rw [hW10half]
+        exact Nat.mul_div_cancel_left (5 * 10 ^ (n - 1)) (by decide : 0 < 2)
+      rw [hhalf]
+      have h1 : 5 * 10 ^ (n - 1) ≤
+          fin.lastRemovedDigit * 10 ^ (n - 1) :=
+        Nat.mul_le_mul_right (10 ^ (n - 1)) hlast_ge5
+      omega
+    have hsum2 : (b - a) * W + 2 * rb ≤ ra + rc + 2 := by
+      have h1 : 2 * (b * W + rb) ≤ (a * W + ra) +
+          (b * W + rc) + 2 := by
+        have h := hgap2
+        rw [← hAdec, ← hBdec, hVdec, ← hbc] at h
+        exact h
+      have hbge : a ≤ b := by omega
+      have h1' : 2 * (b * W) + 2 * rb ≤
+          (a * W + b * W) + (ra + rc + 2) := by
+        have h2 := h1
+        rw [Nat.mul_add] at h2
+        have h3 : (a * W + ra) + (b * W + rc) + 2 =
+            (a * W + b * W) + (ra + rc + 2) := by ac_rfl
+        rw [h3] at h2
+        exact h2
+      rw [Nat.two_mul (b * W), Nat.two_mul rb] at h1'
+      have hsub : (b - a) * W = b * W - a * W :=
+        Nat.sub_mul b a W
+      have h4 : a * W ≤ b * W := Nat.mul_le_mul_right W hbge
+      rw [hsub]
+      omega
+    have hd1 : b - a = 1 := by
+      have hbge : a ≤ b := by omega
+      have hpos : 1 ≤ b - a := by omega
+      have hrab : ra + rc + 2 ≤ 2 * W := by omega
+      have hle : (b - a) * W ≤ 2 * W := by
+        have h1 : (b - a) * W ≤ (b - a) * W + 2 * rb := by omega
+        exact Nat.le_trans h1 (Nat.le_trans hsum2 hrab)
+      have hle' : b - a ≤ 2 := by
+        have := nat_le_of_mul_le_mul_right (a := b - a) (b := 2) (c := W) hWpos hle
+        exact this
+      by_cases h2 : b - a = 2
+      · exfalso
+        have hrb0 : rb = 0 := by
+          have hrab : ra + rc + 2 ≤ 2 * W := by omega
+          -- with b-a=2, 2W+2rb ≤2W -> rb=0
+          have h := hsum2
+          rw [h2] at h
+          omega
+        rw [hrb0] at hrb_ge
+        omega
+      · omega
+    have hrb_le : 2 * rb ≤ W := by
+      have hrab : ra + rc + 2 ≤ 2 * W := by omega
+      have h := hsum2
+      rw [hd1] at h
+      omega
+    have hrb_eq : rb = W / 2 := by
+      have hge := hrb_ge
+      have hle := hrb_le
+      have hW2 : W = W / 2 + W / 2 := by
+        have : W = 2 * (5 * 10 ^ (n - 1)) := by rw [hW10]; omega
+        have hhalf : W / 2 = 5 * 10 ^ (n - 1) := by
+          rw [this]
+          exact Nat.mul_div_cancel_left (5 * 10 ^ (n - 1)) (by decide : 0 < 2)
+        omega
+      omega
+    have hra_eq : ra = W - 1 := by
+      have hrab : ra + rc + 2 ≤ 2 * W := by omega
+      have h1 : W + 2 * rb ≤ ra + rc + 2 := by
+        have h := hsum2
+        rw [hd1, hrb_eq] at h
+        -- 1*W + 2*(W/2) = W+W
+        have hW2 : W = W / 2 + W / 2 := by
+          have : W = 2 * (5 * 10 ^ (n - 1)) := by rw [hW10]; omega
+          have hhalf : W / 2 = 5 * 10 ^ (n - 1) := by
+            rw [this]
+            exact Nat.mul_div_cancel_left (5 * 10 ^ (n - 1)) (by decide : 0 < 2)
+          omega
+        rw [hW2] at h
+        omega
+      have h2 : 2 * W ≤ ra + rc + 2 := by
+        have hW2 : W = W / 2 + W / 2 := by
+          have : W = 2 * (5 * 10 ^ (n - 1)) := by rw [hW10]; omega
+          have hhalf : W / 2 = 5 * 10 ^ (n - 1) := by
+            rw [this]
+            exact Nat.mul_div_cancel_left (5 * 10 ^ (n - 1)) (by decide : 0 < 2)
+          omega
+        rw [hW2, hrb_eq] at h1
+        omega
+      omega
+    have hrc_eq : rc = W - 1 := by
+      have hrab : ra + rc + 2 ≤ 2 * W := by omega
+      have h2 : 2 * W ≤ ra + rc + 2 := by
+        have h := hsum2
+        have hW2 : W = W / 2 + W / 2 := by
+          have : W = 2 * (5 * 10 ^ (n - 1)) := by rw [hW10]; omega
+          have hhalf : W / 2 = 5 * 10 ^ (n - 1) := by
+            rw [this]
+            exact Nat.mul_div_cancel_left (5 * 10 ^ (n - 1)) (by decide : 0 < 2)
+          omega
+        rw [hd1, hrb_eq, hW2] at h
+        omega
+      omega
+    have hBval : (C * P) / D = b * W + W / 2 := by
+      rw [← hB, ← hBdec, hrb_eq]
+    have hAval : (L * P) / D + 1 = b * W := by
+      rw [← hA, ← hAdec, hra_eq]
+      have hWpos2 : 1 ≤ W := by omega
+      have hb1 : b = a + 1 := by omega
+      rw [hb1, Nat.add_mul]
+      omega
+    have hWevenW : W = W / 2 + W / 2 := by
+      have hW2 : W = 2 * (5 * 10 ^ (n - 1)) := by rw [hW10]; omega
+      have hhalf : W / 2 = 5 * 10 ^ (n - 1) := by
+        rw [hW2]
+        exact Nat.mul_div_cancel_left (5 * 10 ^ (n - 1)) (by decide : 0 < 2)
+      omega
+    rcases hQcases with hv | ⟨hv, hdvd⟩
+    · exfalso
+      have h2B : 2 * iv.vr = 2 * (b * W) + W := by
+        rw [← hBdec, hrb_eq]
+        have h2 : 2 * (b * W + W / 2) = 2 * (b * W) + 2 * (W / 2) :=
+          Nat.mul_add _ _ _
+        have h2W : 2 * (W / 2) = W := by omega
+        rw [h2, h2W]
+      have hAval' : iv.vm = b * W - 1 := by
+        rw [← hAdec, hra_eq]
+        have hb1 : b = a + 1 := by omega
+        rw [hb1, Nat.add_mul]
+        have hWpos2 : 1 ≤ W := by omega
+        omega
+      have hg := hgfloor
+      rw [h2B, hAval'] at hg
+      have hbWpos : 1 ≤ b * W := by
+        have hb : 1 ≤ b := by omega
+        exact Nat.mul_pos hb hWpos
+      have hQge : b * W + W ≤ (U * P) / D := by omega
+      have hQle : (U * P) / D ≤ b * W + W - 1 := by
+        rw [← hv]
+        have : iv.vp = b * W + W - 1 := by
+          rw [hVdec, ← hbc, hrc_eq]
+          change b * W + (W - 1) = b * W + W - 1
+          omega
+        rw [this]
+        omega
+      omega
+    · have hVval : iv.vp = b * W + W - 1 := by
+        rw [hVdec, ← hbc, hrc_eq]
+        change b * W + (W - 1) = b * W + W - 1
+        omega
+      have hQval : (U * P) / D = b * W + W := by
+        have : (U * P) / D - 1 = iv.vp := hv.symm
+        have hv2 : iv.vp = b * W + W - 1 := hVval
+        omega
+      exact zigStep4_upper_tie_boundary_impossible m2 mm P D L C U W b
+        hm2pos hmm hD hL hC hU hWevenW hWpos hAval hBval hQval hdvd
+
+/-- Exact-Step-3-floor Step-4 grid bounds: the selected mantissa times the
+removed power of ten lies between the lower and upper exact Step-3 endpoints,
+and is strictly above the lower endpoint when `acceptBounds` is false. -/
+theorem zigStep4_grid_bounds_exact
+    (iv : ZigRyuInterval) (finS : ZigStep4State)
+    (m2 mm P D L C U : Nat)
+    (hL : L = 4 * m2 - 1 - mm) (hC : C = 4 * m2)
+    (hU : U = 4 * m2 + 2)
+    (hm2pos : 0 < m2) (hmm : mm ≤ 1) (hD : 0 < D) (hPD : D ≤ P)
+    (hA : iv.vm = (L * P) / D) (hB : iv.vr = (C * P) / D)
+    (hQcases : iv.vp = (U * P) / D ∨
+      (iv.vp = (U * P) / D - 1 ∧ D ∣ U * P))
+    (hgap : iv.vr - iv.vm ≤ iv.vp - iv.vr + 2)
+    (horder : iv.vm ≤ iv.vr ∧ iv.vr ≤ iv.vp)
+    (hfin_vm : finS.vm = iv.vm / 10 ^ finS.removed)
+    (hfin_vr : finS.vr = iv.vr / 10 ^ finS.removed)
+    (hfin_vp : finS.vp = iv.vp / 10 ^ finS.removed)
+    (hfin_order : finS.vm ≤ finS.vr ∧ finS.vr ≤ finS.vp)
+    (hvmTie : finS.vmIsTrailingZeros = true →
+      iv.vm = finS.vm * 10 ^ finS.removed)
+    (hlast0 : finS.removed = 0 → finS.lastRemovedDigit = 0)
+    (hlast : finS.removed ≠ 0 → finS.lastRemovedDigit =
+      (iv.vr / 10 ^ (finS.removed - 1)) % 10)
+    (hvmDvd : finS.vmIsTrailingZeros = true → D ∣ L * P)
+    (hvmAcc : finS.vmIsTrailingZeros = true → iv.acceptBounds = true)
+    (hAccVp : iv.acceptBounds = true → iv.vp = (U * P) / D)
+    (hallTrail : finS.vm = finS.vr → finS.vr = finS.vp →
+      finS.vmIsTrailingZeros = true) :
+    let m := zigStep4Mantissa iv.acceptBounds finS
+    let n := finS.removed
+    1 ≤ m ∧ L * P ≤ m * 10 ^ n * D ∧
+      m * 10 ^ n * D ≤ U * P ∧
+      (iv.acceptBounds = false → L * P < m * 10 ^ n * D) := by
+  intro m n
+  let W := 10 ^ n
+  have hWpos : 0 < W := Nat.pow_pos (by decide : 0 < 10)
+  have hAmod : L * P = D * iv.vm + (L * P) % D := by
+    have h := Nat.div_add_mod (L * P) D
+    rw [← hA] at h
+    exact h.symm
+  have hLP_lt : L * P < (iv.vm + 1) * D := by
+    have hmod := Nat.mod_lt (L * P) hD
+    have h1 : (iv.vm + 1) * D = iv.vm * D + D := by
+      rw [Nat.add_mul, Nat.one_mul]
+    have h2 : D * iv.vm = iv.vm * D := Nat.mul_comm D iv.vm
+    omega
+  have hiv_lt_pred : iv.vm < (finS.vm + 1) * W := by
+    have hdivmod := Nat.div_add_mod iv.vm W
+    rw [← hfin_vm] at hdivmod
+    have hmod := Nat.mod_lt iv.vm hWpos
+    have h1 : (finS.vm + 1) * W = finS.vm * W + W := by
+      rw [Nat.add_mul, Nat.one_mul]
+    have h2 : W * finS.vm = finS.vm * W := Nat.mul_comm W finS.vm
+    omega
+  have hmge_vr : finS.vr ≤ m := by
+    unfold m zigStep4Mantissa
+    split <;> omega
+  have hcover : iv.vm + 1 ≤ m * W ∨
+      (iv.vm = m * W ∧ D ∣ L * P ∧ iv.acceptBounds = true) := by
+    by_cases hab : finS.vm = finS.vr
+    · by_cases hru : zigStep4RoundUp iv.acceptBounds finS = true
+      · left
+        have hmval : m = finS.vr + 1 := by
+          unfold m zigStep4Mantissa
+          simp [hru]
+        have h1 : iv.vm + 1 ≤ (finS.vm + 1) * W := by omega
+        have hmul : (finS.vm + 1) * W = m * W := by
+          rw [hab, ← hmval]
+        omega
+      · right
+        have hruf : zigStep4RoundUp iv.acceptBounds finS = false := by
+          cases h : zigStep4RoundUp iv.acceptBounds finS with
+          | false => rfl
+          | true => exact absurd h hru
+        have hfirst : (decide (finS.vr = finS.vm) &&
+            (!iv.acceptBounds || !finS.vmIsTrailingZeros)) = false := by
+          unfold zigStep4RoundUp at hruf
+          rw [Bool.or_eq_false_iff] at hruf
+          exact hruf.1
+        have h1 : (!iv.acceptBounds || !finS.vmIsTrailingZeros) = false := by
+          have hvrm : finS.vr = finS.vm := hab.symm
+          simpa [hvrm] using hfirst
+        have hacc : iv.acceptBounds = true ∧
+            finS.vmIsTrailingZeros = true := by
+          cases ha : iv.acceptBounds with
+          | true =>
+            cases hvt : finS.vmIsTrailingZeros with
+            | true => exact ⟨rfl, rfl⟩
+            | false =>
+              rw [ha, hvt] at h1
+              simp at h1
+          | false =>
+            cases hvt : finS.vmIsTrailingZeros <;>
+              (rw [ha, hvt] at h1; simp at h1)
+        have hmval : m = finS.vm := by
+          unfold m zigStep4Mantissa
+          rw [if_neg hru]
+          have hvm : finS.vr = finS.vm := hab.symm
+          rw [Nat.add_zero]
+          exact hvm
+        have hivvm : iv.vm = m * W := by
+          rw [hmval]
+          exact hvmTie hacc.2
+        exact ⟨hivvm, hvmDvd hacc.2, hacc.1⟩
+    · left
+      have hablt : finS.vm < finS.vr := by
+        have := hfin_order.1
+        omega
+      have hle : (finS.vm + 1) * W ≤ finS.vr * W :=
+        Nat.mul_le_mul_right W (by omega)
+      have hmul : finS.vr * W ≤ m * W :=
+        Nat.mul_le_mul_right W hmge_vr
+      have h1 : iv.vm + 1 ≤ (finS.vm + 1) * W := by omega
+      exact Nat.le_trans h1 (Nat.le_trans hle hmul)
+  have hloB : L * P ≤ m * 10 ^ n * D := by
+    rcases hcover with hle | ⟨heq, hDvd, _⟩
+    · have h1 : (iv.vm + 1) * D ≤ (m * W) * D :=
+        Nat.mul_le_mul_right D hle
+      have h3 : m * 10 ^ n * D = (m * W) * D := rfl
+      rw [h3]
+      omega
+    · have hLP : L * P = iv.vm * D := by
+        have h := Nat.div_mul_cancel hDvd
+        rw [← hA] at h
+        exact h.symm
+      have h3 : m * 10 ^ n * D = iv.vm * D := by
+        rw [show m * 10 ^ n = m * W from rfl, heq]
+      rw [hLP, h3]
+      omega
+  have hlo_strict : iv.acceptBounds = false → L * P < m * 10 ^ n * D := by
+    intro haccf
+    have hle : iv.vm + 1 ≤ m * W := by
+      rcases hcover with hle | ⟨_, _, hacc⟩
+      · exact hle
+      · rw [hacc] at haccf
+        contradiction
+    have h1 : (iv.vm + 1) * D ≤ (m * W) * D :=
+      Nat.mul_le_mul_right D hle
+    have h3 : m * 10 ^ n * D = (m * W) * D := rfl
+    rw [h3]
+    omega
+  have hhiB : m * 10 ^ n * D ≤ U * P := by
+    have hru_lt := zigStep4_roundUp_true_vr_lt_vp iv finS m2 mm P D L C U
+      hL hC hU hm2pos hmm hD hPD hA hB hQcases hgap horder
+      hfin_vm hfin_vr hfin_vp hfin_order hvmTie hlast0 hlast
+      hvmDvd hvmAcc hAccVp hallTrail
+    have hm_le_vp : m ≤ finS.vp := by
+      by_cases hru : zigStep4RoundUp iv.acceptBounds finS = true
+      · have hlt := hru_lt hru
+        unfold m zigStep4Mantissa
+        rw [if_pos hru]
+        omega
+      · have hruf : zigStep4RoundUp iv.acceptBounds finS = false := by
+          cases h : zigStep4RoundUp iv.acceptBounds finS with
+          | false => rfl
+          | true => exact absurd h hru
+        unfold m zigStep4Mantissa
+        rw [if_neg hru]
+        omega
+    have hmW_le_vp : m * W ≤ iv.vp := by
+      have h1 : m * W ≤ finS.vp * W := Nat.mul_le_mul_right W hm_le_vp
+      have h2 : finS.vp * W ≤ iv.vp := by
+        rw [show finS.vp = iv.vp / W from hfin_vp]
+        exact Nat.div_mul_le_self iv.vp W
+      exact Nat.le_trans h1 h2
+    have hvp_le_Q : iv.vp ≤ (U * P) / D := by
+      rcases hQcases with h | ⟨h, _⟩
+      · rw [h]
+        omega
+      · rw [h]
+        exact Nat.sub_le _ _
+    have hQD_le : ((U * P) / D) * D ≤ U * P := Nat.div_mul_le_self (U * P) D
+    calc
+      m * 10 ^ n * D = (m * W) * D := rfl
+      _ ≤ iv.vp * D := Nat.mul_le_mul_right D hmW_le_vp
+      _ ≤ ((U * P) / D) * D :=
+        Nat.mul_le_mul_right D hvp_le_Q
+      _ ≤ U * P := hQD_le
+  have hm1 : 1 ≤ m := by
+    have hLpos : 0 < L := by
+      have hm2ge : 1 ≤ m2 := hm2pos
+      have h4 : 4 * 1 ≤ 4 * m2 := Nat.mul_le_mul_left 4 hm2ge
+      omega
+    have hPpos : 0 < P := Nat.lt_of_lt_of_le hD hPD
+    have hLPpos : 0 < L * P := Nat.mul_pos hLpos hPpos
+    apply Classical.byContradiction
+    intro hnot
+    have hm0 : m = 0 := by omega
+    rw [hm0] at hloB
+    rw [Nat.zero_mul, Nat.zero_mul] at hloB
+    omega
+  exact ⟨hm1, hloB, hhiB, hlo_strict⟩
 
 end Zjson.Theory.ZigSubset.Encoder
