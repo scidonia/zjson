@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
 <rect width="1400" height="900" fill="#0b0e13"/>
-<text x="30" y="38" font-family="Inter, DejaVu Sans, sans-serif" font-size="22" font-weight="700" fill="#e6edf5">zjson proof DAG - current residual walls</text>
-<text x="30" y="58" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" fill="#94a3b8">15 residual walls: parser 8, Z0 3, builder/input 0, encoder 1, raw/C3 0, float 3  ·  wallLines 24  ·  finalBlockerRows 11</text>
+<text x="30" y="38" font-family="Inter, DejaVu Sans, sans-serif" font-size="22" font-weight="700" fill="#e6edf5">zjson proof DAG - source-wall closure complete</text>
+<text x="30" y="58" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" fill="#94a3b8">0 residual walls: parser 0, Z0 0, builder/input 0, encoder 0, raw/C3 0, float 0  ·  wallLines 16  ·  finalBlockerRows 7</text>
 <rect x="20" y="70" width="1360" height="365" rx="14" fill="#0f1722" stroke="#1f3d33"/>
 <text x="40" y="88" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" fill="#4ade80">Complete / landed</text>
 <rect x="380" y="440" width="640" height="125" rx="14" fill="#11131a" stroke="#33354a"/>
@@ -44,11 +44,11 @@
 <text x="700.0" y="131.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">Proof corpus + Lean tooling</text>
 <rect x="40" y="210" width="250" height="120" rx="12" fill="#173d2b" stroke="#4ade80" stroke-width="2"/>
 <text x="165.0" y="259.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">Parser source closures</text>
-<text x="165.0" y="274.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">8 parser walls remain</text>
+<text x="165.0" y="274.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">0 parser walls remain (all closed)</text>
 <text x="165.0" y="289.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">(exact anchors/census)</text>
 <rect x="310" y="210" width="250" height="120" rx="12" fill="#173d2b" stroke="#4ade80" stroke-width="2"/>
 <text x="435.0" y="259.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">Z0 closures</text>
-<text x="435.0" y="274.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">3 Z0 walls remain</text>
+<text x="435.0" y="274.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">0 Z0 walls remain (3 retired)</text>
 <text x="435.0" y="289.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">(4 extern rows discharged)</text>
 <rect x="580" y="210" width="250" height="120" rx="12" fill="#173d2b" stroke="#4ade80" stroke-width="2"/>
 <text x="705.0" y="259.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">Memory closures</text>
@@ -56,8 +56,8 @@
 <text x="705.0" y="289.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">raw/C3 0</text>
 <rect x="850" y="210" width="250" height="120" rx="12" fill="#173d2b" stroke="#4ade80" stroke-width="2"/>
 <text x="975.0" y="259.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">Encoder closures</text>
-<text x="975.0" y="274.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">X3 lowering discharged; short-form refuted</text>
-<text x="975.0" y="289.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">1 encoder wall + 3 float gaps remain</text>
+<text x="975.0" y="274.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">X3 lowering discharged</text>
+<text x="975.0" y="289.5" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">0 encoder walls + 0 float gaps remain</text>
 <rect x="1120" y="210" width="250" height="120" rx="12" fill="#173d2b" stroke="#4ade80" stroke-width="2"/>
 <text x="1245.0" y="267.0" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">Conditional north-star assembly</text>
 <text x="1245.0" y="282.0" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#e6edf5">FinalNorthStar / ShippedRefinement</text>

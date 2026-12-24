@@ -7,10 +7,10 @@ wheel build, wheel smoke, runtime source pin and synthetic benchmark rows are
 carried forward from the earlier `a070b93` observation recorded in this file
 and were not re-run by the path-repair pass. These are gate observations, not a
 release claim: the baseline proof walls were (parser 8, Z0 7, builder/input 1,
-encoder 1, raw/C3 0, float 4); on the current tree the residual walls are
-parser 8, Z0 3, builder/input 0, encoder 1, raw/C3 0, float 3. The C6
+encoder 1, raw/C3 0, float 4); on the current tree every proof-wall manifest
+is empty (parser 0, Z0 0, builder/input 0, encoder 0, raw/C3 0, float 0). The C6
 performance gate is open (`docs/planning/north-star-performance-gate.md`), and
-Z7 still depends on Z2-Z6.
+Z7 still depends on Z4-Z6.
 
 ## Gate results
 

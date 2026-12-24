@@ -1,10 +1,10 @@
 flowchart TD
  subgraph done["Complete / landed"]
   D0["Proof corpus + Lean tooling"]:::done
-  D1["Parser source closures: 8 parser walls remain (exact anchors/census)"]:::done
-  D2["Z0 closures: 3 Z0 walls remain (4 extern rows discharged)"]:::done
+  D1["Parser source closures: 0 parser walls remain (all closed with witnesses)"]:::done
+  D2["Z0 closures: 0 Z0 walls remain (3 retired; 4 external rows discharged)"]:::done
   D3["Memory closures: builder/input 0 (tiny wall closed); raw/C3 0"]:::done
-  D4["Encoder closures: X3 lowering discharged; short-form policy refuted; 1 encoder wall + 3 float gaps remain"]:::done
+  D4["Encoder closures: 0 encoder walls and 0 float gaps remain"]:::done
   D5["Conditional north-star assembly: FinalNorthStar / ShippedRefinement"]:::done
   D6["Release verification + legacy check repairs"]:::done
  end

@@ -1,10 +1,12 @@
 # zjson final north-star closure roadmap
 
 The closeout wave (`dag/zjson-close`, tip `1d9f12a`) closed the tiny builder/input
-wall and discharged four Z0 external-boundary rows, leaving parser **8**, Z0 **3**,
-encoder **1**, and float-realization **3** rows plus the downstream Z4-Z7 closure
-gates. This final wave closes those remaining proof obligations and executes the
-shipped refinement, memory-safety, performance and release gates in dependency order.
+wall and discharged four Z0 external-boundary rows. The final wave's E4 and P4
+branches then closed the remaining encoder/float and parser/Z0 walls, so every
+source-wall manifest is empty (parser 0, Z0 0, builder/input 0, encoder 0,
+raw/C3 0, float gaps 0). The remaining completion sequence is Z4 shipped
+refinement/end-to-end assembly, then Z5 unconditional shipped memory safety,
+Z6 the C6 performance gate, and Z7 release verification.
 
 Every closed row requires complete source semantics, ownership/lifetime obligations
 and a non-vacuity witness; a genuinely external row is discharged only by a

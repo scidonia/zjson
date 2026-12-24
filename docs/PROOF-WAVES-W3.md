@@ -1,5 +1,8 @@
 # zjson proof waves - Wave 3
 
+> Historical wave record. Current wall counts and closure status are in
+> `docs/CLOSURE.md`; all source-wall manifests are now empty.
+
 **Baseline:** `8702562` (counts: parser 21, Z0 31, builder/input 7,
 raw/C3 5, encoder/CPython 5, float 4).
 

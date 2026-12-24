@@ -5,10 +5,10 @@ digraph ZjsonTasks {
 
  subgraph cluster_done { label="Complete / landed"; fontcolor="#4ade80"; color="#1f3d33"; style="rounded"; margin=14;
   D0 [label="Proof corpus + Lean tooling", fillcolor="#173d2b", color="#4ade80"];
-  D1 [label="Parser source closures\n8 parser walls remain\n(exact anchors/census)", fillcolor="#173d2b", color="#4ade80"];
-  D2 [label="Z0 closures\n3 Z0 walls remain\n(4 extern rows discharged)", fillcolor="#173d2b", color="#4ade80"];
+  D1 [label="Parser source closures\n0 parser walls remain\n(all closed with witnesses)", fillcolor="#173d2b", color="#4ade80"];
+  D2 [label="Z0 closures\n0 Z0 walls remain\n(3 retired; 4 external rows discharged)", fillcolor="#173d2b", color="#4ade80"];
   D3 [label="Memory closures\nbuilder/input 0 (tiny wall closed)\nraw/C3 0", fillcolor="#173d2b", color="#4ade80"];
-  D4 [label="Encoder closures\nX3 lowering discharged; short-form policy refuted\n1 encoder wall + 3 float gaps remain", fillcolor="#173d2b", color="#4ade80"];
+  D4 [label="Encoder closures\n0 encoder walls and\n0 float gaps remain", fillcolor="#173d2b", color="#4ade80"];
   D5 [label="Conditional north-star assembly\nFinalNorthStar / ShippedRefinement", fillcolor="#173d2b", color="#4ade80"];
   D6 [label="Release verification\n+ legacy check-path repairs", fillcolor="#173d2b", color="#4ade80"];
  }
