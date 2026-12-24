@@ -16,7 +16,7 @@ conditional on exactly these four named packages:
   source 0, Z0 source 0, builder/input 0, encoder source 0, raw-payload/C3 0,
   float gaps 0); the parser, Z0, encoder and float source stacks are retired
   and recorded by their closure/discharge theorems in the source-wall modules;
-  the derived `WallPredicateInterface` adds the 16-wall-line
+  the derived `WallPredicateInterface` adds the 13-wall-line
   package, the closed builder/input named row (`closedBuilderTinyMaterializeWalls`
   records `zigolean_tiny_materialize`, closed by
   `BuilderSourceWalls/TinyRunClosure.lean`), the empty raw/C3 residual list and
