@@ -54,6 +54,13 @@ and the 24-byte `Tiny` layout.  The shipped
 denoted over the `LoadsError` record layout, which is an externally supplied
 x86-64 C ABI `LayoutTable` fact rather than derived from the struct
 declaration.  No `RefinesSource` claim is made for the shipped parser entry.
+The strongest proved source-level carrier slice is
+`ShippedParserCarrier.lean`: the concrete full source `Parser.run` over
+`sourceFullInvOps` on a byte document agrees with the pure parser entry on
+accepted/refused BOM-free strict-UTF8 documents and is never out of fuel.  The
+remaining obligation is a concrete Z0 `Program` translation of the full parser
+path together with its `RefinesSource`/`FuelAdequate` instance; the generic
+entry-argument obstruction is `Completion.w_refinesSource_wall`.
 -/
 import Zjson.ParserProof.FusedRefinement.Assumptions
 import Zjson.Theory.ZigSubset.SourceClosure.Encoded

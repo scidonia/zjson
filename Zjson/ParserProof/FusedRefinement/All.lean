@@ -6,3 +6,4 @@ import Zjson.ParserProof.FusedRefinement.Refinement
 import Zjson.ParserProof.FusedRefinement.Consequences
 import Zjson.ParserProof.FusedRefinement.Completion
 import Zjson.ParserProof.FusedRefinement.SourceParser
+import Zjson.ParserProof.FusedRefinement.ShippedParserCarrier
