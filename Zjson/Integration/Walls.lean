@@ -80,15 +80,6 @@ def wallLines : List WallLine :=
   [ ⟨"memory-input", "parserAdmissible_not_automatic",
       "Zjson/MemoryBridge/BoundaryWalls.lean", 31,
       "ParserAdmissible is not entailed by an input boundary"⟩,
-    ⟨"memory-input", "bytesAsStringAndSize_raw_arbitrary",
-      "Zjson/MemoryBridge/BoundaryWalls.lean", 46,
-      "C3 PyBytes_AsStringAndSize post admits arbitrary raw pointer"⟩,
-    ⟨"memory-input", "unicodeAsUTF8AndSize_raw_arbitrary",
-      "Zjson/MemoryBridge/BoundaryWalls.lean", 56,
-      "C3 PyUnicode_AsUTF8AndSize post admits arbitrary raw pointer"⟩,
-    ⟨"memory-input", "inputOps_admissible_wall",
-      "Zjson/MemoryBridge/BoundaryWalls.lean", 70,
-      "InputOps.Admissible is not entailed by the C3/C7 posts"⟩,
     ⟨"memory-input", "releaseOne_erases_cell_wall",
       "Zjson/MemoryBridge/C3Model.lean", 2231,
       "the C3 last-reference release erases the invocation cell"⟩,
@@ -126,7 +117,7 @@ def wallLines : List WallLine :=
       "Zjson/CPython/Private.lean", 797,
       "the raw model hash does not agree with the runtime Py_hash_t"⟩ ]
 
-theorem wallLines_length : wallLines.length = 16 := by decide
+theorem wallLines_length : wallLines.length = 13 := by decide
 
 theorem wallLines_lines_nonzero : wallLines.all (fun w => 0 < w.line) = true := by
   decide
@@ -196,7 +187,7 @@ structure RemainingWallPackage : Prop where
   counts : wallCounts =
     { parserSource := 0, z0Source := 0, builderInput := 0,
       encoderSource := 0, rawPayload := 0, floatGaps := 0 }
-  lines_length : wallLines.length = 16
+  lines_length : wallLines.length = 13
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
   memory_has_unproved_obligation :
     (Zjson.MemoryBridge.obligations.any

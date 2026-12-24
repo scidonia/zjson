@@ -24,7 +24,7 @@ imported by the memory-bridge register.
 
 The former raw C3 span slack is closed at the contract level:
 `bytesAsString`, `bytesAsStringAndSize` and `unicodeAsUTF8AndSize` now fix the
-canonical `bufferPtrRepr` pointer, and `C3Model.imageOpsWith_c3_bridge` realizes
+canonical `bufferPtrRepr` pointer, and `ShippedFaultFreedom.imageOpsWith_c3_bridge` realizes
 the `InputOps.Admissible` / `C3StrengthenedPostClauses` bundle over the
 payload image.  `MemoryCarrierComponents` packages the memory-side fields of
 Z5's `ShippedMemorySafetyCertificate` (fault-free loads boundary, docView

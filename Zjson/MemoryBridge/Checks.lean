@@ -294,6 +294,7 @@ theorem witness_imageOpsWith_c3_bridge (kindOf : ObjId → InputKind)
 #print axioms Zjson.MemoryBridge.unicodeAsUTF8AndSize_raw_exact
 #print axioms Zjson.MemoryBridge.bytesAsStringAndSize_raw_deterministic
 #print axioms Zjson.MemoryBridge.unicodeAsUTF8AndSize_raw_deterministic
+#print axioms Zjson.MemoryBridge.inputOps_admissible_closed
 #print axioms Zjson.MemoryBridge.inputOps_admissible_not_entail_parserAdmissible
 #print axioms Zjson.MemoryBridge.MaterializeTransitionAdmissible
 #print axioms Zjson.MemoryBridge.parserAdmissible_of_materializeTransition

@@ -9,9 +9,8 @@ recorded by `parserAdmissible_not_automatic`.
 The former raw bytes/Unicode span walls are closed at the C3 contract level:
 `bytesAsString`, `bytesAsStringAndSize` and `unicodeAsUTF8AndSize` tie the
 returned pointer to the canonical `bufferPtrRepr` of the live cell and the
-length to the concrete payload size.  The historical wall-coordinate names
-below are retained as comments so the unowned integration coordinate manifest
-still locates these closed rows; the exact theorems follow.
+length to the concrete payload size.  The closed rows are removed from the
+integration wall manifest; the exact theorems follow.
 -/
 import Zjson.MemoryBridge.InputBuffer
 import Zjson.CPython.Api
@@ -26,8 +25,9 @@ open LeanLLVM.JSON
 open Zjson.CPython
 open Zjson.Theory.ZigSubset.MemoryModel
 
-
-
+/-- The parser frame contract is not automatic from the input boundary: a
+parser that erases an existing cell satisfies the boundary hypotheses on a
+zero-length readable span but violates `ParserAdmissible`. -/
 theorem parserAdmissible_not_automatic :
     ¬ ∀ run : Mem → Span → ParseResult × Mem, ParserAdmissible run := by
   intro hall
@@ -43,17 +43,6 @@ theorem parserAdmissible_not_automatic :
 
 
 
--- closed wall coordinate: bytesAsStringAndSize_raw_arbitrary (exact theorem below)
-
-
-
-
-
-
-
-
-
--- closed wall coordinate: unicodeAsUTF8AndSize_raw_arbitrary (exact theorem below)
 
 
 
@@ -67,7 +56,15 @@ theorem parserAdmissible_not_automatic :
 
 
 
--- closed wall coordinate: inputOps_admissible_wall (exact span theorems below)
+
+
+
+
+
+
+
+
+
 
 /-- C3's `PyBytes_AsStringAndSize` post is exact: the pointer is the canonical
 pointer of the live bytes cell (offset zero) and the length is the concrete
@@ -167,7 +164,7 @@ theorem unicodeAsUTF8AndSize_raw_deterministic {E : Env} {s : Invocation}
 
 /-- The former `InputOps.Admissible` wall is closed: no two distinct raw
 pointers can both be the successful bytes or Unicode span for the same cell. -/
-theorem inputOps_admissible_wall {E : Env} {s : Invocation} {o : ObjId} {bt : Bytes}
+theorem inputOps_admissible_closed {E : Env} {s : Invocation} {o : ObjId} {bt : Bytes}
     {p q : Nat} :
     CellIs s o (.bytes bt) →
       ¬ ((bytesAsStringAndSize E).postOk s [.obj (some o), .num 0, .num 0]

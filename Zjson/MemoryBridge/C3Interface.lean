@@ -11,7 +11,7 @@ bytes, bytearray, and buffer span clauses, the buffer borrow clause, and the
 release shape and totality clauses.  It is definitionally equivalent to
 `InputOps.Admissible` and restates it at call granularity; the concrete C3
 `postOk` span contracts are exact in `C3Walls` (canonical `bufferPtrRepr`
-pointers), and `C3Model.imageOpsWith_c3_bridge` realizes the clause bundle over
+pointers), and `ShippedFaultFreedom.imageOpsWith_c3_bridge` realizes the clause bundle over
 the payload image.  `sampleOps_c3_clauses` also witnesses satisfiability of the
 clause-naming module, via `sampleOps_admissible`.
 -/
