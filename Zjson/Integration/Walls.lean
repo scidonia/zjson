@@ -9,10 +9,13 @@ kernel-checked figures those modules prove.
 
 The package records four independent groups:
 
-* parser source closure: `parserSourceWalls` (8 remaining shipped parser-path slices,
-  `Zjson/ParserProof/FusedRefinement/SourceParser.lean:424,434`) and the
-  Z0 source-closure `wallRows` (3 rows,
-  `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:56,95`);
+* parser source closure: `parserSourceWalls` is empty (0 rows,
+  `Zjson/ParserProof/FusedRefinement/SourceParser.lean`, with the eight
+  retired symbols recorded in `retiredParserSourceSymbols` and their closures
+  in the parser source-wall modules) and the Z0 source-closure `wallRows` is
+  empty (0 rows, `Zjson/Theory/ZigSubset/SourceClosure/Walls.lean`, with the
+  three retired rows discharged at the named X3 boundary in
+  `FloatExternalDischarges.lean`);
 * builder/input and memory boundary: `builderInputWalls` is empty (0 rows;
   the former `zigolean_tiny_materialize` row is closed by
   `BuilderSourceWalls/TinyRunClosure.lean` and recorded in
@@ -75,19 +78,7 @@ deriving Repr, DecidableEq
 obligations that are not closed at the current base.  The source line is the
 declaration line of the named theorem or definition. -/
 def wallLines : List WallLine :=
-  [ ⟨"parser-source", "parserSourceWalls",
-      "Zjson/ParserProof/FusedRefinement/SourceParser.lean", 424,
-      "8 shipped parser-path slices outside Z0 denotation"⟩,
-    ⟨"parser-source", "parserSourceWalls_count",
-      "Zjson/ParserProof/FusedRefinement/SourceParser.lean", 434,
-      "parser wall manifest cardinality 8"⟩,
-    ⟨"z0-source", "wallRows",
-      "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 56,
-      "3 Z0 feature/source wall rows"⟩,
-    ⟨"z0-source", "wallRows_length",
-      "Zjson/Theory/ZigSubset/SourceClosure/Walls.lean", 95,
-      "Z0 wall manifest cardinality 3"⟩,
-    ⟨"memory-input", "parserAdmissible_not_automatic",
+  [ ⟨"memory-input", "parserAdmissible_not_automatic",
       "Zjson/MemoryBridge/BoundaryWalls.lean", 31,
       "ParserAdmissible is not entailed by an input boundary"⟩,
     ⟨"memory-input", "bytesAsStringAndSize_raw_arbitrary",
@@ -148,7 +139,7 @@ def wallLines : List WallLine :=
       "Zjson/CPython/Private.lean", 797,
       "the raw model hash does not agree with the runtime Py_hash_t"⟩ ]
 
-theorem wallLines_length : wallLines.length = 24 := by decide
+theorem wallLines_length : wallLines.length = 20 := by decide
 
 theorem wallLines_lines_nonzero : wallLines.all (fun w => 0 < w.line) = true := by
   decide
@@ -173,7 +164,7 @@ def wallCounts : WallCounts :=
 
 theorem wallCounts_exact :
     wallCounts =
-      { parserSource := 8, z0Source := 3, builderInput := 0,
+      { parserSource := 0, z0Source := 0, builderInput := 0,
         encoderSource := 1, rawPayload := 0, floatGaps := 3 } := by
   unfold wallCounts
   rw [Zjson.ParserProof.FusedRefinement.parserSourceWalls_count,
@@ -183,8 +174,10 @@ theorem wallCounts_exact :
     Zjson.MemoryBridge.rawPayloadResidualWalls_length,
     Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps_length]
 
+/-- The residual positive wall counts after the parser and Z0 source
+manifests were closed (parser 0, Z0 0): only the encoder source wall and the
+float-realization gaps remain positive. -/
 theorem wallCounts_positive :
-    0 < wallCounts.parserSource ∧ 0 < wallCounts.z0Source ∧
     0 < wallCounts.encoderSource ∧ 0 < wallCounts.floatGaps := by
   rw [wallCounts_exact]
   decide
@@ -215,9 +208,9 @@ theorem cpython_externalBoundary_open_and_refuted :
 /-- The kernel-checked wall package carried by the integration layer. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
-    { parserSource := 8, z0Source := 3, builderInput := 0,
+    { parserSource := 0, z0Source := 0, builderInput := 0,
       encoderSource := 1, rawPayload := 0, floatGaps := 3 }
-  lines_length : wallLines.length = 24
+  lines_length : wallLines.length = 20
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
   memory_has_unproved_obligation :
     (Zjson.MemoryBridge.obligations.any

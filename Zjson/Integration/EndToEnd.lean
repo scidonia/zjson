@@ -251,19 +251,16 @@ theorem implemented_dumps_loads_canonical
 
 /-! ## Wall status: the unconditional terminal theorem is not claimed -/
 
-/-- The remaining parser, Z0, encoder and float-realization walls are nonempty
-and the memory bridge register does not claim complete.  The builder/input
-manifest is closed (0 rows). -/
+/-- The remaining encoder and float-realization walls are nonempty and the
+memory bridge register does not claim complete.  The parser/Z0, builder/input
+and raw-payload manifests are empty (0 rows; see `wallCounts_exact`). -/
 theorem endToEnd_walls_nonempty :
-    0 < wallCounts.parserSource ∧ 0 < wallCounts.z0Source ∧
     0 < wallCounts.encoderSource ∧ 0 < wallCounts.floatGaps ∧
     (Zjson.MemoryBridge.obligations.any
       (fun o => o.status != .proved)) = true := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · exact wallCounts_positive.1
-  · exact wallCounts_positive.2.1
-  · exact wallCounts_positive.2.2.1
-  · exact wallCounts_positive.2.2.2
+  · exact wallCounts_positive.2
   · exact memoryBridge_has_unproved_obligation
 
 /-- The performance gate record remains explicitly open while the runtime source

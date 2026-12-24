@@ -157,8 +157,10 @@ set_option autoImplicit false
 #print axioms Zjson.ParserProof.FusedRefinement.neLitSourceRefinement
 #print axioms Zjson.ParserProof.FusedRefinement.specialMaskSourceRefinement
 #print axioms Zjson.ParserProof.FusedRefinement.hasNoncharByteSourceRefinement
-#print axioms Zjson.ParserProof.FusedRefinement.parserSourceWalls_nonempty
+#print axioms Zjson.ParserProof.FusedRefinement.parserSourceWalls_empty
 #print axioms Zjson.ParserProof.FusedRefinement.parserSourceWalls_count
+#print axioms Zjson.ParserProof.FusedRefinement.retiredParserSourceSymbols_count
+#print axioms Zjson.ParserProof.FusedRefinement.parserSourceWallZ0Features_empty
 #print axioms Zjson.ParserProof.FusedRefinement.numGrammarSourceRefinement
 #print axioms Zjson.ParserProof.FusedRefinement.rejectOfSourceRefinement
 #print axioms Zjson.ParserProof.FusedRefinement.utf8TailCompleteSourceRefinement

@@ -1,8 +1,10 @@
 /-
 Source-anchor preflight and axiom census for the source-closure modules. The
-`#eval` checks verify that every pinned source snippet and every `WallRow`
-anchor occurs verbatim in the working Zig files; a missing anchor fails
-elaboration. This is a source-text preflight, not a Zig parser or semantics.
+`#eval` checks verify that every pinned source snippet and every current
+`WallRow` anchor occurs verbatim in the working Zig files; the wall manifest is
+empty after the Z0 discharge, and the three retired Z0 anchors are checked in
+`FloatExternalDischarges.lean`. A missing anchor fails elaboration. This is a
+source-text preflight, not a Zig parser or semantics.
 -/
 import Zjson.Theory.ZigSubset.SourceClosure.OptionBits
 import Zjson.Theory.ZigSubset.SourceClosure.Noncharacter
@@ -128,13 +130,15 @@ private def fusedInventoryAnchors : List String :=
     let missing := fusedInventoryAnchors.filter
       (fun (a : String) => a.length == 0 || (ext.splitOn a).length == 1)
     throw (IO.userError s!"SourceClosure inventory anchors missing in fused_ext: {missing}")
-  if wallRows.isEmpty then
-    throw (IO.userError "SourceClosure wallRows is empty")
+  if !wallRows.isEmpty then
+    throw (IO.userError s!"SourceClosure wallRows is nonempty: {wallRows.length} rows; expected empty manifest")
+  if !z0WallRowSpans.isEmpty then
+    throw (IO.userError s!"SourceClosure z0WallRowSpans is nonempty: {z0WallRowSpans.length} rows; expected empty manifest")
   for r in wallRows do
     let src ← IO.FS.readFile r.source
     if r.lineAnchor.length == 0 || (src.splitOn r.lineAnchor).length ≤ 1 then
       throw (IO.userError s!"SourceClosure wall anchor missing: {r.source} :: {r.lineAnchor}")
-  IO.println s!"SourceClosure wall rows: {wallRows.length} rows, all anchors present"
+  IO.println s!"SourceClosure wall rows: {wallRows.length} rows (empty manifest; retired Z0 anchors are checked by FloatExternalDischarges.lean)"
   for p in sourcePins ++ stdPointerClosurePins ++ stdMemOrderPins ++
       parseIntPins ++
       bufferBasePins ++ stdAlignStorePins ++ stdMathClosurePins ++
@@ -376,7 +380,9 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms optionsFromBits_program_denotation
 #print axioms isNoncharacter_program_wf
 #print axioms isNoncharacter_program_denotation
-#print axioms wallRows_nonempty
+#print axioms wallRows_empty
+#print axioms z0WallRowSpans_empty
+#print axioms wallRowZ0Features_empty
 #print axioms Ty.eq_sound
 #print axioms Ty.eq_refl
 #print axioms Ty.eq_iff
