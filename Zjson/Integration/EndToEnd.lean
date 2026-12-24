@@ -21,7 +21,12 @@ Two levels are stated:
    `DumpsModelImplementation` are the value-carrier interfaces a shipped-source
    refinement must realize.  Their direct instances are not claimed here.
    `RemainingWallPackage` records the exact wall manifests and counts that
-   block the unconditional terminal theorem.
+   block the unconditional terminal theorem.  The value-carrier end-to-end
+   consequences are assembled in `endToEnd_model_assembly` over
+   `LoadsModelImplementation` and `DumpsModelImplementation` alone, with no
+   remaining-wall or external premise; `loadsModelImplementation_entry` and
+   `dumpsModelImplementation_compact` witness only logical inhabitation of the
+   pure carriers.
 
 The external boundary X3-X5 is recorded separately in
 `terminalExternalBoundary`, using the existing `MemoryBridge.externalAssumptions`
@@ -248,6 +253,55 @@ theorem implemented_dumps_loads_canonical
     rw [← hd.compact_agrees ft pv]
     exact hok
   exact (dumps_loads_roundtrip ft pv hr bs b hmodel hload).1
+
+/-- Non-vacuity of the parser value-carrier interface for the proved pure
+parser entry itself.  This witnesses logical inhabitation of
+`LoadsModelImplementation`, not a shipped Zig parser implementation. -/
+theorem loadsModelImplementation_entry :
+    LoadsModelImplementation Zjson.ParserProof.ModelFused.entry :=
+  ⟨fun _ => rfl⟩
+
+/-- Non-vacuity of the compact-dumps value-carrier interface for the pure
+compact encoder itself.  This witnesses logical inhabitation of
+`DumpsModelImplementation`, not a shipped CPython/Zig dumps implementation. -/
+theorem dumpsModelImplementation_compact :
+    DumpsModelImplementation
+      (fun (ft : Zjson.CPython.FloatText) (pv : Zjson.Python.PyValue) =>
+        Zjson.Python.Dumps.encodePyValue (floatRenderersOfText ft)
+          Zjson.Python.Dumps.Options.compact pv) :=
+  ⟨fun _ _ => rfl⟩
+
+/-- The complete model-level end-to-end assembly over the two value-carrier
+interfaces, with no remaining-wall, source-refinement or external-boundary
+premise: loads-after-dumps, dumps-then-loads, and dumps-after-loads
+canonicalisation. -/
+theorem endToEnd_model_assembly
+    {loads : Bytes → Zjson.ParserProof.ModelFused.Outcome}
+    (hl : LoadsModelImplementation loads)
+    {dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
+      Except Zjson.Python.Dumps.DumpsError Bytes}
+    (hd : DumpsModelImplementation dumps) :
+    (∀ {ft : Zjson.CPython.FloatText} {x : Zjson.CPython.PyJson} {v : Value},
+        PyJsonConstruction ft x v →
+        Value.depth v ≤ Zjson.ParserProof.ModelFused.maxDepth →
+        loads (Zjson.Python.Dumps.encodeShipped v) = .ok v) ∧
+      (∀ {ft : Zjson.CPython.FloatText} {pv : Zjson.Python.PyValue}
+          (hr : Zjson.Python.Dumps.RoundTrips pv) (bs : Bytes),
+        dumps ft pv = .ok bs →
+        Value.depth (pyValueValue ft pv) ≤
+          Zjson.ParserProof.ModelFused.maxDepth →
+        loads bs = .ok (pyValueValue ft pv) ∧
+          bs = Zjson.Python.Dumps.encodeShipped (pyValueValue ft pv)) ∧
+      (∀ {ft : Zjson.CPython.FloatText} {pv : Zjson.Python.PyValue}
+          (hr : Zjson.Python.Dumps.RoundTrips pv) (bs b : Bytes),
+        dumps ft pv = .ok bs →
+        Zjson.JsonCodec.decode b = some (pyValueValue ft pv) →
+        bs = Zjson.Python.Dumps.canonicalShipped b) :=
+  ⟨implemented_loads_dumps_value hl,
+   fun {ft} {pv} hr bs hok hdepth =>
+     implemented_loads_dumps_roundtrip hl hd ft pv hr bs hok hdepth,
+   fun {ft} {pv} hr bs b hok hload =>
+     implemented_dumps_loads_canonical hd ft pv hr bs b hok hload⟩
 
 /-! ## Wall status: the unconditional terminal theorem is not claimed -/
 

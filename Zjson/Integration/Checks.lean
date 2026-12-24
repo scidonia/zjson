@@ -163,6 +163,9 @@ theorem witness_wall_counts :
 #print axioms implemented_loads_dumps_value
 #print axioms implemented_loads_dumps_roundtrip
 #print axioms implemented_dumps_loads_canonical
+#print axioms loadsModelImplementation_entry
+#print axioms dumpsModelImplementation_compact
+#print axioms endToEnd_model_assembly
 #print axioms runtimeSourcePins_sha_shape
 #print axioms runtimeSourcePins_count
 #print axioms runtimeSourcePins_match_c6c
