@@ -349,4 +349,155 @@ theorem newUnicodeFromCodes_plan_matches_layout {L : PyUnicodeLayout} {maxchar :
   unfold newUnicodeFromCodesPlan
   exact ⟨h.1.symm, h.2.symm⟩
 
+/-! ## Concrete storage carriers
+
+The write bounds above take the post-allocation `UnicodeStorageAt` cell as a
+premise.  The following carrier bundles the layout-measurement assumption with
+a concrete M1 cell and supplies the bounds and store-success conclusions on a
+real `Mem`/`Ptr`, so M7 and Z5 can cite a concrete carrier rather than an
+abstract storage hypothesis. -/
+
+/-- A carrier for one compact-Unicode write: the pinned layout assumptions and
+an M1 cell satisfying the exact storage extent at the selected data offset and
+code-unit width. -/
+structure UnicodeWriteCarrier (L : PyUnicodeLayout) (m : Mem) (p : Ptr)
+    (dataOffset unitSize nchars : Nat) : Prop where
+  layout : L.Assumptions
+  storage : UnicodeStorageAt L m p dataOffset unitSize nchars
+
+/-- A concrete carrier memory for a compact-Unicode allocation of `kind` and
+`nchars` code points. -/
+def unicodeAllocCarrier (L : PyUnicodeLayout) (kind : StrKind) (nchars : Nat) :
+    Ptr × Mem :=
+  Mem.empty.alloc (unicodeDataOffset L kind + nchars * unicodeUnitSize kind) .cpython
+
+def unicodeCarrierPtr (L : PyUnicodeLayout) (kind : StrKind) (nchars : Nat) : Ptr :=
+  (unicodeAllocCarrier L kind nchars).1
+
+def unicodeCarrierMem (L : PyUnicodeLayout) (kind : StrKind) (nchars : Nat) : Mem :=
+  (unicodeAllocCarrier L kind nchars).2
+
+theorem unicodeCarrier_wf (L : PyUnicodeLayout) (kind : StrKind) (nchars : Nat) :
+    (unicodeCarrierMem L kind nchars).WF := by
+  unfold unicodeCarrierMem unicodeAllocCarrier
+  exact Mem.alloc_wf Mem.empty_WF _ _
+
+theorem unicodeCarrier_storage (L : PyUnicodeLayout) (kind : StrKind) (nchars : Nat) :
+    UnicodeStorageAt L (unicodeCarrierMem L kind nchars)
+      (unicodeCarrierPtr L kind nchars)
+      (unicodeDataOffset L kind) (unicodeUnitSize kind) nchars := by
+  unfold UnicodeStorageAt unicodeCarrierMem unicodeCarrierPtr unicodeAllocCarrier
+  obtain ⟨c, hc, hgen, hext, howner⟩ :=
+    Mem.alloc_cell_owner Mem.empty
+      (unicodeDataOffset L kind + nchars * unicodeUnitSize kind) .cpython
+  refine ⟨c, hc, hgen, howner, ?_, ?_, ?_, hext⟩ <;>
+    simp [Mem.alloc, Mem.empty]
+
+theorem unicodeWriteCarrier_exists {L : PyUnicodeLayout} (hL : L.Assumptions)
+    (kind : StrKind) (nchars : Nat) :
+    ∃ m p, UnicodeWriteCarrier L m p (unicodeDataOffset L kind)
+      (unicodeUnitSize kind) nchars :=
+  ⟨unicodeCarrierMem L kind nchars, unicodeCarrierPtr L kind nchars,
+    ⟨hL, unicodeCarrier_storage L kind nchars⟩⟩
+
+/-- The concrete ASCII carrier for `newAsciiString`. -/
+theorem newAsciiString_carrier (L : PyUnicodeLayout) (len : Nat) (hL : L.Assumptions) :
+    ∃ m p, UnicodeWriteCarrier L m p L.asciiHeaderSize 1 len ∧
+      ∀ k, k < len → ∃ m' : Mem, p.store? m (L.asciiHeaderSize + k) 0 = .ok m' := by
+  refine ⟨unicodeCarrierMem L .ascii len, unicodeCarrierPtr L .ascii len, ?_, ?_⟩
+  · refine ⟨hL, ?_⟩
+    have hs := unicodeCarrier_storage L .ascii len
+    simpa [unicodeDataOffset, unicodeUnitSize] using hs
+  · unfold unicodeCarrierMem unicodeCarrierPtr unicodeAllocCarrier
+    have hs : UnicodeStorageAt L (unicodeCarrierMem L .ascii len)
+        (unicodeCarrierPtr L .ascii len) L.asciiHeaderSize 1 len := by
+      have h := unicodeCarrier_storage L .ascii len
+      simpa [unicodeDataOffset, unicodeUnitSize] using h
+    exact fun k hk => newAsciiString_stores_succeed hL hs k hk
+
+/-- The concrete ASCII-width carrier for `newUnicodeKnown`. -/
+theorem newUnicodeKnown_ascii_carrier (L : PyUnicodeLayout) (maxchar byte_len : Nat)
+    (hL : L.Assumptions) (hwidth : unicodeWidthC maxchar ≤ 0x7F) :
+    ∃ m p, UnicodeWriteCarrier L m p L.asciiHeaderSize 1 byte_len ∧
+      (newUnicodeKnownPlan L maxchar).delegatedAscii = true ∧
+      ∀ k, k < byte_len →
+        BytesWritable m p (L.asciiHeaderSize + k) 1 := by
+  obtain ⟨m, p, hc, hstores⟩ := newAsciiString_carrier L byte_len hL
+  refine ⟨m, p, hc, ?_, ?_⟩
+  · unfold newUnicodeKnownPlan
+    exact decide_eq_true hwidth
+  · have hdel := newUnicodeKnown_ascii_delegation (L := L)
+      (m := m) (p := p) (byte_len := byte_len) (maxchar := maxchar)
+      hL hwidth hc.storage
+    exact hdel.2.2.2
+
+/-- The concrete compact-branch carrier for `newUnicodeKnown`: the plan's
+data offset and unit width match the layout-selected allocation, and every
+code-unit byte is writable. -/
+theorem newUnicodeKnown_compact_carrier (L : PyUnicodeLayout) (maxchar nchars : Nat)
+    (hL : L.Assumptions) (hnonascii : ¬ unicodeWidthC maxchar ≤ 0x7F) :
+    ∃ m p, UnicodeWriteCarrier L m p
+        (newUnicodeKnownPlan L maxchar).dataOffset
+        (newUnicodeKnownPlan L maxchar).unitSize nchars ∧
+      ∀ o, o < nchars → ∀ j, j < (newUnicodeKnownPlan L maxchar).unitSize →
+        BytesWritable m p
+          ((newUnicodeKnownPlan L maxchar).dataOffset + o *
+            (newUnicodeKnownPlan L maxchar).unitSize + j) 1 := by
+  let kind := StrKind.ofMaxChar maxchar
+  refine ⟨unicodeCarrierMem L kind nchars, unicodeCarrierPtr L kind nchars, ?_, ?_⟩
+  · have hplan := newUnicodeKnown_plan_matches_layout (L := L) (maxchar := maxchar)
+    have hs := unicodeCarrier_storage L kind nchars
+    refine ⟨hL, ?_⟩
+    simpa [kind, hplan.1, hplan.2] using hs
+  · have hplan := newUnicodeKnown_plan_matches_layout (L := L) (maxchar := maxchar)
+    have hs : UnicodeStorageAt L (unicodeCarrierMem L kind nchars)
+        (unicodeCarrierPtr L kind nchars)
+        (newUnicodeKnownPlan L maxchar).dataOffset
+        (newUnicodeKnownPlan L maxchar).unitSize nchars := by
+      have h := unicodeCarrier_storage L kind nchars
+      simpa [kind, hplan.1, hplan.2] using h
+    intro o ho j hj
+    exact newUnicodeKnown_compact_write_bounds hnonascii hs o ho j hj
+
+/-- The concrete code-point carrier for `newUnicodeFromCodes`: the plan data
+offset and unit width match the layout-selected allocation, every code-unit
+byte is writable, and every attempted store succeeds. -/
+theorem newUnicodeFromCodes_carrier (L : PyUnicodeLayout) (maxchar nchars : Nat)
+    (hL : L.Assumptions) :
+    ∃ m p, UnicodeWriteCarrier L m p
+        (newUnicodeFromCodesPlan L maxchar).dataOffset
+        (newUnicodeFromCodesPlan L maxchar).unitSize nchars ∧
+      (∀ o, o < nchars → ∀ j, j < (newUnicodeFromCodesPlan L maxchar).unitSize →
+        BytesWritable m p
+          ((newUnicodeFromCodesPlan L maxchar).dataOffset + o *
+            (newUnicodeFromCodesPlan L maxchar).unitSize + j) 1) ∧
+      (∀ o, o < nchars → ∀ j, j < (newUnicodeFromCodesPlan L maxchar).unitSize →
+        ∃ m' : Mem, p.store? m
+          ((newUnicodeFromCodesPlan L maxchar).dataOffset + o *
+            (newUnicodeFromCodesPlan L maxchar).unitSize + j) 0 = .ok m') := by
+  let kind := StrKind.ofMaxChar maxchar
+  refine ⟨unicodeCarrierMem L kind nchars, unicodeCarrierPtr L kind nchars, ?_, ?_, ?_⟩
+  · have hplan := newUnicodeFromCodes_plan_matches_layout (L := L) (maxchar := maxchar)
+    have hs := unicodeCarrier_storage L kind nchars
+    refine ⟨hL, ?_⟩
+    simpa [kind, hplan.1, hplan.2] using hs
+  · have hplan := newUnicodeFromCodes_plan_matches_layout (L := L) (maxchar := maxchar)
+    have hs : UnicodeStorageAt L (unicodeCarrierMem L kind nchars)
+        (unicodeCarrierPtr L kind nchars)
+        (newUnicodeFromCodesPlan L maxchar).dataOffset
+        (newUnicodeFromCodesPlan L maxchar).unitSize nchars := by
+      have h := unicodeCarrier_storage L kind nchars
+      simpa [kind, hplan.1, hplan.2] using h
+    intro o ho j hj
+    exact newUnicodeFromCodes_write_bounds hs o ho j hj
+  · have hplan := newUnicodeFromCodes_plan_matches_layout (L := L) (maxchar := maxchar)
+    have hs : UnicodeStorageAt L (unicodeCarrierMem L kind nchars)
+        (unicodeCarrierPtr L kind nchars)
+        (newUnicodeFromCodesPlan L maxchar).dataOffset
+        (newUnicodeFromCodesPlan L maxchar).unitSize nchars := by
+      have h := unicodeCarrier_storage L kind nchars
+      simpa [kind, hplan.1, hplan.2] using h
+    intro o ho j hj
+    exact newUnicodeFromCodes_stores_succeed hs o ho j hj
+
 end Zjson.MemoryBridge

@@ -1289,8 +1289,8 @@ def bytesFromStringAndSize (E : Env) : Contract where
     | [.num p, .num n] => 0 ≤ p ∧ 0 ≤ n
     | _ => False
   postOk := fun s a r out t => match a with
-    | [.num _, .num n] => ∃ o bt, bt.size = n.toNat ∧ r = .newRef o ∧
-        t = s.alloc o (.bytes bt)
+    | [.num _, .num n] => ∃ bt, bt.size = n.toNat ∧ out = [] ∧
+        AllocPost s (.bytes bt) r t
     | _ => False
   postErr := fun s a r out e t => r = .null ∧ out = [] ∧ match a with
     | [.num _, .num _] => e = ⟨.memory, "bytes", none, none⟩ ∧ t = s.raise ⟨.memory, "bytes", none, none⟩

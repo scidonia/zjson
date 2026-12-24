@@ -101,23 +101,41 @@ theorem dictSource_pair_success {S : Singletons} {E : Env}
   · rw [htVal]
     exact List.not_mem_removeId u.owned val
 
+/-- A failed private known-hash insert installs an exception with no value or
+traceback, so the post-state's error-reference set is empty: the dict release
+needs no caller error-slot hypothesis. -/
+theorem dictSource_pair_failure_errRefs_nil {E : Env} {s t : Invocation}
+    {d k val : ObjId} {h : Int} {r : ApiResult} {out : List Arg} {e : PyErr}
+    (hpostK : (dictSetItemKnownHash E).postErr s
+      [.obj (some d), .obj (some k), .obj (some val), .num h] r out e t) :
+    t.errRefs = [] := by
+  have hpostCopy := hpostK
+  unfold dictSetItemKnownHash at hpostCopy
+  obtain ⟨-, -, he, ht⟩ := hpostCopy
+  rw [ht]
+  simp [Invocation.errRefs, Invocation.raise, he]
+
 /-- One failed `_PyDict_SetItem_KnownHash` pair: the failure touches no
 reference set, the source drops the newly created dict, and the key/value
 temporaries remain owned for the caller's unwind.  The dict is not released
-twice: it ends absent from `owned`. -/
+twice: it ends absent from `owned`.  The error-slot condition is discharged by
+`dictSource_pair_failure_errRefs_nil`, not taken as a caller premise. -/
 theorem dictSource_pair_failure {S : Singletons} {E : Env}
     {s t u : Invocation} {d k val : ObjId} {h : Int}
     {r : ApiResult} {out : List Arg} {e : PyErr}
     (hsafe : Invocation.Safe S s)
     (hpostK : (dictSetItemKnownHash E).postErr s
       [.obj (some d), .obj (some k), .obj (some val), .num h] r out e t)
-    (hdictOwn : d ∈ s.owned) (hdictErrT : d ∉ t.errRefs)
+    (hdictOwn : d ∈ s.owned)
     (hkeyOwn : k ∈ s.owned) (hvalOwn : val ∈ s.owned)
     (hkeyNe : k ≠ d) (hvalNe : val ≠ d) :
     Invocation.Safe S (t.release d) ∧ d ∉ (t.release d).owned ∧
       k ∈ (t.release d).owned ∧ val ∈ (t.release d).owned := by
   have herr := knownHash_err_safe (S := S) hsafe hpostK
   obtain ⟨hr, hheap, hown, hbor, hsafeT⟩ := herr
+  have hdictErrT : d ∉ t.errRefs := by
+    rw [dictSource_pair_failure_errRefs_nil hpostK]
+    simp
   have hsafeU : Invocation.Safe S (t.release d) := by
     exact release_wellFormed hsafeT (by rw [hown]; exact hdictOwn) hdictErrT
   refine ⟨hsafeU, ?_, ?_, ?_⟩
@@ -446,17 +464,11 @@ theorem dictPairFailure_of_set {S : Singletons} {E : Env}
     (hpostK : (dictSetItemKnownHash E).postErr s
       [.obj (some d), .obj (some k), .obj (some val), .num h] rK outK e t) :
     DictPairFailure S d k val s (t.release d) := by
-  have hpostCopy := hpostK
-  unfold dictSetItemKnownHash at hpostCopy
-  obtain ⟨-, -, he, ht⟩ := hpostCopy
-  have hdErr : d ∉ t.errRefs := by
-    rw [ht]
-    simp [Invocation.errRefs, Invocation.raise, he]
   obtain ⟨hsafeRel, hdOut, hkIn, hvIn⟩ :=
     dictSource_pair_failure (S := S) (E := E)
       (s := s) (t := t) (u := t) (d := d) (k := k) (val := val) (h := h)
       (r := rK) (out := outK) (e := e)
-      hsafe hpostK hdictOwn hdErr hkeyOwn hvalOwn hkeyNe hvalNe
+      hsafe hpostK hdictOwn hkeyOwn hvalOwn hkeyNe hvalNe
   obtain ⟨-, hheap, hown, hbor, hsafeT⟩ := knownHash_err_safe (S := S) (E := E) hsafe hpostK
   have hborRel : (t.release d).borrowed = t.borrowed := rfl
   refine

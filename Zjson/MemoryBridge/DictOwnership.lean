@@ -1024,6 +1024,53 @@ theorem newDictFromRefs_contract {S : Singletons} {E : Env}
       · intro p hpMem
         rw [ht]; exact hrestIn p hpMem
 
+/-- The source-level carrier of the `newDictFromRefs` contract: a
+multiplicity-safe invocation, owned occurrences covering the slot ids, and the
+source denotation.  This is the single carrier from which the N4-DO1–DO5 and
+N4-EX2 consequences are read. -/
+structure DictSourceCarrier (S : Singletons) (E : Env) (s t : Invocation)
+    (slots outSlots : List (Option ObjId)) (r : ApiResult) : Prop where
+  multiSafe : Invocation.MultiSafe S s
+  slotCount : ∀ x, (dictSlotIds slots).occurs x ≤ s.owned.occurs x
+  denotes : newDictFromRefsDenotes S E s slots r t outSlots
+
+/-- The full `newDictFromRefs` contract from a `DictSourceCarrier`. -/
+theorem dictSourceCarrier_contract {S : Singletons} {E : Env}
+    {s t : Invocation} {slots outSlots : List (Option ObjId)} {r : ApiResult}
+    (h : DictSourceCarrier S E s t slots outSlots r) :
+    Invocation.MultiSafe S t ∧
+      (((∃ out e, slots.length / 2 = 0 ∧
+          (dictNew E).postErr s [] r out e t ∧
+          t.owned = s.owned ∧ outSlots = slots) ∨
+        (∃ out e, slots.length / 2 ≠ 0 ∧
+          (dictNewPresized E).postErr s
+            [.num (Int.ofNat (slots.length / 2))] r out e t ∧
+          t.owned = s.owned ∧ outSlots = slots)) ∨
+       (∃ sp : DictSlotSplit slots, ∃ d c es,
+          r = .newRef d ∧ t.heap.lookup d = some c ∧ c.obj = .dict es ∧
+          t.owned.occurs d = s.owned.occurs d + 1 ∧
+          (∀ x, x ≠ d → t.owned.occurs x =
+            s.owned.occurs x - (pairIds sp.pairs).occurs x) ∧
+          outSlots = clearedSlots sp.pairs sp.tail) ∨
+       (∃ sp : DictSlotSplit slots, ∃ pref rest k v d,
+          sp.pairs = pref ++ (k, v) :: rest ∧
+          d ∉ s.owned ∧ d ∉ t.owned ∧
+          (∀ x, x ≠ d → t.owned.occurs x =
+            s.owned.occurs x - (pairIds pref).occurs x) ∧
+          k ∈ t.owned ∧ v ∈ t.owned ∧
+          (∀ p ∈ rest, p.1 ∈ t.owned ∧ p.2 ∈ t.owned) ∧
+          outSlots = clearedPairsSlots pref ++ [some k, some v] ++
+            livePairSlots rest ++ sp.tail ∧
+          r = .null)) :=
+  newDictFromRefs_contract h.multiSafe h.slotCount h.denotes
+
+/-- The carrier preserves multiplicity safety at the post-state. -/
+theorem DictSourceCarrier.post_multiSafe {S : Singletons} {E : Env}
+    {s t : Invocation} {slots outSlots : List (Option ObjId)} {r : ApiResult}
+    (h : DictSourceCarrier S E s t slots outSlots r) :
+    Invocation.MultiSafe S t :=
+  (dictSourceCarrier_contract h).1
+
 /-! ## Non-vacuity witnesses -/
 
 @[reducible] def dictEnv : Env :=
@@ -1226,6 +1273,16 @@ theorem witness_newDictFromRefs_empty_pairs :
   · exact ⟨hden, hc.1⟩
   · intro x
     simp [dictSlotIds, List.occurs]
+
+/-- A concrete carrier: the empty-pair `newDictFromRefs` source run allocates
+its fresh dict and clears no slots. -/
+theorem witness_dictSourceCarrier_empty :
+    DictSourceCarrier sampleSingletons dictEnv sampleInvocation
+      (sampleInvocation.alloc 9 (.dict [])) [] [] (.newRef 9) := by
+  obtain ⟨hden, -⟩ := witness_newDictFromRefs_empty_pairs
+  refine ⟨sampleInvocation_multiSafe, ?_, hden⟩
+  intro x
+  simp [dictSlotIds, List.occurs]
 
 private theorem dictNew_postErr_empty :
     (dictNew dictEnv).postErr sampleInvocation [] .null []

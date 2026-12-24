@@ -38,6 +38,17 @@ structure BytesSink where
 def ResizeOk (E : Env) (s t : Invocation) (o : ObjId) (n : Int) : Prop :=
   (bytesResize E).postOk s [.obj (some o), .num n] (.int 0) [] t
 
+/-- The private bytes-sink carrier: the slot is empty, or it holds one owned,
+non-borrowed, unshared, key-free bytes object.  This is the source slot
+invariant the resize contracts carry; it is seeded by a fresh bytes allocation
+(`bytesSink_create_carrier`) and preserved by a successful resize. -/
+def BytesSinkCarrier (S : Singletons) (s : Invocation) (sink : BytesSink) : Prop :=
+  match sink.obj with
+  | none => True
+  | some o =>
+      o ∈ s.owned ∧ o ∉ s.borrowed ∧ Invocation.Unshared s o ∧
+        Invocation.KeyFree s o ∧ ∃ bt : Bytes, CellIs s o (.bytes bt)
+
 /-- The C4 `_PyBytes_Resize` failure post at the source call shape.  The output
 slot is cleared, which is the source's `self.obj = null`. -/
 def ResizeErr (E : Env) (s t : Invocation) (o : ObjId) (n : Int) (e : PyErr) : Prop :=
@@ -133,28 +144,119 @@ theorem sinkTake_safe {S : Singletons} {s : Invocation} {sink : BytesSink}
           simp only [BytesSink.Releaseable] at hrel'
           exact ⟨steal_wellFormed hsafe hrel'.1, rfl⟩
 
+theorem bytesSinkCarrier_privateBytesPre {S : Singletons} {E : Env}
+    {s : Invocation} {o : ObjId} {n : Int}
+    (hc : BytesSinkCarrier S s ⟨some o⟩) (hn : 0 ≤ n) :
+    PrivateBytesPre E s o n := by
+  obtain ⟨hown, hbor, hun, hkf, hcell⟩ := hc
+  obtain ⟨bt, hcIs⟩ := hcell
+  obtain ⟨c, hl, hobj⟩ := hcIs
+  refine ⟨?_, hun, hkf⟩
+  unfold bytesResize
+  exact ⟨bt, c, ⟨c, hl, hobj⟩, hl, hn, hown, hbor⟩
+
+theorem bytesSinkCarrier_releaseable {S : Singletons} {s : Invocation}
+    {sink : BytesSink} (hc : BytesSinkCarrier S s sink) :
+    sink.Releaseable s := by
+  cases sink with
+  | mk slot =>
+      cases slot with
+      | none => simp [BytesSink.Releaseable]
+      | some o =>
+          obtain ⟨hown, -, hun, -, -⟩ := hc
+          exact ⟨hown, hun.2.2⟩
+
+theorem bytesSink_create_carrier {S : Singletons} {E : Env}
+    {s t : Invocation} {o : ObjId} {n : Int}
+    (hsafe : Invocation.Safe S s) (hn : 0 ≤ n)
+    (hpost : (bytesFromStringAndSize E).postOk s [.num 0, .num n] (.newRef o) [] t) :
+    Invocation.Safe S t ∧ BytesSinkCarrier S t ⟨some o⟩ := by
+  unfold bytesFromStringAndSize at hpost
+  obtain ⟨bt, hsize, hout, hAlloc⟩ := hpost
+  have hsafeT : Invocation.Safe S t :=
+    allocPost_safe (S := S) (s := s) (k := .bytes bt) hsafe hAlloc
+      rfl rfl rfl (by simp) (by simp) (by simp)
+  have hpre := PrivateBytesPre.of_fresh_alloc (S := S) (E := E) hsafe hAlloc rfl hn
+  obtain ⟨bt', c, hcell, hlook, hn0, hown, hbor⟩ := hpre.contract
+  exact ⟨hsafeT, ⟨hown, hbor, hpre.unshared, hpre.keyFree, ⟨bt', hcell⟩⟩⟩
+
+theorem bytesSink_resize_ok_carrier {S : Singletons} {E : Env}
+    {s t : Invocation} {o : ObjId} {n : Int} {sink : BytesSink}
+    (hsafe : Invocation.Safe S s) (hc : BytesSinkCarrier S s sink)
+    (hobj : sink.obj = some o) (hn : 0 ≤ n) (hpost : ResizeOk E s t o n) :
+    Invocation.Safe S t ∧ BytesSinkCarrier S t sink := by
+  cases sink with
+  | mk slot =>
+      cases slot with
+      | none => cases hobj
+      | some o' =>
+          have ho' : o' = o := Option.some.inj hobj
+          subst ho'
+          have hpre := bytesSinkCarrier_privateBytesPre (E := E) (n := n) hc hn
+          have hsafeT := (bytesSink_resize_ok_safe (S := S) (E := E)
+            hsafe hpre hpost).1
+          have hpre' : PrivateBytesPre E t o' 0 :=
+            PrivateBytesPre.preserve_ok (E := E) hpre hpost 0 (by omega)
+          obtain ⟨bt, c, hcell, hlook, hn0, hown, hbor⟩ := hpre'.contract
+          exact ⟨hsafeT, ⟨hown, hbor, hpre'.unshared, hpre'.keyFree, ⟨bt, hcell⟩⟩⟩
+
+theorem bytesSink_resize_fail_carrier {S : Singletons} {E : Env}
+    {s t : Invocation} {o : ObjId} {n : Int} {e : PyErr} {sink : BytesSink}
+    (hsafe : Invocation.Safe S s) (hc : BytesSinkCarrier S s sink)
+    (hobj : sink.obj = some o) (hn : 0 ≤ n)
+    (hlive : ∀ x, x ∈ e.value.toList ++ e.traceback.toList →
+      (s.heap.eraseId o).live x = true)
+    (hne : o ∉ e.value.toList ++ e.traceback.toList)
+    (hpost : ResizeErr E s t o n e) :
+    Invocation.Safe S t ∧ o ∉ t.owned ∧ o ∉ t.borrowed ∧
+      t.heap.live o = false ∧ o ∉ t.errRefs ∧ BytesSinkCarrier S t ⟨none⟩ := by
+  cases sink with
+  | mk slot =>
+      cases slot with
+      | none => cases hobj
+      | some o' =>
+          have ho' : o' = o := Option.some.inj hobj
+          subst ho'
+          have hpre := bytesSinkCarrier_privateBytesPre (E := E) (n := n) hc hn
+          have hf := bytesSink_resize_fail_forgets (S := S) (E := E)
+            hsafe hpre hlive hne hpost
+          exact ⟨hf.1, hf.2.1, hf.2.2.1, hf.2.2.2.1, hf.2.2.2.2, trivial⟩
+
+theorem bytesSink_release_carrier {S : Singletons} {s : Invocation} {sink : BytesSink}
+    (hsafe : Invocation.Safe S s) (hc : BytesSinkCarrier S s sink) :
+    Invocation.Safe S (sinkRelease s sink).1 ∧
+      (sinkRelease s sink).2.obj = none ∧
+      BytesSinkCarrier S (sinkRelease s sink).1 (sinkRelease s sink).2 := by
+  have h := sinkRelease_safe hsafe (bytesSinkCarrier_releaseable hc)
+  refine ⟨h.1, h.2.1, ?_⟩
+  unfold BytesSinkCarrier
+  rw [h.2.1]
+  trivial
+
+theorem bytesSink_take_carrier {S : Singletons} {s : Invocation} {sink : BytesSink}
+    (hsafe : Invocation.Safe S s) (hc : BytesSinkCarrier S s sink) :
+    Invocation.Safe S (sinkTake s sink).1 ∧
+      (sinkTake s sink).2.obj = none ∧
+      BytesSinkCarrier S (sinkTake s sink).1 (sinkTake s sink).2 := by
+  have h := sinkTake_safe hsafe (bytesSinkCarrier_releaseable hc)
+  refine ⟨h.1, h.2, ?_⟩
+  unfold BytesSinkCarrier
+  rw [h.2]
+  trivial
+
 /-- The inline/no-object return path of `pyDumps`: `PyBytes_FromStringAndSize`
-copies the inline buffer into a fresh bytes object.  The C3 contract supplies
-the payload and allocation, but not a fresh identity; that caller obligation is
-explicit here, matching C4's `AllocPost.fresh_lookup` use. -/
+copies the inline buffer into a fresh bytes object.  The strengthened C3 post
+is `AllocPost`, so the fresh identity is part of the contract rather than a
+caller side condition. -/
 theorem bytesSink_copy_return_safe {S : Singletons} {E : Env} {s t : Invocation}
-    {bt : Bytes} {n : Int} {o : ObjId}
+    {n : Int} {o : ObjId}
     (hsafe : Invocation.Safe S s)
-    (hpost : (bytesFromStringAndSize E).postOk s [.num 0, .num n] (.newRef o) [] t)
-    (hfresh : o ∉ s.heap.objects ∧ o ∉ s.owned ∧ o ∉ s.borrowed)
-    (hsize : bt.size = n.toNat) :
+    (hpost : (bytesFromStringAndSize E).postOk s [.num 0, .num n] (.newRef o) [] t) :
     Invocation.Safe S t := by
   unfold bytesFromStringAndSize at hpost
-  obtain ⟨o', bt', hbt', hr, ht⟩ := hpost
-  have ho : o = o' := ApiResult.newRef.inj hr
-  rw [ht]
-  have hfresh' : o' ∉ s.heap.objects ∧ o' ∉ s.owned ∧ o' ∉ s.borrowed := by
-    simpa [ho] using hfresh
-  obtain ⟨hfr, how, hbo⟩ := hfresh'
-  exact allocPost_safe (S := S) (s := s) (t := s.alloc o' (.bytes bt'))
-    (k := .bytes bt') (r := .newRef o') hsafe
-    ⟨o', rfl, hfr, how, hbo, rfl⟩ rfl rfl rfl
-    (by intro h; cases h) (by intro h; cases h) (by intro h; cases h)
+  obtain ⟨bt, hsize, hout, hAlloc⟩ := hpost
+  exact allocPost_safe (S := S) (s := s) (k := .bytes bt) hsafe hAlloc
+    rfl rfl rfl (by simp) (by simp) (by simp)
 
 /-- A successful resize is exactly the C7 post the source's grow call must
 establish; its bytes payload and frame are recorded by
