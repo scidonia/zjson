@@ -161,7 +161,7 @@ counts and docs, and runs the full collector gate before advancing dependent ite
     {
       "id": "P5",
       "title": "Complete full shipped parser source carrier and source refinement",
-      "outcome": "The shipped fused parser entry is carried by a concrete source/Z0 program and `RefinesSource` plus `FuelAdequate` are proved for the shipped parser model without the generic entry wall; parser source pins and `LoadsModelImplementation` are stated from the shipped carrier, with no unencoded full-parser obligation remaining.",
+      "outcome": "The shipped fused parser entry is carried by a concrete source/Z0 program and `RefinesSource` plus `FuelAdequate` are proved for the shipped parser model without the generic entry wall; parser source pins and the shipped value-carrier agreement are exposed from the shipped carrier for Z4's `LoadsModelImplementation` assembly, with no unencoded full-parser obligation remaining.",
       "dependsOn": [],
       "ownedPaths": [
         "Zjson/ParserProof",
@@ -196,7 +196,7 @@ counts and docs, and runs the full collector gate before advancing dependent ite
     {
       "id": "M5",
       "title": "Instantiate shipped memory carriers and close the memory bridge",
-      "outcome": "The shipped memory bridge has no open obligation rows: `InputOps.Admissible`, `ParserAdmissible`/`MaterializeTransitionAdmissible`, C3 span/provenance and CPython private/buffer contracts are instantiated for the shipped loads path, M2/M3/M4 are closed, and a concrete `ShippedMemorySafetyCertificate` is proved for the shipped carriers over X3-X5.",
+      "outcome": "The shipped memory bridge has no open obligation rows: `InputOps.Admissible`, `ParserAdmissible`/`MaterializeTransitionAdmissible`, C3 span/provenance and CPython private/buffer contracts are instantiated for the shipped loads path, M2/M3/M4 are closed, and the concrete component theorems of `ShippedMemorySafetyCertificate` are proved for the shipped carriers over X3-X5 for Z5's certificate assembly.",
       "dependsOn": [],
       "ownedPaths": [
         "Zjson/MemoryBridge",
@@ -242,7 +242,7 @@ counts and docs, and runs the full collector gate before advancing dependent ite
     {
       "id": "E5",
       "title": "Instantiate shipped encoder carrier and CPython float linkage",
-      "outcome": "The shipped compact dumps implementation is proved to satisfy `DumpsModelImplementation`; the CPython `FloatText` renderer is linked to the proved `FloatRendererSourceContract` over the pinned Ryu backend/primitive record; `ShippedEncoderRefinement` and its non-vacuity witness no longer depend on a pure-model placeholder or refuted float wall.",
+      "outcome": "The shipped compact dumps implementation is proved to satisfy the `DumpsModelImplementation` obligations; the CPython `FloatText` renderer is linked to the proved `FloatRendererSourceContract` over the pinned Ryu backend/primitive record; the resulting carrier theorems are exposed in owned integration modules so Z4's `ShippedEncoderRefinement` and non-vacuity witness no longer depend on a pure-model placeholder or refuted float wall.",
       "dependsOn": ["E4"],
       "ownedPaths": [
         "Zjson/Theory/ZigSubset/Encoder",
