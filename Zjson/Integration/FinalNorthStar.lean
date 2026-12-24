@@ -25,8 +25,11 @@ conditional on exactly these four named packages:
   (`RefinesSource`), input boundary (`InputOps.Admissible`), materialize frame
   (`ParserAdmissible` / `MaterializeTransitionAdmissible`), builder/input
   (`KeyCacheLayout.Admissible`, `TinyMaterializeOps.Admissible`), compact
-  dumps carrier (`DumpsModelImplementation`) and encoder float wall
-  (`FloatRendererWall`);
+  dumps carrier (`DumpsModelImplementation`) and the proved encoder float
+  source contract (`FloatRendererSourceContract`, explicitly identified by
+  `ShippedFloatSourceContract` over `zigFloatSourceFunctions t ops` and its
+  `floatRenderersOf` record; the former `FloatRendererWall` is refuted for the
+  shipped Lean float source);
 * `ShippedMemorySafetyCertificate` — the conditional memory-safety
   certificate over the allocator, CPython private boundary, input-buffer
   release discipline and run-level parser `MemorySafety` record;
@@ -71,12 +74,18 @@ separate prose evidence list `finalBlockerRows` adds observations that are not
 Lean propositions: the missing repository copy of the `zigolean_walk_matched`
 pin (it matches only in the pinned `ZIGOLEAN_ROOT`), the open-gate synthetic
 benchmark residuals, and the stale legacy `Zjson/ReleaseFast/Release/checks`
-paths.  In addition, no shipped-source instantiation of
-`ShippedRefinementInterface` exists in the corpus: the provided non-vacuity
-witnesses use `completionProgram`/`sampleOps` and leave `FloatRendererWall` as
-the one supplied hypothesis; `witness_finalNorthStar_of_floatWall` shows the
-whole assembly is non-vacuous modulo that wall, not that the shipped Zig /
-CPython implementation inhabits it.
+paths.  In addition, the encoder float source contract is now instantiated
+without hypothesis for `zigFloatSourceFunctions zigRyu64FullBackend
+leanFloatOps` and its `floatRenderersOf` record (`zigFloatRendererSourceContract_proved`),
+but no shipped-source instantiation of the parser/memory carriers exists in the
+corpus: the non-vacuity witness uses `completionProgram`/`sampleOps`/`allocParser`
+and a pure-model compact-dumps carrier, not the shipped Zig parser or CPython
+implementation.  The remaining shipped-refinement blockers are the parser
+source carrier (no full-parser Z0 `Program`/`RefinesSource` instance), shipped
+`LoadsModelImplementation`, `InputOps.Admissible`,
+`ParserAdmissible`/`MaterializeTransitionAdmissible`, and
+`DumpsModelImplementation`; `TinyMaterializeOps.Admissible` and
+`KeyCacheLayout.Admissible` are already proved.
 -/
 import Zjson.Integration.ShippedRefinement
 import Zjson.Integration.ShippedMemorySafety
@@ -603,12 +612,9 @@ theorem unconditional_shipped_correctness_and_memory_safety_from_refinement
   finalNorthStarClaims_of_premises
     (finalNorthStarPremises_of_refinement_and_external href hext)
 
-/-! ## Non-vacuity of the full assembly modulo the one exact float wall -/
+/-! ## Non-vacuity with the proved encoder float source contract -/
 
-theorem witness_finalNorthStarPremises_of_floatWall
-    {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
-    {renderers : Zjson.Python.Dumps.FloatRenderers}
-    (hwall : Zjson.Theory.ZigSubset.Encoder.FloatRendererWall src renderers) :
+theorem witness_finalNorthStarPremises :
     FinalNorthStarPremises
       shippedSingletons shippedEnv
       Zjson.MemoryBridge.m1Alloc fallbackOwnerGrow
@@ -621,10 +627,8 @@ theorem witness_finalNorthStarPremises_of_floatWall
       (fun (ft : Zjson.CPython.FloatText) (pv : Zjson.Python.PyValue) =>
         Zjson.Python.Dumps.encodePyValue (floatRenderersOfText ft)
           Zjson.Python.Dumps.Options.compact pv)
-      src renderers := by
-  have href :=
-    shippedRefinementInterface_of_floatWall
-      (src := src) (renderers := renderers) hwall
+      shippedFloatSourceFunctions shippedFloatRenderers := by
+  have href := shippedRefinementInterface_witness
   have hext :
       ExternalX3X5Assumptions Zjson.MemoryBridge.m1Alloc fallbackOwnerGrow
         shippedEnv completionRefiningModel.boundary := by
@@ -633,10 +637,7 @@ theorem witness_finalNorthStarPremises_of_floatWall
   exact finalNorthStarPremises_of_refinement
     remainingWallPredicate_holds href hext
 
-theorem witness_finalNorthStar_of_floatWall
-    {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
-    {renderers : Zjson.Python.Dumps.FloatRenderers}
-    (hwall : Zjson.Theory.ZigSubset.Encoder.FloatRendererWall src renderers) :
+theorem witness_finalNorthStar :
     FinalNorthStarClaims
       shippedSingletons shippedEnv
       Zjson.MemoryBridge.m1Alloc fallbackOwnerGrow
@@ -649,9 +650,8 @@ theorem witness_finalNorthStar_of_floatWall
       (fun (ft : Zjson.CPython.FloatText) (pv : Zjson.Python.PyValue) =>
         Zjson.Python.Dumps.encodePyValue (floatRenderersOfText ft)
           Zjson.Python.Dumps.Options.compact pv)
-      src renderers :=
-  finalNorthStarClaims_of_premises
-    (witness_finalNorthStarPremises_of_floatWall hwall)
+      shippedFloatSourceFunctions shippedFloatRenderers :=
+  finalNorthStarClaims_of_premises witness_finalNorthStarPremises
 
 /-! ## Exact remaining blockers at this base -/
 
@@ -772,8 +772,8 @@ def finalBlockerRows : List FinalBlockerRow :=
       "obligations.any (status != proved) = true; northStarStatus M2=sourcePartial, M3=sourcePartial, M4=sourceBlocked; named boundary/parser-frame walls remain in BoundaryWalls/C3Model/ParserFrameWall"⟩,
     ⟨"external-x3-x5", "external trust required",
       "five MemoryBridge.externalAssumptions entries; CPython externalBoundary has five entries: four open and one refuted (X4-hash); X4/X5 remain uncompensated external assumptions"⟩,
-    ⟨"shipped-refinement-realization", "not instantiated for shipped source",
-      "ShippedRefinementInterface is only witnessed by completionProgram/sampleOps allocParser modulo FloatRendererWall; no shipped-source proof inhabits RefinesSource, InputOps.Admissible, ParserAdmissible, TinyMaterializeOps.Admissible, DumpsModelImplementation or FloatRendererWall"⟩,
+    ⟨"shipped-refinement-realization", "encoder float source contract proved; parser/memory carrier not instantiated",
+      "ShippedEncoderRefinement uses the proved FloatRendererSourceContract (zigFloatRendererSourceContract_proved) and is non-hypothetically witnessed for zigFloatSourceFunctions zigRyu64FullBackend leanFloatOps and floatRenderersOf; remaining shipped-source blockers are the parser source carrier (no full-parser Z0 Program/RefinesSource instance; Inventory.lean:4-6, SourceParser.lean:56), LoadsModelImplementation, InputOps.Admissible, ParserAdmissible/MaterializeTransitionAdmissible, and DumpsModelImplementation; TinyMaterializeOps.Admissible and KeyCacheLayout.Admissible are already proved"⟩,
     ⟨"runtime-pin-provenance", "caveat",
       "nine runtimeSourcePins have length-64 sha256 fields only; eight pins match repository python/src copies, while python/src/zigolean_walk_matched.zig is absent from the zjson worktree and matches only in pinned ZIGOLEAN_ROOT (sha256 3d2f542f...); anchors.sh verified 66 slices"⟩,
     ⟨"performance-c6-gate", "open",
@@ -807,8 +807,8 @@ theorem finalBlockerRows_fields :
 #print axioms unconditional_shipped_correctness_and_memory_safety
 #print axioms unconditional_shipped_correctness_and_memory_safety_reduced
 #print axioms unconditional_shipped_correctness_and_memory_safety_from_refinement
-#print axioms witness_finalNorthStarPremises_of_floatWall
-#print axioms witness_finalNorthStar_of_floatWall
+#print axioms witness_finalNorthStarPremises
+#print axioms witness_finalNorthStar
 #print axioms FinalNorthStarBlockers
 #print axioms finalNorthStarBlockers
 #print axioms FinalBlockerRow
