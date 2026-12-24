@@ -1,8 +1,10 @@
 # zjson proof closure DAG
 
 **Status:** proof corpus migrated; all source-wall manifests are closed (0 parser,
-0 Z0, 0 builder/input, 0 encoder, 0 raw/C3, 0 float). The next gates are Z5-Z8:
-shipped refinement/end-to-end assembly, unconditional memory safety, the C6
+0 Z0, 0 builder/input, 0 encoder, 0 raw/C3, 0 float). Z4 has proved the
+carrier-only refinement/end-to-end assembly (`ShippedRefinementCarriers`,
+`endToEnd_model_assembly`); the remaining gates are the full shipped
+refinement/carrier instantiation, Z5 unconditional memory safety, the C6
 performance gate and release verification. The zjson proof corpus lives in this
 repository; the runtime implementation remains the zigolean library pinned by
 `flake.nix`.

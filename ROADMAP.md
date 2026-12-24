@@ -4,8 +4,11 @@ The closeout wave (`dag/zjson-close`, tip `1d9f12a`) closed the tiny builder/inp
 wall and discharged four Z0 external-boundary rows. The final wave's E4 and P4
 branches then closed the remaining encoder/float and parser/Z0 walls, so every
 source-wall manifest is empty (parser 0, Z0 0, builder/input 0, encoder 0,
-raw/C3 0, float gaps 0). The remaining completion sequence is Z4 shipped
-refinement/end-to-end assembly, then Z5 unconditional shipped memory safety,
+raw/C3 0, float gaps 0). Z4 has proved the carrier-only refinement/end-to-end
+slice (`ShippedRefinementCarriers`, `endToEnd_model_assembly`), while the full
+shipped refinement remains blocked on a full-parser Z0 `Program`/`RefinesSource`
+and shipped parser/memory carrier instances. The remaining sequence is Z4 full
+shipped refinement/end-to-end assembly, Z5 unconditional shipped memory safety,
 Z6 the C6 performance gate, and Z7 release verification.
 
 Every closed row requires complete source semantics, ownership/lifetime obligations
