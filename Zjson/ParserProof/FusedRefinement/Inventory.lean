@@ -3,7 +3,10 @@
 
 Immutable anchors for the shipped fused parser, sink, DOM builder, tiny
 builder, and loader boundary.  The hashes identify the inspected snapshot; the
-library does not contain a Z0 translation of these files.
+library does not contain a Z0 translation of these files.  The closed
+source-level parser carrier over these pinned slices is in
+`ShippedParserCarrier.lean`; it does not instantiate `RefinesSource` because
+the Z0 `Program` translation remains absent.
 -/
 set_option autoImplicit false
 

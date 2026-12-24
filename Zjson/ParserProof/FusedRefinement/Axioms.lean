@@ -136,6 +136,13 @@ set_option autoImplicit false
 #print axioms Zjson.ParserProof.FusedRefinement.witness_documentAgreement_null
 #print axioms Zjson.ParserProof.FusedRefinement.w_refines_simple_fuel_wall
 #print axioms Zjson.ParserProof.FusedRefinement.refinesSource_of
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserCarrier_sourcePins
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSourceRun_contract
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSourceFuelAdequate
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSourceRun_cases
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSourceRun_fusedModel_agreement
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSourceRun_entryAgreement
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSourceRun_entryAgreement_witnesses
 
 #print axioms Zjson.ParserProof.FusedRefinement.entry_call_not_complete
 #print axioms Zjson.ParserProof.FusedRefinement.w_fuelAdequate_wall
