@@ -66,7 +66,10 @@ encoder float source contract for
 `shippedRefinementInterface_witness` is therefore non-hypothetical for the
 encoder float source contract; its parser, materializer, input-boundary and
 compact-dumps carrier remain the toy/pure-model witnesses, not the shipped
-Zig/CPython implementations.
+Zig/CPython implementations.  `ShippedRefinementCarriers` is the equivalent
+carrier-only core (`shippedRefinementInterface_iff_carriers`): the closed wall
+package and external trust record are kernel-checked theorems, not premises of
+the carrier-level end-to-end consequences (`ShippedRefinementCarriers.*`).
 
 Lane note: the parser/memory integration lane imports `Zjson.CPython.Contract`
 (through the CPython API lane), while `Zjson.CPython.ShippedEncoderClosure`
@@ -434,6 +437,28 @@ structure ShippedRefinementInterface
   parser : ShippedParserRefinement p oracle model loads ops run layout tiny
   encoder : ShippedEncoderRefinement dumps src renderers
 
+/-- The shipped-refinement carrier obligations without the closed wall package
+and external trust record: only the parser/builder/materializer and encoder
+realization interfaces remain.  The wall manifests are already kernel-checked
+(`currentWallPackage`) and the trust record is `externalX3X5Package`, so this
+is the equivalent core of `ShippedRefinementInterface` with no remaining-wall
+predicate as a premise. -/
+structure ShippedRefinementCarriers
+    (p : Zjson.Theory.ZigSubset.Program)
+    (oracle : Zjson.Theory.ZigSubset.ExternOracle)
+    (model : FusedSourceModel)
+    (loads : Bytes → Zjson.ParserProof.ModelFused.Outcome)
+    (ops : InputOps)
+    (run : Mem → ZSpan → ZParseResult × Mem)
+    (layout : KeyCacheLayout)
+    (tiny : TinyMaterializeOps)
+    (dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
+      Except Zjson.Python.Dumps.DumpsError Bytes)
+    (src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions)
+    (renderers : Zjson.Python.Dumps.FloatRenderers) : Prop where
+  parser : ShippedParserRefinement p oracle model loads ops run layout tiny
+  encoder : ShippedEncoderRefinement dumps src renderers
+
 section ConditionalConsequences
 
 variable {p : Zjson.Theory.ZigSubset.Program}
@@ -546,6 +571,158 @@ theorem shippedRefinement_conditional
       TinyMaterializeOps.Admissible tiny :=
   ⟨h.wall_package, h.external_x3_x5,
    h.parser.toShippedLoadsRefinement, h.encoder,
+   h.parser.materialize.materialize_transition,
+   h.parser.builder.tiny_materialize⟩
+
+/-! ## Carrier-only interface and consequences (no remaining-wall predicate) -/
+
+/-- The full interface is equivalent to the carrier-only core because both the
+wall package and the external trust record are kernel-checked theorems. -/
+theorem ShippedRefinementInterface.toCarriers
+    (h : ShippedRefinementInterface p oracle model loads ops run layout tiny
+      dumps src renderers) :
+    ShippedRefinementCarriers p oracle model loads ops run layout tiny
+      dumps src renderers :=
+  ⟨h.parser, h.encoder⟩
+
+/-- The carrier-only core reconstructs the full interface using the proved
+`currentWallPackage` and `externalX3X5Package`. -/
+theorem ShippedRefinementCarriers.toInterface
+    (h : ShippedRefinementCarriers p oracle model loads ops run layout tiny
+      dumps src renderers) :
+    ShippedRefinementInterface p oracle model loads ops run layout tiny
+      dumps src renderers :=
+  { wall_package := currentWallPackage
+    external_x3_x5 := externalX3X5Package
+    parser := h.parser
+    encoder := h.encoder }
+
+theorem shippedRefinementInterface_iff_carriers :
+    ShippedRefinementInterface p oracle model loads ops run layout tiny
+        dumps src renderers ↔
+      ShippedRefinementCarriers p oracle model loads ops run layout tiny
+        dumps src renderers :=
+  ⟨ShippedRefinementInterface.toCarriers,
+   ShippedRefinementCarriers.toInterface⟩
+
+theorem ShippedRefinementCarriers.boundary_contract
+    (h : ShippedRefinementCarriers p oracle model loads ops run layout tiny
+      dumps src renderers) :
+    LoadsBoundaryContract ops run :=
+  h.parser.materialize.boundary_contract
+
+theorem ShippedRefinementCarriers.loads_dumps_value
+    (h : ShippedRefinementCarriers p oracle model loads ops run layout tiny
+      dumps src renderers)
+    {ft : Zjson.CPython.FloatText} {x : Zjson.CPython.PyJson} {v : Value}
+    (hc : PyJsonConstruction ft x v)
+    (hdepth : Value.depth v ≤ Zjson.ParserProof.ModelFused.maxDepth) :
+    loads (Zjson.Python.Dumps.encodeShipped v) = .ok v :=
+  implemented_loads_dumps_value h.parser.loads_model hc hdepth
+
+theorem ShippedRefinementCarriers.loads_dumps_roundtrip
+    (h : ShippedRefinementCarriers p oracle model loads ops run layout tiny
+      dumps src renderers)
+    {ft : Zjson.CPython.FloatText} {pv : Zjson.Python.PyValue}
+    (hr : Zjson.Python.Dumps.RoundTrips pv) (bs : Bytes)
+    (hok : dumps ft pv = .ok bs)
+    (hdepth : Value.depth (pyValueValue ft pv) ≤
+      Zjson.ParserProof.ModelFused.maxDepth) :
+    loads bs = .ok (pyValueValue ft pv) ∧
+      bs = Zjson.Python.Dumps.encodeShipped (pyValueValue ft pv) :=
+  implemented_loads_dumps_roundtrip h.parser.loads_model
+    h.encoder.implementation ft pv hr bs hok hdepth
+
+theorem ShippedRefinementCarriers.dumps_loads_canonical
+    (h : ShippedRefinementCarriers p oracle model loads ops run layout tiny
+      dumps src renderers)
+    {ft : Zjson.CPython.FloatText} {pv : Zjson.Python.PyValue}
+    (hr : Zjson.Python.Dumps.RoundTrips pv) (bs b : Bytes)
+    (hok : dumps ft pv = .ok bs)
+    (hload : Zjson.JsonCodec.decode b = some (pyValueValue ft pv)) :
+    bs = Zjson.Python.Dumps.canonicalShipped b :=
+  implemented_dumps_loads_canonical h.encoder.implementation
+    ft pv hr bs b hok hload
+
+theorem ShippedRefinementCarriers.source_document_agreement
+    (h : ShippedRefinementCarriers p oracle model loads ops run layout tiny
+      dumps src renderers)
+    {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
+    {r : RunRes} {obs : SourceObservation}
+    {out : Zjson.ParserProof.ModelFused.Outcome}
+    (hadm : model.admits d m bs args)
+    (hdone : Z0RunFrom p oracle m fuel args model d bs (obs := obs) =
+      .done r obs)
+    (hout : obs.verdict.toDocument? = some out) :
+    out = Zjson.ParserProof.ModelFused.entry bs :=
+  Zjson.ParserProof.FusedRefinement.refines_entry_agreement
+    h.parser.source.parser_refines hadm hdone hout
+
+theorem ShippedRefinementCarriers.source_memory_safety
+    (h : ShippedRefinementCarriers p oracle model loads ops run layout tiny
+      dumps src renderers)
+    {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
+    {r : RunRes} {obs : SourceObservation}
+    (hadm : model.admits d m bs args)
+    (hdone : Z0RunFrom p oracle m fuel args model d bs (obs := obs) =
+      .done r obs) :
+    MemorySafety model.boundary d m obs.finalMem bs obs.events
+      obs.verdict.kind obs.initialError obs.finalError :=
+  Zjson.ParserProof.FusedRefinement.refines_memory_safety
+    h.parser.source.parser_refines hadm hdone
+
+theorem ShippedRefinementCarriers.materialize_boundary_fault_free
+    (h : ShippedRefinementCarriers p oracle model loads ops run layout tiny
+      dumps src renderers)
+    {empty o : Ptr} {m : Mem}
+    (hwf : m.WF) (hempty : StaticEmpty m empty)
+    (hinput : InputLive m o) (hdist : o.prov.id ≠ empty.prov.id) :
+    ∃ res m' view,
+      fusedBoundary ops run empty m o = some (res, m', view) ∧
+      m'.WF ∧
+      (∀ c : Cell, m.cells o.prov.id = some c →
+        m'.cells o.prov.id = some c) ∧
+      (∀ c : Cell, m.cells empty.prov.id = some c →
+        m'.cells empty.prov.id = some c) ∧
+      (∀ c : Cell, m.cells o.prov.id = some c → c.owner ≠ .zig →
+        ∃ f : Fault, m'.free? o = .error f) ∧
+      (∃ f : Fault, m'.free? empty = .error f) ∧
+      (view = none ∨ ∃ v : DocView, view = some v ∧
+        ∀ i, i < v.span.len → v.span.ptr.Readable m' i) :=
+  Zjson.MemoryBridge.fusedBoundary_fault_free
+    h.parser.materialize.input_boundary
+    h.parser.materialize.parser_frame hwf hempty hinput hdist
+
+theorem ShippedRefinementCarriers.tiny_materialize_contract
+    (h : ShippedRefinementCarriers p oracle model loads ops run layout tiny
+      dumps src renderers)
+    (m : Mem) (doc : Ptr) (n : Nat)
+    (hwf : m.WF) (hread : ∀ i, i < n → doc.Readable m i)
+    (hnpos : 0 < n) (hnle : n ≤ 64) :
+    tinyMaterializeAbiMatch ∧
+    tinyDocumentBytes = 64 ∧
+    materializeInnerTinyCall tiny m doc n = tiny.call m doc n ∧
+    (tiny.call m doc n).2.WF ∧
+    (∀ c : Cell, m.cells doc.prov.id = some c →
+      (tiny.call m doc n).2.cells doc.prov.id = some c) ∧
+    (∀ v : Ptr, (tiny.call m doc n).1 = some v →
+      v.prov.id ≠ doc.prov.id ∧
+        ∃ c : Cell, (tiny.call m doc n).2.cells v.prov.id = some c ∧
+          c.gen = v.prov.gen) :=
+  Zjson.MemoryBridge.zigolean_tiny_materialize_contract tiny
+    h.parser.builder.tiny_materialize m doc n hwf hread hnpos hnle
+
+/-- Carrier-only conditional bundle: the parser/builder/materializer and
+encoder obligations with no wall package or external trust premise. -/
+theorem shippedRefinementCarriers_conditional
+    (h : ShippedRefinementCarriers p oracle model loads ops run layout tiny
+      dumps src renderers) :
+    ShippedLoadsRefinement p oracle model ops run ∧
+      ShippedEncoderRefinement dumps src renderers ∧
+      MaterializeTransitionAdmissible
+        (fun m span res m' => run m span = (res, m')) ∧
+      TinyMaterializeOps.Admissible tiny :=
+  ⟨h.parser.toShippedLoadsRefinement, h.encoder,
    h.parser.materialize.materialize_transition,
    h.parser.builder.tiny_materialize⟩
 
@@ -737,6 +914,15 @@ theorem shippedMaterializeInstantiation_witness :
   ⟨Zjson.MemoryBridge.sampleOps_admissible .unicode,
    allocParser_materializeTransition⟩
 
+/-- The concrete payload-image input boundary with any kind classifier is
+admissible and carries the allocation-only parser frame. -/
+theorem shippedMaterializeInstantiation_imageWitness
+    (kindOf : Zjson.CPython.ObjId → Zjson.MemoryBridge.InputKind) :
+    ShippedMaterializeInstantiation (Zjson.MemoryBridge.imageOps kindOf)
+      allocParser :=
+  ⟨(Zjson.MemoryBridge.imageOps_c3_bridge kindOf).1,
+   allocParser_materializeTransition⟩
+
 theorem shippedDumpsModelImplementation_witness :
     DumpsModelImplementation
       (fun (ft : Zjson.CPython.FloatText) (pv : Zjson.Python.PyValue) =>
@@ -824,6 +1010,22 @@ theorem shippedRefinementInterface_witness :
     parser := shippedParserRefinement_witness
     encoder := shippedEncoderRefinement_witness }
 
+/-- The carrier-only witness: same toy/pure-model parser and encoder carriers,
+with no wall-package field. -/
+theorem shippedRefinementCarriers_witness :
+    ShippedRefinementCarriers
+      Zjson.ParserProof.FusedRefinement.completionProgram
+      ExternOracle.never
+      Zjson.ParserProof.FusedRefinement.completionRefiningModel
+      Zjson.ParserProof.ModelFused.entry (sampleOps .unicode) allocParser
+      keyCacheLayoutLP64
+      Zjson.MemoryBridge.witnessesFallbackTinyOps
+      (fun (ft : Zjson.CPython.FloatText) (pv : Zjson.Python.PyValue) =>
+        Zjson.Python.Dumps.encodePyValue (floatRenderersOfText ft)
+          Zjson.Python.Dumps.Options.compact pv)
+      shippedFloatSourceFunctions shippedFloatRenderers :=
+  shippedRefinementInterface_witness.toCarriers
+
 /-! ## Axiom census -/
 
 #print axioms currentWallPackage
@@ -868,5 +1070,20 @@ theorem shippedRefinementInterface_witness :
 #print axioms shippedEncoderRefinement_witness
 #print axioms shippedParserRefinement_witness
 #print axioms shippedRefinementInterface_witness
+#print axioms ShippedRefinementCarriers
+#print axioms ShippedRefinementInterface.toCarriers
+#print axioms ShippedRefinementCarriers.toInterface
+#print axioms shippedRefinementInterface_iff_carriers
+#print axioms ShippedRefinementCarriers.boundary_contract
+#print axioms ShippedRefinementCarriers.loads_dumps_value
+#print axioms ShippedRefinementCarriers.loads_dumps_roundtrip
+#print axioms ShippedRefinementCarriers.dumps_loads_canonical
+#print axioms ShippedRefinementCarriers.source_document_agreement
+#print axioms ShippedRefinementCarriers.source_memory_safety
+#print axioms ShippedRefinementCarriers.materialize_boundary_fault_free
+#print axioms ShippedRefinementCarriers.tiny_materialize_contract
+#print axioms shippedRefinementCarriers_conditional
+#print axioms shippedMaterializeInstantiation_imageWitness
+#print axioms shippedRefinementCarriers_witness
 
 end Zjson.Integration

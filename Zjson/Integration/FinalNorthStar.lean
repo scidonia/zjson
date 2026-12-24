@@ -51,7 +51,12 @@ do not embed the premise structures or wall fields.
 `FinalNorthStarPremises_iff_core` further identifies it with the named core
 `RemainingWallPredicate ∧ ShippedRefinementInterface ∧
 ExternalX3X5Assumptions` (not claimed minimal: the wall predicate is also
-derivable from the refinement's `wall_package`).  `finalNorthStarPremises_of_refinement`
+derivable from the refinement's `wall_package`).  `FinalNorthStarPremises_iff_carriers`
+removes the remaining-wall predicate and derived records entirely: the bundle
+is equivalent to the carrier-only `ShippedRefinementCarriers` conjunction with
+`ExternalX3X5Assumptions`, and `finalNorthStarClaims_of_carriers` /
+`unconditional_shipped_correctness_and_memory_safety_from_carriers` state the
+terminal claims without any remaining-wall premise.  `finalNorthStarPremises_of_refinement`
 proves the memory certificate and wall interface are already derived from that
 core via `WallPredicateInterface.ofRemainingWallPredicate` and
 `shipped_memory_safety_conditional`; `finalNorthStarPremises_of_refinement_and_external`
@@ -612,6 +617,89 @@ theorem unconditional_shipped_correctness_and_memory_safety_from_refinement
   finalNorthStarClaims_of_premises
     (finalNorthStarPremises_of_refinement_and_external href hext)
 
+/-- The terminal premise bundle reduces to the carrier-only shipped-refinement
+obligations and the X3-X5 assumptions: the wall predicate and derived memory
+certificate are supplied from the kernel-checked manifest/trust records.  No
+remaining-wall predicate is an independent premise of the terminal claim. -/
+theorem FinalNorthStarPremises_iff_carriers
+    (S : Singletons) (E : Zjson.CPython.Env) (A : AllocOp) (G : OwnerGrow)
+    (p : Zjson.Theory.ZigSubset.Program)
+    (oracle : Zjson.Theory.ZigSubset.ExternOracle)
+    (model : Zjson.ParserProof.FusedRefinement.FusedSourceModel)
+    (loads : Bytes → Zjson.ParserProof.ModelFused.Outcome)
+    (ops : InputOps)
+    (run : Mem → ZSpan → ZParseResult × Mem)
+    (layout : KeyCacheLayout) (tiny : TinyMaterializeOps)
+    (dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
+      Except Zjson.Python.Dumps.DumpsError Bytes)
+    (src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions)
+    (renderers : Zjson.Python.Dumps.FloatRenderers) :
+    FinalNorthStarPremises S E A G p oracle model loads ops run layout tiny
+        dumps src renderers ↔
+      (ShippedRefinementCarriers p oracle model loads ops run layout tiny
+          dumps src renderers ∧
+        ExternalX3X5Assumptions A G E model.boundary) := by
+  constructor
+  · intro h
+    exact ⟨h.refinement.toCarriers, h.external_x3_x5⟩
+  · intro h
+    have href := h.1.toInterface
+    exact
+      { wall_predicate := remainingWallPredicate_holds
+        refinement := href
+        memory_safety :=
+          shipped_memory_safety_conditional
+            wallPredicateInterface_holds
+            href.parser.toShippedLoadsRefinement
+            href.parser.builder.tiny_materialize h.2
+        external_x3_x5 := h.2 }
+
+/-- The terminal shipped correctness and memory-safety claims follow from the
+carrier-only shipped-refinement interface and the X3-X5 assumptions alone. -/
+theorem finalNorthStarClaims_of_carriers
+    {S : Singletons} {E : Zjson.CPython.Env} {A : AllocOp} {G : OwnerGrow}
+    {p : Zjson.Theory.ZigSubset.Program}
+    {oracle : Zjson.Theory.ZigSubset.ExternOracle}
+    {model : Zjson.ParserProof.FusedRefinement.FusedSourceModel}
+    {loads : Bytes → Zjson.ParserProof.ModelFused.Outcome}
+    {ops : InputOps}
+    {run : Mem → ZSpan → ZParseResult × Mem}
+    {layout : KeyCacheLayout} {tiny : TinyMaterializeOps}
+    {dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
+      Except Zjson.Python.Dumps.DumpsError Bytes}
+    {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
+    {renderers : Zjson.Python.Dumps.FloatRenderers}
+    (hcar : ShippedRefinementCarriers p oracle model loads ops run layout tiny
+      dumps src renderers)
+    (hext : ExternalX3X5Assumptions A G E model.boundary) :
+    FinalNorthStarClaims S E A G p oracle model loads ops run layout tiny
+      dumps src renderers :=
+  finalNorthStarClaims_of_premises
+    ((FinalNorthStarPremises_iff_carriers S E A G p oracle model loads ops run
+      layout tiny dumps src renderers).mpr ⟨hcar, hext⟩)
+
+/-- Terminal assembly from the carrier-only refinement interface: no
+remaining-wall predicate or rederived wall package appears in the premise. -/
+theorem unconditional_shipped_correctness_and_memory_safety_from_carriers
+    {S : Singletons} {E : Zjson.CPython.Env} {A : AllocOp} {G : OwnerGrow}
+    {p : Zjson.Theory.ZigSubset.Program}
+    {oracle : Zjson.Theory.ZigSubset.ExternOracle}
+    {model : Zjson.ParserProof.FusedRefinement.FusedSourceModel}
+    {loads : Bytes → Zjson.ParserProof.ModelFused.Outcome}
+    {ops : InputOps}
+    {run : Mem → ZSpan → ZParseResult × Mem}
+    {layout : KeyCacheLayout} {tiny : TinyMaterializeOps}
+    {dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
+      Except Zjson.Python.Dumps.DumpsError Bytes}
+    {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
+    {renderers : Zjson.Python.Dumps.FloatRenderers}
+    (hcar : ShippedRefinementCarriers p oracle model loads ops run layout tiny
+      dumps src renderers)
+    (hext : ExternalX3X5Assumptions A G E model.boundary) :
+    FinalNorthStarClaims S E A G p oracle model loads ops run layout tiny
+      dumps src renderers :=
+  finalNorthStarClaims_of_carriers hcar hext
+
 /-! ## Non-vacuity with the proved encoder float source contract -/
 
 theorem witness_finalNorthStarPremises :
@@ -807,6 +895,9 @@ theorem finalBlockerRows_fields :
 #print axioms unconditional_shipped_correctness_and_memory_safety
 #print axioms unconditional_shipped_correctness_and_memory_safety_reduced
 #print axioms unconditional_shipped_correctness_and_memory_safety_from_refinement
+#print axioms FinalNorthStarPremises_iff_carriers
+#print axioms finalNorthStarClaims_of_carriers
+#print axioms unconditional_shipped_correctness_and_memory_safety_from_carriers
 #print axioms witness_finalNorthStarPremises
 #print axioms witness_finalNorthStar
 #print axioms FinalNorthStarBlockers

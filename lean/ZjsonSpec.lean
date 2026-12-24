@@ -29,6 +29,9 @@ open Zjson.JsonCodec
 #check @Zjson.Integration.implemented_loads_dumps_value
 #check @Zjson.Integration.implemented_loads_dumps_roundtrip
 #check @Zjson.Integration.implemented_dumps_loads_canonical
+#check @Zjson.Integration.endToEnd_model_assembly
+#check @Zjson.Integration.loadsModelImplementation_entry
+#check @Zjson.Integration.dumpsModelImplementation_compact
 #check @Zjson.MemoryBridge.fusedBoundary_fault_free
 #check @Zjson.MemoryBridge.imageOps_fusedBoundary_fault_free
 #check @Zjson.Integration.endToEnd_walls_nonempty
@@ -42,4 +45,5 @@ open Zjson.JsonCodec
 #print axioms Zjson.Python.DumpsLaws.S8.float_value_roundtrip
 #print axioms Zjson.Integration.loads_dumps_value
 #print axioms Zjson.Integration.dumps_loads_roundtrip
+#print axioms Zjson.Integration.endToEnd_model_assembly
 #print axioms Zjson.MemoryBridge.fusedBoundary_fault_free
