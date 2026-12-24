@@ -1,60 +1,89 @@
 # zjson final north-star closure roadmap
 
 The closeout wave (`dag/zjson-close`, tip `1d9f12a`) closed the tiny builder/input
-wall and discharged four Z0 external-boundary rows. The final wave's E4 and P4
-branches then closed the remaining encoder/float and parser/Z0 walls, so every
-source-wall manifest is empty (parser 0, Z0 0, builder/input 0, encoder 0,
-raw/C3 0, float gaps 0). Z4 has proved the carrier-only refinement/end-to-end
-slice (`ShippedRefinementCarriers`, `endToEnd_model_assembly`), while the full
-shipped refinement remains blocked on a full-parser Z0 `Program`/`RefinesSource`
-and shipped parser/memory carrier instances.
+wall and discharged four Z0 external-boundary rows. E4 and P4 then closed the
+encoder/float and parser/Z0 source-wall manifests (parser 0, Z0 0, builder/input 0,
+encoder 0, raw/C3 0, float gaps 0). The first carrier wave landed:
 
-The north-star work is now structured into independent prerequisite slices
-before the terminal assembly:
+- **E5** (`999398d`, merged `6e33e1d`): shipped compact-dumps carrier and
+  CPython `FloatText`/`FloatRendererSourceContract` linkage in
+  `Zjson/Integration/EncoderCarrier.lean`.
+- **P5 partial** (`d25cf42`, merged `9688131`): source-level shipped parser
+  carrier over `sourceFullInvOps`, C15 contract, source fuel adequacy, and C17
+  entry agreement in `ShippedParserCarrier.lean`. The full-parser Z0
+  `Program`/`RefinesSource`/`FuelAdequate` instance remains open.
+- **M5 partial** (`dfa78e4`/`ad8e66e`/`37f87a2`, merged `95ac9e9`): C3 span
+  slack closed, descriptor-aware image input carrier instantiated,
+  `MemoryCarrierComponents` exposed, and closed wall rows removed
+  (`wallLines.length = 13`). N4-IB3 shipped materialize/ParserAdmissible frame,
+  remaining conditional CPython rows, register statuses, and receipts remain.
 
-- **P5** completes the shipped parser source carrier and the `RefinesSource` /
-  `FuelAdequate` proof, including the parser value-carrier agreement.  This is
-  the source-level parser proof that P4's closed source-wall manifests left
-  without a full-parser program instance.
-- **M5** closes the memory bridge: shipped `InputOps.Admissible`,
-  `ParserAdmissible` / `MaterializeTransitionAdmissible`, C3 span/provenance,
-  CPython private/buffer contracts, the M2/M3/M4 register, and the concrete
-  `ShippedMemorySafetyCertificate`.
-- **E5** closes the shipped encoder/CPython carrier: `DumpsModelImplementation`
-  for compact dumps and the CPython `FloatText` linkage to the proved
-  `FloatRendererSourceContract`.
+The next structured split separates the remaining obligations so no item is
+blocked by an oversized composite:
 
-P5, M5, and E5 are independent wave-1 slices. Z4 consumes their interfaces and
-assembles the shipped refinement and correctness end-to-end theorems. Z5 then
-proves the unconditional shipped memory-safety theorem; Z6 closes the C6
-performance gate and the terminal `FinalNorthStar` assembly; Z7 performs release
-verification. The source-pin invariant is explicit: Z6 measures the pinned
-runtime source and does not silently change runtime source bytes; if a source
-optimization is required after the source proofs land, it is a separate
-successor item, not a silent edit inside the performance gate.
+- **P6** closes universal outer materialize/tiny/UTF-8 source coverage and the
+  shipped materialize all-cell frame/all-cell fail-path obligation.
+- **P7** consumes P6 and constructs the full shipped parser Z0
+  `Program`/`ExternOracle`/`FusedSourceModel`, proving `RefinesSource` and
+  `FuelAdequate`.
+- **M6** closes the conditional CPython/private/buffer/unicode/dict/refcount
+  contract obligations independently.
+- **M7** consumes P6 and M6 to close N4-IB1/IB3/IB4, the shipped
+  `MaterializeTransitionAdmissible`/`ParserAdmissible` frame, and the M2/M3/M4
+  memory-bridge register, exposing component certificates for Z5.
+- **Z4** consumes P6/P7/M6/M7 and E5 to assemble shipped refinement and
+  correctness end-to-end theorems. `EndToEnd` is decoupled from
+  `performanceGateStatus`.
+- **Z5** proves unconditional shipped memory safety in `ShippedMemorySafety`
+  and owns terminal `FinalNorthStar`/`ZjsonSpec`, decoupled from performance
+  status.
+- **Z6** closes the C6 performance gate on the pinned shipped source;
+  `Performance.lean` carries the status without runtime source edits.
+- **Z7** performs release verification (wheel, smoke, Lean, audit, publish
+  preparation).
 
-Every closed row requires complete source semantics, ownership/lifetime obligations
-and a non-vacuity witness; a genuinely external row is discharged only by a
-kernel-checked theorem tying it to the named X3-X5 assumption, never by assertion.
-Every theorem keeps the allowed axiom set (`propext`, `Classical.choice`, `Quot.sound`)
-and carries its kernel receipt and `#print axioms` evidence. Within each frontier
-wave the conductor merges disjoint item branches, reconciles shared integration
-counts and docs, and runs the full collector gate before advancing dependent items.
+Every closed row requires complete source semantics, ownership/lifetime
+obligations and a non-vacuity witness; a genuinely external row is discharged
+only by a kernel-checked theorem tying it to the named X3-X5 assumption, never by
+assertion. Every theorem keeps the allowed axiom set (`propext`,
+`Classical.choice`, `Quot.sound`) and carries kernel receipt and `#print axioms`
+evidence. Within each frontier wave the conductor merges disjoint item branches,
+reconciles shared integration counts and docs, and runs the full collector gate
+before advancing dependent items.
 
 ```json
 {
   "version": 2,
   "collector": "dag/zjson-final",
-  "base": "9f89ecb8692ab315dec8956030e00c49996ae8bd",
+  "base": "7b8f9d01d0c58e7bc8a4e39de740b9650ff6018f",
   "merge": "merge",
   "delivery": "branch",
   "ci": "advisory",
   "gate": "nix develop --offline -c bash scripts/check-lean.sh",
   "interfaces": [
     {
-      "id": "PARSER_CARRIER",
-      "name": "full shipped parser source carrier and RefinesSource theorem",
-      "owner": "P5",
+      "id": "OUTER_PARSER_FRAME",
+      "name": "outer parser source coverage and all-cell materialize frame",
+      "owner": "P6",
+      "surface": [
+        "Zjson/ParserProof/FusedRefinement/ShippedParserCarrier.lean",
+        "Zjson/ParserProof/FusedRefinement/SourceWalls/MaterializeInnerSource.lean"
+      ]
+    },
+    {
+      "id": "CPYTHON_CONTRACT",
+      "name": "conditional CPython/buffer/unicode/dict contract closure",
+      "owner": "M6",
+      "surface": [
+        "Zjson/CPython/Private.lean",
+        "Zjson/MemoryBridge/C3Model.lean",
+        "Zjson/MemoryBridge/UnicodeStorage.lean"
+      ]
+    },
+    {
+      "id": "FULL_PARSER_REFINEMENT",
+      "name": "full shipped parser Z0 program and RefinesSource/FuelAdequate",
+      "owner": "P7",
       "surface": [
         "Zjson/ParserProof/FusedRefinement/Refinement.lean",
         "Zjson/ParserProof/FusedRefinement/SourceParser.lean",
@@ -62,9 +91,9 @@ counts and docs, and runs the full collector gate before advancing dependent ite
       ]
     },
     {
-      "id": "MEMORY_CARRIER",
-      "name": "shipped memory-bridge carriers and safety certificate",
-      "owner": "M5",
+      "id": "MEMORY_BRIDGE_COMPONENTS",
+      "name": "shipped parser frame and memory-bridge component certificates",
+      "owner": "M7",
       "surface": [
         "Zjson/MemoryBridge/Register.lean",
         "Zjson/MemoryBridge/ShippedFaultFreedom.lean",
@@ -76,9 +105,7 @@ counts and docs, and runs the full collector gate before advancing dependent ite
       "name": "shipped encoder carrier and CPython float linkage",
       "owner": "E5",
       "surface": [
-        "Zjson/CPython/ShippedEncoderClosure.lean",
-        "Zjson/Python/Dumps.lean",
-        "Zjson/Integration/EncoderClosure.lean"
+        "Zjson/Integration/EncoderCarrier.lean"
       ]
     },
     {
@@ -92,10 +119,11 @@ counts and docs, and runs the full collector gate before advancing dependent ite
     },
     {
       "id": "SHIPPED_MEMORY_SAFETY",
-      "name": "unconditional shipped memory-safety theorem",
+      "name": "unconditional shipped memory-safety theorem and terminal assembly",
       "owner": "Z5",
       "surface": [
-        "Zjson/Integration/ShippedMemorySafety.lean"
+        "Zjson/Integration/ShippedMemorySafety.lean",
+        "Zjson/Integration/FinalNorthStar.lean"
       ]
     }
   ],
@@ -159,87 +187,6 @@ counts and docs, and runs the full collector gate before advancing dependent ite
       "commit": "proof: close remaining encoder and float gaps"
     },
     {
-      "id": "P5",
-      "title": "Complete full shipped parser source carrier and source refinement",
-      "outcome": "The shipped fused parser entry is carried by a concrete source/Z0 program and `RefinesSource` plus `FuelAdequate` are proved for the shipped parser model without the generic entry wall; parser source pins and the shipped value-carrier agreement are exposed from the shipped carrier for Z4's `LoadsModelImplementation` assembly, with no unencoded full-parser obligation remaining.",
-      "dependsOn": [],
-      "ownedPaths": [
-        "Zjson/ParserProof",
-        "Zjson/Theory/ZigSubset/SourceClosure",
-        "Zjson/Theory/ZigSubset/Core",
-        "Zjson/Theory/ZigSubset/Basic.lean",
-        "Zjson/Theory/ZigSubset/Semantics.lean",
-        "Zjson/Theory/ZigSubset/Contract.lean",
-        "Zjson/Lowering",
-        "Zjson/Python/BuilderPath.lean",
-        "Zjson/Python/Target.lean",
-        "Zjson/Python/Ownership.lean",
-        "Zjson/Python/Value.lean",
-        "Zjson/Python/Checks.lean",
-        "Zjson/Python/ProofChecks.lean",
-        "Zjson/Python/SecondClient.lean",
-        "Zjson/Python/SecondClientChecks.lean"
-      ],
-      "overlap": "advisory",
-      "overlapNote": "inherits landed P4 parser-closure files under Zjson/ParserProof/FusedRefinement; P5 extends the full-parser carrier while keeping P4's closed manifests intact",
-      "profile": "Assurance",
-      "workflow": "lean-proof",
-      "branch": "wi/p5-parser-carrier",
-      "evidence": [
-        "focused module build and whole-project `nix develop --offline -c lake build`",
-        "`scripts/check-lean.sh` on the item branch",
-        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
-        "non-vacuous witness of `RefinesSource`/`FuelAdequate` and exact source pin/sha256 evidence"
-      ],
-      "commit": "proof: complete shipped parser source carrier"
-    },
-    {
-      "id": "M5",
-      "title": "Instantiate shipped memory carriers and close the memory bridge",
-      "outcome": "The shipped memory bridge has no open obligation rows: `InputOps.Admissible`, `ParserAdmissible`/`MaterializeTransitionAdmissible`, C3 span/provenance and CPython private/buffer contracts are instantiated for the shipped loads path, M2/M3/M4 are closed, and the concrete component theorems of `ShippedMemorySafetyCertificate` are proved for the shipped carriers over X3-X5 for Z5's certificate assembly.",
-      "dependsOn": [],
-      "ownedPaths": [
-        "Zjson/MemoryBridge",
-        "Zjson/Theory/ZigSubset/MemoryModel.lean",
-        "Zjson/Theory/ZigSubset/Memory.lean",
-        "Zjson/Theory/ZigSubset/MemoryModelWitness.lean",
-        "Zjson/CPython/Allocator.lean",
-        "Zjson/CPython/AllocatorChecks.lean",
-        "Zjson/CPython/Api.lean",
-        "Zjson/CPython/ApiChecks.lean",
-        "Zjson/CPython/BufferProtocol.lean",
-        "Zjson/CPython/BufferProtocolChecks.lean",
-        "Zjson/CPython/Checks.lean",
-        "Zjson/CPython/Contract.lean",
-        "Zjson/CPython/ConversionModel.lean",
-        "Zjson/CPython/Exception.lean",
-        "Zjson/CPython/Heap.lean",
-        "Zjson/CPython/Layout.lean",
-        "Zjson/CPython/MultiRelease.lean",
-        "Zjson/CPython/Multiplicity.lean",
-        "Zjson/CPython/MultiplicityChecks.lean",
-        "Zjson/CPython/Object.lean",
-        "Zjson/CPython/Ownership.lean",
-        "Zjson/CPython/Private.lean",
-        "Zjson/CPython/PrivateChecks.lean",
-        "Zjson/CPython/Refcount.lean",
-        "Zjson/CPython/RefcountChecks.lean",
-        "Zjson/Integration/Memory.lean"
-      ],
-      "overlap": "advisory",
-      "overlapNote": "inherits landed P4 memory-bridge files; M5 closes the remaining memory-bridge obligations without changing P4's closed manifests",
-      "profile": "Assurance",
-      "workflow": "lean-proof",
-      "branch": "wi/m5-memory-carrier",
-      "evidence": [
-        "focused module build and whole-project `nix develop --offline -c lake build`",
-        "`scripts/check-lean.sh` on the item branch",
-        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
-        "M2/M3/M4 register closure, concrete carrier instances and non-vacuity witnesses"
-      ],
-      "commit": "proof: instantiate shipped memory carriers and close memory bridge"
-    },
-    {
       "id": "E5",
       "title": "Instantiate shipped encoder carrier and CPython float linkage",
       "outcome": "The shipped compact dumps implementation is proved to satisfy the `DumpsModelImplementation` obligations; the CPython `FloatText` renderer is linked to the proved `FloatRendererSourceContract` over the pinned Ryu backend/primitive record; the resulting carrier theorems are exposed in owned integration modules so Z4's `ShippedEncoderRefinement` and non-vacuity witness no longer depend on a pure-model placeholder or refuted float wall.",
@@ -268,8 +215,6 @@ counts and docs, and runs the full collector gate before advancing dependent ite
         "Zjson/Integration/EncoderClosure.lean",
         "Zjson/Integration/EncoderCarrier.lean"
       ],
-      "overlap": "advisory",
-      "overlapNote": "inherits landed E4 encoder/float closure files; E5 adds the shipped CPython/encoder carrier and float linkage without weakening E4's closed manifests",
       "profile": "Assurance",
       "workflow": "lean-proof",
       "branch": "wi/e5-encoder-carrier",
@@ -282,11 +227,137 @@ counts and docs, and runs the full collector gate before advancing dependent ite
       "commit": "proof: instantiate shipped encoder carrier and float linkage"
     },
     {
+      "id": "P6",
+      "title": "Close outer parser source coverage and materialize frame",
+      "outcome": "Universal shipped materialize/tiny/UTF-8 source coverage and non-refused source-error agreement are proved, and the all-cell `MaterializeTransitionAdmissible` frame theorem for the shipped materialize path is exposed for M7; P5's remaining source-level gaps are closed without fabricating a Z0 Program.",
+      "dependsOn": [],
+      "ownedPaths": [
+        "Zjson/ParserProof/FusedRefinement/SourceWalls",
+        "Zjson/ParserProof/FusedRefinement/ShippedParserCarrier.lean"
+      ],
+      "overlap": "advisory",
+      "overlapNote": "inherits landed P4/P5 parser source files; P6 extends materialize/tiny/UTF-8 source coverage and exposes the fail-path frame while keeping P4 manifests intact",
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "branch": "wi/p6-parser-frame",
+      "evidence": [
+        "focused module build and whole-project `nix develop --offline -c lake build`",
+        "`scripts/check-lean.sh` on the item branch",
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "universal materialize/tiny/UTF-8 coverage, non-refused error coverage, and all-cell frame theorem"
+      ],
+      "commit": "proof: close outer parser source coverage and materialize frame"
+    },
+    {
+      "id": "M6",
+      "title": "Close CPython/private/buffer/unicode/dict contract obligations",
+      "outcome": "Conditional CPython/private/buffer/unicode/dict/refcount obligations are proved or reduced to named X3-X5 external assumptions, and CPython boundary reduced-hash/status contracts are reconciled, providing concrete carrier theorems for M7/Z5.",
+      "dependsOn": [],
+      "ownedPaths": [
+        "Zjson/CPython/Allocator.lean",
+        "Zjson/CPython/AllocatorChecks.lean",
+        "Zjson/CPython/Api.lean",
+        "Zjson/CPython/ApiChecks.lean",
+        "Zjson/CPython/BufferProtocol.lean",
+        "Zjson/CPython/BufferProtocolChecks.lean",
+        "Zjson/CPython/Checks.lean",
+        "Zjson/CPython/Contract.lean",
+        "Zjson/CPython/ConversionModel.lean",
+        "Zjson/CPython/Exception.lean",
+        "Zjson/CPython/Heap.lean",
+        "Zjson/CPython/Layout.lean",
+        "Zjson/CPython/MultiRelease.lean",
+        "Zjson/CPython/Multiplicity.lean",
+        "Zjson/CPython/MultiplicityChecks.lean",
+        "Zjson/CPython/Object.lean",
+        "Zjson/CPython/Ownership.lean",
+        "Zjson/CPython/Private.lean",
+        "Zjson/CPython/PrivateChecks.lean",
+        "Zjson/CPython/Refcount.lean",
+        "Zjson/CPython/RefcountChecks.lean",
+        "Zjson/MemoryBridge/BufferGrowth.lean",
+        "Zjson/MemoryBridge/BufferTokenProvenance.lean",
+        "Zjson/MemoryBridge/BytesSink.lean",
+        "Zjson/MemoryBridge/C3Interface.lean",
+        "Zjson/MemoryBridge/C3Model.lean",
+        "Zjson/MemoryBridge/C3Walls.lean",
+        "Zjson/MemoryBridge/DictMultiplicity.lean",
+        "Zjson/MemoryBridge/DictOwnership.lean",
+        "Zjson/MemoryBridge/DictRefs.lean",
+        "Zjson/MemoryBridge/RawPayloadBridge.lean",
+        "Zjson/MemoryBridge/UnicodeStorage.lean"
+      ],
+      "overlap": "advisory",
+      "overlapNote": "inherits landed M5 C3/CPython carrier files; M6 closes conditional CPython/buffer/unicode/dict rows while M7 owns the parser frame and register",
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "branch": "wi/m6-cpython-contracts",
+      "evidence": [
+        "focused module build and whole-project `nix develop --offline -c lake build`",
+        "`scripts/check-lean.sh` on the item branch",
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "conditional-row closure and CPython boundary reconciliation evidence"
+      ],
+      "commit": "proof: close CPython buffer unicode and dict contract obligations"
+    },
+    {
+      "id": "P7",
+      "title": "Construct full shipped parser Z0 program and RefinesSource",
+      "outcome": "A concrete shipped parser Z0 `Program`, `ExternOracle`, and `FusedSourceModel` are constructed and `RefinesSource` plus `FuelAdequate` are proved, closing the generic parser source/entry wall and exposing the full parser refinement for Z4.",
+      "dependsOn": ["P6"],
+      "consumes": ["OUTER_PARSER_FRAME"],
+      "ownedPaths": [
+        "Zjson/ParserProof/FusedRefinement",
+        "Zjson/Theory/ZigSubset/SourceClosure/Encoding.lean",
+        "Zjson/Theory/ZigSubset/SourceClosure/Encoded.lean",
+        "Zjson/Lowering"
+      ],
+      "overlap": "advisory",
+      "overlapNote": "shares ParserProof/FusedRefinement with P6; P7 depends on P6 and lands after it, extending the source carrier to the full Z0 program/RefinesSource",
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "branch": "wi/p7-parser-program",
+      "evidence": [
+        "focused module build and whole-project `nix develop --offline -c lake build`",
+        "`scripts/check-lean.sh` on the item branch",
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "concrete Z0 program, `RefinesSource` and `FuelAdequate` witnesses"
+      ],
+      "commit": "proof: construct shipped parser program and RefinesSource"
+    },
+    {
+      "id": "M7",
+      "title": "Close shipped parser frame and memory-bridge register",
+      "outcome": "The shipped materialize frame (`MaterializeTransitionAdmissible`/`ParserAdmissible`), N4-IB1/IB3/IB4, and M2/M3/M4 register obligations are closed from P6/M6 carriers with no open memory-bridge rows; concrete component certificates are exposed for Z5, with named external X3-X5 boundaries unchanged.",
+      "dependsOn": ["P6", "M6"],
+      "consumes": ["OUTER_PARSER_FRAME", "CPYTHON_CONTRACT"],
+      "ownedPaths": [
+        "Zjson/MemoryBridge/InputBuffer.lean",
+        "Zjson/MemoryBridge/ParserFrame.lean",
+        "Zjson/MemoryBridge/ParserFrameWall.lean",
+        "Zjson/MemoryBridge/Register.lean",
+        "Zjson/MemoryBridge/ShippedFaultFreedom.lean",
+        "Zjson/Integration/Memory.lean"
+      ],
+      "overlap": "advisory",
+      "overlapNote": "inherits landed M5 memory-bridge files; M7 combines P6/M6 carriers and owns the parser frame and register closure",
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "branch": "wi/m7-memory-bridge",
+      "evidence": [
+        "focused module build and whole-project `nix develop --offline -c lake build`",
+        "`scripts/check-lean.sh` on the item branch",
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "N4-IB1/IB3/IB4 and M2/M3/M4 closure with non-vacuity witnesses"
+      ],
+      "commit": "proof: close shipped parser frame and memory bridge register"
+    },
+    {
       "id": "Z4",
       "title": "Discharge shipped refinement and end-to-end correctness assembly",
-      "outcome": "The shipped parser/builder/encoder carriers from P5/M5/E5 are assembled into `ShippedRefinementInterface` and `EndToEnd` correctness theorems (`loads_dumps`, `dumps_loads`, canonical round-trips) with no open remaining-wall or carrier premise; `ShippedRefinement`, `EndToEnd`, `Walls`, `Checks` and integration counts record the exact result, and `EndToEnd` is decoupled from `performanceGateStatus` so Z6 can own performance status without rewriting Z4 files; Z5 remains the unconditional memory-safety terminal theorem and Z6 the terminal `FinalNorthStar` and performance assembly.",
-      "dependsOn": ["P4", "E4", "P5", "M5", "E5"],
-      "consumes": ["PARSER_CARRIER", "MEMORY_CARRIER", "ENCODER_CARRIER"],
+      "outcome": "The shipped parser/builder/encoder carriers from P7/M6/M7/E5 are assembled into `ShippedRefinementInterface` and `EndToEnd` correctness theorems (`loads_dumps`, `dumps_loads`, canonical round-trips) with no open remaining-wall or carrier premise; `ShippedRefinement`, `EndToEnd`, `Walls`, `Checks` and integration counts record the exact result, and `EndToEnd` is decoupled from `performanceGateStatus`.",
+      "dependsOn": ["P6", "P7", "M6", "M7", "E5"],
+      "consumes": ["FULL_PARSER_REFINEMENT", "CPYTHON_CONTRACT", "MEMORY_BRIDGE_COMPONENTS", "ENCODER_CARRIER"],
       "ownedPaths": [
         "Zjson/Integration/EndToEnd.lean",
         "Zjson/Integration/ShippedRefinement.lean",
@@ -296,50 +367,50 @@ counts and docs, and runs the full collector gate before advancing dependent ite
         "Zjson/Integration/ModelEndToEnd.lean"
       ],
       "overlap": "advisory",
-      "overlapNote": "inherits landed P4/E4 integration reconciliation and the Z4 carrier-only slice; this item replaces the placeholder carrier witnesses with the shipped P5/M5/E5 interfaces",
+      "overlapNote": "inherits landed P4/E4/M5 integration reconciliation; Z4 replaces placeholder carrier witnesses with P7/M6/M7/E5 interfaces and decouples correctness from performance status",
       "profile": "Assurance",
       "workflow": "lean-proof",
       "branch": "wi/z4-assembly",
       "evidence": [
         "focused module build and whole-project `nix develop --offline -c lake build`",
         "`scripts/check-lean.sh` on the item branch",
-        "proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
         "shipped refinement instantiation and end-to-end correctness theorem evidence"
       ],
       "commit": "proof: discharge shipped refinement and assemble end-to-end theorems"
     },
     {
       "id": "Z5",
-      "title": "Prove unconditional shipped memory safety",
-      "outcome": "The unconditional shipped memory-safety theorem for shipped loads/dumps (no UAF/double-free/OOB/invalid-free), conditional only on the explicit X3-X5 external assumptions, is proved in `ShippedMemorySafety` from the Z4 shipped refinement and M5 memory carriers with kernel-checked, non-vacuous, axiom-clean evidence.",
-      "dependsOn": ["Z4", "M5"],
-      "consumes": ["SHIPPED_REFINEMENT", "MEMORY_CARRIER"],
+      "title": "Prove unconditional shipped memory safety and terminal assembly",
+      "outcome": "The unconditional shipped memory-safety theorem for shipped loads/dumps (no UAF/double-free/OOB/invalid-free), conditional only on the explicit X3-X5 external assumptions, is proved in `ShippedMemorySafety` from the Z4 shipped refinement and M6/M7 memory carriers; `FinalNorthStar` and `ZjsonSpec` state the terminal result, with `FinalNorthStar` decoupled from `performanceGateStatus`.",
+      "dependsOn": ["Z4", "M6", "M7"],
+      "consumes": ["SHIPPED_REFINEMENT", "CPYTHON_CONTRACT", "MEMORY_BRIDGE_COMPONENTS"],
       "ownedPaths": [
-        "Zjson/Integration/ShippedMemorySafety.lean"
+        "Zjson/Integration/ShippedMemorySafety.lean",
+        "Zjson/Integration/FinalNorthStar.lean",
+        "lean/ZjsonSpec.lean"
       ],
       "overlap": "advisory",
-      "overlapNote": "inherits P4/E4/Z4 memory-safety interface files; Z5 closes the memory-safety theorem while Z4 owns refinement correctness and Z6 owns FinalNorthStar",
+      "overlapNote": "inherits landed P4/E4/M5/P5 integration files; Z5 owns the memory-safety theorem and terminal FinalNorthStar/ZjsonSpec assembly while Z4 owns refinement correctness and Z6 owns Performance",
       "profile": "Assurance",
       "workflow": "lean-proof",
       "branch": "wi/z5-memory-safety",
       "evidence": [
         "focused module build and whole-project `nix develop --offline -c lake build`",
         "`scripts/check-lean.sh` on the item branch",
-        "proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
-        "unconditional shipped memory-safety theorem and witnesses"
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "unconditional shipped memory-safety theorem and terminal witness evidence"
       ],
       "commit": "proof: prove unconditional shipped memory safety"
     },
     {
       "id": "Z6",
-      "title": "Close C6 performance-preservation gate and terminal FinalNorthStar assembly",
-      "outcome": "Every recorded C6 benchmark row is freshly measured at or below parity on the pinned shipped source or explicitly resolved with recorded evidence; `performanceGateStatus`, `FinalNorthStar`, the C6 documentation and `ZjsonSpec` state the exact terminal result, with no runtime source edit inside this item.",
+      "title": "Close C6 performance-preservation gate",
+      "outcome": "Every recorded C6 benchmark row is freshly measured at or below parity on the pinned shipped source or explicitly resolved with recorded evidence; `performanceGateStatus`, the C6 documentation and benchmark evidence state the exact result, with no runtime source edit inside this item.",
       "dependsOn": ["Z5"],
       "consumes": ["SHIPPED_MEMORY_SAFETY"],
       "ownedPaths": [
         "Zjson/Integration/Performance.lean",
-        "Zjson/Integration/FinalNorthStar.lean",
-        "lean/ZjsonSpec.lean",
         "Zjson/ReleaseFast",
         "benchmarks",
         "docs/PERFORMANCE.md",
@@ -351,7 +422,7 @@ counts and docs, and runs the full collector gate before advancing dependent ite
       "evidence": [
         "fresh remotely measured C6 benchmark evidence on the pinned runtime source",
         "`scripts/check-lean.sh` on the item branch",
-        "performance-gate, FinalNorthStar and documentation status consistency",
+        "performance-gate and documentation status consistency",
         "no runtime source-pin change without a recorded successor source-refinement item"
       ],
       "commit": "perf: close C6 performance-preservation gate"
