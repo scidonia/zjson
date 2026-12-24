@@ -8,11 +8,11 @@ proof lives in a sibling module carries that theorem's name; items that remain
 caller or external obligations stay `conditional`, `open`, `wall`, or
 `external`.  In particular the C2 ownership set is a single-owner identity set,
 while the shipped fused builder can hold two independent owned references to a
-cached key or singleton; the counterexample below is kernel-checked.  C3's
-bytes and Unicode borrowed-span contracts still leave pointer provenance and
-readable-span slack;
-the bytearray and buffer-acquisition contracts are exact; the release contract
-requires a unique-token ledger, removes exactly one record, and preserves the
+cached key or singleton; the counterexample below is kernel-checked.  The C3
+bytes and Unicode borrowed-span contracts are exact: they return the canonical
+`bufferPtrRepr` pointer and concrete payload length; the bytearray and
+buffer-acquisition contracts are exact; the release contract requires a
+unique-token ledger, removes exactly one record, and preserves the
 active-export cell image under `Invocation.ExportSurvival`; the memoryview
 pointer correspondence is closed by the descriptor-aware `Ptr.bufferPtr`
 realization, recorded under N4-FF4.  Their source-level strengthening remains
@@ -94,13 +94,13 @@ deriving Repr, DecidableEq
 
 def obligations : List Obligation :=
   [ ⟨"N4-IB1", .inputBuffer, .conditional,
-      "InputBuffer.fusedBoundary_preserves / ShippedFaultFreedom.fusedBoundary_fault_free (ParserAdmissible premise)"⟩
-  , ⟨"N4-IB2", .inputBuffer, .conditional,
-      "InputBuffer.docView_fail_preserves_input / ShippedFaultFreedom.docView_release_once (InputOps.Admissible premise)"⟩
+      "InputBuffer.fusedBoundary_preserves / ShippedFaultFreedom.fusedBoundary_fault_free and Integration.Memory.loadsBoundary_preserves / memoryCarrierComponents_of_contract (ParserAdmissible premise); the input-boundary side is instantiated by imageOpsWith_c3_bridge / imageOpsWith_fusedBoundary_fault_free, while the shipped parser-frame premise remains open at N4-IB3"⟩
+  , ⟨"N4-IB2", .inputBuffer, .proved,
+      "InputBuffer.docView_fail_preserves_input / ShippedFaultFreedom.docView_release_once instantiated at the descriptor-aware payload-image carrier: ShippedFaultFreedom.imageOpsWith_docView_fail_preserves / imageOpsWith_docView_release_once / imageOpsWith_docView_success_span_readable, with exact C3 spans in C3Walls and ShippedFaultFreedom.imageOpsWith_c3_bridge; the conditional theorems remain for arbitrary admissible InputOps"⟩
   , ⟨"N4-IB3", .inputBuffer, .wall,
-      "statement wall (not proved): no M1 source-semantics instantiation for shipped zigolean_fused_ext.materialize; ParserFrameWall.memorySafety_allows_nonInputCell_loss shows MemorySafety does not guarantee preservation of non-input cells, MaterializeTransitionAdmissible names the required M1 frame interface, and InputBuffer/BoundaryWalls.parserAdmissible_not_automatic plus ParserFrameWall.inputOps_admissible_not_entail_parserAdmissible show the boundary does not entail the frame; ShippedFaultFreedom.fusedBoundary_premises_independent confirms the two premises are independent; JsonExtSourceContracts/FusedExtSourceContracts add conditional ABI/branch contracts over FusedLoadsOps/TinyMaterializeOps admissibility without discharging this shipped-body wall; the former zigolean_tiny_materialize builder/input wall row is closed by BuilderSourceWalls/TinyRunClosure and recorded in closedBuilderTinyMaterializeWalls, so the shipped tiny-builder body has no residual parser-manifest row"⟩
+      "statement wall (not proved): shipped materialize frame. MaterializeTransitionAdmissible (ParserFrameWall.lean:49) requires every transition to preserve every pre-existing cell; ParserFrameWall.memorySafety_allows_nonInputCell_loss shows run-level MemorySafety is not a frame theorem; InputBuffer/BoundaryWalls.parserAdmissible_not_automatic and ParserFrameWall.inputOps_admissible_not_entail_parserAdmissible show the boundary does not entail the frame. The M1 source model Zjson/ParserProof/FusedRefinement/SourceWalls/MaterializeInnerSource.lean cannot discharge it as stated: MaterializeInnerResult (line 121) carries final Mem only on .value, not on .fail (line 124), materializeInnerParserExit drops the state on error paths including the deferred-deinit post-state (lines 2380-2415), and MaterializeInnerDenotes (line 2549) / materializeInner_source_denotation (line 4933) state no all-cell preservation for arbitrary pre-existing cells; TinyMaterializeOps.Admissible (FusedExtSourceContracts) also only promises document-cell preservation. Closing this row needs the parser-lane source model extended with fail-path memory plus an all-cell frame theorem from the shipped materialize entry"⟩
   , ⟨"N4-IB4", .inputBuffer, .conditional,
-      "ShippedFaultFreedom.inputCell_not_freeable / staticEmpty_not_freeable / docView_success_span_readable / fusedBoundary_span_readable / fusedBoundary_fault_free / imageOps_fusedBoundary_fault_free: conditional on InputOps.Admissible, ParserAdmissible, WF, StaticEmpty, InputLive and distinct input/empty ids, the loads boundary yields WF memory, preserves input and static cells, leaves the static cell non-freeable and any non-Zig input cell non-freeable (refused with foreignFree), and hands only readable spans to the parser"⟩
+      "ShippedFaultFreedom.inputCell_not_freeable / staticEmpty_not_freeable / docView_success_span_readable / fusedBoundary_span_readable / fusedBoundary_fault_free / imageOps_fusedBoundary_fault_free / imageOpsWith_fusedBoundary_fault_free and Integration.Memory.memoryCarrierComponents_of_contract: conditional on ParserAdmissible run (input side is instantiated at imageOpsWith), the loads boundary yields WF memory, preserves input and static cells, leaves the static cell non-freeable and any non-Zig input cell non-freeable (refused with foreignFree), and hands only readable spans to the parser; the open premise is the shipped parser frame N4-IB3"⟩
   , ⟨"N4-LA6", .localAlloc, .proved,
       "BufferGrowth.sinkGrow_fail_spec (second-allocation rollback) and BufferGrowth.sinkGrow_ok_spec (success copy/free preservation) plus noOwnerEnsure_ok_spec/fail_spec, ownerEnsure_ok_spec/fail_spec (Buffer.ensure under AllocOp/OwnerGrow contracts)"⟩
   , ⟨"N4-LA7", .localAlloc, .proved,
@@ -154,16 +154,16 @@ def obligations : List Obligation :=
       "BytesSink.sinkRelease_safe (errRefs exclusion)"⟩
   , ⟨"N4-EX2", .exceptions, .conditional,
       "DictRefs.dictSource_pair_failure (error-slot hypothesis)"⟩
-  , ⟨"N4-FF1", .ffiBoundary, .wall,
-      "statement wall (not proved): BoundaryWalls.inputOps_admissible_wall / bytesAsStringAndSize_raw_arbitrary / unicodeAsUTF8AndSize_raw_arbitrary retain the bytes/Unicode span slack; C3Walls.byteArrayAsString_raw_exact / byteArraySize_exact / objectGetBuffer_raw_len_exact close the bytearray and buffer-acquisition clauses; BufferTokenProvenance closes unique-token active-record removal and exact single-record release under the unique-token contract precondition; C3Interface.C3StrengthenedPostClauses names the seven clauses of InputOps.Admissible (definitionally equivalent; sampleOps_c3_clauses witnesses satisfiability, not a C3 contract instance). C3Model.Mem.ofInvocationBuffers / byteArrayPostOk_realization / getBufferPostOk_realization / releaseBufferOnePostOk_realization realize the concrete bytearray, memoryview and token-addressed release posts over the payload image, with memoryview pointer correspondence closed by Ptr.bufferPtr and Ptr.rawRepr acq.ptr = d.ptr; N4-FF2 retains the bytes/Unicode pointer gap"⟩
-  , ⟨"N4-FF2", .ffiBoundary, .wall,
-      "Register.bytesAsString_raw_not_tied and BoundaryWalls.bytesAsStringAndSize_raw_arbitrary / unicodeAsUTF8AndSize_raw_arbitrary (bytearray queries are exact by C3Walls.byteArrayAsString_raw_exact / byteArraySize_exact)"⟩
+  , ⟨"N4-FF1", .ffiBoundary, .proved,
+      "C3Walls.bytesAsString_raw_exact / bytesAsStringAndSize_raw_len_exact / byteArrayAsString_raw_exact / byteArraySize_exact / unicodeAsUTF8AndSize_raw_len_exact / objectGetBuffer_raw_len_exact: the C3 posts tie every borrowed span and buffer pointer to the canonical bufferPtrRepr of the live cell and the length to the concrete payload size; BoundaryWalls.bytesAsStringAndSize_raw_exact / unicodeAsUTF8AndSize_raw_exact / bytesAsStringAndSize_raw_deterministic / unicodeAsUTF8AndSize_raw_deterministic record the same exactness at the boundary; C3Interface.C3StrengthenedPostClauses names the seven clauses of InputOps.Admissible; ShippedFaultFreedom.imageOpsWith_c3_bridge / imageOps_admissible / unicodePostOk_realization / bytesPostOk_realization / byteArrayPostOk_realization / getBufferPostOk_realization realize the exact posts over the payload image; BufferTokenProvenance closes unique-token active-record removal and exact single-record release under the unique-token contract precondition"⟩
+  , ⟨"N4-FF2", .ffiBoundary, .proved,
+      "Register.bytesAsString_raw_canonical / C3Walls.bytesAsString_raw_exact and BoundaryWalls.bytesAsStringAndSize_raw_exact / unicodeAsUTF8AndSize_raw_exact: the former arbitrary-pointer bytes/Unicode slack is closed by exact canonical-pointer posts (bytearray queries remain exact by C3Walls.byteArrayAsString_raw_exact / byteArraySize_exact)"⟩
   , ⟨"N4-FF3", .ffiBoundary, .proved,
       "BufferTokenProvenance: objectGetBuffer and bufferRelease require a unique-token ledger (Invocation.tokensNodup); acquireBuffer_preserves_tokensNodup / releaseBufferToken_preserves_tokensNodup / bufferRelease_exact_single_record / bufferRelease_contract_exact / bufferReleaseOne_contract_exact establish exact single-record removal and unique token provenance; Register.bufferRelease_token_post_eq_register and MultiRelease.bufferRelease_token_oneOccurrence state the one-occurrence consequences"⟩
   , ⟨"N4-FF4", .ffiBoundary, .proved,
       "RawPayloadBridge: PayloadSource image, sampleSpanRead/sampleGetBuffer, exact bytearray query and buffer-acquisition contracts, descriptor-aware getBuffer pointer realization and cell-image release correspondence under ExportSurvival, and witness_rawPayload_four; rawPayloadResidualWalls is empty (lastReferenceRelease and arbitraryC3Pointer closed)"⟩
   , ⟨"N4-FF5", .ffiBoundary, .proved,
-      "ShippedFaultFreedom.imageOps_c3_bridge: model-level restatement that the concrete payload-image operations satisfy InputOps.Admissible and the definitionally equivalent C3StrengthenedPostClauses; C3Model realization theorems expose the concrete C3 postOk results over the image, while N4-FF1/N4-FF2 retain the residual bytes/Unicode arbitrary-pointer weakness, N4-FF3 is closed by BufferTokenProvenance, and N4-FF4 is closed by the descriptor-aware pointer and active-export survival realizations"⟩
+      "ShippedFaultFreedom.imageOps_c3_bridge / ShippedFaultFreedom.imageOpsWith_c3_bridge: the concrete payload-image operations (including descriptor-aware imageOpsWith) satisfy InputOps.Admissible and the definitionally equivalent C3StrengthenedPostClauses; C3Model realization theorems expose the exact C3 postOk results over the image, N4-FF1/N4-FF2 are closed by the exact canonical-pointer span posts, N4-FF3 is closed by BufferTokenProvenance, and N4-FF4 is closed by the descriptor-aware pointer and active-export survival realizations"⟩
   , ⟨"N4-CB1", .compilerBoundary, .external,
       "X3 stock Zig compiler / LLVM not formalized"⟩ ]
 
@@ -225,15 +225,15 @@ theorem acquire_duplicate_not_safe {S : Singletons} {s : Invocation} {o : ObjId}
   rw [hown] at hnd
   exact (List.nodup_cons.mp hnd).1 (by simp)
 
-/-- C3's `PyBytes_AsString` success post returns any raw `Nat` as the borrowed
-pointer; it does not tie that value to the source cell, its extent, or a
-readable M1 location.  The source bridge therefore states `SpanGood` and
-`Readable` itself rather than reading them out of C3. -/
-theorem bytesAsString_raw_not_tied {E : Env} {s : Invocation} {o : ObjId} {p : Nat}
-    (hpre : ∃ bt : Bytes, CellIs s o (.bytes bt)) :
-    (bytesAsString E).postOk s [.obj (some o)] (.raw p) [] s := by
-  unfold bytesAsString
-  exact ⟨p, rfl, rfl⟩
+/-- The former raw pointer slack is closed: the `PyBytes_AsString` post returns
+the canonical `bufferPtrRepr` pointer of the live bytes cell. -/
+theorem bytesAsString_raw_canonical {E : Env} {s : Invocation} {o : ObjId}
+    {p : Nat} (hpre : ∃ bt : Bytes, CellIs s o (.bytes bt)) :
+    (bytesAsString E).postOk s [.obj (some o)] (.raw p) [] s ↔
+      p = bufferPtrRepr o 0 := by
+  rw [bytesAsString_post_exact]
+  exact ⟨fun ⟨_, _, hr, _, _⟩ => by cases hr; rfl,
+    fun hp => ⟨hpre.choose, hpre.choose_spec, by rw [hp], rfl, rfl⟩⟩
 
 /-- Every successful `PyBuffer_Release` post moves to `releaseBufferToken` for
 the named token, which discharges one owned occurrence of the first matching

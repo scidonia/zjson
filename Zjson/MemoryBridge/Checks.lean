@@ -211,6 +211,28 @@ theorem witness_c3_strengthened_memoryView :
     C3StrengthenedPostClauses (sampleOps .memoryView) :=
   sampleOps_c3_clauses .memoryView
 
+theorem witness_c3_exact_span_posts :
+    (∀ {E : Env} {s : Invocation} {o : ObjId} {p q : Nat} {n m : Int},
+      (bytesAsStringAndSize E).postOk s [.obj (some o), .num 0, .num 0]
+          (.int 0) [.num (p : Int), .num n] s →
+      (bytesAsStringAndSize E).postOk s [.obj (some o), .num 0, .num 0]
+          (.int 0) [.num (q : Int), .num m] s →
+        p = q ∧ n = m) ∧
+    (∀ {E : Env} {s : Invocation} {o : ObjId} {p q : Nat} {n m : Int},
+      (unicodeAsUTF8AndSize E).postOk s [.obj (some o), .num 0]
+          (.raw p) [.num n] s →
+      (unicodeAsUTF8AndSize E).postOk s [.obj (some o), .num 0]
+          (.raw q) [.num m] s →
+        p = q ∧ n = m) :=
+  ⟨fun hp hq => bytesAsStringAndSize_raw_deterministic hp hq,
+    fun hp hq => unicodeAsUTF8AndSize_raw_deterministic hp hq⟩
+
+theorem witness_imageOpsWith_c3_bridge (kindOf : ObjId → InputKind)
+    (descOf : ObjId → Option BufferDescriptor) :
+    (imageOpsWith kindOf descOf).Admissible ∧
+      C3StrengthenedPostClauses (imageOpsWith kindOf descOf) :=
+  imageOpsWith_c3_bridge kindOf descOf
+
 /-! ## Axiom census -/
 
 #print axioms Zjson.MemoryBridge.fusedBoundary_preserves
@@ -235,7 +257,7 @@ theorem witness_c3_strengthened_memoryView :
 #print axioms Zjson.MemoryBridge.dictSource_pair_success
 #print axioms Zjson.MemoryBridge.dictSource_pair_failure
 #print axioms Zjson.MemoryBridge.acquire_duplicate_not_safe
-#print axioms Zjson.MemoryBridge.bytesAsString_raw_not_tied
+#print axioms Zjson.MemoryBridge.bytesAsString_raw_canonical
 #print axioms Zjson.MemoryBridge.bufferRelease_token_post_eq_register
 #print axioms Zjson.MemoryBridge.privateBytesPre_has_contract
 #print axioms Zjson.MemoryBridge.sourceAnchors_sha256_shaped
@@ -268,16 +290,28 @@ theorem witness_c3_strengthened_memoryView :
 #print axioms Zjson.MemoryBridge.ownerEnsure_fail_spec
 #print axioms Zjson.MemoryBridge.ownerEnsure_ok_spec
 #print axioms Zjson.MemoryBridge.parserAdmissible_not_automatic
-#print axioms Zjson.MemoryBridge.bytesAsStringAndSize_raw_arbitrary
-#print axioms Zjson.MemoryBridge.unicodeAsUTF8AndSize_raw_arbitrary
-#print axioms Zjson.MemoryBridge.inputOps_admissible_wall
+#print axioms Zjson.MemoryBridge.bytesAsStringAndSize_raw_exact
+#print axioms Zjson.MemoryBridge.unicodeAsUTF8AndSize_raw_exact
+#print axioms Zjson.MemoryBridge.bytesAsStringAndSize_raw_deterministic
+#print axioms Zjson.MemoryBridge.unicodeAsUTF8AndSize_raw_deterministic
+#print axioms Zjson.MemoryBridge.inputOps_admissible_closed
 #print axioms Zjson.MemoryBridge.inputOps_admissible_not_entail_parserAdmissible
 #print axioms Zjson.MemoryBridge.MaterializeTransitionAdmissible
 #print axioms Zjson.MemoryBridge.parserAdmissible_of_materializeTransition
 #print axioms Zjson.MemoryBridge.memorySafety_allows_nonInputCell_loss
+#print axioms Zjson.MemoryBridge.bytesAsString_raw_exact
+#print axioms Zjson.MemoryBridge.bytesAsStringAndSize_raw_len_exact
 #print axioms Zjson.MemoryBridge.byteArrayAsString_raw_exact
 #print axioms Zjson.MemoryBridge.byteArraySize_exact
+#print axioms Zjson.MemoryBridge.unicodeAsUTF8AndSize_raw_len_exact
 #print axioms Zjson.MemoryBridge.objectGetBuffer_raw_len_exact
+#print axioms Zjson.MemoryBridge.imageOpsWith_admissible
+#print axioms Zjson.MemoryBridge.imageOpsWith_c3_bridge
+#print axioms Zjson.MemoryBridge.imageOps_admissible
+#print axioms Zjson.Theory.ZigSubset.MemoryModel.Ptr.rawRepr_objPtr
+#print axioms Zjson.CPython.bytesAsString_post_exact
+#print axioms Zjson.CPython.bytesAsStringAndSize_post_exact
+#print axioms Zjson.CPython.unicodeAsUTF8AndSize_post_exact
 #print axioms Zjson.MemoryBridge.bufferRelease_token_post_eq
 #print axioms Zjson.MemoryBridge.objectGetBuffer_release_targets_token
 #print axioms Zjson.CPython.releaseBufferToken_lastReference
@@ -297,6 +331,8 @@ theorem witness_c3_strengthened_memoryView :
 #print axioms Zjson.MemoryBridge.witness_inputOps_not_entail_parserAdmissible
 #print axioms Zjson.MemoryBridge.witness_memorySafety_nonInputCell_loss
 #print axioms Zjson.MemoryBridge.witness_c3_strengthened_memoryView
+#print axioms Zjson.MemoryBridge.witness_c3_exact_span_posts
+#print axioms Zjson.MemoryBridge.witness_imageOpsWith_c3_bridge
 #print axioms Zjson.CPython.Invocation.acquire_multiSafe
 #print axioms Zjson.CPython.Invocation.acquire_duplicate_multiSafe
 #print axioms Zjson.CPython.Invocation.releaseOne_multiSafe

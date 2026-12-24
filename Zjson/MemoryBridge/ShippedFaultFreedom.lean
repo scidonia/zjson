@@ -284,6 +284,15 @@ theorem imageOps_c3_bridge (kindOf : ObjId → InputKind) :
   have ha : (imageOps kindOf).Admissible := imageOps_admissible kindOf
   exact ⟨ha, c3_clauses_of_inputOps_admissible ha⟩
 
+/-- The descriptor-aware payload-image input boundary satisfies both the
+shipped `InputOps.Admissible` contract and the seven C3 call-level clauses. -/
+theorem imageOpsWith_c3_bridge (kindOf : ObjId → InputKind)
+    (descOf : ObjId → Option BufferDescriptor) :
+    (imageOpsWith kindOf descOf).Admissible ∧
+      C3StrengthenedPostClauses (imageOpsWith kindOf descOf) := by
+  have ha := imageOpsWith_admissible kindOf descOf
+  exact ⟨ha, c3_clauses_of_inputOps_admissible ha⟩
+
 /-- The concrete materialize boundary realized by `imageOps` preserves its
 memory and non-freeability obligations under any parser frame. -/
 theorem imageOps_fusedBoundary_fault_free (kindOf : ObjId → InputKind)
@@ -301,6 +310,71 @@ theorem imageOps_fusedBoundary_fault_free (kindOf : ObjId → InputKind)
       (∃ f : Fault, m'.free? empty = .error f) := by
   obtain ⟨res, m', view, hrunOut, hwf', hpresO, hpresE, hfreeO, hfreeE, _⟩ :=
     fusedBoundary_fault_free (imageOps_admissible kindOf) hrun hwf hempty hinput hdist
+  exact ⟨res, m', view, hrunOut, hwf', hpresO, hpresE, hfreeO, hfreeE⟩
+
+/-- The descriptor-aware payload-image input boundary preserves the input and
+static cells on every `docView` failure path. -/
+theorem imageOpsWith_docView_fail_preserves (kindOf : ObjId → InputKind)
+    (descOf : ObjId → Option BufferDescriptor)
+    {empty o : Ptr} {m m' : Mem} {why : DocFail}
+    (hempty : StaticEmpty m empty) (hinput : InputLive m o)
+    (hdist : o.prov.id ≠ empty.prov.id)
+    (hres : docView (imageOpsWith kindOf descOf) empty m o = .fail why m') :
+    m' = m ∧ InputLive m' o ∧ StaticEmpty m' empty :=
+  docView_fail_preserves_input (imageOpsWith_admissible kindOf descOf)
+    hempty hinput hdist hres
+
+/-- The descriptor-aware payload-image input boundary releases each acquired
+buffer borrow exactly once and refuses a second release at zero borrows. -/
+theorem imageOpsWith_docView_release_once (kindOf : ObjId → InputKind)
+    (descOf : ObjId → Option BufferDescriptor)
+    {empty o : Ptr} {m : Mem} {view : DocView} {m1 : Mem}
+    (hwf : m.WF) (hempty : StaticEmpty m empty) (hinput : InputLive m o)
+    (hdist : o.prov.id ≠ empty.prov.id)
+    (hres : docView (imageOpsWith kindOf descOf) empty m o = .ok view m1)
+    (htok : ∃ tok, view.buffer = some tok) :
+    ∃ (tok : Ptr) (m2 : Mem) (c0 : Cell),
+      view.buffer = some tok ∧ tok = o ∧
+        docViewDeinit (imageOpsWith kindOf descOf) view m1 = some m2 ∧ m2.WF ∧
+        m1.cells o.prov.id = some (addBorrow c0) ∧
+        m2.cells o.prov.id = some c0 ∧
+        (c0.borrows = 0 →
+          docViewDeinit (imageOpsWith kindOf descOf) view m2 = none) :=
+  docView_release_once (imageOpsWith_admissible kindOf descOf)
+    hwf hempty hinput hdist hres htok
+
+/-- Every byte of a successful descriptor-aware `docView` span is readable. -/
+theorem imageOpsWith_docView_success_span_readable (kindOf : ObjId → InputKind)
+    (descOf : ObjId → Option BufferDescriptor)
+    {empty o : Ptr} {m : Mem} {view : DocView} {m' : Mem}
+    (hwf : m.WF) (hempty : StaticEmpty m empty) (hinput : InputLive m o)
+    (hdist : o.prov.id ≠ empty.prov.id)
+    (hres : docView (imageOpsWith kindOf descOf) empty m o = .ok view m') :
+    ∀ i, i < view.span.len → view.span.ptr.Readable m' i :=
+  docView_success_span_readable (imageOpsWith_admissible kindOf descOf)
+    hwf hempty hinput hdist hres
+
+/-- The full loads boundary over the descriptor-aware payload-image input
+carrier preserves cells and non-freeability under any admissible parser frame. -/
+theorem imageOpsWith_fusedBoundary_fault_free (kindOf : ObjId → InputKind)
+    (descOf : ObjId → Option BufferDescriptor)
+    {run : Mem → Span → ParseResult × Mem} (hrun : ParserAdmissible run)
+    {empty o : Ptr} {m : Mem}
+    (hwf : m.WF) (hempty : StaticEmpty m empty) (hinput : InputLive m o)
+    (hdist : o.prov.id ≠ empty.prov.id) :
+    ∃ res m' view,
+      fusedBoundary (imageOpsWith kindOf descOf) run empty m o =
+        some (res, m', view) ∧
+      m'.WF ∧
+      (∀ c : Cell, m.cells o.prov.id = some c → m'.cells o.prov.id = some c) ∧
+      (∀ c : Cell, m.cells empty.prov.id = some c →
+        m'.cells empty.prov.id = some c) ∧
+      (∀ c : Cell, m.cells o.prov.id = some c → c.owner ≠ .zig →
+        ∃ f : Fault, m'.free? o = .error f) ∧
+      (∃ f : Fault, m'.free? empty = .error f) := by
+  obtain ⟨res, m', view, hrunOut, hwf', hpresO, hpresE, hfreeO, hfreeE, _⟩ :=
+    fusedBoundary_fault_free (imageOpsWith_admissible kindOf descOf) hrun
+      hwf hempty hinput hdist
   exact ⟨res, m', view, hrunOut, hwf', hpresO, hpresE, hfreeO, hfreeE⟩
 
 /-- Discharging a list of owned occurrences under multiplicity safety removes
@@ -412,7 +486,12 @@ theorem fusedBoundary_premises_independent :
 #print axioms Zjson.MemoryBridge.fusedBoundary_span_readable
 #print axioms Zjson.MemoryBridge.fusedBoundary_fault_free
 #print axioms Zjson.MemoryBridge.imageOps_c3_bridge
+#print axioms Zjson.MemoryBridge.imageOpsWith_c3_bridge
 #print axioms Zjson.MemoryBridge.imageOps_fusedBoundary_fault_free
+#print axioms Zjson.MemoryBridge.imageOpsWith_docView_fail_preserves
+#print axioms Zjson.MemoryBridge.imageOpsWith_docView_release_once
+#print axioms Zjson.MemoryBridge.imageOpsWith_docView_success_span_readable
+#print axioms Zjson.MemoryBridge.imageOpsWith_fusedBoundary_fault_free
 #print axioms Zjson.MemoryBridge.releaseOneAll_no_double_release
 #print axioms Zjson.MemoryBridge.badUnicodeOps_not_admissible
 #print axioms Zjson.MemoryBridge.fusedBoundary_premises_independent

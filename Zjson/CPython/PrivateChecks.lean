@@ -153,6 +153,17 @@ theorem witness_hashReduced :
 theorem witness_no_hashRuntimeAgreement :
     ¬ ∃ H : PyObject → Int, HashRuntimeAgreement H := no_hashRuntimeAgreement
 
+theorem witness_hashRuntimeAgreementReduced :
+    ∃ H : PyObject → Int, HashRuntimeAgreementReduced H :=
+  hashRuntimeAgreementReduced_exists
+
+theorem witness_hashBoundaryClaimReduced : HashBoundaryClaimReduced :=
+  hashBoundaryClaimReduced_holds
+
+theorem witness_hashReduced_agrees (o : PyObject) :
+    (fun x : PyObject => hashScalar (x.hashModelB % hashMod)) o =
+      hashScalar (o.hashModelB % hashMod) := rfl
+
 /-! ### Exception class and probe hypotheses -/
 
 theorem witness_allocErrPost_class :
@@ -276,6 +287,12 @@ theorem witness_boundary_ids : (externalBoundary.map (fun e => e.id)).Nodup :=
 #print axioms hashReduced_PyHashT
 #print axioms no_hashRuntimeAgreement
 #print axioms hashBoundaryClaim_refuted
+#print axioms hashRuntimeAgreementReduced_exists
+#print axioms hashBoundaryClaimReduced_holds
+#print axioms HashRuntimeAgreementReduced.agrees
+#print axioms witness_hashRuntimeAgreementReduced
+#print axioms witness_hashBoundaryClaimReduced
+#print axioms witness_hashReduced_agrees
 #print axioms memory_isAllocationBucket
 #print axioms type_not_allocationBucket
 #print axioms excClassBoundaryClaim
@@ -298,5 +315,7 @@ theorem witness_boundary_ids : (externalBoundary.map (fun e => e.id)).Nodup :=
 #print axioms boundary_has_open_external
 #print axioms boundary_hash_refuted
 #print axioms class_record_proved
+#print axioms externalBoundary_open_entries_named
+#print axioms boundary_hash_corrected
 
 end Zjson.CPython

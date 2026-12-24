@@ -118,7 +118,7 @@ rows are retired with closure/discharge theorems in their source-wall modules),
 0 builder/input rows (the `zigolean_tiny_materialize` row is closed by
 `BuilderSourceWalls/TinyRunClosure.lean` and recorded in
 `closedBuilderTinyMaterializeWalls`), 0 encoder rows, 0 float-realization
-gaps, 16 wall-line coordinates and an empty raw-payload/C3 residual list.
+gaps, 13 wall-line coordinates and an empty raw-payload/C3 residual list.
 Every field is the kernel-checked
 manifest fact. -/
 structure CurrentWallPackage : Prop where
@@ -130,7 +130,7 @@ structure CurrentWallPackage : Prop where
   float_gaps : Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 0
   raw_c3_empty : Zjson.MemoryBridge.rawPayloadResidualWalls = []
   raw_c3_rows : Zjson.MemoryBridge.rawPayloadResidualWalls.length = 0
-  lines_length : wallLines.length = 16
+  lines_length : wallLines.length = 13
 
 theorem currentWallPackage : CurrentWallPackage where
   remaining := remainingWallPackage

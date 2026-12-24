@@ -1,17 +1,17 @@
 /-
 C3 consequences for the input-buffer bridge.
 
-The strengthened C3 contracts tie `PyByteArray_AsString` and
-`PyByteArray_Size` to the concrete `.byteArray` cell and its exact pointer and
-length, and tie `PyObject_GetBuffer` to the resolved contiguous descriptor with
-exact pointer, length and `PyBUF_CONTIG_RO` flags.  The strengthened
-`PyBuffer_Release` post names a scalar token and moves to `releaseBufferToken`
-for that token; the strengthened contract requires a unique-token ledger
-(`Invocation.tokensNodup`), and `BufferTokenProvenance` proves exact
-single-record removal and uniqueness preservation.  The remaining
-bytes/unicode arbitrary-pointer walls live in `BoundaryWalls`,
-and the `InputOps.Admissible` span/length clause correspondence is in
-`C3Interface`.
+The strengthened C3 contracts tie `PyBytes_AsString`,
+`PyBytes_AsStringAndSize`, `PyUnicode_AsUTF8AndSize`,
+`PyByteArray_AsString` and `PyByteArray_Size` to the concrete cell and its
+exact canonical pointer/length, and tie `PyObject_GetBuffer` to the resolved
+contiguous descriptor with exact pointer, length and `PyBUF_CONTIG_RO` flags.
+The strengthened `PyBuffer_Release` post names a scalar token and moves to
+`releaseBufferToken` for that token; the strengthened contract requires a
+unique-token ledger (`Invocation.tokensNodup`), and `BufferTokenProvenance`
+proves exact single-record removal and uniqueness preservation.  The
+`InputOps.Admissible` span/length clause correspondence is in `C3Interface`,
+and the concrete payload-image realizations are in `C3Model`.
 -/
 import Zjson.MemoryBridge.BoundaryWalls
 import Zjson.CPython.Api
@@ -25,6 +25,41 @@ namespace Zjson.MemoryBridge
 open LeanLLVM.JSON
 open Zjson.CPython
 
+/-- The `PyBytes_AsString` success pointer is exactly the canonical pointer of
+the live `.bytes` cell. -/
+theorem bytesAsString_raw_exact {E : Env} {s : Invocation}
+    {o : ObjId} {p : Nat} :
+    (bytesAsString E).postOk s [.obj (some o)] (.raw p) [] s ↔
+      ∃ bt, CellIs s o (.bytes bt) ∧ p = bufferPtrRepr o 0 := by
+  rw [bytesAsString_post_exact]
+  constructor
+  · rintro ⟨bt, hcell, hr, -, -⟩
+    exact ⟨bt, hcell, by cases hr; rfl⟩
+  · rintro ⟨bt, hcell, hp⟩
+    exact ⟨bt, hcell, by simp [hp], rfl, rfl⟩
+
+/-- The `PyBytes_AsStringAndSize` success out-slots are exactly the canonical
+pointer of the live `.bytes` cell and its payload size. -/
+theorem bytesAsStringAndSize_raw_len_exact {E : Env} {s : Invocation}
+    {o : ObjId} {p : Nat} {n : Int} :
+    (bytesAsStringAndSize E).postOk s [.obj (some o), .num 0, .num 0]
+        (.int 0) [.num (p : Int), .num n] s ↔
+      ∃ bt, CellIs s o (.bytes bt) ∧ p = bufferPtrRepr o 0 ∧ n = bt.size := by
+  rw [bytesAsStringAndSize_post_exact]
+  constructor
+  · rintro ⟨bt, hcell, -, hout, -⟩
+    have hp : (p : Int) = (bufferPtrRepr o 0 : Int) := by
+      have h1 := congrArg (fun xs : List Arg => xs.head?) hout
+      simpa using h1
+    have hn : n = (bt.size : Int) := by
+      have h2 := congrArg (fun xs : List Arg => xs[1]?) hout
+      simp at h2
+      exact h2
+    have hp' : p = bufferPtrRepr o 0 := Int.ofNat.inj hp
+    exact ⟨bt, hcell, hp', hn⟩
+  · rintro ⟨bt, hcell, hp, hn⟩
+    exact ⟨bt, hcell, rfl, by simp [hp, hn], rfl⟩
+
 /-- The `PyByteArray_AsString` success pointer is exactly the canonical pointer
 of the live `.byteArray` cell, determined by the cell identity and offset 0. -/
 theorem byteArrayAsString_raw_exact {E : Env} {s : Invocation}
@@ -36,7 +71,26 @@ theorem byteArrayAsString_raw_exact {E : Env} {s : Invocation}
   · rintro ⟨ba, hcell, hr, -, -⟩
     exact ⟨ba, hcell, by cases hr; rfl⟩
   · rintro ⟨ba, hcell, hp⟩
-    exact ⟨ba, hcell, by rw [hp], rfl, rfl⟩
+    exact ⟨ba, hcell, by simp [hp], rfl, rfl⟩
+
+/-- The `PyUnicode_AsUTF8AndSize` success out-slots are exactly the canonical
+pointer of the live string cell and its UTF-8 byte length. -/
+theorem unicodeAsUTF8AndSize_raw_len_exact {E : Env} {s : Invocation}
+    {o : ObjId} {p : Nat} {n : Int} :
+    (unicodeAsUTF8AndSize E).postOk s [.obj (some o), .num 0]
+        (.raw p) [.num n] s ↔
+      ∃ st, CellIs s o (.str st) ∧ p = bufferPtrRepr o 0 ∧
+        n = st.utf8Length := by
+  rw [unicodeAsUTF8AndSize_post_exact]
+  constructor
+  · rintro ⟨st, hcell, hr, hout, -⟩
+    have hp : p = bufferPtrRepr o 0 := by cases hr; rfl
+    have hn : n = (st.utf8Length : Int) := by
+      have h := congrArg (fun xs : List Arg => xs.head?) hout
+      simpa using h
+    exact ⟨st, hcell, hp, hn⟩
+  · rintro ⟨st, hcell, hp, hn⟩
+    exact ⟨st, hcell, by rw [hp], by simp [hn], rfl⟩
 
 /-- The `PyByteArray_Size` success length is exactly the bytearray's data
 length. -/

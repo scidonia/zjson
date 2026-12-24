@@ -16,7 +16,7 @@ conditional on exactly these four named packages:
   source 0, Z0 source 0, builder/input 0, encoder source 0, raw-payload/C3 0,
   float gaps 0); the parser, Z0, encoder and float source stacks are retired
   and recorded by their closure/discharge theorems in the source-wall modules;
-  the derived `WallPredicateInterface` adds the 16-wall-line
+  the derived `WallPredicateInterface` adds the 13-wall-line
   package, the closed builder/input named row (`closedBuilderTinyMaterializeWalls`
   records `zigolean_tiny_materialize`, closed by
   `BuilderSourceWalls/TinyRunClosure.lean`), the empty raw/C3 residual list and
@@ -69,7 +69,7 @@ per the reduction; it is not an unconditional proof of the shipped source.
 ## What remains open at this base
 
 `FinalNorthStarBlockers` records the kernel-checked blocker subset: the six
-wall-family counts, the 16 `wallLines` coordinates (positive line anchors), the
+wall-family counts, the 13 `wallLines` coordinates (positive line anchors), the
 unproved memory-bridge obligation register and the concrete M2/M3/M4
 statuses, the five external assumptions and the five-entry CPython boundary
 with four open entries plus the refuted `X4-hash` entry, and the open C6
@@ -754,7 +754,7 @@ structure FinalNorthStarBlockers : Prop where
       ({ parserSource := 0, z0Source := 0, builderInput := 0,
          encoderSource := 0, rawPayload := 0, floatGaps := 0 } :
         WallCounts)
-  wall_lines_length : wallLines.length = 16
+  wall_lines_length : wallLines.length = 13
   wall_lines_coordinates :
     wallLines.all (fun w => 0 < w.line) = true
   parser_source_rows :
