@@ -374,13 +374,12 @@ def NewDictCreationPost (E : Env) (s : Invocation)
   t0.owned = d :: s.owned ∧ d ∉ s.owned ∧
   ∃ c : HeapObject, t0.heap.lookup d = some c ∧ c.obj = .dict []
 
-/-- Every processed pair's key and value denotes a string cell in the input. -/
-def DictPairStrings (s : Invocation) (pairs : List (ObjId × ObjId)) : Prop :=
+/-- Every processed pair's key denotes a string cell in the input; dict values
+may be arbitrary objects. -/
+def DictPairKeys (s : Invocation) (pairs : List (ObjId × ObjId)) : Prop :=
   ∀ p ∈ pairs,
-    ∃ ck cv : HeapObject, s.heap.lookup p.1 = some ck ∧
-      s.heap.lookup p.2 = some cv ∧
-      (∃ sk : PyStr, ck.obj = .str sk) ∧
-      (∃ sv : PyStr, cv.obj = .str sv)
+    ∃ ck : HeapObject, s.heap.lookup p.1 = some ck ∧
+      ∃ sk : PyStr, ck.obj = .str sk
 
 /-- Denotation of `newDictFromRefs`: creation failure leaves the slots
 untouched; loop success returns a fresh dict with all processed pairs cleared
@@ -397,14 +396,14 @@ def newDictFromRefsDenotes (S : Singletons) (E : Env) (s : Invocation)
       outSlots = slots) ∨
   (∃ sp : DictSlotSplit slots, ∃ d t0 t', ∃ out : List Arg,
       NewDictCreationPost E s sp.pairs d t0 ∧
-      DictPairStrings s sp.pairs ∧
+      DictPairKeys s sp.pairs ∧
       DictLoopTrace E S d t0 sp.pairs t' (clearedPairsSlots sp.pairs) ∧
       r = .newRef d ∧ t = t' ∧
       outSlots = clearedSlots sp.pairs sp.tail) ∨
   (∃ sp : DictSlotSplit slots, ∃ pref rest k v d t0 t',
       sp.pairs = pref ++ (k, v) :: rest ∧
       NewDictCreationPost E s sp.pairs d t0 ∧
-      DictPairStrings s sp.pairs ∧
+      DictPairKeys s sp.pairs ∧
       DictLoopTrace E S d t0 sp.pairs t'
         (clearedPairsSlots pref ++ [some k, some v] ++ livePairSlots rest) ∧
       r = .null ∧ t = t' ∧
@@ -1315,17 +1314,9 @@ private theorem releaseInlinePair_of_ne {s : Invocation} {k v : ObjId}
   { obj := .str { kind := .ascii, codePoints := [0x61] },
     refcnt := 1, immortal := false }
 
-@[reducible] def dictTraceCell5 : HeapObject :=
-  { obj := .str { kind := .ascii, codePoints := [0x62] },
-    refcnt := 1, immortal := false }
-
 private theorem dictTraceInput_lookup4 :
     dictTraceInput.heap.lookup 4 = some dictTraceCell4 := by
   simp [dictTraceInput, dictTraceInputHeap, dictTraceCell4, Heap.lookup]
-
-private theorem dictTraceInput_lookup5 :
-    dictTraceInput.heap.lookup 5 = some dictTraceCell5 := by
-  simp [dictTraceInput, dictTraceInputHeap, dictTraceCell5, Heap.lookup]
 
 private theorem dictTraceT0_lookup3 :
     dictTraceT0.heap.lookup 3 =
@@ -1412,15 +1403,13 @@ private theorem dictTrace_one_pair_trace :
     ⟨.int 0, [], dictTraceT0_postSet⟩ hrel dictTraceT0_pairSuccess
     (DictLoopTrace.nil dictTraceStep2)
 
-private theorem dictTrace_input_pairStrings :
-    DictPairStrings dictTraceInput [(4, 5)] := by
+private theorem dictTrace_input_pairKeys :
+    DictPairKeys dictTraceInput [(4, 5)] := by
   intro p hp
   rcases List.mem_cons.mp hp with hEq | hnil
   · subst p
-    exact ⟨dictTraceCell4, dictTraceCell5, dictTraceInput_lookup4,
-      dictTraceInput_lookup5,
-      ⟨{ kind := .ascii, codePoints := [0x61] }, rfl⟩,
-      ⟨{ kind := .ascii, codePoints := [0x62] }, rfl⟩⟩
+    exact ⟨dictTraceCell4, dictTraceInput_lookup4,
+      ⟨{ kind := .ascii, codePoints := [0x61] }, rfl⟩⟩
   · cases hnil
 
 theorem witness_newDictFromRefs_one_pair :
@@ -1432,7 +1421,7 @@ theorem witness_newDictFromRefs_one_pair :
     refine Or.inr (Or.inr (Or.inl ?_))
     refine ⟨⟨[(4, 5)], [], by simp [livePairSlots], by decide⟩, 3,
       dictTraceT0, dictTraceStep2, [], dictTraceInput_creationPost,
-      dictTrace_input_pairStrings, dictTrace_one_pair_trace, rfl, rfl, ?_⟩
+      dictTrace_input_pairKeys, dictTrace_one_pair_trace, rfl, rfl, ?_⟩
     decide
   have hcount : ∀ x,
       (dictSlotIds [some 4, some 5]).occurs x ≤
@@ -1604,7 +1593,7 @@ theorem witness_dictLoopTrace_set_fail :
 #print axioms Zjson.MemoryBridge.ReleaseInlinePair
 #print axioms Zjson.MemoryBridge.DictLoopTrace
 #print axioms Zjson.MemoryBridge.NewDictCreationPost
-#print axioms Zjson.MemoryBridge.DictPairStrings
+#print axioms Zjson.MemoryBridge.DictPairKeys
 #print axioms Zjson.MemoryBridge.PyAsciiHashCacheLayout
 #print axioms Zjson.MemoryBridge.objectHashCachedDenotes
 #print axioms Zjson.MemoryBridge.objectHashCached_contract

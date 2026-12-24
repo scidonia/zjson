@@ -14,13 +14,22 @@ buffer with `n+16 < 2^64`.  The fused parser's `digitRun` and `digitValue`
 slices are source-encoded and denoted over the packed digit-run word and its
 decoded value.
 
-The shipped parser entry and the main parser methods remain walled outside Z0
-denotation; `parserSourceWalls` names 8 parser-path slices (the fused
-entry/parser methods and remaining sink entry slices; `walkBody`,
-`stringValueAt` and `scalarAt` are closed by `SinkWalkClosure`, the four
+All parser-path wall rows are now closed and retired from the manifest:
+`parserSourceWalls` is empty (0 slices).  The fused entry/parser methods and
+sink entry slices are closed by the source models, denotations, contracts and
+witnesses in `SourceWalls/ParserStringSource.lean`,
+`SourceWalls/ParserNumberSource.lean`,
+`SourceWalls/ParserEntrySource.lean`,
+`SourceWalls/ParserEntryFusedAgreement.lean` (with the C17/C18 helper
+modules), `SourceWalls/MaterializeInnerSource.lean`,
+`SourceWalls/SinkMaterializeCore.lean`,
+`SourceWalls/SinkMaterializeWitnessProof.lean` (re-exported through
+`SinkMaterializeWithSource.lean`), and the previously closed sink walk slices
+(`walkBody`, `stringValueAt` and `scalarAt` are closed by
+`SinkWalkClosure`, the four
 `parseValueAt`/`objectLoop`/`arrayLoop`/`walk` slices by
-`SinkWalkRecursiveClosure`, and `sink.valueAtToken` by `SinkValueAtTokenClosure`) with their
-working-file anchors and blocking source forms or semantic walls.  The shipped
+`SinkWalkRecursiveClosure`, and `sink.valueAtToken` by
+`SinkValueAtTokenClosure`).  The shipped
 `Parser.literalAt`/`literalWord` are closed by `SourceClosure.ParserLiteralClosures`;
 `Parser.parseLiteral`/`Parser.parseLiteralRun` by `SourceClosure.ParserMethodClosures`; `sink.Ctx`, `sink.sinkFail`, and `sink.materialize` by `SinkEntryClosures`; the fused `validUtf8` slice by `ValidUtf8SourceClosure`; the fused `materialize` adapter by `ParserEntryClosures` (with `SourceClosure.MaterializeClosure` and `SourceClosure.AbiExportClosure`). A slice can
 syntax-encode in the source encoder and still remain walled when Z0 semantics
@@ -75,9 +84,6 @@ import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserMethods
 import Zjson.ParserProof.FusedRefinement.SourceWalls.FusedEntry
 import Zjson.ParserProof.FusedRefinement.SourceWalls.SinkEntry
 import Zjson.ParserProof.FusedRefinement.SourceWalls.SinkWalk
-import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserMethodsMissing
-import Zjson.ParserProof.FusedRefinement.SourceWalls.FusedEntryMissing
-import Zjson.ParserProof.FusedRefinement.SourceWalls.SinkEntryMissing
 import Zjson.ParserProof.FusedRefinement.SinkWalkClosure
 import LeanLLVM.JSON.Bytes
 
@@ -418,23 +424,44 @@ theorem walkLeafSourceRefinement :
    fun reason offset hr ho =>
      walkLimitFile_program_denotation reason offset hr ho⟩
 
-/-- The parser entry and method slices outside Z0 denotation, each with the
-exact source anchor and the source or semantic blocker.  The aggregator keeps
-the exact manifest order across the per-family modules in `SourceWalls/`. -/
+/-- The parser entry and method slices outside Z0 denotation.  The manifest is
+empty: every former row is closed by the named source models, denotations,
+contracts and witnesses cited in the module comments and in the per-family
+closure modules. -/
 def parserSourceWalls : List ParserSourceWall :=
   parserSourceWallsParserMethods ++
     parserSourceWallsFusedEntry ++
     parserSourceWallsSinkEntry ++
     parserSourceWallsSinkWalk
 
-/-- The parser wall is non-empty and lists the 8 remaining shipped
-parser-path slices named here. -/
-theorem parserSourceWalls_nonempty : parserSourceWalls.length > 0 := by
-  decide
-theorem parserSourceWalls_count : parserSourceWalls.length = 8 := by
+theorem parserSourceWalls_empty : parserSourceWalls = [] := by
+  rfl
+
+/-- The retired parser wall manifest has 0 rows; the eight closed symbols are
+recorded in `retiredParserSourceSymbols` with their closure modules. -/
+theorem parserSourceWalls_count : parserSourceWalls.length = 0 := by
   decide
 
--- Every parser wall anchor occurs verbatim in its working file.
+/-- The eight parser-path rows retired from the wall manifest, in original
+manifest order, with their closure evidence modules:
+`Parser.run`/`Parser.parseValueHere`/`Parser.parseArray`/`Parser.parseObject`
+in `ParserEntrySource.lean` and `ParserEntryFusedAgreement.lean` (C17/C18),
+`Parser.parseString` in `ParserStringSource.lean` (C2/C5),
+`Parser.parseNumber` in `ParserNumberSource.lean` (C3/C6),
+`materializeInner` in `MaterializeInnerSource.lean` (C19/C20), and
+`sink.materializeWith` in `SinkMaterializeCore.lean` /
+`SinkMaterializeWitnessProof.lean` (C22/C23). -/
+def retiredParserSourceSymbols : List String :=
+  ["Parser.run", "Parser.parseValueHere", "Parser.parseArray",
+   "Parser.parseObject", "Parser.parseString", "Parser.parseNumber",
+   "materializeInner", "sink.materializeWith"]
+
+theorem retiredParserSourceSymbols_count :
+    retiredParserSourceSymbols.length = 8 := by
+  decide
+
+-- Every parser wall anchor occurs verbatim in its working file.  The
+-- manifest is empty, so the loop runs zero iterations.
 #eval do
   for w in parserSourceWalls do
     let src ← IO.FS.readFile w.source
@@ -450,15 +477,15 @@ def parserSourceWallZ0Features : List (String × List String) :=
     parserSourceWallZ0FeaturesSinkEntry ++
     parserSourceWallZ0FeaturesSinkWalk
 
+theorem parserSourceWallZ0Features_empty :
+    parserSourceWallZ0Features = [] := by
+  rfl
+
 theorem parserSourceWallZ0Features_cover :
     (parserSourceWallZ0Features.map Prod.fst) = parserSourceWalls.map (fun w => w.symbol) := by
   decide
 
-theorem parserSourceWallZ0Features_count : parserSourceWallZ0Features.length = 8 := by
-  decide
-
-theorem parserSourceWallZ0Features_nonempty :
-    parserSourceWallZ0Features.all (fun p => decide (0 < p.2.length)) = true := by
+theorem parserSourceWallZ0Features_count : parserSourceWallZ0Features.length = 0 := by
   decide
 
 theorem parserSourceWalls_fields :
@@ -470,134 +497,8 @@ theorem parserSourceWalls_fields :
 
 theorem parserSourceWalls_coordinates :
     parserSourceWalls.map (fun w => (w.symbol, w.source, w.startLine, w.endLine)) =
-      [("Parser.run", "python/src/zigolean_fused_ext.zig", 233, 240),
-       ("Parser.parseValueHere", "python/src/zigolean_fused_ext.zig", 244, 269),
-       ("Parser.parseArray", "python/src/zigolean_fused_ext.zig", 271, 336),
-       ("Parser.parseObject", "python/src/zigolean_fused_ext.zig", 338, 441),
-       ("Parser.parseString", "python/src/zigolean_fused_ext.zig", 659, 767),
-       ("Parser.parseNumber", "python/src/zigolean_fused_ext.zig", 1215, 1231),
-       ("materializeInner", "python/src/zigolean_fused_ext.zig", 1490, 1575),
-       ("sink.materializeWith", "python/src/zigolean_sink.zig", 756, 934)] := by
-  decide
-
-theorem parserSourceWall_witness_parser_run :
-    parserSourceWalls.any (fun w => parserSourceWallMatches w "Parser.run"
-        "python/src/zigolean_fused_ext.zig"
-        "fn run(self: *Parser) ScanError!void {"
-        "errorSetUnionSource" 233 240) = true ∧
-      parserSourceWallZ0Features.any (fun p => featureRowMatches p "Parser.run"
-        ["full-parseString-source-adapter", "full-parseNumber-source-adapter",
-         "DOM-push-policy-keycache-effects", "exact-refusal-ownership-semantics",
-         "successful-DOM-construction-run-witness",
-         "combined-document-invocation-payload-memory-image",
-         "errorSetUnionSource"]) = true := by
-  decide
-
-theorem parserSourceWall_witness_parser_parseValueHere :
-    parserSourceWalls.any (fun w => parserSourceWallMatches w "Parser.parseValueHere"
-        "python/src/zigolean_fused_ext.zig"
-        "inline fn parseValueHere(self: *Parser, depth: u64) ScanError!void {"
-        "methodReceiver" 244 269) = true ∧
-      parserSourceWallZ0Features.any (fun p => featureRowMatches p "Parser.parseValueHere"
-        ["method-receiver-dispatch", "full-parseString-source-adapter",
-         "full-parseNumber-source-adapter", "parseString-DOM-construction-push-keycache",
-         "parseNumber-numeric-result-exact-refusal",
-         "empty-frame-parseLiteralRun-source-path",
-         "full-source-helper-run-witness"]) = true := by
-  decide
-
-theorem parserSourceWall_witness_parser_parseArray :
-    parserSourceWalls.any (fun w => parserSourceWallMatches w "Parser.parseArray"
-        "python/src/zigolean_fused_ext.zig"
-        "fn parseArray(self: *Parser, depth: u64) ScanError!void {"
-        "methodReceiver" 271 336) = true ∧
-      parserSourceWallZ0Features.any (fun p => featureRowMatches p "Parser.parseArray"
-        ["method-receiver-dispatch", "full-parseString-source-adapter",
-         "full-parseNumber-source-adapter",
-         "parseString-exact-error-keycache-ownership",
-         "parseNumber-exact-error-keycache-ownership",
-         "empty-frame-parseLiteralRun-source-path",
-         "successful-array-DOM-push-root-witness"]) = true := by
-  decide
-
-theorem parserSourceWall_witness_parser_parseObject :
-    parserSourceWalls.any (fun w => parserSourceWallMatches w "Parser.parseObject"
-        "python/src/zigolean_fused_ext.zig"
-        "fn parseObject(self: *Parser, depth: u64) ScanError!void {"
-        "methodReceiver" 338 441) = true ∧
-      parserSourceWallZ0Features.any (fun p => featureRowMatches p "Parser.parseObject"
-        ["method-receiver-dispatch", "full-parseString-true-false-source-adapter",
-         "full-parseNumber-source-adapter",
-         "key-cache-lookup-remember-DOM-ownership", "exact-refusal-semantics",
-         "empty-frame-parseLiteralRun-source-path",
-         "successful-object-DOM-push-run-witness"]) = true := by
-  decide
-
-theorem parserSourceWall_witness_parser_parseString :
-    parserSourceWalls.any (fun w => parserSourceWallMatches w "Parser.parseString"
-        "python/src/zigolean_fused_ext.zig"
-        "inline fn parseString(self: *Parser, comptime cache_keys: bool) ScanError!void {"
-        "comptime cache_keys: bool" 659 767) = true ∧
-      parserSourceWallZ0Features.any (fun p => featureRowMatches p "Parser.parseString"
-        ["comptime-cache_keys-bool", "comptime-cache_keys-specialization",
-         "parseString-full-source-model", "fastEscaped-source-model",
-         "parseStringHigh-source-model", "parseEscapedStaged-source-model",
-         "vector-32-byte-load-reduce-ctz-scan",
-         "DOM-newAsciiString-newUnicodeKnown-newUnicodeFromCodes-construction",
-         "pushBuilt-pushCached-composition", "key-cache-lookup-store-update",
-         "policyCheck-noncharacter-composition",
-         "Unicode-ownership-lifetime-composition",
-         "combined-document-invocation-payload-memory-image",
-         "exact-source-refusal-payloads",
-         "high-escaped-cached-keycache-nonvacuity-witnesses"]) = true := by
-  decide
-
-theorem parserSourceWall_witness_parser_parseNumber :
-    parserSourceWalls.any (fun w => parserSourceWallMatches w "Parser.parseNumber"
-        "python/src/zigolean_fused_ext.zig"
-        "inline fn parseNumber(self: *Parser) ScanError!void {"
-        "floatFormat" 1215 1231) = true ∧
-      parserSourceWallZ0Features.any (fun p => featureRowMatches p "Parser.parseNumber"
-        ["floatFormat",
-         "full-source-model-fastNumberAt-parseNumber-parseNumberGeneral-FastNumber",
-         "pow10-pow10u-tables", "std-math-semantics",
-         "floatFromInt-intFromFloat-primitive-lowering",
-         "f64-arithmetic-and-comparison", "overflow-and-exp_big-branches",
-         "byte-to-number-denotation-signed-unsigned-float-bigint-lexeme",
-         "DOM-newSigned-newUnsigned-newFloat-newBigInt-newFloatLexeme-and-pushBuilt-composition",
-         "exact-bad_number-refusal-payloads", "ownership-lifetime-threading",
-         "integer-floating-bigint-lexeme-acceptance-refusal-witnesses"]) = true := by
-  decide
-
-theorem parserSourceWall_witness_fused_materializeInner :
-    parserSourceWalls.any (fun w => parserSourceWallMatches w "materializeInner"
-        "python/src/zigolean_fused_ext.zig"
-        "fn materializeInner(doc: [*]const u8, n: u64, out: *sink.Outcome) Fail!?*PyObject {"
-        "pointerFieldWrite" 1490 1575) = true ∧
-      parserSourceWallZ0Features.any (fun p => featureRowMatches p "materializeInner"
-        ["pointerFieldWrite", "error-union-catch-switch", "defer-snk-deinit",
-         "optional-pointer-captures", "extern-call-zigolean_tiny_materialize",
-         "extern-call-leanllvm_json_utf8-via-validUtf8",
-         "dom-constructor-and-Fused-setup-deinit-finishValue-calls",
-         "outcome-pointer-field-writes", "tiny-form-pre-scan-and-BOM-refusal",
-         "whole-document-UTF8-recheck-refusal-mapping",
-         "ownership-lifetime-of-snk-and-document"]) = true := by
-  decide
-
-theorem parserSourceWall_witness_sink_materializeWith :
-    parserSourceWalls.any (fun w => parserSourceWallMatches w "sink.materializeWith"
-        "python/src/zigolean_sink.zig"
-        "pub fn materializeWith(comptime S: type, doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {"
-        "comptimeType" 756 934) = true ∧
-      parserSourceWallZ0Features.any (fun p => featureRowMatches p "sink.materializeWith"
-        ["comptimeType", "comptime-S-type-parameter", "anytype-sink-methods",
-         "error-union-catch-optional-forms",
-         "extern-calls-leanllvm_json_s1_masks-leanllvm_json_escape_list-leanllvm_json_entry_auto-leanllvm_json_utf8",
-         "allocator-malloc-free-and-pointer-int-casts",
-         "staged-region-layout-and-vector-block-loop",
-         "Sink-init-deinit-walk-finishValue-source-composition",
-         "refusal-status-mapping-and-ownership-lifetime"]) = true := by
-  decide
+      [] := by
+  rfl
 
 private def findAnchorLineFrom? (lines : List String) (lineAnchor : String)
     (lineNo : Nat) : Option Nat :=

@@ -13,8 +13,10 @@ The terminal statement is stated over the shipped-implementation carriers
 conditional on exactly these four named packages:
 
 * `RemainingWallPredicate` — the exact remaining wall family counts (parser
-  source 8, Z0 source 3, builder/input 0, encoder source 0, raw-payload/C3 0,
-  float gaps 0); the derived `WallPredicateInterface` adds the 20-wall-line
+  source 0, Z0 source 0, builder/input 0, encoder source 0, raw-payload/C3 0,
+  float gaps 0); the parser, Z0, encoder and float source stacks are retired
+  and recorded by their closure/discharge theorems in the source-wall modules;
+  the derived `WallPredicateInterface` adds the 16-wall-line
   package, the closed builder/input named row (`closedBuilderTinyMaterializeWalls`
   records `zigolean_tiny_materialize`, closed by
   `BuilderSourceWalls/TinyRunClosure.lean`), the empty raw/C3 residual list and
@@ -59,7 +61,7 @@ per the reduction; it is not an unconditional proof of the shipped source.
 ## What remains open at this base
 
 `FinalNorthStarBlockers` records the kernel-checked blocker subset: the six
-wall-family counts, the 20 `wallLines` coordinates (positive line anchors), the
+wall-family counts, the 16 `wallLines` coordinates (positive line anchors), the
 unproved memory-bridge obligation register and the concrete M2/M3/M4
 statuses, the five external assumptions and the five-entry CPython boundary
 with four open entries plus the refuted `X4-hash` entry, and the open C6
@@ -661,16 +663,16 @@ structure FinalNorthStarBlockers : Prop where
   wall_interface : WallPredicateInterface
   wall_counts_exact :
     wallCounts =
-      ({ parserSource := 8, z0Source := 3, builderInput := 0,
+      ({ parserSource := 0, z0Source := 0, builderInput := 0,
          encoderSource := 0, rawPayload := 0, floatGaps := 0 } :
         WallCounts)
-  wall_lines_length : wallLines.length = 20
+  wall_lines_length : wallLines.length = 16
   wall_lines_coordinates :
     wallLines.all (fun w => 0 < w.line) = true
   parser_source_rows :
-    Zjson.ParserProof.FusedRefinement.parserSourceWalls.length = 8
+    Zjson.ParserProof.FusedRefinement.parserSourceWalls.length = 0
   z0_source_rows :
-    Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 3
+    Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 0
   builder_input_rows :
     Zjson.MemoryBridge.builderInputWalls.length = 0
   encoder_source_rows :
@@ -764,11 +766,7 @@ deriving Repr, DecidableEq
 recorded prose observations from the repository and remote audit, not Lean
 propositions. -/
 def finalBlockerRows : List FinalBlockerRow :=
-  [     ⟨"parser-source-walls", "8 rows remaining",
-      "parserSourceWalls at Zjson/ParserProof/FusedRefinement/SourceParser.lean:424; parserSourceWalls_count at :434"⟩,
-    ⟨"z0-source-walls", "3 rows remaining",
-      "wallRows at Zjson/Theory/ZigSubset/SourceClosure/Walls.lean:56; wallRows_length at :95"⟩,
-    ⟨"raw-payload-c3-walls", "0 rows remaining",
+  [     ⟨"raw-payload-c3-walls", "0 rows remaining",
       "rawPayloadResidualWalls = [] at Zjson/MemoryBridge/RawPayloadBridge.lean; the C3 clause residual is closed"⟩,
     ⟨"memory-bridge-register", "open",
       "obligations.any (status != proved) = true; northStarStatus M2=sourcePartial, M3=sourcePartial, M4=sourceBlocked; named boundary/parser-frame walls remain in BoundaryWalls/C3Model/ParserFrameWall"⟩,
@@ -783,7 +781,7 @@ def finalBlockerRows : List FinalBlockerRow :=
     ⟨"release-z8-closure-z7", "blocked",
       "Release verification waits on Z2-Z7 closure and exact wheel/Lean/audit/pin evidence; release-record.sh and release-record-contract.sh now pass, while other legacy release checks still reference removed Zigolean/, source-verification/ and perf/ trees; remote check-lean/wheel/smoke checks are observations, not a release claim"⟩ ]
 
-theorem finalBlockerRows_length : finalBlockerRows.length = 9 := by decide
+theorem finalBlockerRows_length : finalBlockerRows.length = 7 := by decide
 
 theorem finalBlockerRows_ids_distinct :
     (finalBlockerRows.map (fun r => r.id)).Nodup := by decide

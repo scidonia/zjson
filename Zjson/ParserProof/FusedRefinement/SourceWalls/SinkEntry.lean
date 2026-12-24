@@ -1865,31 +1865,30 @@ theorem witness_entryTable_stale_load_race :
     · simp [hev5]
     · simp [hev5]
 
-/-! ## Remaining sink entry and adapter source walls -/
+/-! ## Closed sink entry and adapter source rows -/
 
-/-- The remaining sink entry and adapter slice outside Z0/certified
-denotation, with its exact source anchor and the source or semantic blocker.
-`sink.valueAtToken` is closed by `SinkValueAtTokenClosure` over the shared
-`SinkWalkRecursiveClosure` model, so only `sink.materializeWith` remains walled
-here.  The `sink.Ctx`, `sink.sinkFail`, and `sink.materialize` rows are closed
-by `SourceClosure.SinkEntryClosures`; `sink.ensureEntryTable` is closed
-by the source pins, sequential denotation, concurrent interleaving/race model
-and witnesses in this module. -/
-def parserSourceWallsSinkEntry : List ParserSourceWall :=
-  [ ⟨"sink.materializeWith", "python/src/zigolean_sink.zig",
-      "pub fn materializeWith(comptime S: type, doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {", 756, 934, "comptimeType",
-      "comptime type parameters, anytype sink methods, catch/optional forms, extern calls and allocator operations are not modeled"⟩ ]
+/-- No sink entry or adapter slice remains walled.  `sink.valueAtToken` is
+closed by `SinkValueAtTokenClosure` over the shared
+`SinkWalkRecursiveClosure` model; the `sink.Ctx`, `sink.sinkFail`, and
+`sink.materialize` rows are closed by `SourceClosure.SinkEntryClosures`;
+`sink.ensureEntryTable` is closed by the source pins, sequential denotation,
+concurrent interleaving/race model and witnesses in this module; and
+`sink.materializeWith` is closed by
+`SourceWalls/SinkMaterializeCore.lean` (`sinkMaterializeWith_source_denotation`)
+and `SourceWalls/SinkMaterializeWitnessProof.lean`
+(`sinkMaterializeWith_witnesses`), re-exported through
+`SinkMaterializeWithSource.lean`. -/
+def parserSourceWallsSinkEntry : List ParserSourceWall := []
 
-/-- The residual feature census for the sink staged-entry wall row. -/
-def parserSourceWallZ0FeaturesSinkEntry : List (String × List String) :=
-  [ ("sink.materializeWith",
-      ["comptimeType", "comptime-S-type-parameter", "anytype-sink-methods",
-       "error-union-catch-optional-forms",
-       "extern-calls-leanllvm_json_s1_masks-leanllvm_json_escape_list-leanllvm_json_entry_auto-leanllvm_json_utf8",
-       "allocator-malloc-free-and-pointer-int-casts",
-       "staged-region-layout-and-vector-block-loop",
-       "Sink-init-deinit-walk-finishValue-source-composition",
-       "refusal-status-mapping-and-ownership-lifetime"]) ]
+theorem parserSourceWallsSinkEntry_empty :
+    parserSourceWallsSinkEntry = [] := by rfl
+
+/-- The sink entry family contributes no residual feature rows. -/
+def parserSourceWallZ0FeaturesSinkEntry :
+    List (String × List String) := []
+
+theorem parserSourceWallZ0FeaturesSinkEntry_empty :
+    parserSourceWallZ0FeaturesSinkEntry = [] := by rfl
 
 #print axioms ensureEntryTablePins_count
 #print axioms ensureEntryTablePins_digests

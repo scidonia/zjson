@@ -2,13 +2,17 @@
 # Conditional shipped parser/encoder refinement and materialize instantiation
 
 This module packages the current remaining wall manifests and the interfaces
-that a complete shipped parser/encoder refinement must supply.  It closes no
-wall row itself: the exact current manifests are imported and restated (the
-builder/input row is closed by `BuilderSourceWalls/TinyRunClosure.lean` and
-absent from the manifest; the encoder/float manifests are empty):
+that a complete shipped parser/encoder refinement must supply.  It does not
+close, remove, weaken or re-count any wall row: the exact current manifests are
+imported and restated unchanged (the builder/input row is closed by
+`BuilderSourceWalls/TinyRunClosure.lean` and absent from the manifest):
 
-* parser source walls: 8 rows (`parserSourceWalls`, `SourceParser.lean`);
-* Z0 feature/source walls: 3 rows (`wallRows`, `SourceClosure/Walls.lean`);
+* parser source walls: 0 rows (`parserSourceWalls = []`, `SourceParser.lean`;
+  the eight retired symbols and closure modules are recorded by
+  `retiredParserSourceSymbols`);
+* Z0 feature/source walls: 0 rows (`wallRows = []`, `SourceClosure/Walls.lean`;
+  the three retired rows are discharged at the named X3 boundary in
+  `FloatExternalDischarges.lean`);
 * builder/input walls: 0 rows (`builderInputWalls = []`; the former
   `zigolean_tiny_materialize` row is closed by
   `BuilderSourceWalls/TinyRunClosure.lean` and recorded in
@@ -18,15 +22,14 @@ absent from the manifest; the encoder/float manifests are empty):
 * float-realization gaps: 0 rows (`floatRealizationGaps = []`);
 * raw-payload/C3 walls: 0 rows (`rawPayloadResidualWalls = []`).
 
-`CurrentWallPackage` records this exact shape, with the builder/input manifest
-empty (0 rows) and the encoder/float manifests empty (0 rows each).  The
-conditional interfaces below then separate the six wall groups:
+`CurrentWallPackage` records this exact shape: every wall manifest is empty
+(0 rows).  The conditional interfaces below then separate the six wall groups:
 
 * `ShippedSourceClosure` carries the completion-indexed source refinement
-  `RefinesSource p oracle model` (the parser 8-row target) together with the
-  proved Z0 gap/obstacle censuses (`Z0GapCoverage`, `ReductionCoverage`); these
-  censuses are separate from the 3-row `wallRows` manifest, whose exact count
-  is recorded in `CurrentWallPackage`;
+  `RefinesSource p oracle model` (the parser source-closure target) together
+  with the proved Z0 gap/obstacle censuses (`Z0GapCoverage`,
+  `ReductionCoverage`); these censuses are separate from the now-empty
+  `wallRows` manifest, whose exact count is recorded in `CurrentWallPackage`;
 * `ShippedMaterializeInstantiation` carries the input boundary and the named
   M1 materialize transition frame obligation (hence `ParserAdmissible`);
 * `ShippedBuilderInputRefinement` tracks the builder/input refinement components:
@@ -37,10 +40,9 @@ conditional interfaces below then separate the six wall groups:
   `closedBuilderTinyMaterializeWalls`);
 * `ShippedEncoderRefinement` carries the compact-dumps value-carrier interface
   `DumpsModelImplementation` and the conditional `FloatRendererWall`; the gap
-  manifests `r8Walls` and `floatRealizationGaps` are empty (0 rows), and the
-  shipped source contract is `FloatRendererSourceContract` in
-  `EncoderFloatSourceContract` (the D1 `shortPolicy` field of `FloatRendererWall`
-  is refuted for `leanFloatOps`).  The carrier and float wall are independent
+  manifests `r8Walls` and `floatRealizationGaps` are empty (0 rows each), and
+  the shipped source contract is `FloatRendererSourceContract` in
+  `EncoderFloatSourceContract`.  The carrier and float wall are independent
   obligations here; linking the CPython `FloatText` renderer to a concrete
   renderer record is the separate CPython Options-lane closure.
 
@@ -99,23 +101,25 @@ abbrev ZParseResult := Zjson.MemoryBridge.ParseResult
 
 /-! ## Exact current remaining wall package -/
 
-/-- The exact current remaining wall manifest shape, including the 8 parser
-rows, 3 Z0 rows, 0 builder/input rows (the `zigolean_tiny_materialize` row is
-closed by `BuilderSourceWalls/TinyRunClosure.lean` and recorded in
-`closedBuilderTinyMaterializeWalls`), 0 encoder rows, 0 float-realization gaps,
-20 wall-line coordinates and an empty raw-payload/C3 residual list.  Every
-field is the kernel-checked manifest fact; the builder/input row closure
-happened in `TinyRunClosure`, not this module. -/
+/-- The exact current remaining wall manifest shape, including the now-empty
+parser and Z0 source manifests (0 rows each; the eight parser rows and three Z0
+rows are retired with closure/discharge theorems in their source-wall modules),
+0 builder/input rows (the `zigolean_tiny_materialize` row is closed by
+`BuilderSourceWalls/TinyRunClosure.lean` and recorded in
+`closedBuilderTinyMaterializeWalls`), 0 encoder rows, 0 float-realization
+gaps, 16 wall-line coordinates and an empty raw-payload/C3 residual list.
+Every field is the kernel-checked
+manifest fact. -/
 structure CurrentWallPackage : Prop where
   remaining : RemainingWallPackage
-  parser_rows : Zjson.ParserProof.FusedRefinement.parserSourceWalls.length = 8
-  z0_rows : Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 3
+  parser_rows : Zjson.ParserProof.FusedRefinement.parserSourceWalls.length = 0
+  z0_rows : Zjson.Theory.ZigSubset.SourceClosure.wallRows.length = 0
   builder_rows : Zjson.MemoryBridge.builderInputWalls.length = 0
   encoder_rows : Zjson.Theory.ZigSubset.Encoder.r8Walls.length = 0
   float_gaps : Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps.length = 0
   raw_c3_empty : Zjson.MemoryBridge.rawPayloadResidualWalls = []
   raw_c3_rows : Zjson.MemoryBridge.rawPayloadResidualWalls.length = 0
-  lines_length : wallLines.length = 20
+  lines_length : wallLines.length = 16
 
 theorem currentWallPackage : CurrentWallPackage where
   remaining := remainingWallPackage
@@ -130,7 +134,7 @@ theorem currentWallPackage : CurrentWallPackage where
 
 theorem currentWallPackage_counts :
     wallCounts =
-      { parserSource := 8, z0Source := 3, builderInput := 0,
+      { parserSource := 0, z0Source := 0, builderInput := 0,
         encoderSource := 0, rawPayload := 0, floatGaps := 0 } :=
   currentWallPackage.remaining.counts
 
@@ -188,9 +192,9 @@ theorem externalX3X5_x3_x4_x5 :
 /-- The parser/Z0 source-closure interface: a completion-indexed source
 refinement for a Z0 program, oracle and fused source model, together with the
 proved Z0 gap/obstacle coverage censuses.  The completion-indexed refinement is
-the conditional target of the 8 parser-source rows; the 3-row `wallRows`
-manifest remains separately recorded in `CurrentWallPackage`, while the Z0
-gap and reduction-obstacle censuses cover the Z0 feature forms. -/
+the parser source-closure target; the now-empty `wallRows` manifest is
+separately recorded in `CurrentWallPackage`, while the Z0 gap and
+reduction-obstacle censuses cover the Z0 feature forms. -/
 structure ShippedSourceClosure
     (p : Zjson.Theory.ZigSubset.Program)
     (oracle : Zjson.Theory.ZigSubset.ExternOracle)
@@ -326,7 +330,7 @@ theorem ShippedEncoderRefinement.float_policies
 /-! ## Combined conditional interface -/
 
 /-- The full conditional shipped-refinement interface.  It records the exact
-current wall package, the external X3-X5 trust record, the parser /
+unchanged current wall package, the external X3-X5 trust record, the parser /
 builder / materialize interfaces, and the encoder interface. -/
 structure ShippedRefinementInterface
     (p : Zjson.Theory.ZigSubset.Program)
