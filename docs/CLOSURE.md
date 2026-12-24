@@ -15,9 +15,13 @@ flowchart TD
   Z1["Z1 / M1d: parser source walls (0 parser, 0 Z0 feature)"]:::done
   Z2["Z2 / M2d: memory source walls (0 builder/input, 0 raw-payload)"]:::done
   Z3["Z3 / C2c: encoder source wall (0) + float gaps (0)"]:::done
-  P5["P5: full parser source carrier + RefinesSource"]:::open
-  M5["M5: shipped memory carriers + memory bridge"]:::open
-  E5["E5: shipped encoder carrier + float linkage"]:::open
+  P5["P5: source parser carrier (partial, landed)"]:::active
+  M5["M5: C3 span + memory components (partial, landed)"]:::active
+  E5["E5: shipped encoder carrier (done)"]:::done
+  P6["P6: outer parser source coverage + materialize frame"]:::open
+  M6["M6: CPython/buffer/unicode/dict contracts"]:::open
+  P7["P7: full parser Z0 program + RefinesSource"]:::blocked
+  M7["M7: shipped parser frame + memory bridge"]:::blocked
   Z4["Z4 / C4-C5: shipped refinement + correctness assembly"]:::blocked
   Z5["Z5: unconditional shipped memory-safety theorem"]:::blocked
   Z6["Z6 / C6: final performance + FinalNorthStar assembly"]:::blocked
@@ -32,8 +36,15 @@ flowchart TD
   Z1 --> P5
   Z2 --> M5
   Z3 --> E5
-  P5 --> Z4
-  M5 --> Z4
+  P5 --> P6
+  P6 --> P7
+  M5 --> M6
+  M5 --> M7
+  P6 --> M7
+  M6 --> M7
+  P7 --> Z4
+  M6 --> Z4
+  M7 --> Z4
   E5 --> Z4
   Z4 --> Z5
   Z5 --> Z6
@@ -57,12 +68,16 @@ flowchart TD
 | **Z1 / M1d** | Parser source walls and Z0 feature walls: **0 parser**, **0 Z0 feature** rows remain; `parserSourceWalls = []` and `wallRows = []` with exact retired-anchor/feature records and witness proofs in `ParserStringSource`, `ParserNumberSource`, `ParserEntrySource`, `MaterializeInnerSource` and `SinkMaterializeWitnessProof` | Done — 0 parser + 0 Z0 residual rows |
 | **Z2 / M2d** | Memory source walls: **0 builder/input**, **0 raw-payload/C3**; `zigolean_tiny_materialize` is closed and removed (`builderInputWalls = []`, `closedBuilderTinyMaterializeWalls`), with builder/input source semantics, ownership/lifetime proofs and witnesses; `KeyCache`, builder byte/ownership, and raw/C3 residuals closed | Done — 0 builder/input, 0 raw/C3 |
 | **Z3 / C2c** | Encoder source and float-renderer realization: **0 encoder/CPython walls**, **0 float gaps**; `r8Walls = []` and `floatRealizationGaps = []` with the X3 lowering boundary discharged and the float closure/witness proofs in the encoder closure modules | Done — 0 encoder wall + 0 float gaps |
-| **P5** | Full shipped parser source carrier: concrete source/Z0 program and `RefinesSource`/`FuelAdequate` proof, including the shipped value-carrier agreement; closes the generic parser entry wall | Partial — source carrier and C15/C17 entry agreement landed at `9688131`; full-parser Z0 `Program`/`RefinesSource`/`FuelAdequate` remains open |
-| **M5** | Shipped memory carriers and memory-bridge closure: `InputOps.Admissible`, `ParserAdmissible`/`MaterializeTransitionAdmissible`, C3/CPython contracts, M2/M3/M4 register and certificate components | Partial — C3 span slack closed and `MemoryCarrierComponents` landed at `95ac9e9`; N4-IB3 shipped materialize/ParserAdmissible frame and receipts remain open |
+| **P5** | Full shipped parser source carrier: concrete source/Z0 program and `RefinesSource`/`FuelAdequate` proof, including the shipped value-carrier agreement; closes the generic parser entry wall | Partial — source carrier and C15/C17 entry agreement landed at `9688131`; superseded by P6/P7 |
+| **M5** | Shipped memory carriers and memory-bridge closure: `InputOps.Admissible`, `ParserAdmissible`/`MaterializeTransitionAdmissible`, C3/CPython contracts, M2/M3/M4 register and certificate components | Partial — C3 span slack closed and `MemoryCarrierComponents` landed at `95ac9e9`; superseded by M6/M7 |
 | **E5** | Shipped encoder carrier and CPython float linkage: `DumpsModelImplementation` obligations and `FloatRendererSourceContract` linkage exposed for Z4 | Done — `EncoderCarrier` landed at `6e33e1d`; source-pinned carrier and fresh receipts |
-| **Z4 / C4-C5** | Instantiate shipped parser/builder/encoder refinement from P5/M5/E5 and assemble `loads_dumps` / `dumps_loads` correctness without open wall/carrier premises; decouple correctness from `performanceGateStatus` | Blocked by P5 and M5 (E5 done); carrier-only slice already landed at `6262c6f` |
-| **Z5** | Unconditional memory-safety theorem for shipped `loads`/`dumps`, including no UAF/double-free/OOB/invalid-free, in `ShippedMemorySafety` | Blocked by Z4 and M5; conditional only on X3-X5 |
-| **Z6 / C6** | Final performance-preservation gate on the pinned shipped source and terminal `FinalNorthStar`/`ZjsonSpec` assembly; current backlog remains open with above-parity rows | Blocked by Z5 |
+| **P6** | Close outer parser source coverage and materialize frame: universal materialize/tiny/UTF-8, non-refused source errors, fail-path memory and all-cell `MaterializeTransitionAdmissible` frame | Dispatched — wave 2 |
+| **M6** | Close CPython/private/buffer/unicode/dict/refcount contract obligations and reconcile reduced-hash/status contracts | Dispatched — wave 2 |
+| **P7** | Construct full shipped parser Z0 `Program`/`ExternOracle`/`FusedSourceModel` and prove `RefinesSource`/`FuelAdequate` | Blocked by P6 |
+| **M7** | Close shipped materialize/ParserAdmissible frame, N4-IB1/IB3/IB4 and M2/M3/M4 register from P6/M6 | Blocked by P6, M6 |
+| **Z4 / C4-C5** | Instantiate shipped parser/builder/encoder refinement from P7/M6/M7/E5 and assemble `loads_dumps` / `dumps_loads` correctness without open wall/carrier premises; decouple correctness from `performanceGateStatus` | Blocked by P7, M6, M7 (E5 done); carrier-only slice already landed at `6262c6f` |
+| **Z5** | Unconditional memory-safety theorem for shipped `loads`/`dumps`, including no UAF/double-free/OOB/invalid-free, in `ShippedMemorySafety`; terminal `FinalNorthStar`/`ZjsonSpec` assembly | Blocked by Z4, M6, M7; conditional only on X3-X5 |
+| **Z6 / C6** | Final performance-preservation gate on the pinned shipped source; current backlog remains open with above-parity rows | Blocked by Z5 |
 | **Z7** | Build final wheel, smoke test, Lean checks, audit, publish | Blocked by Z6 |
 | **X3** | Zig compiler / LLVM correctness or verified translation validation | External; X3 float-lowering boundary row discharged to the named assumption |
 | **X4** | CPython interpreter semantics / private ABI assumptions | External |
