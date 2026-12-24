@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
 <rect width="1400" height="900" fill="#0b0e13"/>
 <text x="30" y="38" font-family="Inter, DejaVu Sans, sans-serif" font-size="22" font-weight="700" fill="#e6edf5">zjson proof DAG - source-wall closure complete</text>
-<text x="30" y="58" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" fill="#94a3b8">0 residual walls: parser 0, Z0 0, builder/input 0, encoder 0, raw/C3 0, float 0  ·  wallLines 16  ·  finalBlockerRows 7</text>
+<text x="30" y="58" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" fill="#94a3b8">0 residual walls: parser 0, Z0 0, builder/input 0, encoder 0, raw/C3 0, float 0  ·  wallLines 13  ·  finalBlockerRows 7</text>
 <rect x="20" y="70" width="1360" height="365" rx="14" fill="#0f1722" stroke="#1f3d33"/>
 <text x="40" y="88" font-family="Inter, DejaVu Sans, sans-serif" font-size="13" fill="#4ade80">Complete / landed</text>
 <rect x="380" y="440" width="640" height="125" rx="14" fill="#11131a" stroke="#33354a"/>

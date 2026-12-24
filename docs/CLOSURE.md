@@ -57,8 +57,8 @@ flowchart TD
 | **Z1 / M1d** | Parser source walls and Z0 feature walls: **0 parser**, **0 Z0 feature** rows remain; `parserSourceWalls = []` and `wallRows = []` with exact retired-anchor/feature records and witness proofs in `ParserStringSource`, `ParserNumberSource`, `ParserEntrySource`, `MaterializeInnerSource` and `SinkMaterializeWitnessProof` | Done — 0 parser + 0 Z0 residual rows |
 | **Z2 / M2d** | Memory source walls: **0 builder/input**, **0 raw-payload/C3**; `zigolean_tiny_materialize` is closed and removed (`builderInputWalls = []`, `closedBuilderTinyMaterializeWalls`), with builder/input source semantics, ownership/lifetime proofs and witnesses; `KeyCache`, builder byte/ownership, and raw/C3 residuals closed | Done — 0 builder/input, 0 raw/C3 |
 | **Z3 / C2c** | Encoder source and float-renderer realization: **0 encoder/CPython walls**, **0 float gaps**; `r8Walls = []` and `floatRealizationGaps = []` with the X3 lowering boundary discharged and the float closure/witness proofs in the encoder closure modules | Done — 0 encoder wall + 0 float gaps |
-| **P5** | Full shipped parser source carrier: concrete source/Z0 program and `RefinesSource`/`FuelAdequate` proof, including the shipped value-carrier agreement; closes the generic parser entry wall | Dispatched — wave 1 |
-| **M5** | Shipped memory carriers and memory-bridge closure: `InputOps.Admissible`, `ParserAdmissible`/`MaterializeTransitionAdmissible`, C3/CPython contracts, M2/M3/M4 register and certificate components | Dispatched — wave 1 |
+| **P5** | Full shipped parser source carrier: concrete source/Z0 program and `RefinesSource`/`FuelAdequate` proof, including the shipped value-carrier agreement; closes the generic parser entry wall | Partial — source carrier and C15/C17 entry agreement landed at `9688131`; full-parser Z0 `Program`/`RefinesSource`/`FuelAdequate` remains open |
+| **M5** | Shipped memory carriers and memory-bridge closure: `InputOps.Admissible`, `ParserAdmissible`/`MaterializeTransitionAdmissible`, C3/CPython contracts, M2/M3/M4 register and certificate components | Partial — C3 span slack closed and `MemoryCarrierComponents` landed at `95ac9e9`; N4-IB3 shipped materialize/ParserAdmissible frame and receipts remain open |
 | **E5** | Shipped encoder carrier and CPython float linkage: `DumpsModelImplementation` obligations and `FloatRendererSourceContract` linkage exposed for Z4 | Dispatched — wave 1 |
 | **Z4 / C4-C5** | Instantiate shipped parser/builder/encoder refinement from P5/M5/E5 and assemble `loads_dumps` / `dumps_loads` correctness without open wall/carrier premises; decouple correctness from `performanceGateStatus` | Blocked by P5, M5, E5; carrier-only slice already landed at `6262c6f` |
 | **Z5** | Unconditional memory-safety theorem for shipped `loads`/`dumps`, including no UAF/double-free/OOB/invalid-free, in `ShippedMemorySafety` | Blocked by Z4 and M5; conditional only on X3-X5 |
@@ -69,7 +69,7 @@ flowchart TD
 | **X5** | libc / allocator / machine semantics | External |
 
 Current wall products: parser **0**, Z0 **0**, builder/input **0**, encoder **0**,
-raw-payload/C3 **0**, float gaps **0**; `wallLines.length = 16` and
+raw-payload/C3 **0**, float gaps **0**; `wallLines.length = 13` and
 `finalBlockerRows.length = 7` in `Zjson/Integration`.
 
 ## Proved now (imported by the zjson Lean check)

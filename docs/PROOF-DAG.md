@@ -3,9 +3,12 @@
 **Status:** proof corpus migrated; all source-wall manifests are closed (0 parser,
 0 Z0, 0 builder/input, 0 encoder, 0 raw/C3, 0 float). Z4 has proved the
 carrier-only refinement/end-to-end assembly (`ShippedRefinementCarriers`,
-`endToEnd_model_assembly`); the remaining gates are the full shipped
-refinement/carrier instantiation, Z5 unconditional memory safety, the C6
-performance gate and release verification. The zjson proof corpus lives in this
+`endToEnd_model_assembly`). Wave 1 carrier work is partially landed: P5 added
+the source-level parser carrier (`ShippedParserCarrier`, `9688131`) and M5
+closed the C3 span slack and exposed `MemoryCarrierComponents` (`95ac9e9`),
+while the full-parser Z0 `Program`/`RefinesSource`, N4-IB3 shipped parser
+frame, E5 encoder carrier, Z5 unconditional memory safety, the C6 performance
+gate and release verification remain open. The zjson proof corpus lives in this
 repository; the runtime implementation remains the zigolean library pinned by
 `flake.nix`.
 
@@ -92,7 +95,7 @@ flowchart TD
 - Raw-payload / C3 walls: **0**
 - Encoder/CPython walls: **0**
 - Float-renderer realization walls: **0**
-- Residual line package: `wallLines.length = 16`; `finalBlockerRows.length = 7`.
+- Residual line package: `wallLines.length = 13`; `finalBlockerRows.length = 7`.
 - The proof corpus is now tracked under `Zjson/` and checked by `lean/ZjsonSpec.lean`; the implementation pin is `zigolean@0092d2110362f4f168e01266a33868613e96b864`.
 
 ## Release rule
