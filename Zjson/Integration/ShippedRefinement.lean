@@ -39,12 +39,15 @@ imported and restated unchanged (the builder/input row is closed by
   `BuilderSourceWalls/TinyRunClosure.lean` and
   `closedBuilderTinyMaterializeWalls`);
 * `ShippedEncoderRefinement` carries the compact-dumps value-carrier interface
-  `DumpsModelImplementation` and the conditional `FloatRendererWall`; the gap
-  manifests `r8Walls` and `floatRealizationGaps` are empty (0 rows each), and
-  the shipped source contract is `FloatRendererSourceContract` in
-  `EncoderFloatSourceContract`.  The carrier and float wall are independent
-  obligations here; linking the CPython `FloatText` renderer to a concrete
-  renderer record is the separate CPython Options-lane closure.
+  `DumpsModelImplementation` and the proved `FloatRendererSourceContract` over
+  a concrete `zigFloatSourceFunctions t ops` source and `floatRenderersOf`
+  renderer record (explicitly recorded by `ShippedFloatSourceContract`); the
+  gap manifests `r8Walls` and `floatRealizationGaps` are empty (0 rows each).
+  The former `FloatRendererWall` is refuted for the shipped Lean float source
+  (`not_floatRendererWall_shipped`), and the corrected source contract is
+  proved by `zigFloatRendererSourceContract_proved`.  Linking the CPython
+  `FloatText` renderer to a concrete renderer record is the separate CPython
+  Options-lane closure.
 
 `ShippedRefinementInterface` combines these with `CurrentWallPackage` and the
 external X3-X5 trust record `ExternalX3X5Package`.  The conditional theorems
@@ -56,10 +59,14 @@ Non-vacuity witnesses instantiate the completion-indexed source refinement
 (`w_refinesSource_completion`), the materialize transition and frame
 (`allocParser`), the fallback tiny builder
 (`witness_fallbackTinyOps_admissible`), the supplied KeyCache layout
-(`keyCacheLayoutLP64_Admissible`) and the compact-dumps carrier.  The
-conditional `FloatRendererWall` remains a named hypothesis;
-`shippedRefinementInterface_of_floatWall` shows the full interface becomes
-inhabited as soon as that wall is supplied.
+(`keyCacheLayoutLP64_Admissible`), the compact-dumps carrier, and the proved
+encoder float source contract for
+`zigFloatSourceFunctions zigRyu64FullBackend leanFloatOps` and its
+`floatRenderersOf` renderer record (`zigFloatRendererSourceContract_proved`).
+`shippedRefinementInterface_witness` is therefore non-hypothetical for the
+encoder float source contract; its parser, materializer, input-boundary and
+compact-dumps carrier remain the toy/pure-model witnesses, not the shipped
+Zig/CPython implementations.
 
 Lane note: the parser/memory integration lane imports `Zjson.CPython.Contract`
 (through the CPython API lane), while `Zjson.CPython.ShippedEncoderClosure`
@@ -82,6 +89,7 @@ import Zjson.CPython.PyJsonChecks
 import Zjson.Theory.ZigSubset.Encoder.Obligations
 import Zjson.Theory.ZigSubset.Encoder.OptionsSource
 import Zjson.Theory.ZigSubset.Encoder.EncoderFloatRealization
+import Zjson.Theory.ZigSubset.Encoder.EncoderFloatSourceContract
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -272,22 +280,42 @@ theorem ShippedParserRefinement.toShippedLoadsRefinement
 
 /-! ## Encoder refinement interface -/
 
+/-- Explicit source identity for the proved float renderer contract: `src` and
+`renderers` are the concrete `zigFloatSourceFunctions backend ops` and
+`floatRenderersOf` bundle over a pinned Ryu backend and primitive record, and
+that concrete bundle satisfies `FloatRendererSourceContract`.  This replaces
+the refuted `FloatRendererWall` hypothesis while keeping the exported
+`ShippedEncoderRefinement` parameters unchanged. -/
+def ShippedFloatSourceContract
+    (src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions)
+    (renderers : Zjson.Python.Dumps.FloatRenderers) : Prop :=
+  ∃ (backend : Zjson.Theory.ZigSubset.Encoder.ZigRyu64Backend)
+    (ops : Zjson.Theory.ZigSubset.Encoder.FloatPrimitiveOps),
+    (backend = Zjson.Theory.ZigSubset.Encoder.zigRyu64FullBackend ∨
+      backend = Zjson.Theory.ZigSubset.Encoder.zigRyu64SmallBackend) ∧
+    src = Zjson.Theory.ZigSubset.Encoder.zigFloatSourceFunctions backend ops ∧
+    renderers =
+      Zjson.Theory.ZigSubset.Encoder.floatRenderersOf
+        (Zjson.Theory.ZigSubset.Encoder.zigRenderScientific backend)
+        (Zjson.Theory.ZigSubset.Encoder.zigShortFormBytes ops) ∧
+    Zjson.Theory.ZigSubset.Encoder.FloatRendererSourceContract backend ops
+      renderers
+
 /-- The shipped encoder refinement interface: the compact-dumps value carrier
-agrees with the pure encoder (`DumpsModelImplementation`) and the conditional
-`FloatRendererWall` holds over the supplied source float functions and
-renderers.  The encoder and float gap manifests are empty (0 rows each); the
-shipped source contract is `FloatRendererSourceContract` in
-`EncoderFloatSourceContract`.  These are independent obligations: the CPython
-Options lane links the `FloatText` carrier to a concrete renderer record,
-while this interface records the carrier and the source float wall
-separately. -/
+agrees with the pure encoder (`DumpsModelImplementation`) and the shipped float
+source bundle satisfies the proved corrected `FloatRendererSourceContract`
+(with explicit source identity in `ShippedFloatSourceContract`).  The encoder
+and float gap manifests are empty (0 rows each).  The carrier and float source
+contract are independent obligations: the CPython Options lane links the
+`FloatText` carrier to a concrete renderer record, while this interface records
+the carrier and the proved source contract separately. -/
 structure ShippedEncoderRefinement
     (dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
       Except Zjson.Python.Dumps.DumpsError Bytes)
     (src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions)
     (renderers : Zjson.Python.Dumps.FloatRenderers) : Prop where
   implementation : DumpsModelImplementation dumps
-  float_wall : Zjson.Theory.ZigSubset.Encoder.FloatRendererWall src renderers
+  source_contract : ShippedFloatSourceContract src renderers
 
 theorem ShippedEncoderRefinement.float_primitives
     {dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
@@ -295,9 +323,24 @@ theorem ShippedEncoderRefinement.float_primitives
     {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
     {renderers : Zjson.Python.Dumps.FloatRenderers}
     (h : ShippedEncoderRefinement dumps src renderers) :
-    Zjson.Theory.ZigSubset.Encoder.FloatPrimitiveWall src.ops ∧
-      Zjson.Theory.ZigSubset.Encoder.RoundToIntegerRealization src.ops.round :=
-  ⟨h.float_wall.primitive, h.float_wall.roundToInteger⟩
+    Zjson.Theory.ZigSubset.Encoder.FloatX3CompilerBoundary src.ops ∧
+      Zjson.Theory.ZigSubset.Encoder.FloatPrimitiveWall src.ops ∧
+      Zjson.Theory.ZigSubset.Encoder.RoundToIntegerRealization src.ops.round := by
+  obtain ⟨backend, ops, _backend_case, hsrc_eq, _hren_eq, hc⟩ := h.source_contract
+  have hsrc_ops : src.ops = ops := by
+    rw [hsrc_eq]
+    rfl
+  have hx3 : Zjson.Theory.ZigSubset.Encoder.FloatX3CompilerBoundary src.ops := by
+    simpa [hsrc_ops] using hc.x3
+  have hop : Zjson.Theory.ZigSubset.Encoder.ZigF64OperationLowering src.ops := by
+    simpa [hsrc_ops] using hc.x3.2
+  have hprim :=
+    Zjson.Theory.ZigSubset.Encoder.floatPrimitiveWall_of_operationLowering hop
+  have hround :
+      Zjson.Theory.ZigSubset.Encoder.RoundToIntegerRealization src.ops.round := by
+    intro value hfin hlt
+    exact hop.round_large_integral value hfin hlt
+  exact ⟨hx3, hprim, hround⟩
 
 theorem ShippedEncoderRefinement.float_policies
     {dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
@@ -318,14 +361,55 @@ theorem ShippedEncoderRefinement.float_policies
     (∀ f : Float, Float.isFinite f = true →
       src.keyFloatText f =
         Zjson.Python.Dumps.keyTextFromScientific (src.renderScientific f)) ∧
-    Zjson.Python.Dumps.ShortFormPolicy renderers.shortForm ∧
+    (∀ f : Float, Float.isFinite f = true →
+      renderers.scientific f = src.renderScientific f) ∧
+    (∀ f : Float, Float.isFinite f = true →
+      renderers.shortForm f = src.writeShortFloat f) ∧
+    (∀ f : Float, Float.isFinite f = true →
+      renderers.valueText f = src.floatValueText f) ∧
+    (∀ f : Float, Float.isFinite f = true →
+      renderers.keyText f = src.keyFloatText f) ∧
     Zjson.Theory.ZigSubset.Encoder.ShortFormBound renderers ∧
     Zjson.Python.Dumps.ValueTextPolicy renderers ∧
-    Zjson.Python.Dumps.KeyTextPolicy renderers :=
-  ⟨h.float_wall.scientific_spec, h.float_wall.shortForm_observation,
-   h.float_wall.valueText_composition, h.float_wall.keyText_composition,
-   h.float_wall.shortPolicy, h.float_wall.shortBound,
-   h.float_wall.valuePolicy, h.float_wall.keyPolicy⟩
+    Zjson.Python.Dumps.KeyTextPolicy renderers := by
+  obtain ⟨backend, ops, _backend_case, hsrc_eq, _hren_eq, hc⟩ := h.source_contract
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hc.shortBound, hc.valuePolicy,
+    hc.keyPolicy⟩
+  · intro f hf
+    rw [hsrc_eq]
+    simpa [Zjson.Theory.ZigSubset.Encoder.zigFloatSourceFunctions] using
+      hc.scientific_spec f hf
+  · rw [hsrc_eq]
+    simpa [Zjson.Theory.ZigSubset.Encoder.zigFloatSourceFunctions] using
+      hc.shortForm_observation
+  · intro f hf
+    rw [hsrc_eq]
+    exact Zjson.Theory.ZigSubset.Encoder.zigFloatSourceFunctions_valueText_composition
+      backend ops f
+  · intro f hf
+    rw [hsrc_eq]
+    exact Zjson.Theory.ZigSubset.Encoder.zigFloatSourceFunctions_keyText_composition
+      backend ops f
+  · intro f hf
+    rw [hsrc_eq]
+    change renderers.scientific f =
+      Zjson.Theory.ZigSubset.Encoder.zigRenderScientific backend f
+    exact hc.scientific_eq f hf
+  · intro f hf
+    rw [hsrc_eq]
+    change renderers.shortForm f =
+      Zjson.Theory.ZigSubset.Encoder.zigShortFormBytes ops f
+    exact hc.shortForm_eq f hf
+  · intro f hf
+    rw [hsrc_eq]
+    change renderers.valueText f =
+      Zjson.Theory.ZigSubset.Encoder.zigValueText backend ops f
+    exact hc.valueText_composition f hf
+  · intro f hf
+    rw [hsrc_eq]
+    change renderers.keyText f =
+      Zjson.Theory.ZigSubset.Encoder.zigKeyFloatText backend f
+    exact hc.keyText_composition f hf
 
 /-! ## Combined conditional interface -/
 
@@ -605,7 +689,7 @@ theorem shipped_fusedLoads_boundary_contract
     Zjson.MemoryBridge.fusedLoads_contract hfo hwf hempty hinput hdist
   exact ⟨res, hres, hwf', hpresO, hpresE, hval, hfail, hrel⟩
 
-/-! ## Proved encoder fragments and refined float-wall consequences -/
+/-! ## Proved encoder fragments and refined float-realization consequences -/
 
 /-- Encoder fragments proved without importing the CPython Options lane: the
 source option-bit reader and the cycle/depth guard push contract. -/
@@ -660,6 +744,42 @@ theorem shippedDumpsModelImplementation_witness :
           Zjson.Python.Dumps.Options.compact pv) :=
   ⟨fun _ _ => rfl⟩
 
+/-- The proved shipped float source bundle: the pinned full Ryu backend and
+Lean primitive record, with its `floatRenderersOf` renderer record. -/
+def shippedFloatSourceFunctions :
+    Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions :=
+  Zjson.Theory.ZigSubset.Encoder.zigFloatSourceFunctions
+    Zjson.Theory.ZigSubset.Encoder.zigRyu64FullBackend
+    Zjson.Theory.ZigSubset.Encoder.leanFloatOps
+
+def shippedFloatRenderers : Zjson.Python.Dumps.FloatRenderers :=
+  Zjson.Theory.ZigSubset.Encoder.floatRenderersOf
+    (Zjson.Theory.ZigSubset.Encoder.zigRenderScientific
+      Zjson.Theory.ZigSubset.Encoder.zigRyu64FullBackend)
+    (Zjson.Theory.ZigSubset.Encoder.zigShortFormBytes
+      Zjson.Theory.ZigSubset.Encoder.leanFloatOps)
+
+theorem shippedFloatSourceContract_witness :
+    ShippedFloatSourceContract shippedFloatSourceFunctions shippedFloatRenderers :=
+  ⟨Zjson.Theory.ZigSubset.Encoder.zigRyu64FullBackend,
+    Zjson.Theory.ZigSubset.Encoder.leanFloatOps,
+    Or.inl rfl,
+    rfl,
+    rfl,
+    Zjson.Theory.ZigSubset.Encoder.zigFloatRendererSourceContract_proved
+      Zjson.Theory.ZigSubset.Encoder.zigRyu64FullBackend (Or.inl rfl)
+      ⟨Zjson.Theory.ZigSubset.Encoder.zigCompilerLoweringAssumption_mem,
+        Zjson.Theory.ZigSubset.Encoder.zigF64OperationLowering_lean⟩⟩
+
+theorem shippedEncoderRefinement_witness :
+    ShippedEncoderRefinement
+      (fun (ft : Zjson.CPython.FloatText) (pv : Zjson.Python.PyValue) =>
+        Zjson.Python.Dumps.encodePyValue (floatRenderersOfText ft)
+          Zjson.Python.Dumps.Options.compact pv)
+      shippedFloatSourceFunctions shippedFloatRenderers :=
+  { implementation := shippedDumpsModelImplementation_witness
+    source_contract := shippedFloatSourceContract_witness }
+
 theorem shippedParserRefinement_witness :
     ShippedParserRefinement
       Zjson.ParserProof.FusedRefinement.completionProgram
@@ -680,16 +800,14 @@ theorem shippedParserRefinement_witness :
         tiny_materialize :=
           Zjson.MemoryBridge.witness_fallbackTinyOps_admissible } }
 
-/-- The full conditional interface is non-vacuous modulo the conditional
-`FloatRendererWall` hypothesis: supplying it inhabits every field of
-`ShippedRefinementInterface` simultaneously.  The witness uses the pure model
-carrier and the toy/stub parser, materializer and tiny-builder instances; it
-demonstrates logical inhabitation of the interfaces, not realization by the
-shipped Zig/CPython implementation. -/
-theorem shippedRefinementInterface_of_floatWall
-    {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
-    {renderers : Zjson.Python.Dumps.FloatRenderers}
-    (hwall : Zjson.Theory.ZigSubset.Encoder.FloatRendererWall src renderers) :
+/-- The full interface is non-vacuously inhabited with the proved encoder
+float source contract for `shippedFloatSourceFunctions` and
+`shippedFloatRenderers`, without a `FloatRendererWall` hypothesis.  The parser,
+materializer, input-boundary, tiny-builder and compact-dumps carrier remain the
+explicit toy/pure-model witnesses; this demonstrates logical inhabitation and
+the proved encoder float source contract, not realization by the shipped Zig /
+CPython parser or dumps implementation. -/
+theorem shippedRefinementInterface_witness :
     ShippedRefinementInterface
       Zjson.ParserProof.FusedRefinement.completionProgram
       ExternOracle.never
@@ -700,13 +818,11 @@ theorem shippedRefinementInterface_of_floatWall
       (fun (ft : Zjson.CPython.FloatText) (pv : Zjson.Python.PyValue) =>
         Zjson.Python.Dumps.encodePyValue (floatRenderersOfText ft)
           Zjson.Python.Dumps.Options.compact pv)
-      src renderers :=
+      shippedFloatSourceFunctions shippedFloatRenderers :=
   { wall_package := currentWallPackage
     external_x3_x5 := externalX3X5Package
     parser := shippedParserRefinement_witness
-    encoder :=
-      { implementation := shippedDumpsModelImplementation_witness
-        float_wall := hwall } }
+    encoder := shippedEncoderRefinement_witness }
 
 /-! ## Axiom census -/
 
@@ -744,8 +860,13 @@ theorem shippedRefinementInterface_of_floatWall
 #print axioms shippedEncoder_refined_float_wall_consequences
 #print axioms allocParser_materializeTransition
 #print axioms shippedMaterializeInstantiation_witness
+#print axioms ShippedFloatSourceContract
+#print axioms shippedFloatSourceFunctions
+#print axioms shippedFloatRenderers
+#print axioms shippedFloatSourceContract_witness
 #print axioms shippedDumpsModelImplementation_witness
+#print axioms shippedEncoderRefinement_witness
 #print axioms shippedParserRefinement_witness
-#print axioms shippedRefinementInterface_of_floatWall
+#print axioms shippedRefinementInterface_witness
 
 end Zjson.Integration
