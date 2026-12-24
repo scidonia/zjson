@@ -9,11 +9,11 @@ are in `C3Walls`, and the remaining bytes/Unicode arbitrary-pointer walls live i
 shipped `InputOps.Admissible` by the source call each stands for: the Unicode,
 bytes, bytearray, and buffer span clauses, the buffer borrow clause, and the
 release shape and totality clauses.  It is definitionally equivalent to
-`InputOps.Admissible` and restates it at call granularity; it is not itself a
-C3 `postOk` strengthening or an `Invocation`-to-`Mem` representation bridge.
-No C3 contract instance is claimed to satisfy it here.  `sampleOps_c3_clauses`
-witnesses only satisfiability of the clause-naming module, via
-`sampleOps_admissible`.
+`InputOps.Admissible` and restates it at call granularity; the concrete C3
+`postOk` span contracts are exact in `C3Walls` (canonical `bufferPtrRepr`
+pointers), and `C3Model.imageOpsWith_c3_bridge` realizes the clause bundle over
+the payload image.  `sampleOps_c3_clauses` also witnesses satisfiability of the
+clause-naming module, via `sampleOps_admissible`.
 -/
 import Zjson.MemoryBridge.C3Walls
 import Zjson.MemoryBridge.InputBuffer

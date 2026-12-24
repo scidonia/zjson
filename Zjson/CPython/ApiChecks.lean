@@ -419,11 +419,14 @@ theorem witness_private_hyp_false :
 #print axioms decRef
 #print axioms argParseTuple
 #print axioms bytesAsString
+#print axioms bytesAsString_post_exact
 #print axioms bytesAsStringAndSize
+#print axioms bytesAsStringAndSize_post_exact
 #print axioms bytesSize
 #print axioms byteArrayAsString
 #print axioms byteArraySize
 #print axioms unicodeAsUTF8AndSize
+#print axioms unicodeAsUTF8AndSize_post_exact
 #print axioms objectGetBuffer
 #print axioms bufferRelease
 #print axioms typeIsSubtype

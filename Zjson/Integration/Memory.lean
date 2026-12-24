@@ -22,19 +22,21 @@ The shipped-encoder closure and snapshot target live in the separate
 Options/ShippedEncoderClosure lane disjoint from the CPython Contract lane
 imported by the memory-bridge register.
 
-The free C3 span walls (`bytesAsStringAndSize_raw_arbitrary`,
-`unicodeAsUTF8AndSize_raw_arbitrary`, `inputOps_admissible_wall`) are
-catalogued in `Zjson.Integration.Walls`; no C3 contract instance is
-invented here, while the bytearray-query and buffer-acquisition contracts are
-exact at the C3 post level, the memoryview pointer correspondence is closed by
-the descriptor-aware `Ptr.bufferPtr` realization, active-export release
-survival is closed by `Invocation.ExportSurvival` and the raw-payload cell-image
-release contract, and unique-token active-record release is closed by the
-`BufferTokenProvenance` contract theorems.
+The former raw C3 span slack is closed at the contract level:
+`bytesAsString`, `bytesAsStringAndSize` and `unicodeAsUTF8AndSize` now fix the
+canonical `bufferPtrRepr` pointer, and `C3Model.imageOpsWith_c3_bridge` realizes
+the `InputOps.Admissible` / `C3StrengthenedPostClauses` bundle over the
+payload image.  `MemoryCarrierComponents` packages the memory-side fields of
+Z5's `ShippedMemorySafetyCertificate` (fault-free loads boundary, docView
+failure preservation, single buffer release, C3 clause equivalence and image
+bridge) and is discharged from any `LoadsBoundaryContract`; the concrete
+`imageOpsWith` + admissible parser instance provides non-vacuity.
 -/
 import Zjson.MemoryBridge.InputBuffer
 import Zjson.MemoryBridge.C3Interface
 import Zjson.MemoryBridge.ParserFrameWall
+import Zjson.MemoryBridge.ParserFrame
+import Zjson.MemoryBridge.ShippedFaultFreedom
 import Zjson.ParserProof.FusedRefinement.Consequences
 
 set_option autoImplicit false
@@ -102,10 +104,128 @@ theorem memorySafety_not_frame_property :
   Zjson.MemoryBridge.memorySafety_allows_nonInputCell_loss
 
 /-- The clause-named C3 interface entails the shipped `InputOps.Admissible`
-contract; this is the interface direction only, not a C3 postOk realization. -/
+contract; the exact C3 contract instances and image realization are in
+`C3Walls` and `C3Model`. -/
 theorem c3_clauses_imply_inputOps {ops : InputOps}
     (h : Zjson.MemoryBridge.C3StrengthenedPostClauses ops) :
     Zjson.MemoryBridge.InputOps.Admissible ops :=
   Zjson.MemoryBridge.inputOps_admissible_of_c3_clauses h
+
+/-- The memory-side component bundle of Z5's `ShippedMemorySafetyCertificate`.
+Every field is stated at the exact certificate type so Z5 can fill its memory
+fields directly from this structure; the parser source/refinement fields stay
+in the parser lane. -/
+structure MemoryCarrierComponents (ops : InputOps)
+    (run : Mem → Zjson.MemoryBridge.Span →
+      Zjson.MemoryBridge.ParseResult × Mem) : Prop where
+  input_boundary : ops.Admissible
+  parser_frame : ParserAdmissible run
+  c3_span_exact :
+    (∀ {E : Zjson.CPython.Env} {s : Zjson.CPython.Invocation}
+        {o : Zjson.CPython.ObjId} {p : Nat} {n : Int},
+      (Zjson.CPython.bytesAsStringAndSize E).postOk s
+          [.obj (some o), .num 0, .num 0] (.int 0)
+          [.num (p : Int), .num n] s ↔
+        ∃ bt, Zjson.CPython.CellIs s o (.bytes bt) ∧
+          p = Zjson.CPython.bufferPtrRepr o 0 ∧ n = bt.size) ∧
+    (∀ {E : Zjson.CPython.Env} {s : Zjson.CPython.Invocation}
+        {o : Zjson.CPython.ObjId} {p : Nat} {n : Int},
+      (Zjson.CPython.unicodeAsUTF8AndSize E).postOk s
+          [.obj (some o), .num 0] (.raw p) [.num n] s ↔
+        ∃ st, Zjson.CPython.CellIs s o (.str st) ∧
+          p = Zjson.CPython.bufferPtrRepr o 0 ∧ n = st.utf8Length)
+  loads_boundary_fault_free :
+    ∀ {empty o : Ptr} {m : Mem},
+      m.WF → StaticEmpty m empty → InputLive m o →
+        o.prov.id ≠ empty.prov.id →
+          ∃ res m' view,
+            fusedBoundary ops run empty m o = some (res, m', view) ∧
+              m'.WF ∧
+              (∀ c : Cell, m.cells o.prov.id = some c →
+                m'.cells o.prov.id = some c) ∧
+              (∀ c : Cell, m.cells empty.prov.id = some c →
+                m'.cells empty.prov.id = some c) ∧
+              (∀ c : Cell, m.cells o.prov.id = some c → c.owner ≠ .zig →
+                ∃ f : Fault, m'.free? o = .error f) ∧
+              (∃ f : Fault, m'.free? empty = .error f) ∧
+              (view = none ∨ ∃ v : DocView, view = some v ∧
+                ∀ i, i < v.span.len → v.span.ptr.Readable m' i)
+  docview_fail_preserves :
+    ∀ {empty o : Ptr} {m m' : Mem} {why : DocFail},
+      StaticEmpty m empty → InputLive m o →
+        o.prov.id ≠ empty.prov.id →
+        docView ops empty m o = .fail why m' →
+          m' = m ∧ InputLive m' o ∧ StaticEmpty m' empty
+  docview_release_once :
+    ∀ {empty o : Ptr} {m m1 : Mem} {view : DocView},
+      m.WF → StaticEmpty m empty → InputLive m o →
+        o.prov.id ≠ empty.prov.id →
+        docView ops empty m o = .ok view m1 →
+        (∃ tok, view.buffer = some tok) →
+          ∃ (tok : Ptr) (m2 : Mem) (c0 : Cell),
+            view.buffer = some tok ∧ tok = o ∧
+              docViewDeinit ops view m1 = some m2 ∧ m2.WF ∧
+              m1.cells o.prov.id = some (addBorrow c0) ∧
+              m2.cells o.prov.id = some c0 ∧
+              (c0.borrows = 0 → docViewDeinit ops view m2 = none)
+  c3_interface_equiv :
+    ∀ {q : InputOps}, C3StrengthenedPostClauses q ↔ q.Admissible
+  image_ops_bridge :
+    ∀ kindOf : Zjson.CPython.ObjId → InputKind,
+      (imageOps kindOf).Admissible ∧
+        C3StrengthenedPostClauses (imageOps kindOf)
+
+/-- Every memory-side component follows from the two source obligations of the
+shipped boundary. -/
+theorem memoryCarrierComponents_of_contract {ops : InputOps}
+    {run : Mem → Zjson.MemoryBridge.Span →
+      Zjson.MemoryBridge.ParseResult × Mem}
+    (hc : LoadsBoundaryContract ops run) :
+    MemoryCarrierComponents ops run where
+  input_boundary := hc.1
+  parser_frame := hc.2
+  c3_span_exact :=
+    ⟨fun {_} {_} {_} {_} {_} =>
+        Zjson.MemoryBridge.bytesAsStringAndSize_raw_exact,
+     fun {_} {_} {_} {_} {_} =>
+        Zjson.MemoryBridge.unicodeAsUTF8AndSize_raw_exact⟩
+  loads_boundary_fault_free := by
+    intro empty o m hwf hempty hinput hdist
+    exact Zjson.MemoryBridge.fusedBoundary_fault_free hc.1 hc.2
+      hwf hempty hinput hdist
+  docview_fail_preserves := by
+    intro empty o m m' why hempty hinput hdist hres
+    exact Zjson.MemoryBridge.docView_fail_preserves_input hc.1
+      hempty hinput hdist hres
+  docview_release_once := by
+    intro empty o m m1 view hwf hempty hinput hdist hres htok
+    exact Zjson.MemoryBridge.docView_release_once hc.1
+      hwf hempty hinput hdist hres htok
+  c3_interface_equiv := fun {_} =>
+    ⟨Zjson.MemoryBridge.inputOps_admissible_of_c3_clauses,
+     Zjson.MemoryBridge.c3_clauses_of_inputOps_admissible⟩
+  image_ops_bridge := Zjson.MemoryBridge.imageOps_c3_bridge
+
+/-- The descriptor-aware payload image with any admissible parser frame is a
+memory carrier; in particular `allocParser` gives a non-vacuous instance. -/
+theorem memoryCarrierComponents_imageOpsWith
+    (kindOf : Zjson.CPython.ObjId → InputKind)
+    (descOf : Zjson.CPython.ObjId → Option Zjson.CPython.BufferDescriptor)
+    (run : Mem → Zjson.MemoryBridge.Span →
+      Zjson.MemoryBridge.ParseResult × Mem)
+    (hrun : ParserAdmissible run) :
+    MemoryCarrierComponents (imageOpsWith kindOf descOf) run := by
+  have hbridge := Zjson.MemoryBridge.imageOpsWith_c3_bridge kindOf descOf
+  exact memoryCarrierComponents_of_contract ⟨hbridge.1, hrun⟩
+
+/-- A concrete non-vacuous memory carrier: the payload-image input boundary and
+the allocating parser.  This is the memory-side non-vacuity witness; parser
+source agreement is a separate carrier obligation. -/
+theorem memoryCarrierComponents_witness :
+    MemoryCarrierComponents
+      (imageOpsWith (fun _ => .bytes) (fun _ => none))
+      Zjson.MemoryBridge.allocParser :=
+  memoryCarrierComponents_imageOpsWith (fun _ => .bytes) (fun _ => none)
+    Zjson.MemoryBridge.allocParser Zjson.MemoryBridge.allocParser_admissible
 
 end Zjson.Integration

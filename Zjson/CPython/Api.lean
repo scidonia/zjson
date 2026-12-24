@@ -1038,11 +1038,21 @@ def bytesAsString (E : Env) : Contract where
       | [.obj (some o)] => ∃ bt, CellIs s o (.bytes bt)
       | _ => False
   postOk := fun s a r out t => match a with
-      | [.obj (some _)] => ∃ p, r = .raw p ∧ t = s
+      | [.obj (some o)] =>
+          ∃ bt, CellIs s o (.bytes bt) ∧
+            r = .raw (bufferPtrRepr o 0) ∧ out = [] ∧ t = s
       | _ => False
   postErr := fun s a r out e t => r = .null ∧ out = [] ∧ match a with
       | [.obj (some _)] => e = ⟨.type, "not bytes", none, none⟩ ∧ t = s.raise ⟨.type, "not bytes", none, none⟩
       | _ => False
+
+theorem bytesAsString_post_exact {E : Env} {s : Invocation}
+    {o : ObjId} {r : ApiResult} {out : List Arg} {t : Invocation} :
+    (bytesAsString E).postOk s [.obj (some o)] r out t ↔
+      ∃ bt, CellIs s o (.bytes bt) ∧
+        r = .raw (bufferPtrRepr o 0) ∧ out = [] ∧ t = s := by
+  unfold bytesAsString
+  rfl
 
 def bytesAsStringAndSize (E : Env) : Contract where
   shape :=
@@ -1055,12 +1065,20 @@ def bytesAsStringAndSize (E : Env) : Contract where
     | _ => False
   postOk := fun s a r out t => match a with
     | [.obj (some o), .num _, .num _] =>
-        ∃ bt p, CellIs s o (.bytes bt) ∧ r = .int 0 ∧
-          out = [.num (p : Int), .num (bt.size : Int)] ∧ t = s
+        ∃ bt, CellIs s o (.bytes bt) ∧ r = .int 0 ∧
+          out = [.num (bufferPtrRepr o 0 : Int), .num (bt.size : Int)] ∧ t = s
     | _ => False
   postErr := fun s a r out e t => r = .int (-1) ∧ out = [] ∧ match a with
     | [.obj (some _), .num _, .num _] => e = ⟨.type, "not bytes", none, none⟩ ∧ t = s.raise ⟨.type, "not bytes", none, none⟩
     | _ => False
+
+theorem bytesAsStringAndSize_post_exact {E : Env} {s : Invocation}
+    {o : ObjId} {r : ApiResult} {out : List Arg} {t : Invocation} :
+    (bytesAsStringAndSize E).postOk s [.obj (some o), .num 0, .num 0] r out t ↔
+      ∃ bt, CellIs s o (.bytes bt) ∧ r = .int 0 ∧
+        out = [.num (bufferPtrRepr o 0 : Int), .num (bt.size : Int)] ∧ t = s := by
+  unfold bytesAsStringAndSize
+  rfl
 
 def bytesSize (E : Env) : Contract where
   shape :=
@@ -1135,12 +1153,21 @@ def unicodeAsUTF8AndSize (E : Env) : Contract where
     | _ => False
   postOk := fun s a r out t => match a with
     | [.obj (some o), .num _] =>
-        ∃ st p, CellIs s o (.str st) ∧ r = .raw p ∧
+        ∃ st, CellIs s o (.str st) ∧ r = .raw (bufferPtrRepr o 0) ∧
           out = [.num (st.utf8Length : Int)] ∧ t = s
     | _ => False
   postErr := fun s a r out e t => r = .null ∧ out = [] ∧ match a with
     | [.obj (some _), .num _] => e = ⟨.value, "encode", none, none⟩ ∧ t = s.raise ⟨.value, "encode", none, none⟩
     | _ => False
+
+theorem unicodeAsUTF8AndSize_post_exact {E : Env} {s : Invocation}
+    {o : ObjId} {r : ApiResult} {out : List Arg} {t : Invocation} :
+    (unicodeAsUTF8AndSize E).postOk s [.obj (some o), .num 0] r out t ↔
+      ∃ st, CellIs s o (.str st) ∧
+        r = .raw (bufferPtrRepr o 0) ∧
+        out = [.num (st.utf8Length : Int)] ∧ t = s := by
+  unfold unicodeAsUTF8AndSize
+  rfl
 
 def objectGetBuffer (E : Env) : Contract where
   shape :=

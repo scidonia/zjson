@@ -1322,7 +1322,7 @@ theorem unicodePostOk_realization {S : Singletons} {E : Env} {s : Invocation}
     (imageOps kindOf).unicodeUtf8 m p = some (p, (st.utf8Length : Int)) ∧
       (unicodeAsUTF8AndSize E).pre s [.obj (some id), .num 0] ∧
       (unicodeAsUTF8AndSize E).postOk s [.obj (some id), .num 0]
-        (.raw (Ptr.rawRepr p)) [.num (st.utf8Length : Int)] s := by
+        (.raw (bufferPtrRepr id 0)) [.num (st.utf8Length : Int)] s := by
   dsimp only
   let cell : Cell :=
     { gen := 0, extent := e.obj.payloadExtent, bytes := e.obj.payloadByte,
@@ -1357,7 +1357,7 @@ theorem unicodePostOk_realization {S : Singletons} {E : Env} {s : Invocation}
   · unfold unicodeAsUTF8AndSize
     exact ⟨st, ⟨e, hcell, hstr⟩, hscalar⟩
   · unfold unicodeAsUTF8AndSize
-    exact ⟨st, Ptr.rawRepr (Ptr.objPtr id), ⟨e, hcell, hstr⟩, rfl, rfl, rfl⟩
+    exact ⟨st, ⟨e, hcell, hstr⟩, by simp [Ptr.rawRepr, Ptr.objPtr, bufferPtrRepr], rfl, rfl⟩
 
 theorem bytesPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
     {views : List ObjId} {id : ObjId} {e : HeapObject} {bt : Bytes}
@@ -1371,7 +1371,7 @@ theorem bytesPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
     (imageOps kindOf).bytesAsStringAndSize m p = some (p, (bt.size : Int)) ∧
       (bytesAsStringAndSize E).pre s [.obj (some id), .num 0, .num 0] ∧
       (bytesAsStringAndSize E).postOk s [.obj (some id), .num 0, .num 0]
-        (.int 0) [.num (Ptr.rawRepr p), .num (bt.size : Int)] s := by
+        (.int 0) [.num (bufferPtrRepr id 0 : Int), .num (bt.size : Int)] s := by
   dsimp only
   let cell : Cell :=
     { gen := 0, extent := e.obj.payloadExtent, bytes := e.obj.payloadByte,
@@ -1406,7 +1406,7 @@ theorem bytesPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
   · unfold bytesAsStringAndSize
     exact ⟨bt, ⟨e, hcell, hbytes⟩⟩
   · unfold bytesAsStringAndSize
-    exact ⟨bt, Ptr.rawRepr (Ptr.objPtr id), ⟨e, hcell, hbytes⟩, rfl, rfl, rfl⟩
+    exact ⟨bt, ⟨e, hcell, hbytes⟩, rfl, by simp [Ptr.rawRepr, Ptr.objPtr, bufferPtrRepr], rfl⟩
 
 theorem byteArrayPostOk_realization {S : Singletons} {E : Env} {s : Invocation}
     {views : List ObjId} {id : ObjId} {e : HeapObject} {ba : PyByteArray}
@@ -2264,3 +2264,13 @@ theorem releaseOne_erases_cell_wall :
   exact ⟨subBorrow cell, by simp [Mem.setCell]⟩
 
 end Zjson.MemoryBridge
+
+namespace Zjson.Theory.ZigSubset.MemoryModel
+
+open Zjson.CPython
+
+theorem Ptr.rawRepr_objPtr (id : ObjId) :
+    Ptr.rawRepr (Ptr.objPtr id) = bufferPtrRepr id 0 := by
+  simp [Ptr.rawRepr, Ptr.objPtr, bufferPtrRepr]
+
+end Zjson.Theory.ZigSubset.MemoryModel

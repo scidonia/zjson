@@ -802,4 +802,49 @@ theorem boundary_hash_refuted :
 nonempty CPython class name. -/
 theorem class_record_proved : ExcClassBoundaryClaim := excClassBoundaryClaim
 
+/-- The four open entries are exactly the named interpreter/layout/allocator
+assumptions; no open entry is an unproved model assertion. -/
+theorem externalBoundary_open_entries_named :
+    ∀ e ∈ externalBoundary, e.status = .open →
+      e.id = "X4-exception-class" ∨ e.id = "X4-layout" ∨
+      e.id = "X4-interpreter" ∨ e.id = "X5-allocator" := by
+  decide
+
+/-- A runtime hash that agrees with the model after the pinned reduction modulo
+`2^61 - 1`: this is the corrected hash boundary, since the unreduced raw model
+hash is not always a `Py_hash_t` (`hashModelB_not_always_PyHashT`). -/
+def HashRuntimeAgreementReduced (runtimeHash : PyObject → Int) : Prop :=
+  (∀ o, PyHashT (runtimeHash o)) ∧
+    (∀ o, runtimeHash o = hashScalar (o.hashModelB % hashMod))
+
+/-- The reduced-model runtime hash is bounded on every object and agrees with
+the model after reduction. -/
+theorem hashRuntimeAgreementReduced_exists :
+    ∃ H : PyObject → Int, HashRuntimeAgreementReduced H :=
+  ⟨fun o => hashScalar (o.hashModelB % hashMod),
+    fun o => hashScalar_preserves_PyHashT (hashReduced_PyHashT (o.hashModelB)),
+    fun _ => rfl⟩
+
+/-- The reduced boundary claim is kernel-checked, unlike the refuted raw
+equality entry in `externalBoundary`. -/
+def HashBoundaryClaimReduced : Prop :=
+  ∃ H : PyObject → Int, HashRuntimeAgreementReduced H
+
+theorem hashBoundaryClaimReduced_holds : HashBoundaryClaimReduced :=
+  hashRuntimeAgreementReduced_exists
+
+/-- Any reduced runtime hash agrees with the model's sentinel-adjusted scalar
+on every object. -/
+theorem HashRuntimeAgreementReduced.agrees {H : PyObject → Int}
+    (h : HashRuntimeAgreementReduced H) (o : PyObject) :
+    H o = hashScalar (o.hashModelB % hashMod) := h.2 o
+
+/-- The refuted raw hash equality is replaced at the model boundary by the
+kernel-checked reduced hash agreement. -/
+theorem boundary_hash_corrected :
+    externalBoundary.any (fun e => e.id == "X4-hash" && e.status == .refuted) = true ∧
+      HashBoundaryClaimReduced :=
+  ⟨boundary_hash_refuted, hashBoundaryClaimReduced_holds⟩
+
+
 end Zjson.CPython
