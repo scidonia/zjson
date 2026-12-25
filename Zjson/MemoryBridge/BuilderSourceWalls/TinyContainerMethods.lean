@@ -33,46 +33,46 @@ open Zjson.ParserProof.FusedRefinement
 /-! ## Container state helpers -/
 
 /-- `Tiny.skipWs` over the paired key-cache client state. -/
-private def tinyContainerSkipWs (ks : TinyKeyClientState) : TinyKeyClientState :=
+def tinyContainerSkipWs (ks : TinyKeyClientState) : TinyKeyClientState :=
   { ks with st := tinySkipWsStep ks.st }
 
 /-- Advance the document cursor by `k` bytes. -/
-private def tinyContainerAdvance (ks : TinyKeyClientState) (k : Nat) :
+def tinyContainerAdvance (ks : TinyKeyClientState) (k : Nat) :
     TinyKeyClientState :=
   { ks with st := { ks.st with cur := { ks.st.cur with i := ks.st.cur.i + k } } }
 
 /-- The byte at the current document cursor. -/
-private def tinyContainerByte (ks : TinyKeyClientState) : UInt8 :=
+def tinyContainerByte (ks : TinyKeyClientState) : UInt8 :=
   ks.st.cur.bytes ks.st.cur.i
 
 /-- The source `errdefer` release loop on the active item slots. -/
-private def tinyContainerErrdefer (ks : TinyKeyClientState) : TinyKeyClientState :=
+def tinyContainerErrdefer (ks : TinyKeyClientState) : TinyKeyClientState :=
   { ks with st := tinyErrdeferState ks.st }
 
 /-- The source `count = 0` on return: drop the local item frame. -/
-private def tinyContainerClearItems (ks : TinyKeyClientState) :
+def tinyContainerClearItems (ks : TinyKeyClientState) :
     TinyKeyClientState :=
   { ks with st := { ks.st with items := [] } }
 
 /-- Suspend the parent item frame while a recursive child runs with its own
 empty item array. -/
-private def tinyContainerSuspendItems (ks : TinyKeyClientState) :
+def tinyContainerSuspendItems (ks : TinyKeyClientState) :
     TinyKeyClientState :=
   { ks with st := { ks.st with items := [] } }
 
 /-- Restore the parent item frame without adding a child result (child error). -/
-private def tinyContainerRestore (ks : TinyKeyClientState)
+def tinyContainerRestore (ks : TinyKeyClientState)
     (saved : List (Option ObjId)) : TinyKeyClientState :=
   { ks with st := { ks.st with items := saved } }
 
 /-- Restore the parent item frame and append one child result slot. -/
-private def tinyContainerRestorePush (ks : TinyKeyClientState)
+def tinyContainerRestorePush (ks : TinyKeyClientState)
     (saved : List (Option ObjId)) (o : ObjId) : TinyKeyClientState :=
   { ks with st := { ks.st with items := saved ++ [some o] } }
 
 /-- The empty-container fast-path constructor call: source returns before the
 local `errdefer` scope is entered. -/
-private def tinyContainerEmptyResult
+def tinyContainerEmptyResult
     (r : Except Fail ObjId × TinyKeyClientState) :
     TinyResult ObjId × TinyKeyClientState :=
   match r with
@@ -81,7 +81,7 @@ private def tinyContainerEmptyResult
 
 /-- The non-empty container finish call: source sets `count = 0` on success
 and runs the item `errdefer` release loop on failure. -/
-private def tinyContainerFinishResult
+def tinyContainerFinishResult
     (r : Except Fail ObjId × TinyKeyClientState) :
     TinyResult ObjId × TinyKeyClientState :=
   match r with
@@ -94,7 +94,7 @@ private def tinyContainerFinishResult
 iteration calls the recursive `self.value()` callback with the parent item
 frame suspended, appends a successful child result to the active slots, and
 finishes through `ops.newList` on `]` or the item `errdefer` on any error. -/
-private def tinyArrayLoop (S : Singletons) (E : Env)
+def tinyArrayLoop (S : Singletons) (E : Env)
     (ops : TinyConstructorOps S E)
     (value : TinyKeyClientState → TinyResult ObjId × TinyKeyClientState) :
     Nat → TinyKeyClientState → TinyResult ObjId × TinyKeyClientState
@@ -144,7 +144,7 @@ iteration calls `self.string(true)` for a quoted key and `self.value()` for the
 value with the parent item frame suspended, appends each result to the active
 slots, and finishes through `ops.newDict` on `}` or the item `errdefer` on any
 error. -/
-private def tinyObjectLoop (S : Singletons) (E : Env)
+def tinyObjectLoop (S : Singletons) (E : Env)
     (ops : TinyConstructorOps S E)
     (value stringKey : TinyKeyClientState → TinyResult ObjId × TinyKeyClientState) :
     Nat → TinyKeyClientState → TinyResult ObjId × TinyKeyClientState
@@ -229,7 +229,7 @@ private theorem tinySkipWsModel_ge (bytes : Nat → UInt8) (n i0 : Nat) :
     i0 ≤ tinySkipWsModel bytes n i0 :=
   tinySkipWsAux_ge bytes n (n - i0 + 1) i0
 
-private theorem tinyContainerSkipWs_invariant {S : Singletons} {m0 : Mem}
+theorem tinyContainerSkipWs_invariant {S : Singletons} {m0 : Mem}
     {ks : TinyKeyClientState} (hinv : TinyKeyInvariant S m0 ks) :
     TinyKeyInvariant S m0 (tinyContainerSkipWs ks) := by
   refine ⟨tinySkipWsStep_invariant hinv.tiny, ?_, ?_⟩
@@ -237,7 +237,7 @@ private theorem tinyContainerSkipWs_invariant {S : Singletons} {m0 : Mem}
   · intro x
     simpa [tinyContainerSkipWs, tinySkipWsStep] using hinv.combined x
 
-private theorem tinyContainerAdvance_invariant {S : Singletons} {m0 : Mem}
+theorem tinyContainerAdvance_invariant {S : Singletons} {m0 : Mem}
     {ks : TinyKeyClientState} (hinv : TinyKeyInvariant S m0 ks) {k : Nat}
     (hle : ks.st.cur.i + k ≤ ks.st.cur.n) :
     TinyKeyInvariant S m0 (tinyContainerAdvance ks k) := by
@@ -949,7 +949,7 @@ private theorem tinyDictFromRefsDenotes_null_sub_slots {S : Singletons}
 
 /-! ## Loop-state frame and arithmetic helpers -/
 
-private theorem tinyContainerErrRefs_eq_nil_of_err_none {s : Invocation}
+theorem tinyContainerErrRefs_eq_nil_of_err_none {s : Invocation}
     (h : s.err = none) : s.errRefs = [] := by
   unfold Invocation.errRefs
   rw [h]
@@ -966,7 +966,7 @@ private theorem tinyContainerAdvance_frame (ks : TinyKeyClientState) (k : Nat) :
     (tinyContainerAdvance ks k).kc = ks.kc := by
   simp [tinyContainerAdvance]
 
-private theorem tinyContainerSkipWs_frame (ks : TinyKeyClientState) :
+theorem tinyContainerSkipWs_frame (ks : TinyKeyClientState) :
     (tinyContainerSkipWs ks).st.mem = ks.st.mem ∧
     (tinyContainerSkipWs ks).st.doc = ks.st.doc ∧
     (tinyContainerSkipWs ks).st.cur.n = ks.st.cur.n ∧
@@ -979,7 +979,7 @@ private theorem tinyContainerSkipWs_frame (ks : TinyKeyClientState) :
     (tinyContainerSkipWs ks).kc = ks.kc := by
   simp [tinyContainerSkipWs, tinySkipWsStep]
 
-private theorem tinyContainerSkipWs_i_ge (ks : TinyKeyClientState) :
+theorem tinyContainerSkipWs_i_ge (ks : TinyKeyClientState) :
     ks.st.cur.i ≤ (tinyContainerSkipWs ks).st.cur.i := by
   have h := tinySkipWsModel_ge ks.st.cur.bytes ks.st.cur.n ks.st.cur.i
   simpa [tinyContainerSkipWs, tinySkipWsStep] using h
