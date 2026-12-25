@@ -474,10 +474,42 @@ before advancing dependent items.
       "commit": "proof: discharge general tiny value branches"
     },
     {
+      "id": "P12",
+      "title": "Close remaining tiny value branches with Unicode and key-cache surfaces",
+      "outcome": "The residual `TinyStringBranch`, `TinyNumberBranch`, `TinyArrayBranch` and `TinyObjectBranch` obligations are discharged, including any needed public Unicode source content theorem and key-cache bytes-to-codePoints invariant; `TinyValueFuelValueSpec` and `shippedTiny_tinyAccept_agreement` become unconditional over `ModelFused.tinyAccept`'s accepting domain and exposed on `ShippedParserCarrier`, with no Z0 Program claimed.",
+      "dependsOn": ["P11"],
+      "consumes": ["TINY_ACCEPT_AGREEMENT"],
+      "ownedPaths": [
+        "Zjson/ParserProof/FusedRefinement/SourceWalls/TinyAcceptAgreement.lean",
+        "Zjson/ParserProof/FusedRefinement/ShippedParserCarrier.lean",
+        "Zjson/ParserProof/FusedRefinement/Axioms.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyScalarMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyStringMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyContainerMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyHelperDenotations.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyRunClosure.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinySourceBoundary.lean",
+        "Zjson/MemoryBridge/TinyKeyCache.lean",
+        "Zjson/MemoryBridge/UnicodeSourceContracts.lean"
+      ],
+      "overlap": "advisory",
+      "overlapNote": "extends P11 scan bridges; exposes needed Unicode source content and KeyCache bytes-to-codePoints facts in owned shared files",
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "branch": "wi/p12-tiny-value-closure",
+      "evidence": [
+        "focused module build and whole-project `nix develop --offline -c lake build`",
+        "`scripts/check-lean.sh` on the item branch",
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "unconditional `shippedTiny_tinyAccept_agreement` and concrete accepting witnesses"
+      ],
+      "commit": "proof: close remaining tiny value branches"
+    },
+    {
       "id": "Z4",
       "title": "Assemble source-semantics shipped refinement and end-to-end correctness",
       "outcome": "The user-authorized source-semantics boundary replaces the unimplemented Z0 `Program`/`RefinesSource` premise with direct shipped source carriers from P5/P6/P7/P8/P9/P10/P11, M7 and E5; `ShippedRefinementInterface` and `EndToEnd` correctness theorems (`loads_dumps`, `dumps_loads`, canonical round-trips) are assembled with no open remaining-wall, carrier, or Z0-program premise; `ShippedRefinement`, `EndToEnd`, `Walls`, `Checks` and integration counts record the exact source-boundary result, and `EndToEnd` is decoupled from `performanceGateStatus`.",
-      "dependsOn": ["P6", "P7", "P8", "P9", "P10", "P11", "M6", "M7", "E5"],
+      "dependsOn": ["P6", "P7", "P8", "P9", "P10", "P11", "P12", "M6", "M7", "E5"],
       "consumes": ["FULL_PARSER_REFINEMENT", "TINY_ACCEPT_AGREEMENT", "CPYTHON_CONTRACT", "MEMORY_BRIDGE_COMPONENTS", "ENCODER_CARRIER"],
       "ownedPaths": [
         "Zjson/Integration/EndToEnd.lean",
