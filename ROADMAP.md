@@ -609,10 +609,46 @@ before advancing dependent items.
       "commit": "proof: close tiny number branch finish and dispatch"
     },
     {
+      "id": "P16",
+      "title": "Finish tiny number branch connection and dispatch",
+      "outcome": "`TinyNumberBranch` is closed end-to-end: signed/unsigned finish source alignment, model/source number step connection, `tinyValueFuel_number_dispatch` and `tinyValueFuel_number_branch`, concrete signed/unsigned/float witnesses, and `ShippedParserCarrier`/`Axioms` integration for the discharged string and number branches; no Z0 Program is claimed.",
+      "dependsOn": ["P15"],
+      "consumes": ["TINY_ACCEPT_AGREEMENT"],
+      "ownedPaths": [
+        "Zjson/ParserProof/FusedRefinement/SourceWalls/TinyAcceptAgreement.lean",
+        "Zjson/ParserProof/FusedRefinement/SourceWalls/ParserNumberSource.lean",
+        "Zjson/ParserProof/FusedRefinement/ShippedParserCarrier.lean",
+        "Zjson/ParserProof/FusedRefinement/Axioms.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyScalarMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyStringMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyContainerMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyHelperDenotations.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyRunClosure.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinySourceBoundary.lean",
+        "Zjson/MemoryBridge/TinyKeyCache.lean",
+        "Zjson/MemoryBridge/UnicodeSourceContracts.lean",
+        "Zjson/MemoryBridge/BuilderByteContracts.lean",
+        "Zjson/MemoryBridge/BuilderByteSourceContracts.lean",
+        "Zjson/CPython/ConversionModel.lean"
+      ],
+      "overlap": "advisory",
+      "overlapNote": "completes P14/P15 number branch and integrates with P13 discharged string branch",
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "branch": "wi/p16-tiny-number-close",
+      "evidence": [
+        "focused module build and whole-project `nix develop --offline -c lake build`",
+        "`scripts/check-lean.sh` on the item branch",
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "TinyNumberBranch theorem and concrete number witnesses"
+      ],
+      "commit": "proof: close tiny number branch connection and dispatch"
+    },
+    {
       "id": "Z4",
       "title": "Assemble source-semantics shipped refinement and end-to-end correctness",
       "outcome": "The user-authorized source-semantics boundary replaces the unimplemented Z0 `Program`/`RefinesSource` premise with direct shipped source carriers from P5/P6/P7/P8/P9/P10/P11, M7 and E5; `ShippedRefinementInterface` and `EndToEnd` correctness theorems (`loads_dumps`, `dumps_loads`, canonical round-trips) are assembled with no open remaining-wall, carrier, or Z0-program premise; `ShippedRefinement`, `EndToEnd`, `Walls`, `Checks` and integration counts record the exact source-boundary result, and `EndToEnd` is decoupled from `performanceGateStatus`.",
-      "dependsOn": ["P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P15", "M6", "M7", "E5"],
+      "dependsOn": ["P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P15", "P16", "M6", "M7", "E5"],
       "consumes": ["FULL_PARSER_REFINEMENT", "TINY_ACCEPT_AGREEMENT", "CPYTHON_CONTRACT", "MEMORY_BRIDGE_COMPONENTS", "ENCODER_CARRIER"],
       "ownedPaths": [
         "Zjson/Integration/EndToEnd.lean",
