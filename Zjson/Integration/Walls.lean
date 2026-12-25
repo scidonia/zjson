@@ -106,7 +106,7 @@ def wallLines : List WallLine :=
       "memory bridge obligation register is not all proved"⟩,
     ⟨"memory-register", "northStar_not_complete",
       "Zjson/MemoryBridge/Register.lean", 287,
-      "M2/M3/M4 are not closed in the bridge register"⟩,
+      "M2/M3 are closed; M4 remains the named external X3-X5 FFI/ABI boundary"⟩,
     ⟨"external", "externalBoundary",
       "Zjson/CPython/Private.lean", 784,
       "X4/X5 private-contract trust list"⟩,
@@ -167,10 +167,10 @@ theorem memoryBridge_has_unproved_obligation :
       (fun o => o.status != .proved)) = true := by
   decide
 
-/-- The bridge register does not claim any of M2, M3 or M4 complete. -/
+/-- M2/M3 are closed in the bridge register; M4 keeps the named external
+X3-X5 FFI/ABI boundary and is not claimed all-closed. -/
 theorem memoryBridge_northStar_incomplete :
-    ∀ x : Zjson.MemoryBridge.NorthStarMemoryItem,
-      Zjson.MemoryBridge.northStarStatus x ≠ .allClosed :=
+    Zjson.MemoryBridge.northStarStatus .M4 ≠ .allClosed :=
   Zjson.MemoryBridge.northStar_not_complete
 
 /-- The external trust list keeps its open and refuted entries. -/
@@ -193,8 +193,7 @@ structure RemainingWallPackage : Prop where
     (Zjson.MemoryBridge.obligations.any
       (fun o => o.status != .proved)) = true
   memory_north_star_incomplete :
-    ∀ x : Zjson.MemoryBridge.NorthStarMemoryItem,
-      Zjson.MemoryBridge.northStarStatus x ≠ .allClosed
+    Zjson.MemoryBridge.northStarStatus .M4 ≠ .allClosed
   external_open :
     Zjson.CPython.externalBoundary.any
       (fun e => decide (e.status = .open)) = true

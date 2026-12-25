@@ -898,7 +898,7 @@ theorem shipped_memory_safety_conditional
   tiny_contract := htiny
   raw_c3_closed := hwall.raw_c3_empty
   x3_compiler_not_formalized :=
-    Zjson.MemoryBridge.northStar_not_complete .M4
+    Zjson.MemoryBridge.northStar_not_complete
   unicode_write_bounds := by
     intro L m p len hL hs k hk
     exact Zjson.MemoryBridge.newAsciiString_write_bounds hL hs k hk
