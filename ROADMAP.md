@@ -416,10 +416,39 @@ before advancing dependent items.
       "commit": "proof: discharge tiny builder per-value source contract"
     },
     {
+      "id": "P10",
+      "title": "Discharge remaining tiny value branches",
+      "outcome": "The remaining `TinyStringBranch`, `TinyNumberBranch`, `TinyArrayBranch` and `TinyObjectBranch` obligations are proved for the shipped Tiny source methods, so `TinyValueFuelValueSpec` is unconditional on the `tinyAccept` accepting domain, `shippedTiny_tinyAccept_agreement` is exposed on `ShippedParserCarrier`, and no Z0 Program is claimed.",
+      "dependsOn": ["P9"],
+      "consumes": ["TINY_ACCEPT_AGREEMENT"],
+      "ownedPaths": [
+        "Zjson/ParserProof/FusedRefinement/SourceWalls/TinyAcceptAgreement.lean",
+        "Zjson/ParserProof/FusedRefinement/ShippedParserCarrier.lean",
+        "Zjson/ParserProof/FusedRefinement/Axioms.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyScalarMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyStringMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyContainerMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyHelperDenotations.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyRunClosure.lean"
+      ],
+      "overlap": "advisory",
+      "overlapNote": "extends P9 branch decomposition; P9 literal branch and P8/P6/P7 carriers stay intact",
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "branch": "wi/p10-tiny-value-remaining",
+      "evidence": [
+        "focused module build and whole-project `nix develop --offline -c lake build`",
+        "`scripts/check-lean.sh` on the item branch",
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "unconditional `shippedTiny_tinyAccept_agreement` and concrete accepting witnesses"
+      ],
+      "commit": "proof: discharge remaining tiny value branches"
+    },
+    {
       "id": "Z4",
       "title": "Discharge shipped refinement and end-to-end correctness assembly",
       "outcome": "The shipped parser/builder/encoder carriers from P7/M6/M7/E5 and the tinyAccept source agreement from P8 are assembled into `ShippedRefinementInterface` and `EndToEnd` correctness theorems (`loads_dumps`, `dumps_loads`, canonical round-trips) with no open remaining-wall or carrier premise; `ShippedRefinement`, `EndToEnd`, `Walls`, `Checks` and integration counts record the exact result, and `EndToEnd` is decoupled from `performanceGateStatus`.",
-      "dependsOn": ["P6", "P7", "P8", "P9", "M6", "M7", "E5"],
+      "dependsOn": ["P6", "P7", "P8", "P9", "P10", "M6", "M7", "E5"],
       "consumes": ["FULL_PARSER_REFINEMENT", "TINY_ACCEPT_AGREEMENT", "CPYTHON_CONTRACT", "MEMORY_BRIDGE_COMPONENTS", "ENCODER_CARRIER"],
       "ownedPaths": [
         "Zjson/Integration/EndToEnd.lean",
