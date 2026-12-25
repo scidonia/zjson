@@ -5931,4 +5931,411 @@ private theorem tinyNumberExpPhase_source
         rw [hbyte]
         exact he
 
+/-! ## Model number success components -/
+
+private theorem tinyNumberFinish_model_some
+    {bs : Bytes} {start : Nat} {lex : Bytes} {j3 j : Nat}
+    {st2 : NumState} {expI : Int} {big hasExp : Bool}
+    (h : (if (st2.frac > 0 ∨ hasExp = true) then
+            (if (st2.overflow = false ∧ big = false ∧ st2.nd ≤ 15 ∧
+                (-22 : Int) ≤ expI - (st2.frac : Int) ∧
+                expI - (st2.frac : Int) ≤ (22 : Int)) then
+              some (Value.number ((bs.drop start).take (j3 - start)), j3)
+            else none)
+          else if st2.overflow = true then none
+          else if (bs[start]? = some 0x2D) then
+            (if st2.mant ≤ 2 ^ 63 then
+              some (Value.number ((bs.drop start).take (j3 - start)), j3)
+            else none)
+          else some (Value.number ((bs.drop start).take (j3 - start)), j3)) =
+        some (.number lex, j)) :
+    lex = (bs.drop start).take (j3 - start) ∧ j = j3 ∧
+      (((st2.frac > 0 ∨ hasExp = true) ∧
+          st2.overflow = false ∧ big = false ∧ st2.nd ≤ 15 ∧
+          (-22 : Int) ≤ expI - (st2.frac : Int) ∧
+          expI - (st2.frac : Int) ≤ (22 : Int)) ∨
+       (¬ (st2.frac > 0 ∨ hasExp = true) ∧
+          st2.overflow = false ∧
+          (bs[start]? = some 0x2D → st2.mant ≤ 2 ^ 63))) := by
+  by_cases hfloat : st2.frac > 0 ∨ hasExp = true
+  · rw [if_pos hfloat] at h
+    by_cases hfc : (st2.overflow = false ∧ big = false ∧ st2.nd ≤ 15 ∧
+        (-22 : Int) ≤ expI - (st2.frac : Int) ∧
+        expI - (st2.frac : Int) ≤ (22 : Int))
+    · rw [if_pos hfc] at h
+      injection h with hpair
+      injection hpair with hnum hj
+      injection hnum with hlex
+      exact ⟨hlex.symm, hj.symm, Or.inl ⟨hfloat, hfc⟩⟩
+    · rw [if_neg hfc] at h
+      cases h
+  · rw [if_neg hfloat] at h
+    cases hov : st2.overflow with
+    | true =>
+        rw [hov] at h
+        simp at h
+    | false =>
+        rw [hov] at h
+        simp at h
+        by_cases hnegP : bs[start]? = some 0x2D
+        · rw [if_pos hnegP] at h
+          by_cases hle : st2.mant ≤ 2 ^ 63
+          · rw [if_pos hle] at h
+            injection h with hpair
+            injection hpair with hnum hj
+            injection hnum with hlex
+            exact ⟨hlex.symm, hj.symm, Or.inr ⟨hfloat, rfl, fun _ => hle⟩⟩
+          · rw [if_neg hle] at h
+            cases h
+        · rw [if_neg hnegP] at h
+          injection h with hpair
+          injection hpair with hnum hj
+          injection hnum with hlex
+          exact ⟨hlex.symm, hj.symm,
+            Or.inr ⟨hfloat, rfl, fun hp => absurd hp hnegP⟩⟩
+
+private theorem tinyNumber_some_components {bs : Bytes} {start : Nat}
+    {lex : Bytes} {j : Nat}
+    (h : tinyNumber bs start = some (.number lex, j)) :
+    ∃ (neg : Bool) (j0 : Nat) (c0 : UInt8) (st1 : NumState) (j1 : Nat)
+      (st2 : NumState) (j2 : Nat) (j3 : Nat) (expI : Int) (big hasExp : Bool),
+      neg = decide (bs[start]? = some 0x2D) ∧
+      j0 = (if neg then start + 1 else start) ∧
+      bs[j0]? = some c0 ∧
+      tinyIntScan bs j0 c0 = some (st1, j1) ∧
+      tinyFracScan bs st1 j1 = some (st2, j2) ∧
+      tinyExpScan bs j2 = some (j3, expI, big, hasExp) ∧
+      lex = (bs.drop start).take (j3 - start) ∧
+      j = j3 ∧
+      (j3 ≥ bs.length ∨ ∃ b : UInt8, bs[j3]? = some b ∧ isRunEnd b = true) ∧
+      (((st2.frac > 0 ∨ hasExp = true) ∧
+        st2.overflow = false ∧ big = false ∧ st2.nd ≤ 15 ∧
+        (-22 : Int) ≤ expI - (st2.frac : Int) ∧
+        expI - (st2.frac : Int) ≤ (22 : Int)) ∨
+       (¬ (st2.frac > 0 ∨ hasExp = true) ∧
+        st2.overflow = false ∧
+        (neg = true → st2.mant ≤ 2 ^ 63))) := by
+  unfold tinyNumber at h
+  dsimp only at h
+  let neg : Bool := decide (bs[start]? = some 0x2D)
+  let j0 : Nat := if neg then start + 1 else start
+  have hj0 : (if (bs[start]? = some 0x2D) then start + 1 else start) = j0 := by
+    simp [j0, neg]
+  rw [hj0] at h
+  cases hc0 : bs[j0]? with
+  | none =>
+      simp only [hc0] at h
+      cases h
+  | some c0 =>
+      simp only [hc0] at h
+      cases hint : tinyIntScan bs j0 c0 with
+      | none =>
+          simp only [hint] at h
+          cases h
+      | some p1 =>
+          obtain ⟨st1, j1⟩ := p1
+          simp only [hint] at h
+          cases hfrac : tinyFracScan bs st1 j1 with
+          | none =>
+              simp only [hfrac] at h
+              cases h
+          | some p2 =>
+              obtain ⟨st2, j2⟩ := p2
+              simp only [hfrac] at h
+              cases hexp : tinyExpScan bs j2 with
+              | none =>
+                  simp only [hexp] at h
+                  cases h
+              | some p3 =>
+                  obtain ⟨j3, expI, big, hasExp⟩ := p3
+                  simp only [hexp] at h
+                  have hrunend : j3 ≥ bs.length ∨
+                      ∃ b : UInt8, bs[j3]? = some b ∧ isRunEnd b = true := by
+                    cases hj3 : bs[j3]? with
+                    | none =>
+                        left
+                        apply Nat.le_of_not_lt
+                        intro hlt
+                        have hget : bs[j3]? = some (bs[j3]) :=
+                          ByteString.getElem?_eq_getElem hlt
+                        rw [hj3] at hget
+                        cases hget
+                    | some b =>
+                        by_cases hr : isRunEnd b = true
+                        · exact Or.inr ⟨b, rfl, hr⟩
+                        · exfalso
+                          simp only [hj3] at h
+                          rw [if_neg hr] at h
+                          cases h
+                  have hfinish :
+                      (if (st2.frac > 0 ∨ hasExp = true) then
+                          (if (st2.overflow = false ∧ big = false ∧
+                              st2.nd ≤ 15 ∧
+                              (-22 : Int) ≤ expI - (st2.frac : Int) ∧
+                              expI - (st2.frac : Int) ≤ (22 : Int)) then
+                            some (Value.number ((bs.drop start).take (j3 - start)), j3)
+                          else none)
+                        else if st2.overflow = true then none
+                        else if (bs[start]? = some 0x2D) then
+                          (if st2.mant ≤ 2 ^ 63 then
+                            some (Value.number ((bs.drop start).take (j3 - start)), j3)
+                          else none)
+                        else some (Value.number ((bs.drop start).take (j3 - start)), j3)) =
+                        some (.number lex, j) := by
+                    cases hj3 : bs[j3]? with
+                    | none =>
+                        simpa only [hj3] using h
+                    | some b =>
+                        by_cases hr : isRunEnd b = true
+                        · simpa only [hj3, if_pos hr] using h
+                        · exfalso
+                          simp only [hj3] at h
+                          rw [if_neg hr] at h
+                          cases h
+                  obtain ⟨hlex, hj, hdisj⟩ :=
+                    tinyNumberFinish_model_some (bs := bs) (start := start)
+                      (lex := lex) (j3 := j3) (j := j) (st2 := st2)
+                      (expI := expI) (big := big) (hasExp := hasExp) hfinish
+                  have hdisj' :
+                      (((st2.frac > 0 ∨ hasExp = true) ∧
+                        st2.overflow = false ∧ big = false ∧ st2.nd ≤ 15 ∧
+                        (-22 : Int) ≤ expI - (st2.frac : Int) ∧
+                        expI - (st2.frac : Int) ≤ (22 : Int)) ∨
+                       (¬ (st2.frac > 0 ∨ hasExp = true) ∧
+                        st2.overflow = false ∧
+                        (neg = true → st2.mant ≤ 2 ^ 63))) := by
+                    rcases hdisj with
+                      ⟨hfl, hovf, hbig, hnd, hlo, hhi⟩ |
+                      ⟨hnfl, hovf, himp⟩
+                    · exact Or.inl ⟨hfl, hovf, hbig, hnd, hlo, hhi⟩
+                    · refine Or.inr ⟨hnfl, hovf, ?_⟩
+                      intro hnt
+                      apply himp
+                      simpa [neg] using hnt
+                  exact ⟨neg, j0, c0, st1, j1, st2, j2, j3, expI, big, hasExp,
+                    rfl, rfl, hc0, hint, hfrac, hexp, hlex, hj, hrunend, hdisj'⟩
+
+/-! ## Number scan decomposition into lexeme digit segments -/
+
+private theorem list_append_cancel_right_l {α : Type} {l1 l2 r : List α}
+    (h : l1 ++ r = l2 ++ r) : l1 = l2 := by
+  induction l1 generalizing l2 with
+  | nil =>
+      cases l2 with
+      | nil => rfl
+      | cons b bs =>
+          simp only [List.nil_append, List.cons_append] at h
+          have hl := congrArg List.length h
+          simp only [List.length_cons, List.length_append] at hl
+          omega
+  | cons a as ih =>
+      cases l2 with
+      | nil =>
+          simp only [List.nil_append, List.cons_append] at h
+          have hl := congrArg List.length h
+          simp only [List.length_cons, List.length_append] at hl
+          omega
+      | cons b bs =>
+          simp only [List.cons_append, List.cons.injEq] at h
+          obtain ⟨heq, htail⟩ := h
+          rw [heq, ih htail]
+
+private theorem list_takeWhile_eq_take_length {α : Type} (p : α → Bool)
+    (l : List α) :
+    l.takeWhile p = l.take (l.takeWhile p).length := by
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+      by_cases ha : p a = true
+      · simp only [List.takeWhile_cons, ha, ↓reduceIte, List.length_cons]
+        rw [List.take_succ_cons, ← ih]
+      · have haf : p a = false := by cases h : p a <;> simp_all
+        simp [List.takeWhile_cons, haf]
+
+private theorem list_takeWhile_append_drop {α : Type} (p : α → Bool)
+    (l : List α) :
+    l.takeWhile p ++ l.drop (l.takeWhile p).length = l := by
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+      by_cases ha : p a = true
+      · simp only [List.takeWhile_cons, ha, ↓reduceIte, List.length_cons]
+        rw [List.drop_succ_cons, List.cons_append, ih]
+      · have haf : p a = false := by cases h : p a <;> simp_all
+        simp [List.takeWhile_cons, haf]
+
+private def tinyNumInitState : NumState :=
+  { mant := 0, nd := 0, overflow := false, frac := 0 }
+
+private theorem tinyIntScan_decomp
+    {bs : Bytes} {j0 : Nat} {c0 : UInt8} {st1 : NumState} {j1 : Nat}
+    (hc0 : bs[j0]? = some c0)
+    (hint : tinyIntScan bs j0 c0 = some (st1, j1)) :
+    ∃ intD : List UInt8,
+      intD ≠ [] ∧
+      (∀ b ∈ intD, 0x30 ≤ b ∧ b ≤ 0x39) ∧
+      j1 = j0 + intD.length ∧
+      (bs.drop j0).toList = intD ++ (bs.drop j1).toList ∧
+      (st1.overflow = false →
+        st1.mant = decimalDigitsValue intD ∧
+        st1.nd = intD.length ∧
+        st1.frac = 0) := by
+  rcases tinyIntScan_some hint with ⟨h0, hst, hj1⟩ | ⟨hlo, hhi, hscan⟩
+  · have hc030 : bs[j0]? = some 0x30 := by rwa [h0] at hc0
+    refine ⟨[0x30], by simp, ?_, ?_, ?_, ?_⟩
+    · intro b hb
+      simp only [List.mem_singleton] at hb
+      subst b
+      decide
+    · subst hst; subst hj1; simp
+    · subst hst; subst hj1
+      have hdrop := ByteString.drop_eq_getElem_cons hc030
+      rw [hdrop, ByteString.toList_cons]
+      simp
+    · intro hov
+      subst hst
+      refine ⟨?_, ?_, rfl⟩
+      · simp [decimalDigitsValue_eq_foldl']
+      · simp
+  · let l := (bs.drop j0).toList
+    let intD := l.takeWhile isDigit
+    have hgo : scanMantGo j0 tinyNumInitState l = (st1, j1) := by
+      simpa [l, scanMant, tinyNumInitState] using hscan
+    have hgo' := scanMantGo_eq_takeWhile' l j0 tinyNumInitState
+    rw [hgo] at hgo'
+    have hj1 : j1 = j0 + intD.length := by
+      have := congrArg Prod.snd hgo'
+      simpa [intD] using this
+    have hst1eq : st1 =
+        intD.foldl (fun s b => stepMant s (b.toNat - 0x30)) tinyNumInitState := by
+      have := congrArg Prod.fst hgo'
+      simpa [intD] using this
+    have hhead : l.head? = some c0 := drop_toList_head? hc0
+    have hdigit : isDigit c0 = true := by
+      unfold isDigit
+      rw [Bool.and_eq_true]
+      constructor
+      · have h30 : (0x30 : UInt8) ≤ c0 := by
+          have h := UInt8.le_iff_toNat_le.mp hlo
+          rw [UInt8.le_iff_toNat_le]
+          simp at h ⊢
+          omega
+        exact decide_eq_true h30
+      · exact decide_eq_true hhi
+    have hpos : 0 < intD.length :=
+      takeWhile_length_pos_of_head (p := isDigit) hhead hdigit
+    have htake : ((bs.drop j0).take intD.length).toList = intD := by
+      rw [ByteString.toList_take]
+      change l.take (l.takeWhile isDigit).length = l.takeWhile isDigit
+      exact (list_takeWhile_eq_take_length isDigit l).symm
+    have hsplit : (bs.drop j0).toList = intD ++ (bs.drop j1).toList := by
+      have h0 := toList_drop_split bs j0 intD.length
+      rw [htake] at h0
+      rw [← hj1] at h0
+      exact h0.symm
+    refine ⟨intD, ?_, takeWhile_isDigit_bounds l, hj1, hsplit, ?_⟩
+    · intro hnil
+      rw [hnil] at hpos
+      simp at hpos
+    · intro hov
+      have hovFold : (intD.foldl
+          (fun s b => stepMant s (b.toNat - 0x30)) tinyNumInitState).overflow =
+            false := by
+        rw [← hst1eq]
+        exact hov
+      refine ⟨?_, ?_, ?_⟩
+      · rw [hst1eq, foldl_stepMant_mant_eq intD tinyNumInitState hovFold]
+        rw [decimalDigitsValue_eq_foldl']
+        rfl
+      · rw [hst1eq, fold_stepMant_nd intD tinyNumInitState]
+        simp [tinyNumInitState]
+      · rw [hst1eq, fold_stepMant_frac intD tinyNumInitState]
+        simp [tinyNumInitState]
+
+private theorem tinyFracScan_decomp
+    {bs : Bytes} {j1 : Nat} {st1 st2 : NumState} {j2 : Nat}
+    (hfrac : tinyFracScan bs st1 j1 = some (st2, j2))
+    (hov2 : st2.overflow = false) :
+    ∃ (fracD : List UInt8) (hasDot : Bool),
+      (∀ b ∈ fracD, 0x30 ≤ b ∧ b ≤ 0x39) ∧
+      (hasDot = false → fracD = []) ∧
+      (hasDot = true → fracD ≠ []) ∧
+      j2 = (if hasDot then j1 + 1 + fracD.length else j1) ∧
+      (bs.drop j1).toList =
+        (if hasDot then (0x2E :: fracD) else []) ++ (bs.drop j2).toList ∧
+      st1.overflow = false ∧
+      st2.mant = fracD.foldl (fun a b => a * 10 + (b.toNat - 0x30)) st1.mant ∧
+      st2.nd = st1.nd + fracD.length ∧
+      st2.frac = st1.frac + fracD.length := by
+  rcases tinyFracScan_some hfrac with
+    ⟨hndot, hst, hj⟩ | ⟨b, hj1lt, hdot, hi1lt, hnext, hdigit, hscan⟩
+  · subst st2
+    subst j2
+    exact ⟨[], false, by intro x hx; simp at hx, by simp, by simp,
+      by simp, by simp, hov2, by simp, by simp, by simp⟩
+  · let k := j1 + 1
+    let fracD := ((bs.drop k).toList).takeWhile isDigit
+    have hscanGo : scanFracGo k st1 (bs.drop k).toList = (st2, j2) := by
+      simpa [scanFrac, k] using hscan
+    have hgo := scanFracGo_eq_takeWhile' (bs.drop k).toList k st1
+    rw [hscanGo] at hgo
+    have hj2 : j2 = j1 + 1 + fracD.length := by
+      have := congrArg Prod.snd hgo
+      simpa [fracD, k, Nat.add_assoc] using this
+    have hst2eq : fracD.foldl (fun s b => stepFrac s (b.toNat - 0x30)) st1 = st2 := by
+      have := congrArg Prod.fst hgo
+      simpa [fracD, k] using this.symm
+    have hovFold : (fracD.foldl
+        (fun s b => stepFrac s (b.toNat - 0x30)) st1).overflow = false := by
+      rw [hst2eq]
+      exact hov2
+    have hst1ov : st1.overflow = false := by
+      cases h : st1.overflow with
+      | false => rfl
+      | true =>
+          have := foldl_stepFrac_overflow_true fracD st1 h
+          rw [this] at hovFold
+          cases hovFold
+    have hmant : st2.mant =
+        fracD.foldl (fun a b => a * 10 + (b.toNat - 0x30)) st1.mant := by
+      rw [← hst2eq]
+      exact foldl_stepFrac_mant_eq fracD st1 hovFold
+    have hnd : st2.nd = st1.nd + fracD.length := by
+      rw [← hst2eq]
+      exact fold_stepFrac_nd fracD st1
+    have hfr : st2.frac = st1.frac + fracD.length := by
+      rw [← hst2eq]
+      exact fold_stepFrac_frac fracD st1
+    have hhead : ((bs.drop k).toList).head? = some b := drop_toList_head? hnext
+    have hpos : 0 < fracD.length :=
+      takeWhile_length_pos_of_head (p := isDigit) hhead hdigit
+    have hne : fracD ≠ [] := by
+      intro hnil
+      rw [hnil] at hpos
+      simp at hpos
+    have htake : ((bs.drop k).take fracD.length).toList = fracD := by
+      rw [ByteString.toList_take]
+      change ((bs.drop k).toList).take
+          (((bs.drop k).toList).takeWhile isDigit).length =
+        ((bs.drop k).toList).takeWhile isDigit
+      exact (list_takeWhile_eq_take_length isDigit
+        ((bs.drop k).toList)).symm
+    have hsplitFrac : (bs.drop k).toList = fracD ++ (bs.drop j2).toList := by
+      have h0 := toList_drop_split bs k fracD.length
+      rw [htake] at h0
+      have hkidx : k + fracD.length = j2 := by
+        rw [hj2]
+      rw [hkidx] at h0
+      exact h0.symm
+    have hsplitDot : (bs.drop j1).toList =
+        (if true then (0x2E :: fracD) else []) ++ (bs.drop j2).toList := by
+      rw [if_pos rfl]
+      rw [ByteString.drop_eq_getElem_cons hdot, ByteString.toList_cons]
+      rw [show (0x2E :: fracD) ++ (bs.drop j2).toList =
+        List.cons 0x2E (fracD ++ (bs.drop j2).toList) from rfl]
+      rw [hsplitFrac]
+    refine ⟨fracD, true, takeWhile_isDigit_bounds ((bs.drop k).toList),
+      by simp, by intro _; exact hne, by simp [hj2, k, Nat.add_assoc],
+      hsplitDot, hst1ov, hmant, hnd, hfr⟩
+
 end Zjson.ParserProof.FusedRefinement
