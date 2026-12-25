@@ -7,9 +7,9 @@ result type carries no final memory on the `Fail` exits and the denotation
 does not state all-cell preservation for arbitrary pre-existing cells.  This
 module adds the missing parser-lane source coverage:
 
-* `TinyMaterializeOps.CellFrame`: the all-cell frame interface for a
-  tiny-builder call, proved for the complete source tiny builder
-  `tinyMaterializeFullOps` (`tinyMaterializeFullOps_cellFrame`);
+* `TinyCallCellFrame`: the all-cell frame interface for a tiny-builder call,
+  proved for the complete source tiny builder `tinyMaterializeFullOps`
+  (`tinyMaterializeFullOps_cellFrame`);
 * `materializeInnerSourceFinalMem` and `materializeInnerSourcePost`: the final
   memory of every `materializeInner` branch, including the deferred-deinit
   memory of the `Fail` exits (non-refused parser errors, the `finishValue`
@@ -21,17 +21,22 @@ module adds the missing parser-lane source coverage:
 * `materializeInnerParserExit_nonRefused_error`: every non-refused source
   parser error propagates as its exact `Fail` member with the deferred-deinit
   post-memory;
-* `shippedMaterializeRun` and `shippedMaterializeRun_materializeTransition`:
-  the shipped materialize step over a fresh outcome cell satisfies
-  `MaterializeTransitionAdmissible` and hence `ParserAdmissible` for M7.
+* `witnessMaterializeRun` and `witnessMaterializeRun_materializeTransition`:
+  the witness-qualified parser step, parameterized over any `u : Utf8CheckOp`,
+  over a fresh internal call-local outcome cell satisfies
+  `MaterializeTransitionAdmissible` and hence `ParserAdmissible`.  This is a
+  witness instantiation, not the ABI caller-supplied outcome-cell transition;
+  the generic `materializeInnerSourcePost_frame` theorem covers any `u` and
+  any explicit outcome cell with the exact `id ≠ outDesc.alloc` exclusion.
 
 Writing an outcome cell that already existed necessarily changes that cell, so
 exact all-cell preservation over arbitrary pre-existing cells is only possible
 when the outcome cell is a fresh call-local cell; the general theorem states
-the exact `id ≠ outDesc.alloc` form and the shipped run allocates the outcome
-cell fresh.  The universal agreement of the source tiny builder's constructed
-value with `ModelFused.tinyAccept` and the strict-UTF-8 premise on value
-denotation remain separate obligations (see the module report).
+the exact `id ≠ outDesc.alloc` form and the witness run allocates its outcome
+cell internally and fresh.  The universal agreement of the source tiny
+builder's constructed value with `ModelFused.tinyAccept` and the strict-UTF-8
+premise on value denotation remain separate obligations (see the module
+report).
 -/
 import Zjson.ParserProof.FusedRefinement.SourceWalls.MaterializeInnerSource
 import Zjson.ParserProof.FusedRefinement.SourceWalls.MaterializeFrameLemmas
@@ -1320,10 +1325,13 @@ theorem shippedTinyOps_cellFrame : TinyCallCellFrame shippedTinyOps := by
   exact tinyMaterializeFullOps_cellFrame (S := sampleSingletons) (E := dictEnv)
     (ops := shippedTinyConstructorOps sampleSingletons dictEnv) hspec hms rfl
 
-/-- The shipped materialize step with a fresh call-local 24-byte `Outcome`
-cell. -/
-noncomputable def shippedMaterializePost (m : Mem) (span : Zjson.MemoryBridge.Span) :
-    MaterializeInnerResult × Mem :=
+/-- Witness-qualified materialize post memory over a fresh internal call-local
+24-byte `Outcome` cell and an arbitrary UTF-8 checker `u`.  This is not the
+ABI caller-supplied outcome-cell transition; for an arbitrary explicit outcome
+cell use `materializeInnerSourcePost_frame` directly, whose frame excludes
+exactly `outDesc.alloc`. -/
+noncomputable def witnessMaterializePost (u : Utf8CheckOp) (m : Mem)
+    (span : Zjson.MemoryBridge.Span) : MaterializeInnerResult × Mem :=
   let a := m.alloc 24 .cpython
   let outDesc : PtrDesc :=
     { alloc := a.1.prov.id, offset := 0, elem := .u8, isConst := false,
@@ -1332,15 +1340,16 @@ noncomputable def shippedMaterializePost (m : Mem) (span : Zjson.MemoryBridge.Sp
     (sourceFullInvOps sampleSingletons m1Alloc dictEnv m1Alloc_admissible
       (by decide : dictEnv.layout.sequence.Assumptions)
       (by decide : dictEnv.layout.unicode.Assumptions))
-    shippedTinyOps materializeInnerWitnessUtf8Accept
-    a.2 span.ptr span.len outDesc
+    shippedTinyOps u a.2 span.ptr span.len outDesc
 
-/-- The shipped materialize transition `Mem → Span → ParseResult × Mem`: the
-parser call returns a non-null result only for an accepted value with status
-`ok`, and every other exit is refused. -/
-noncomputable def shippedMaterializeRun (m : Mem) (span : Zjson.MemoryBridge.Span) :
+/-- Witness-qualified parser transition `Mem → Span → ParseResult × Mem` over
+a fresh internal outcome cell and arbitrary checker `u`: returns a non-null
+result only for an accepted value with status `ok`, and every other exit is
+refused. -/
+noncomputable def witnessMaterializeRun (u : Utf8CheckOp) (m : Mem)
+    (span : Zjson.MemoryBridge.Span) :
     Zjson.MemoryBridge.ParseResult × Mem :=
-  let post := shippedMaterializePost m span
+  let post := witnessMaterializePost u m span
   let res : Zjson.MemoryBridge.ParseResult :=
     match post.1 with
     | .value (some _) _ _ _ status _ _ =>
@@ -1349,16 +1358,17 @@ noncomputable def shippedMaterializeRun (m : Mem) (span : Zjson.MemoryBridge.Spa
   (res, post.2)
 
 /-- The all-cell `MaterializeTransitionAdmissible` frame theorem for the
-shipped materialize path. -/
-theorem shippedMaterializeRun_materializeTransition :
+witness-qualified parser step over an arbitrary checker `u` and a fresh
+internal outcome cell. -/
+theorem witnessMaterializeRun_materializeTransition (u : Utf8CheckOp) :
     MaterializeTransitionAdmissible
-      (fun m span res m' => shippedMaterializeRun m span = (res, m')) := by
+      (fun m span res m' => witnessMaterializeRun u m span = (res, m')) := by
   intro m span res m' hstep hwf hread
-  unfold shippedMaterializeRun at hstep
+  unfold witnessMaterializeRun at hstep
   dsimp only at hstep
-  have hpost : (shippedMaterializePost m span).2 = m' := by
+  have hpost : (witnessMaterializePost u m span).2 = m' := by
     have hh := congrArg Prod.snd hstep
-    simpa only [shippedMaterializePost] using hh
+    simpa only [witnessMaterializePost] using hh
   let a := m.alloc 24 .cpython
   let outDesc : PtrDesc :=
     { alloc := a.1.prov.id, offset := 0, elem := .u8, isConst := false,
@@ -1386,18 +1396,18 @@ theorem shippedMaterializeRun_materializeTransition :
       (sourceFullInvOps sampleSingletons m1Alloc dictEnv m1Alloc_admissible
         (by decide : dictEnv.layout.sequence.Assumptions)
         (by decide : dictEnv.layout.unicode.Assumptions))
-      shippedTinyOps materializeInnerWitnessUtf8Accept
+      shippedTinyOps u
       a.2 span.ptr span.len outDesc =
-        ((shippedMaterializePost m span).1, m') := by
-    unfold shippedMaterializePost
+        ((witnessMaterializePost u m span).1, m') := by
+    unfold witnessMaterializePost
     dsimp only
     have hh : (materializeInnerSourcePost sampleSingletons m1Alloc dictEnv
         (sourceFullInvOps sampleSingletons m1Alloc dictEnv m1Alloc_admissible
           (by decide : dictEnv.layout.sequence.Assumptions)
           (by decide : dictEnv.layout.unicode.Assumptions))
-        shippedTinyOps materializeInnerWitnessUtf8Accept
+        shippedTinyOps u
         a.2 span.ptr span.len outDesc).2 = m' := by
-      simpa only [shippedMaterializePost] using hpost
+      simpa only [witnessMaterializePost] using hpost
     rw [← hh]
   have hHInit : Invocation.MultiSafe sampleSingletons
       (materializeInnerInitialInvocation sampleSingletons) :=
@@ -1410,8 +1420,8 @@ theorem shippedMaterializeRun_materializeTransition :
     (by decide : dictEnv.layout.sequence.Assumptions)
     (by decide : dictEnv.layout.unicode.Assumptions)
     hHInit shippedTinyOps shippedTinyOps_cellFrame
-    materializeInnerWitnessUtf8Accept a.2 span.ptr span.len outDesc
-    ((shippedMaterializePost m span).1) m' hpostEq hawf hdoc0
+    u a.2 span.ptr span.len outDesc
+    ((witnessMaterializePost u m span).1) m' hpostEq hawf hdoc0
   refine ⟨hframe.1, ?_⟩
   intro id c hc
   have hcA : a.2.cells id = some c := halloc.2 _ _ hc
@@ -1422,9 +1432,10 @@ theorem shippedMaterializeRun_materializeTransition :
     cases hc
   exact hframe.2 id c hcA hid
 
-theorem shippedMaterializeRun_parserAdmissible :
-    ParserAdmissible shippedMaterializeRun :=
-  parserAdmissible_of_materializeTransition shippedMaterializeRun_materializeTransition
+theorem witnessMaterializeRun_parserAdmissible (u : Utf8CheckOp) :
+    ParserAdmissible (witnessMaterializeRun u) :=
+  parserAdmissible_of_materializeTransition
+    (witnessMaterializeRun_materializeTransition u)
 
 #print axioms tinyAllocHandle_cells_preserved
 #print axioms tinyMaterializeFullOps_cellFrame
@@ -1432,8 +1443,9 @@ theorem shippedMaterializeRun_parserAdmissible :
 #print axioms materializeInnerSourcePost_frame
 #print axioms mem_alloc_original_cells_none
 #print axioms materializeInnerParserExit_nonRefused_error
+#print axioms materializeInnerSource_nonRefused_error
 #print axioms shippedTinyOps_cellFrame
-#print axioms shippedMaterializeRun_materializeTransition
-#print axioms shippedMaterializeRun_parserAdmissible
+#print axioms witnessMaterializeRun_materializeTransition
+#print axioms witnessMaterializeRun_parserAdmissible
 
 end Zjson.ParserProof.FusedRefinement

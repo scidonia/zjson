@@ -40,12 +40,18 @@ which propagates every `NoMemory`/`PyError`/`BadTape`/other source error to its
 exact `Fail` member with the deferred-deinit final memory.  The outer
 `materializeInner` all-cell frame is proved there too
 (`materializeInnerSourcePost_frame` for the full source parser operations and
-any all-cell-framing tiny builder, with no BOM or strict-UTF-8 premise), and the
-shipped materialize step over a fresh outcome cell satisfies
+any all-cell-framing tiny builder, with no BOM or strict-UTF-8 premise).  The
+witness-qualified parser step over a fresh internal call-local outcome cell and
+an arbitrary checker `u : Utf8CheckOp` satisfies
 `MaterializeTransitionAdmissible` and `ParserAdmissible`
-(`shippedMaterializeRun_materializeTransition`,
-`shippedMaterializeRun_parserAdmissible`); this module re-exports that surface
-as `shippedParserCarrier_materializeFrame` for M7.  The C19 value denotation in
+(`witnessMaterializeRun_materializeTransition`,
+`witnessMaterializeRun_parserAdmissible`); this module re-exports that
+witness-qualified surface as
+`shippedParserCarrier_witnessMaterializeFrame` for M7.  It is **not** the
+shipped ABI caller-supplied outcome-cell transition: writing a pre-existing
+outcome cell necessarily changes that cell, so the generic frame theorem is
+stated with the exact `id ≠ outDesc.alloc` exclusion and the witness run
+allocates its outcome cell internally.  The C19 value denotation in
 `SourceWalls/MaterializeInnerSource.lean` still carries its own `strictUtf8`
 premise, and universal agreement of the source tiny builder's constructed value
 with `ModelFused.tinyAccept` remains an open source-level obligation.
@@ -359,17 +365,21 @@ theorem shippedParserSourceRun_entryAgreement_witnesses :
       obtain ⟨t, hrun, -, -⟩ := h
       exact ⟨t, hrun⟩
 
-/-- Exported M7 materialize-frame surface: the shipped tiny builder satisfies
-the all-cell frame, the shipped materialize transition over a fresh call-local
-outcome cell satisfies `MaterializeTransitionAdmissible`, and therefore the
-shipped parser step is `ParserAdmissible`. -/
-theorem shippedParserCarrier_materializeFrame :
+/-- Exported M7 witness-qualified materialize-frame surface: the shipped tiny
+builder satisfies the all-cell frame, and the witness parser step parameterized
+over any checker `u : Utf8CheckOp` and a fresh internal call-local outcome cell
+satisfies `MaterializeTransitionAdmissible` and `ParserAdmissible`.  This is a
+witness instantiation, not the ABI caller-supplied outcome-cell transition; the
+generic `materializeInnerSourcePost_frame` theorem gives the exact
+`id ≠ outDesc.alloc` frame for any explicit outcome cell. -/
+theorem shippedParserCarrier_witnessMaterializeFrame (u : Utf8CheckOp) :
     TinyCallCellFrame shippedTinyOps ∧
       MaterializeTransitionAdmissible
-        (fun m span res m' => shippedMaterializeRun m span = (res, m')) ∧
-      ParserAdmissible shippedMaterializeRun :=
-  ⟨shippedTinyOps_cellFrame, shippedMaterializeRun_materializeTransition,
-   shippedMaterializeRun_parserAdmissible⟩
+        (fun m span res m' => witnessMaterializeRun u m span = (res, m')) ∧
+      ParserAdmissible (witnessMaterializeRun u) :=
+  ⟨shippedTinyOps_cellFrame,
+   witnessMaterializeRun_materializeTransition u,
+   witnessMaterializeRun_parserAdmissible u⟩
 
 #print axioms shippedParserCarrier_sourcePins
 #print axioms shippedParserSourceRun_contract
@@ -378,6 +388,6 @@ theorem shippedParserCarrier_materializeFrame :
 #print axioms shippedParserSourceRun_fusedModel_agreement
 #print axioms shippedParserSourceRun_entryAgreement
 #print axioms shippedParserSourceRun_entryAgreement_witnesses
-#print axioms shippedParserCarrier_materializeFrame
+#print axioms shippedParserCarrier_witnessMaterializeFrame
 
 end Zjson.ParserProof.FusedRefinement
