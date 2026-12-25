@@ -1501,6 +1501,291 @@ theorem keyCacheStore_content {S : Singletons} {kc : GlobalKeyCache}
           have hle := hc.2.2 x
           omega
 
+private theorem mem_filterMap_setAt_some {α β : Type} {f : α → Option β}
+    {xs : List α} {i : Nat} {v : α} {y : β}
+    (h : y ∈ (keyCacheSetAt xs i v).filterMap f) :
+    y ∈ xs.filterMap f ∨ y ∈ (f v).toList := by
+  induction xs generalizing i with
+  | nil => cases i <;> simp [keyCacheSetAt] at h
+  | cons a rest ih =>
+      cases i with
+      | zero =>
+          simp only [keyCacheSetAt] at h
+          obtain ⟨z, hz, hfz⟩ := List.mem_filterMap.mp h
+          rcases List.mem_cons.mp hz with rfl | hzr
+          · exact Or.inr (by rw [hfz]; simp)
+          · exact Or.inl (List.mem_filterMap.mpr
+              ⟨z, List.mem_cons_of_mem a hzr, hfz⟩)
+      | succ n =>
+          simp only [keyCacheSetAt] at h
+          obtain ⟨z, hz, hfz⟩ := List.mem_filterMap.mp h
+          rcases List.mem_cons.mp hz with rfl | hzr
+          · exact Or.inl (List.mem_filterMap.mpr
+              ⟨z, List.mem_cons.mpr (Or.inl rfl), hfz⟩)
+          · have hrec : y ∈ (keyCacheSetAt rest n v).filterMap f :=
+              List.mem_filterMap.mpr ⟨z, hzr, hfz⟩
+            rcases ih (i := n) hrec with hmem | hv
+            · obtain ⟨w, hw, hfw⟩ := List.mem_filterMap.mp hmem
+              exact Or.inl (List.mem_filterMap.mpr
+                ⟨w, List.mem_cons_of_mem a hw, hfw⟩)
+            · exact Or.inr hv
+
+private theorem tableCandidate_mem_local {kc : GlobalKeyCache}
+    {bytes : List UInt8} {len : Nat}
+    (htable : kc.table.length = keyCacheSlots) :
+    keyCacheTableCandidate kc bytes len ∈ kc.table := by
+  have hidx := tinyKeyCacheTableCandidate_index_lt (kc := kc)
+    (bytes := bytes) (len := len) htable
+  unfold keyCacheTableCandidate keyCacheTableSlot
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx]
+  simp
+
+private theorem tinyKeyCacheStore_eq_table_enabled {kc : GlobalKeyCache}
+    {inv : Invocation} {bytes : List UInt8} {len : Nat} {obj : ObjId}
+    (hen : kc.enabled = true) (hlenMax : len ≤ keyCacheMaxLen)
+    (hnotSingle : ¬ (len = 1 ∧ ∃ (b : UInt8) (rest : List UInt8),
+        bytes = b :: rest ∧ b.toNat < 128)) :
+    keyCacheStore kc inv bytes len obj =
+      keyCacheStoreTable kc inv bytes len obj := by
+  unfold keyCacheStore
+  have hgate : ¬ (kc.enabled = false ∨ keyCacheMaxLen < len) := by
+    intro hg
+    rcases hg with hg | hg
+    · rw [hen] at hg
+      cases hg
+    · omega
+  rw [if_neg hgate]
+  cases len with
+  | zero => rfl
+  | succ n =>
+      cases n with
+      | zero =>
+          cases bytes with
+          | nil => rfl
+          | cons b rest =>
+              have hb : ¬ b.toNat < 128 := by
+                intro hb
+                exact hnotSingle ⟨rfl, b, rest, rfl, hb⟩
+              simp [hb]
+      | succ m => rfl
+
+/-- On an enabled store within the entry bound, the resulting cache id
+occurrences equal the old occurrences minus the replaced entry plus the stored
+object. -/
+theorem keyCacheStore_ids_occurs_enabled {S : Singletons}
+    {kc : GlobalKeyCache} {inv : Invocation} {bytes : List UInt8}
+    {len : Nat} {obj x : ObjId}
+    (hv : KeyCacheValid S kc inv) (hen : kc.enabled = true)
+    (hlenMax : len ≤ keyCacheMaxLen) :
+    (keyCacheStore kc inv bytes len obj).1.ids.occurs x =
+      kc.ids.occurs x - (keyCacheStoreOld kc bytes len).toList.occurs x +
+        (if x = obj then 1 else 0) := by
+  have hgate : ¬ (kc.enabled = false ∨ keyCacheMaxLen < len) := by
+    intro hg
+    rcases hg with hg | hg
+    · rw [hen] at hg
+      cases hg
+    · omega
+  by_cases hsingle : len = 1 ∧ ∃ (b : UInt8) (rest : List UInt8),
+      bytes = b :: rest ∧ b.toNat < 128
+  · rcases hsingle with ⟨rfl, b, rest, rfl, hb⟩
+    have hbLen : b.toNat < keyCacheSingleLen := by
+      simpa [keyCacheSingleLen] using hb
+    have hOldEq : keyCacheStoreOld kc (b :: rest) 1 =
+        kc.single.getD b.toNat none := by
+      unfold keyCacheStoreOld
+      simp [hb]
+    rw [hOldEq]
+    unfold keyCacheStore
+    rw [if_neg hgate]
+    simp only [hb, ↓reduceIte]
+    by_cases holdEq : kc.single.getD b.toNat none = some obj
+    · rw [if_pos holdEq]
+      rw [holdEq]
+      dsimp only
+      change kc.ids.occurs x = kc.ids.occurs x -
+          ((some obj).toList).occurs x + (if x = obj then 1 else 0)
+      have hobjIn : obj ∈ kc.ids := by
+        exact mem_ids_of_single_getD (kc := kc) (j := b.toNat)
+          (x := obj) hv.single_len hbLen holdEq
+      by_cases hx : x = obj
+      · subst x
+        rw [if_pos rfl]
+        have hocc := List.occurs_pos_of_mem hobjIn
+        have hone : ((some obj).toList).occurs obj = 1 := by
+          change ([obj] : List ObjId).occurs obj = 1
+          rw [List.occurs_cons, List.occurs]
+          simp
+        rw [hone]
+        omega
+      · rw [if_neg hx]
+        have hz : ((some obj).toList).occurs x = 0 := by
+          change ([obj] : List ObjId).occurs x = 0
+          rw [List.occurs_cons, List.occurs]
+          have hne : ¬ obj = x := fun h => hx h.symm
+          simp [hne]
+        rw [hz, Nat.sub_zero, Nat.add_zero]
+    · rw [if_neg holdEq]
+      exact tinyKeyCacheSetSingle_ids_occurs hv.single_len hbLen
+  · rw [tinyKeyCacheStore_eq_table_enabled hen hlenMax hsingle]
+    rw [tinyKeyCacheStoreOld_eq_table hsingle]
+    unfold keyCacheStoreTable
+    dsimp only
+    by_cases holdObj : (keyCacheTableCandidate kc bytes len).obj = some obj
+    · rw [if_pos holdObj]
+      rw [holdObj]
+      dsimp only
+      change kc.ids.occurs x = kc.ids.occurs x -
+          ((some obj).toList).occurs x + (if x = obj then 1 else 0)
+      have hmem := tableCandidate_mem_local (kc := kc) (bytes := bytes)
+        (len := len) hv.table_len
+      have hobjIn : obj ∈ kc.ids := mem_ids_of_table hmem holdObj
+      by_cases hx : x = obj
+      · subst x
+        rw [if_pos rfl]
+        have hocc := List.occurs_pos_of_mem hobjIn
+        have hone : ((some obj).toList).occurs obj = 1 := by
+          change ([obj] : List ObjId).occurs obj = 1
+          rw [List.occurs_cons, List.occurs]
+          simp
+        rw [hone]
+        omega
+      · rw [if_neg hx]
+        have hz : ((some obj).toList).occurs x = 0 := by
+          change ([obj] : List ObjId).occurs x = 0
+          rw [List.occurs_cons, List.occurs]
+          have hne : ¬ obj = x := fun h => hx h.symm
+          simp [hne]
+        rw [hz, Nat.sub_zero, Nat.add_zero]
+    · rw [if_neg holdObj]
+      dsimp only
+      change (keyCacheStoreTableUpdate kc bytes len obj).ids.occurs x =
+        kc.ids.occurs x -
+          ((keyCacheTableCandidate kc bytes len).obj).toList.occurs x +
+          (if x = obj then 1 else 0)
+      exact tinyKeyCacheStoreTableUpdate_ids_occurs hv.table_len
+
+/-- The entry replaced by a cache store is a current cache id. -/
+theorem keyCacheStoreOld_mem_ids {S : Singletons} {kc : GlobalKeyCache}
+    {inv : Invocation} {bytes : List UInt8} {len : Nat} {obj : ObjId}
+    (hv : KeyCacheValid S kc inv)
+    (h : keyCacheStoreOld kc bytes len = some obj) : obj ∈ kc.ids := by
+  by_cases hsingle : len = 1 ∧ ∃ (b : UInt8) (rest : List UInt8),
+      bytes = b :: rest ∧ b.toNat < 128
+  · rcases hsingle with ⟨rfl, b, rest, rfl, hb⟩
+    have hget : kc.single.getD b.toNat none = some obj := by
+      have hs := tinyKeyCacheStoreOld_single (kc := kc) (b := b)
+        (rest := rest) hb
+      rw [hs] at h
+      exact h
+    exact mem_ids_of_single_getD (kc := kc) (j := b.toNat) (x := obj)
+      hv.single_len (by simpa [keyCacheSingleLen] using hb) hget
+  · rw [tinyKeyCacheStoreOld_eq_table hsingle] at h
+    exact mem_ids_of_table
+      (tableCandidate_mem_local (kc := kc) (bytes := bytes) (len := len)
+        hv.table_len) h
+
+/-- The entry replaced by a cache store denotes a string cell. -/
+theorem keyCacheStoreOld_cellIs_str {S : Singletons} {kc : GlobalKeyCache}
+    {inv : Invocation} {bytes : List UInt8} {len : Nat} {obj : ObjId}
+    (hv : KeyCacheValid S kc inv) (hc : TinyKeyCacheContent kc inv)
+    (h : keyCacheStoreOld kc bytes len = some obj) :
+    ∃ ps : PyStr, CellIs inv obj (.str ps) := by
+  by_cases hsingle : len = 1 ∧ ∃ (b : UInt8) (rest : List UInt8),
+      bytes = b :: rest ∧ b.toNat < 128
+  · rcases hsingle with ⟨rfl, b, rest, rfl, hb⟩
+    have hget : kc.single.getD b.toNat none = some obj := by
+      have hs := tinyKeyCacheStoreOld_single (kc := kc) (b := b)
+        (rest := rest) hb
+      rw [hs] at h
+      exact h
+    obtain ⟨ps, hcell, -⟩ := hc.1 b.toNat obj
+      (by simpa [keyCacheSingleLen] using hb) hget
+    exact ⟨ps, hcell⟩
+  · rw [tinyKeyCacheStoreOld_eq_table hsingle] at h
+    obtain ⟨ps, hcell, -⟩ := hc.2.1
+      (keyCacheTableCandidate kc bytes len)
+      (tableCandidate_mem_local (kc := kc) (bytes := bytes) (len := len)
+        hv.table_len) obj h
+    exact ⟨ps, hcell⟩
+
+/-- A cache store only ever introduces the stored object into the cache id
+list; every other output id was already present. -/
+theorem keyCacheStore_ids_mem_subset (kc : GlobalKeyCache) (inv : Invocation)
+    (bytes : List UInt8) (len : Nat) (obj x : ObjId)
+    (hx : x ∈ (keyCacheStore kc inv bytes len obj).1.ids) :
+    x ∈ kc.ids ∨ x = obj := by
+  by_cases hgate : kc.enabled = false ∨ keyCacheMaxLen < len
+  · have hout : keyCacheStore kc inv bytes len obj = (kc, inv) := by
+      unfold keyCacheStore
+      rw [if_pos hgate]
+    rw [hout] at hx
+    exact Or.inl hx
+  · have hen : kc.enabled = true := by
+      cases h : kc.enabled with
+      | false => exact absurd (Or.inl h) hgate
+      | true => rfl
+    have hlenMax : len ≤ keyCacheMaxLen := by
+      have hnot : ¬ keyCacheMaxLen < len := fun h => hgate (Or.inr h)
+      omega
+    by_cases hsingle : len = 1 ∧ ∃ (b : UInt8) (rest : List UInt8),
+        bytes = b :: rest ∧ b.toNat < 128
+    · rcases hsingle with ⟨rfl, b, rest, rfl, hb⟩
+      unfold keyCacheStore at hx
+      rw [if_neg hgate] at hx
+      simp only [hb, ↓reduceIte] at hx
+      by_cases holdEq : kc.single.getD b.toNat none = some obj
+      · rw [if_pos holdEq] at hx
+        exact Or.inl hx
+      · rw [if_neg holdEq] at hx
+        dsimp only at hx
+        have hx' : x ∈ (kc.table.filterMap KeyCacheSlot.objId ++
+            (keyCacheSetAt kc.single b.toNat (some obj)).filterMap id) := by
+          simpa only [GlobalKeyCache.ids, GlobalKeyCache.tableIds,
+            GlobalKeyCache.singleIds, keyCacheSetSingle] using hx
+        rcases List.mem_append.mp hx' with hT | hS
+        · exact Or.inl (List.mem_append.mpr (Or.inl hT))
+        · have hmem := mem_filterMap_setAt_some (f := id)
+            (xs := kc.single) (i := b.toNat) (v := some obj) (y := x) hS
+          rcases hmem with hmem | hxEq
+          · exact Or.inl (List.mem_append.mpr (Or.inr hmem))
+          · have hxobj : x = obj := by
+              change x ∈ ([obj] : List ObjId) at hxEq
+              simpa using hxEq
+            exact Or.inr hxobj
+    · rw [tinyKeyCacheStore_eq_table_enabled hen hlenMax hsingle] at hx
+      unfold keyCacheStoreTable at hx
+      dsimp only at hx
+      by_cases holdObj : (keyCacheTableCandidate kc bytes len).obj = some obj
+      · rw [if_pos holdObj] at hx
+        exact Or.inl hx
+      · rw [if_neg holdObj] at hx
+        dsimp only at hx
+        have hx' : x ∈
+            (keyCacheSetAt kc.table (keyCacheSlotOfHash (keyCacheHash bytes len))
+              { obj := some obj, len := len, hash := keyCacheHash bytes len,
+                bytes := bytes.take len ++
+                  (keyCacheTableCandidate kc bytes len).bytes.drop len }).filterMap
+                KeyCacheSlot.objId ++
+              kc.single.filterMap id := by
+          simpa only [GlobalKeyCache.ids, GlobalKeyCache.tableIds,
+            GlobalKeyCache.singleIds, keyCacheStoreTableUpdate,
+            keyCacheSetTableSlot] using hx
+        rcases List.mem_append.mp hx' with hT | hS
+        · have hmem := mem_filterMap_setAt_some (f := KeyCacheSlot.objId)
+            (xs := kc.table) (i := keyCacheSlotOfHash (keyCacheHash bytes len))
+            (v := { obj := some obj, len := len, hash := keyCacheHash bytes len,
+                    bytes := bytes.take len ++
+                      (keyCacheTableCandidate kc bytes len).bytes.drop len })
+            (y := x) hT
+          rcases hmem with hmem | hxEq
+          · exact Or.inl (List.mem_append.mpr (Or.inl hmem))
+          · have hxobj : x = obj := by
+              change x ∈ ([obj] : List ObjId) at hxEq
+              simpa using hxEq
+            exact Or.inr hxobj
+        · exact Or.inl (List.mem_append.mpr (Or.inr hS))
+
 #print axioms initialKeyCache_content
 #print axioms keyCacheLookup_content
 #print axioms keyCacheStore_lookup_surviving
