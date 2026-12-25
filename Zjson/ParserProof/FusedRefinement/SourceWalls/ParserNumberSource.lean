@@ -6284,6 +6284,57 @@ private theorem float_div_zero_pow10_eq (k : Nat) (hk : k ≤ 22) :
     pow10_toModel_eq_ofNat k (by omega)]
   exact model_div_zero_pow10_eq k hk
 
+/-- The source `Tiny.number` binary64 scaling (`v := mant`, then `v *= pow10[e]`
+or `v /= pow10[-e]`) agrees with the exact `ofScientific` rounding model used
+by `floatOfDecimalBytes` on the exact 15-digit domain. -/
+theorem float_ofNat_pow10_scientific_eq (m : Nat) (e : Int)
+    (hm : m < 2^53) (hlo : (-22 : Int) ≤ e) (hhi : e ≤ (22 : Int)) :
+    (if e > 0 then
+       some (Float.mul (Float.ofNat m) (pow10 e.toNat))
+     else if e < 0 then
+       some (Float.div (Float.ofNat m) (pow10 (-e).toNat))
+     else some (Float.ofNat m)) =
+      some (Float.ofModel (Float.Model.ofScientific m e)) := by
+  by_cases hpos : e > 0
+  · rw [if_pos hpos]
+    have heto : (e.toNat : Int) = e := Int.toNat_of_nonneg (by omega)
+    have hk22 : e.toNat ≤ 22 := Int.ofNat_le.mp (by omega)
+    congr 1
+    by_cases hm0 : m = 0
+    · subst m
+      rw [float_mul_zero_pow10_eq e.toNat hk22]
+      exact congrArg (fun x : Int =>
+        Float.ofModel (Float.Model.ofScientific 0 x)) heto
+    · have hmp : 0 < m := Nat.pos_of_ne_zero hm0
+      rw [float_mul_pow10_ofScientific m e.toNat hmp hm hk22]
+      exact congrArg (fun x : Int =>
+        Float.ofModel (Float.Model.ofScientific m x)) heto
+  · rw [if_neg hpos]
+    by_cases hneg : e < 0
+    · rw [if_pos hneg]
+      have hme : 0 ≤ -e := by omega
+      have heto : ((-e).toNat : Int) = -e := Int.toNat_of_nonneg hme
+      have hk1 : 1 ≤ (-e).toNat := Int.ofNat_le.mp (by omega)
+      have hk22 : (-e).toNat ≤ 22 := Int.ofNat_le.mp (by omega)
+      congr 1
+      by_cases hm0 : m = 0
+      · subst m
+        rw [float_div_zero_pow10_eq (-e).toNat hk22]
+        have heq : -((-e).toNat : Int) = e := by
+          rw [heto]; omega
+        exact congrArg (fun x : Int =>
+          Float.ofModel (Float.Model.ofScientific 0 x)) heq
+      · have hmp : 0 < m := Nat.pos_of_ne_zero hm0
+        rw [float_div_pow10_ofScientific m (-e).toNat hmp hm hk1 hk22]
+        have heq : -((-e).toNat : Int) = e := by
+          rw [heto]; omega
+        exact congrArg (fun x : Int =>
+          Float.ofModel (Float.Model.ofScientific m x)) heq
+    · rw [if_neg hneg]
+      have he0 : e = 0 := by omega
+      subst e
+      exact congrArg some (float_ofNat_eq_ofModel_ofScientific_zero m)
+
 private theorem float_ofNat_eq_ofModel_mul10_neg1 (m : Nat) (hm50 : m < 2^50) :
     Float.ofNat m = Float.ofModel (Float.Model.ofScientific (10 * m) (-1)) := by
   apply float_eq_of_toModel_eq
