@@ -11,12 +11,16 @@ value contract `TinyValueFuelValueSpec`.
 
 The reduction is exact and sorry-free.  The literal branch
 (`tinyValueFuel_literal_branch`) is discharged for the shipped `Tiny.literal`
-body, including the singleton denotation; the remaining source-level
-obligations are the string, number, array and object branches
-(`TinyStringBranch`, `TinyNumberBranch`, `TinyArrayBranch`,
-`TinyObjectBranch`), including their CPython heap content and frame
-preservation.  The model grammar derivation and the source run/skip
-composition are proved here.
+body, including the singleton denotation, and the empty-array and empty-object
+container bodies are discharged (`tinyValueFuel_array_empty_branch`,
+`tinyValueFuel_object_empty_branch`).  The branch obligations carry the source
+document bound (`bs.length ≤ tinyBoundBytes`) needed by the shipped method
+contracts and the predecessor-fuel adequacy `fuel + i ≥ bs.length` needed by
+container recursion; the residual source-level obligations are the general
+string, number, array and object branches (`TinyStringBranch`,
+`TinyNumberBranch`, `TinyArrayBranch`, `TinyObjectBranch`), including their
+CPython heap content and frame preservation.  The model grammar derivation,
+the grammar span bounds, and the source run/skip composition are proved here.
 -/
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyRunClosure
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyAcceptGrammar
@@ -331,6 +335,7 @@ def TinyValueFuelValueSpec (fuel : Nat) : Prop :=
     ks.st.cur.n = bs.length →
     ks.st.cur.bytes = tinyByteAt bs →
     ks.st.cur.i = i →
+    bs.length ≤ tinyBoundBytes →
     fuel + i ≥ bs.length + 1 →
     TinyValueAt bs i v j →
     ∃ (o : ObjId) (ks' : TinyKeyClientState),
@@ -430,8 +435,14 @@ theorem shippedTiny_tinyAccept_agreement_of_valueFuel
   have hspec : TinyValueFuelValueSpec (b.length - i + 1) :=
     @hfuel (b.length - i + 1)
   dsimp only [TinyValueFuelValueSpec] at hspec
+  have hboundB : bs.length ≤ tinyBoundBytes := by
+    have hle : bs.length ≤ ModelFused.tinyBound := by
+      rw [← hlenB]
+      exact hbnd.2
+    simpa [tinyBoundBytes_eq, ModelFused.tinyBound] using hle
   obtain ⟨o, ksv, hrun, hcurj, hcurN, hcurB, hden⟩ :=
-    hspec hks0Inv hks0items hks0err hks0n hks0bytes hks0i hfuelcond hvalb
+    hspec hks0Inv hks0items hks0err hks0n hks0bytes hks0i hboundB
+      hfuelcond hvalb
   have hrun' : tinyFullValueStep tinySingletons dictEnv shippedTinyValueOps ks0 =
       (.ok o, ksv) := by
     rw [hstep]
@@ -556,6 +567,7 @@ def TinyStringBranch (fuel : Nat) : Prop :=
     ks.st.cur.n = bs.length →
     ks.st.cur.bytes = tinyByteAt bs →
     ks.st.cur.i = i →
+    bs.length ≤ tinyBoundBytes →
     bs[i]? = some 0x22 →
     tinyString bs i = some (v, j) →
     ∃ (o : ObjId) (ks' : TinyKeyClientState),
@@ -576,6 +588,7 @@ def TinyNumberBranch (fuel : Nat) : Prop :=
     ks.st.cur.n = bs.length →
     ks.st.cur.bytes = tinyByteAt bs →
     ks.st.cur.i = i →
+    bs.length ≤ tinyBoundBytes →
     TinyNumberStart bs i →
     tinyNumber bs i = some (v, j) →
     ∃ (o : ObjId) (ks' : TinyKeyClientState),
@@ -597,6 +610,8 @@ def TinyArrayBranch (fuel : Nat) : Prop :=
     ks.st.cur.n = bs.length →
     ks.st.cur.bytes = tinyByteAt bs →
     ks.st.cur.i = i →
+    bs.length ≤ tinyBoundBytes →
+    fuel + i ≥ bs.length →
     bs[i]? = some 0x5B →
     TinyArrBodyAt bs (i + 1) vs j →
     ∃ (o : ObjId) (ks' : TinyKeyClientState),
@@ -618,6 +633,8 @@ def TinyObjectBranch (fuel : Nat) : Prop :=
     ks.st.cur.n = bs.length →
     ks.st.cur.bytes = tinyByteAt bs →
     ks.st.cur.i = i →
+    bs.length ≤ tinyBoundBytes →
+    fuel + i ≥ bs.length →
     bs[i]? = some 0x7B →
     TinyObjBodyAt bs (i + 1) ms j →
     ∃ (o : ObjId) (ks' : TinyKeyClientState),
@@ -642,22 +659,24 @@ theorem TinyValueFuelValueSpec_of_branches
   intro fuel
   induction fuel with
   | zero =>
-      intro m0 ks bs i v j hinv hitems herr hn hbytes hi hfuel hval
+      intro m0 ks bs i v j hinv hitems herr hn hbytes hi hbound hfuel hval
       have hlt := hval.lt_length
       omega
   | succ fuel ih =>
-      intro m0 ks bs i v j hinv hitems herr hn hbytes hi hfuel hval
+      intro m0 ks bs i v j hinv hitems herr hn hbytes hi hbound hfuel hval
       cases hval with
       | literal hlitbm =>
           exact hlit fuel hinv hitems herr hn hbytes hi hlitbm
       | string hquote hstrbm =>
-          exact hstr fuel hinv hitems herr hn hbytes hi hquote hstrbm
+          exact hstr fuel hinv hitems herr hn hbytes hi hbound hquote hstrbm
       | number hstart hnumbm =>
-          exact hnum fuel hinv hitems herr hn hbytes hi hstart hnumbm
+          exact hnum fuel hinv hitems herr hn hbytes hi hbound hstart hnumbm
       | array hbrack hbody =>
-          exact harr fuel ih hinv hitems herr hn hbytes hi hbrack hbody
+          exact harr fuel ih hinv hitems herr hn hbytes hi hbound
+            (by omega) hbrack hbody
       | object hbrace hbody =>
-          exact hobj fuel ih hinv hitems herr hn hbytes hi hbrace hbody
+          exact hobj fuel ih hinv hitems herr hn hbytes hi hbound
+            (by omega) hbrace hbody
 
 private theorem tinyConstructorEnv_dictEnv : tinyConstructorEnv dictEnv := by
   have hl : dictEnv.layout.Assumptions := by
@@ -1088,6 +1107,751 @@ theorem tinyValueFuel_literal_branch (fuel : Nat) :
           have hbad := hlitOrig
           simp [tinyLiteral, hb, hc74, hc66, hc6e] at hbad
 
+/-! ## Source-model plumbing for the remaining branches -/
+
+private theorem tinyFoldlMaxAcc_le (l : List Nat) (acc : Nat) :
+    acc ≤ l.foldl (fun a b => Nat.max a b) acc := by
+  induction l generalizing acc with
+  | nil => exact Nat.le_refl acc
+  | cons a rest ih =>
+      rw [List.foldl_cons]
+      exact Nat.le_trans (Nat.le_max_left acc a) (ih (Nat.max acc a))
+
+private theorem tinyFoldlMaxMono (l : List Nat) {acc₁ acc₂ : Nat}
+    (h : acc₁ ≤ acc₂) :
+    l.foldl (fun a b => Nat.max a b) acc₁ ≤
+      l.foldl (fun a b => Nat.max a b) acc₂ := by
+  induction l generalizing acc₁ acc₂ with
+  | nil => exact h
+  | cons a rest ih =>
+      rw [List.foldl_cons, List.foldl_cons]
+      exact ih (Nat.max_le.mpr
+        ⟨Nat.le_trans h (Nat.le_max_left acc₂ a), Nat.le_max_right acc₂ a⟩)
+
+private theorem tinyFoldlMaxMem (l : List Nat) (x : Nat) (hx : x ∈ l) :
+    x ≤ l.foldl (fun a b => Nat.max a b) 0 := by
+  induction l with
+  | nil => cases hx
+  | cons a rest ih =>
+      rw [List.foldl_cons]
+      rcases List.mem_cons.mp hx with hxa | hxr
+      · rw [hxa]
+        exact Nat.le_trans (Nat.le_max_right 0 a)
+          (tinyFoldlMaxAcc_le rest (Nat.max 0 a))
+      · exact Nat.le_trans (ih hxr)
+          (tinyFoldlMaxMono rest (Nat.le_max_left 0 a))
+
+private theorem tinyFreshObjId_gt_local {s : Invocation} {x : ObjId}
+    (hx : x ∈ s.heap.objects) : x < freshObjId s := by
+  unfold freshObjId
+  exact Nat.lt_succ_of_le (tinyFoldlMaxMem s.heap.objects x hx)
+
+private theorem tinyFreshObjId_notMemObjects_local {s : Invocation} :
+    freshObjId s ∉ s.heap.objects := by
+  intro hx
+  exact Nat.lt_irrefl _ (tinyFreshObjId_gt_local hx)
+
+private theorem heap_lookup_fresh_alloc (s : Invocation) (obj : PyObject) :
+    (s.alloc (freshObjId s) obj).heap.lookup (freshObjId s) =
+      some { obj := obj, refcnt := 1, immortal := false } := by
+  unfold Invocation.alloc
+  rw [Heap.lookup_append_of_none
+    (Heap.lookup_eq_none_of_not_mem_objects tinyFreshObjId_notMemObjects_local)]
+  simp
+
+private theorem listInstall_fresh_empty_cell (s : Invocation) :
+    ∃ c : HeapObject,
+      (listInstall (s.alloc (freshObjId s) (.list []))
+        (freshObjId s) []).heap.lookup (freshObjId s) = some c ∧
+      c.obj = .list [] := by
+  have hlook0 := heap_lookup_fresh_alloc s (.list [])
+  refine ⟨{ obj := .list [], refcnt := 1, immortal := false }, ?_, rfl⟩
+  unfold listInstall
+  rw [Heap.lookup_modify_map_some _ _ _ hlook0]
+  simp [listSlotChildren]
+
+private theorem alloc_fresh_dict_cell (s : Invocation) :
+    ∃ c : HeapObject,
+      (s.alloc (freshObjId s) (.dict [])).heap.lookup (freshObjId s) = some c ∧
+      c.obj = .dict [] := by
+  have hlook0 := heap_lookup_fresh_alloc s (.dict [])
+  exact ⟨_, hlook0, rfl⟩
+
+private theorem shipped_newList_eq (ks : TinyKeyClientState)
+    (slots : List (Option ObjId)) :
+    shippedTinyValueOps.newList ks slots =
+      (.ok (freshObjId ks.st.inv),
+       { ks with st := { ks.st with
+           inv := listInstall
+             (ks.st.inv.alloc (freshObjId ks.st.inv) (.list []))
+             (freshObjId ks.st.inv) slots,
+           items := [] } }) := by
+  rfl
+
+private theorem shipped_newDict_empty_eq (ks : TinyKeyClientState) :
+    shippedTinyValueOps.newDict ks [] =
+      (.ok (freshObjId ks.st.inv),
+       { ks with st := { ks.st with
+           inv := ks.st.inv.alloc (freshObjId ks.st.inv) (.dict []),
+           items := [] } }) := by
+  rfl
+
+private theorem tinyContainerAdvance_cursor (ks : TinyKeyClientState) (k : Nat) :
+    (tinyContainerAdvance ks k).st.cur.i = ks.st.cur.i + k := rfl
+
+private theorem tinyContainerSkipWs_cursor {ks : TinyKeyClientState}
+    {bs : Bytes} (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hn : ks.st.cur.n = bs.length) (hi : ks.st.cur.i ≤ ks.st.cur.n) :
+    (tinyContainerSkipWs ks).st.cur.i = skipFrom bs ks.st.cur.i := by
+  unfold tinyContainerSkipWs tinySkipWsStep
+  dsimp only
+  exact tinySkipWsModel_eq_skipFrom ks.st.cur.bytes bs hbytes
+    ks.st.cur.n ks.st.cur.i hn hi
+
+private theorem tinyArrayStep_empty_eq
+    (value : TinyKeyClientState → TinyResult ObjId × TinyKeyClientState)
+    {ks : TinyKeyClientState} {bs : Bytes} {i : Nat}
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hn : ks.st.cur.n = bs.length)
+    (hi : ks.st.cur.i = i)
+    (hbracket : bs[i]? = some 0x5B)
+    (hclosing : bs[skipFrom bs (i + 1)]? = some 0x5D) :
+    tinyArrayStep tinySingletons dictEnv shippedTinyValueOps value ks =
+      tinyContainerEmptyResult
+        (shippedTinyValueOps.newList
+          (tinyContainerAdvance
+            (tinyContainerSkipWs (tinyContainerAdvance ks 1)) 1) []) := by
+  have hOpenI : (tinyContainerAdvance ks 1).st.cur.i = i + 1 := by
+    rw [tinyContainerAdvance_cursor, hi]
+  have hOpenN : (tinyContainerAdvance ks 1).st.cur.n = bs.length := by
+    simpa [tinyContainerAdvance] using hn
+  have hOpenB : (tinyContainerAdvance ks 1).st.cur.bytes = tinyByteAt bs := by
+    simpa [tinyContainerAdvance] using hbytes
+  have hOpenPos : (tinyContainerAdvance ks 1).st.cur.i ≤
+      (tinyContainerAdvance ks 1).st.cur.n := by
+    rw [hOpenI, hOpenN]
+    exact Nat.succ_le_of_lt (ByteString.getElem?_eq_some_iff.mp hbracket).1
+  have hWsI : (tinyContainerSkipWs (tinyContainerAdvance ks 1)).st.cur.i =
+      skipFrom bs (i + 1) := by
+    have h := tinyContainerSkipWs_cursor (ks := tinyContainerAdvance ks 1)
+      hOpenB hOpenN hOpenPos
+    simpa [hOpenI] using h
+  have hWsN : (tinyContainerSkipWs (tinyContainerAdvance ks 1)).st.cur.n =
+      bs.length := by
+    simpa [tinyContainerSkipWs, tinySkipWsStep] using hOpenN
+  have hWsB : (tinyContainerSkipWs (tinyContainerAdvance ks 1)).st.cur.bytes =
+      tinyByteAt bs := by
+    simpa [tinyContainerSkipWs, tinySkipWsStep] using hOpenB
+  have hcond : (tinyContainerSkipWs (tinyContainerAdvance ks 1)).st.cur.i <
+        (tinyContainerSkipWs (tinyContainerAdvance ks 1)).st.cur.n ∧
+      tinyContainerByte (tinyContainerSkipWs (tinyContainerAdvance ks 1)) = 0x5D := by
+    rw [hWsI, hWsN]
+    refine ⟨(ByteString.getElem?_eq_some_iff.mp hclosing).1, ?_⟩
+    unfold tinyContainerByte
+    rw [hWsB, hWsI]
+    unfold tinyByteAt
+    rw [hclosing]
+    rfl
+  unfold tinyArrayStep
+  dsimp only
+  rw [if_pos hcond]
+
+private theorem tinyObjectStep_empty_eq
+    (value stringKey : TinyKeyClientState → TinyResult ObjId × TinyKeyClientState)
+    {ks : TinyKeyClientState} {bs : Bytes} {i : Nat}
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hn : ks.st.cur.n = bs.length)
+    (hi : ks.st.cur.i = i)
+    (hbrace : bs[i]? = some 0x7B)
+    (hclosing : bs[skipFrom bs (i + 1)]? = some 0x7D) :
+    tinyObjectStep tinySingletons dictEnv shippedTinyValueOps value stringKey ks =
+      tinyContainerEmptyResult
+        (shippedTinyValueOps.newDict
+          (tinyContainerAdvance
+            (tinyContainerSkipWs (tinyContainerAdvance ks 1)) 1) []) := by
+  have hOpenI : (tinyContainerAdvance ks 1).st.cur.i = i + 1 := by
+    rw [tinyContainerAdvance_cursor, hi]
+  have hOpenN : (tinyContainerAdvance ks 1).st.cur.n = bs.length := by
+    simpa [tinyContainerAdvance] using hn
+  have hOpenB : (tinyContainerAdvance ks 1).st.cur.bytes = tinyByteAt bs := by
+    simpa [tinyContainerAdvance] using hbytes
+  have hOpenPos : (tinyContainerAdvance ks 1).st.cur.i ≤
+      (tinyContainerAdvance ks 1).st.cur.n := by
+    rw [hOpenI, hOpenN]
+    exact Nat.succ_le_of_lt (ByteString.getElem?_eq_some_iff.mp hbrace).1
+  have hWsI : (tinyContainerSkipWs (tinyContainerAdvance ks 1)).st.cur.i =
+      skipFrom bs (i + 1) := by
+    have h := tinyContainerSkipWs_cursor (ks := tinyContainerAdvance ks 1)
+      hOpenB hOpenN hOpenPos
+    simpa [hOpenI] using h
+  have hWsN : (tinyContainerSkipWs (tinyContainerAdvance ks 1)).st.cur.n =
+      bs.length := by
+    simpa [tinyContainerSkipWs, tinySkipWsStep] using hOpenN
+  have hWsB : (tinyContainerSkipWs (tinyContainerAdvance ks 1)).st.cur.bytes =
+      tinyByteAt bs := by
+    simpa [tinyContainerSkipWs, tinySkipWsStep] using hOpenB
+  have hcond : (tinyContainerSkipWs (tinyContainerAdvance ks 1)).st.cur.i <
+        (tinyContainerSkipWs (tinyContainerAdvance ks 1)).st.cur.n ∧
+      tinyContainerByte (tinyContainerSkipWs (tinyContainerAdvance ks 1)) = 0x7D := by
+    rw [hWsI, hWsN]
+    refine ⟨(ByteString.getElem?_eq_some_iff.mp hclosing).1, ?_⟩
+    unfold tinyContainerByte
+    rw [hWsB, hWsI]
+    unfold tinyByteAt
+    rw [hclosing]
+    rfl
+  unfold tinyObjectStep
+  dsimp only
+  rw [if_pos hcond]
+
+private theorem tinyValueFuel_dispatch_array
+    {fuel : Nat} {ks : TinyKeyClientState} {bs : Bytes} {i : Nat}
+    (hn : ks.st.cur.n = bs.length) (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hi : ks.st.cur.i = i)
+    (hbracket : bs[i]? = some 0x5B) :
+    tinyValueFuel tinySingletons dictEnv shippedTinyValueOps (fuel + 1) ks =
+      tinyArrayStep tinySingletons dictEnv shippedTinyValueOps
+        (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuel) ks := by
+  have hbyte : ks.st.cur.bytes ks.st.cur.i = 0x5B := by
+    rw [hbytes, hi]
+    unfold tinyByteAt
+    rw [hbracket]
+    rfl
+  have hguard : ¬ ks.st.cur.i ≥ ks.st.cur.n := by
+    rw [hi, hn]
+    exact Nat.not_le.mpr (ByteString.getElem?_eq_some_iff.mp hbracket).1
+  unfold tinyValueFuel
+  rw [if_neg hguard, hbyte]
+  simp only [show (0x5B : UInt8) ≠ 0x7B by decide, if_false, if_true]
+
+private theorem tinyValueFuel_dispatch_object
+    {fuel : Nat} {ks : TinyKeyClientState} {bs : Bytes} {i : Nat}
+    (hn : ks.st.cur.n = bs.length) (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hi : ks.st.cur.i = i)
+    (hbrace : bs[i]? = some 0x7B) :
+    tinyValueFuel tinySingletons dictEnv shippedTinyValueOps (fuel + 1) ks =
+      tinyObjectStep tinySingletons dictEnv shippedTinyValueOps
+        (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuel)
+        (tinyStringStep tinySingletons dictEnv shippedTinyValueOps true) ks := by
+  have hbyte : ks.st.cur.bytes ks.st.cur.i = 0x7B := by
+    rw [hbytes, hi]
+    unfold tinyByteAt
+    rw [hbrace]
+    rfl
+  have hguard : ¬ ks.st.cur.i ≥ ks.st.cur.n := by
+    rw [hi, hn]
+    exact Nat.not_le.mpr (ByteString.getElem?_eq_some_iff.mp hbrace).1
+  unfold tinyValueFuel
+  rw [if_neg hguard, hbyte]
+  simp only [if_true]
+
+private theorem tinyValueFuel_array_empty
+    (fuel : Nat) {ks : TinyKeyClientState} {bs : Bytes} {i : Nat}
+    (hn : ks.st.cur.n = bs.length)
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hi : ks.st.cur.i = i)
+    (hbracket : bs[i]? = some 0x5B)
+    (hclosing : bs[skipFrom bs (i + 1)]? = some 0x5D) :
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyValueFuel tinySingletons dictEnv shippedTinyValueOps (fuel + 1) ks =
+        (.ok o, ks') ∧
+      ks'.st.cur.i = skipFrom bs (i + 1) + 1 ∧
+      ks'.st.cur.n = bs.length ∧
+      ks'.st.cur.bytes = tinyByteAt bs ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.array []) := by
+  have hstep := tinyValueFuel_dispatch_array (fuel := fuel) hn hbytes hi hbracket
+  let ksWs := tinyContainerSkipWs (tinyContainerAdvance ks 1)
+  let ksClose := tinyContainerAdvance ksWs 1
+  let o := freshObjId ksClose.st.inv
+  let ksL := { ksClose with st := { ksClose.st with
+      inv := listInstall (ksClose.st.inv.alloc o (.list [])) o [],
+      items := [] } }
+  let ksFin := tinyContainerClearItems ksL
+  have hWsI : ksWs.st.cur.i = skipFrom bs (i + 1) := by
+    have hOpenI : (tinyContainerAdvance ks 1).st.cur.i = i + 1 := by
+      rw [tinyContainerAdvance_cursor, hi]
+    have hOpenN : (tinyContainerAdvance ks 1).st.cur.n = bs.length := by
+      simpa [tinyContainerAdvance] using hn
+    have hOpenB : (tinyContainerAdvance ks 1).st.cur.bytes = tinyByteAt bs := by
+      simpa [tinyContainerAdvance] using hbytes
+    have hOpenPos : (tinyContainerAdvance ks 1).st.cur.i ≤
+        (tinyContainerAdvance ks 1).st.cur.n := by
+      rw [hOpenI, hOpenN]
+      exact Nat.succ_le_of_lt (ByteString.getElem?_eq_some_iff.mp hbracket).1
+    have h := tinyContainerSkipWs_cursor (ks := tinyContainerAdvance ks 1)
+      hOpenB hOpenN hOpenPos
+    simpa [ksWs, hOpenI] using h
+  have hWsN : ksWs.st.cur.n = bs.length := by
+    have hOpenN : (tinyContainerAdvance ks 1).st.cur.n = bs.length := by
+      simpa [tinyContainerAdvance] using hn
+    simpa [ksWs, tinyContainerSkipWs, tinySkipWsStep] using hOpenN
+  have hWsB : ksWs.st.cur.bytes = tinyByteAt bs := by
+    have hOpenB : (tinyContainerAdvance ks 1).st.cur.bytes = tinyByteAt bs := by
+      simpa [tinyContainerAdvance] using hbytes
+    simpa [ksWs, tinyContainerSkipWs, tinySkipWsStep] using hOpenB
+  have hCloseI : ksClose.st.cur.i = skipFrom bs (i + 1) + 1 := by
+    dsimp only [ksClose]
+    rw [tinyContainerAdvance_cursor, hWsI]
+  have hCloseN : ksClose.st.cur.n = bs.length := by
+    simpa [ksClose, tinyContainerAdvance] using hWsN
+  have hCloseB : ksClose.st.cur.bytes = tinyByteAt bs := by
+    simpa [ksClose, tinyContainerAdvance] using hWsB
+  have hres := tinyArrayStep_empty_eq
+    (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuel)
+    (ks := ks) (bs := bs) (i := i) hbytes hn hi hbracket hclosing
+  have hfin : tinyValueFuel tinySingletons dictEnv shippedTinyValueOps (fuel + 1) ks =
+      (.ok o, ksFin) := by
+    rw [hstep]
+    change tinyArrayStep tinySingletons dictEnv shippedTinyValueOps
+      (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuel) ks = _
+    rw [hres]
+    dsimp only [ksFin, ksL, o, ksClose, ksWs]
+    simp only [tinyContainerEmptyResult, tinyContainerClearItems, shipped_newList_eq]
+  refine ⟨o, ksFin, hfin, ?_, ?_, ?_, ?_⟩
+  · simpa [ksFin, ksL, tinyContainerClearItems] using hCloseI
+  · simpa [ksFin, ksL, tinyContainerClearItems] using hCloseN
+  · simpa [ksFin, ksL, tinyContainerClearItems] using hCloseB
+  · unfold TinyValueDenotes
+    refine ParserValueDenotes.array (S := tinySingletons) (m := Mem.empty)
+      (st := tinyInvState ksFin.st.inv) (o := o) (ids := []) (vs := [])
+      ?_ ParserValuesDenote.nil
+    unfold CellIs tinyInvState
+    obtain ⟨c, hlook, hobj⟩ := listInstall_fresh_empty_cell ksClose.st.inv
+    refine ⟨c, ?_, hobj⟩
+    simpa [ksFin, ksL, tinyContainerClearItems, o] using hlook
+
+private theorem tinyValueFuel_object_empty
+    (fuel : Nat) {ks : TinyKeyClientState} {bs : Bytes} {i : Nat}
+    (hn : ks.st.cur.n = bs.length)
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hi : ks.st.cur.i = i)
+    (hbrace : bs[i]? = some 0x7B)
+    (hclosing : bs[skipFrom bs (i + 1)]? = some 0x7D) :
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyValueFuel tinySingletons dictEnv shippedTinyValueOps (fuel + 1) ks =
+        (.ok o, ks') ∧
+      ks'.st.cur.i = skipFrom bs (i + 1) + 1 ∧
+      ks'.st.cur.n = bs.length ∧
+      ks'.st.cur.bytes = tinyByteAt bs ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.object []) := by
+  have hstep := tinyValueFuel_dispatch_object (fuel := fuel) hn hbytes hi hbrace
+  let ksWs := tinyContainerSkipWs (tinyContainerAdvance ks 1)
+  let ksClose := tinyContainerAdvance ksWs 1
+  let o := freshObjId ksClose.st.inv
+  let ksL := { ksClose with st := { ksClose.st with
+      inv := ksClose.st.inv.alloc o (.dict []),
+      items := [] } }
+  let ksFin := tinyContainerClearItems ksL
+  have hWsI : ksWs.st.cur.i = skipFrom bs (i + 1) := by
+    have hOpenI : (tinyContainerAdvance ks 1).st.cur.i = i + 1 := by
+      rw [tinyContainerAdvance_cursor, hi]
+    have hOpenN : (tinyContainerAdvance ks 1).st.cur.n = bs.length := by
+      simpa [tinyContainerAdvance] using hn
+    have hOpenB : (tinyContainerAdvance ks 1).st.cur.bytes = tinyByteAt bs := by
+      simpa [tinyContainerAdvance] using hbytes
+    have hOpenPos : (tinyContainerAdvance ks 1).st.cur.i ≤
+        (tinyContainerAdvance ks 1).st.cur.n := by
+      rw [hOpenI, hOpenN]
+      exact Nat.succ_le_of_lt (ByteString.getElem?_eq_some_iff.mp hbrace).1
+    have h := tinyContainerSkipWs_cursor (ks := tinyContainerAdvance ks 1)
+      hOpenB hOpenN hOpenPos
+    simpa [ksWs, hOpenI] using h
+  have hWsN : ksWs.st.cur.n = bs.length := by
+    have hOpenN : (tinyContainerAdvance ks 1).st.cur.n = bs.length := by
+      simpa [tinyContainerAdvance] using hn
+    simpa [ksWs, tinyContainerSkipWs, tinySkipWsStep] using hOpenN
+  have hWsB : ksWs.st.cur.bytes = tinyByteAt bs := by
+    have hOpenB : (tinyContainerAdvance ks 1).st.cur.bytes = tinyByteAt bs := by
+      simpa [tinyContainerAdvance] using hbytes
+    simpa [ksWs, tinyContainerSkipWs, tinySkipWsStep] using hOpenB
+  have hCloseI : ksClose.st.cur.i = skipFrom bs (i + 1) + 1 := by
+    dsimp only [ksClose]
+    rw [tinyContainerAdvance_cursor, hWsI]
+  have hCloseN : ksClose.st.cur.n = bs.length := by
+    simpa [ksClose, tinyContainerAdvance] using hWsN
+  have hCloseB : ksClose.st.cur.bytes = tinyByteAt bs := by
+    simpa [ksClose, tinyContainerAdvance] using hWsB
+  have hres := tinyObjectStep_empty_eq
+    (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuel)
+    (tinyStringStep tinySingletons dictEnv shippedTinyValueOps true)
+    (ks := ks) (bs := bs) (i := i) hbytes hn hi hbrace hclosing
+  have hfin : tinyValueFuel tinySingletons dictEnv shippedTinyValueOps (fuel + 1) ks =
+      (.ok o, ksFin) := by
+    rw [hstep]
+    change tinyObjectStep tinySingletons dictEnv shippedTinyValueOps
+      (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuel)
+      (tinyStringStep tinySingletons dictEnv shippedTinyValueOps true) ks = _
+    rw [hres]
+    dsimp only [ksFin, ksL, o, ksClose, ksWs]
+    simp only [tinyContainerEmptyResult, tinyContainerClearItems,
+      shipped_newDict_empty_eq]
+  refine ⟨o, ksFin, hfin, ?_, ?_, ?_, ?_⟩
+  · simpa [ksFin, ksL, tinyContainerClearItems] using hCloseI
+  · simpa [ksFin, ksL, tinyContainerClearItems] using hCloseN
+  · simpa [ksFin, ksL, tinyContainerClearItems] using hCloseB
+  · unfold TinyValueDenotes
+    refine ParserValueDenotes.object (S := tinySingletons) (m := Mem.empty)
+      (st := tinyInvState ksFin.st.inv) (o := o) (entries := [])
+      (ms := []) ?_ ?_
+    · unfold CellIs tinyInvState
+      obtain ⟨c, hlook, hobj⟩ := alloc_fresh_dict_cell ksClose.st.inv
+      refine ⟨c, ?_, hobj⟩
+      simpa [ksFin, ksL, tinyContainerClearItems, o] using hlook
+    · simpa [dedupObjectMembers, upsertObjectMember] using
+        (ParserObjectEntriesDenote.nil (S := tinySingletons) (m := Mem.empty)
+          (st := tinyInvState ksFin.st.inv))
+
+private theorem TinyElemsAt.start_lt_length {bs : Bytes} {i : Nat}
+    {vs : List Value} {k : Nat} (h : TinyElemsAt bs i vs k) :
+    i < bs.length := by
+  cases h with
+  | last hv _ => exact hv.lt_length
+  | cons hv _ _ => exact hv.lt_length
+
+private theorem TinyMembersAt.start_lt_length {bs : Bytes} {i : Nat}
+    {ms : List (List Nat × Value)} {k : Nat}
+    (h : TinyMembersAt bs i ms k) : i < bs.length := by
+  cases h with
+  | last hb _ _ _ _ => exact (ByteString.getElem?_eq_some_iff.mp hb).1
+  | cons hb _ _ _ _ _ => exact (ByteString.getElem?_eq_some_iff.mp hb).1
+
+private theorem TinyArrBodyAt.start_lt_length {bs : Bytes} {i : Nat}
+    {vs : List Value} {j : Nat} (h : TinyArrBodyAt bs i vs j) :
+    i < bs.length := by
+  cases h with
+  | empty hclose =>
+      have h1 := (ByteString.getElem?_eq_some_iff.mp hclose).1
+      have h2 := tinySkipFrom_ge bs i
+      omega
+  | elems he =>
+      have h1 := TinyElemsAt.start_lt_length he
+      have h2 := tinySkipFrom_ge bs i
+      omega
+
+private theorem TinyObjBodyAt.start_lt_length {bs : Bytes} {i : Nat}
+    {ms : List (List Nat × Value)} {j : Nat}
+    (h : TinyObjBodyAt bs i ms j) : i < bs.length := by
+  cases h with
+  | empty hclose =>
+      have h1 := (ByteString.getElem?_eq_some_iff.mp hclose).1
+      have h2 := tinySkipFrom_ge bs i
+      omega
+  | members hm =>
+      have h1 := TinyMembersAt.start_lt_length hm
+      have h2 := tinySkipFrom_ge bs i
+      omega
+
+private theorem TinyValueAt.start_ne_close {bs : Bytes} {i : Nat}
+    {v : Value} {j : Nat} (h : TinyValueAt bs i v j) :
+    bs[i]? ≠ some 0x5D := by
+  cases h with
+  | literal hlit =>
+      intro hb
+      unfold tinyLiteral at hlit
+      rw [hb] at hlit
+      simp at hlit
+  | string hq _ =>
+      intro hb
+      rw [hq] at hb
+      injection hb with hEq
+      exact absurd hEq (by decide)
+  | number hstart _ =>
+      intro hb
+      rcases hstart with h | ⟨b, h', hdig⟩
+      · rw [h] at hb
+        injection hb with hEq
+        exact absurd hEq (by decide)
+      · rw [h'] at hb
+        injection hb with hEq
+        subst hEq
+        exact absurd hdig (by decide)
+  | array hb _ =>
+      intro h5d
+      rw [hb] at h5d
+      injection h5d with hEq
+      exact absurd hEq (by decide)
+  | object hb _ =>
+      intro h5d
+      rw [hb] at h5d
+      injection h5d with hEq
+      exact absurd hEq (by decide)
+
+private theorem TinyElemsAt.start_ne_close {bs : Bytes} {i : Nat}
+    {vs : List Value} {k : Nat} (h : TinyElemsAt bs i vs k) :
+    bs[i]? ≠ some 0x5D := by
+  cases h with
+  | last hv _ => exact TinyValueAt.start_ne_close hv
+  | cons hv _ _ => exact TinyValueAt.start_ne_close hv
+
+private theorem TinyValueAt.start_ne_brace {bs : Bytes} {i : Nat}
+    {v : Value} {j : Nat} (h : TinyValueAt bs i v j) :
+    bs[i]? ≠ some 0x7D := by
+  cases h with
+  | literal hlit =>
+      intro hb
+      unfold tinyLiteral at hlit
+      rw [hb] at hlit
+      simp at hlit
+  | string hq _ =>
+      intro hb
+      rw [hq] at hb
+      injection hb with hEq
+      exact absurd hEq (by decide)
+  | number hstart _ =>
+      intro hb
+      rcases hstart with h | ⟨b, h', hdig⟩
+      · rw [h] at hb
+        injection hb with hEq
+        exact absurd hEq (by decide)
+      · rw [h'] at hb
+        injection hb with hEq
+        subst hEq
+        exact absurd hdig (by decide)
+  | array hb _ =>
+      intro h7d
+      rw [hb] at h7d
+      injection h7d with hEq
+      exact absurd hEq (by decide)
+  | object hb _ =>
+      intro h7d
+      rw [hb] at h7d
+      injection h7d with hEq
+      exact absurd hEq (by decide)
+
+private theorem tinyAt_bounds_pack (bs : Bytes) :
+    ∀ n : Nat, ∀ i : Nat, bs.length - i ≤ n →
+      (∀ (v : Value) (j : Nat), TinyValueAt bs i v j → i < j) ∧
+      (∀ (vs : List Value) (k : Nat), TinyElemsAt bs i vs k → i < k) ∧
+      (∀ (ms : List (List Nat × Value)) (k : Nat),
+        TinyMembersAt bs i ms k → i < k) ∧
+      (∀ (vs : List Value) (j : Nat), TinyArrBodyAt bs i vs j → i < j) ∧
+      (∀ (ms : List (List Nat × Value)) (j : Nat),
+        TinyObjBodyAt bs i ms j → i < j) := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+      intro i hi
+      have ihAt : ∀ i' : Nat, i < i' → i' < bs.length →
+          (∀ (v : Value) (j : Nat), TinyValueAt bs i' v j → i' < j) ∧
+          (∀ (vs : List Value) (k : Nat), TinyElemsAt bs i' vs k → i' < k) ∧
+          (∀ (ms : List (List Nat × Value)) (k : Nat),
+            TinyMembersAt bs i' ms k → i' < k) ∧
+          (∀ (vs : List Value) (j : Nat), TinyArrBodyAt bs i' vs j → i' < j) ∧
+          (∀ (ms : List (List Nat × Value)) (j : Nat),
+            TinyObjBodyAt bs i' ms j → i' < j) := by
+        intro i' hlt hi'Lt
+        have hlen : bs.length - i' < n := by omega
+        exact ih (bs.length - i') hlen i' (Nat.le_refl _)
+      have valueAtHere : ∀ (v : Value) (j : Nat),
+          TinyValueAt bs i v j → i < j := by
+        intro v j hv
+        cases hv with
+        | literal hlit =>
+            cases hb : bs[i]? with
+            | none =>
+                unfold tinyLiteral at hlit
+                rw [hb] at hlit
+                simp at hlit
+            | some c =>
+                by_cases h74 : c = 0x74
+                · subst h74
+                  have hlit' : tinyLit bs i [0x74, 0x72, 0x75, 0x65]
+                      (.bool true) = some (v, j) := by
+                    simpa [tinyLiteral, hb] using hlit
+                  obtain ⟨-, -, hj⟩ := tinyLit_spec hlit'
+                  rw [hj]
+                  simp
+                · by_cases h66 : c = 0x66
+                  · subst h66
+                    have hlit' : tinyLit bs i [0x66, 0x61, 0x6C, 0x73, 0x65]
+                        (.bool false) = some (v, j) := by
+                      simpa [tinyLiteral, hb, h74] using hlit
+                    obtain ⟨-, -, hj⟩ := tinyLit_spec hlit'
+                    rw [hj]
+                    simp
+                  · by_cases h6e : c = 0x6E
+                    · subst h6e
+                      have hlit' : tinyLit bs i [0x6E, 0x75, 0x6C, 0x6C]
+                          .null = some (v, j) := by
+                        simpa [tinyLiteral, hb, h74, h66] using hlit
+                      obtain ⟨-, -, hj⟩ := tinyLit_spec hlit'
+                      rw [hj]
+                      simp
+                    · exfalso
+                      have hbad := hlit
+                      simp [tinyLiteral, hb, h74, h66, h6e] at hbad
+        | string hq hstr =>
+            obtain ⟨cs, -, -, hadv⟩ := tinyString_sound hq hstr
+            exact hadv
+        | number hstart hnum =>
+            obtain ⟨lex, -, -, hadv⟩ := tinyNumber_sound hnum
+            exact hadv
+        | array hb hbody =>
+            have hstart := TinyArrBodyAt.start_lt_length hbody
+            have hlt : i < i + 1 := by omega
+            have hbnd := (ihAt (i + 1) hlt hstart).2.2.2.1 _ _ hbody
+            omega
+        | object hb hbody =>
+            have hstart := TinyObjBodyAt.start_lt_length hbody
+            have hlt : i < i + 1 := by omega
+            have hbnd := (ihAt (i + 1) hlt hstart).2.2.2.2 _ _ hbody
+            omega
+      have elemsHere : ∀ (vs : List Value) (k : Nat),
+          TinyElemsAt bs i vs k → i < k := by
+        intro vs k he
+        cases he with
+        | @last _ v j hv hclose =>
+            have hij := valueAtHere _ _ hv
+            have hge := tinySkipFrom_ge bs j
+            omega
+        | @cons _ v j vs k hv hcomma htail =>
+            have hij := valueAtHere _ _ hv
+            let nex := skipFrom bs (skipFrom bs j + 1)
+            have hnex_gt : i < nex := by
+              have hg1 := tinySkipFrom_ge bs j
+              have hg2 := tinySkipFrom_ge bs (skipFrom bs j + 1)
+              omega
+            have hstartLt := TinyElemsAt.start_lt_length htail
+            have htailLt := (ihAt nex hnex_gt hstartLt).2.1 _ _ htail
+            omega
+      have membersHere : ∀ (ms : List (List Nat × Value)) (k : Nat),
+          TinyMembersAt bs i ms k → i < k := by
+        intro ms k hm
+        cases hm with
+        | @last _ cs nk v nv hb hk hcol hv hclose =>
+            obtain ⟨_, -, -, hadv⟩ := tinyString_sound hb hk
+            have hnk_ge := tinySkipFrom_ge bs nk
+            have hnv := tinySkipFrom_ge bs nv
+            have hstart := hv.lt_length
+            have hk_gt : i < skipFrom bs (skipFrom bs nk + 1) := by
+              have h1 := tinySkipFrom_ge bs (skipFrom bs nk + 1)
+              omega
+            have hvlt : skipFrom bs (skipFrom bs nk + 1) < nv :=
+              (ihAt _ hk_gt hstart).1 _ _ hv
+            have hclosege := tinySkipFrom_ge bs nv
+            omega
+        | @cons _ cs nk v nv ms k hb hk hcol hv hcomma htail =>
+            obtain ⟨_, -, -, hadv⟩ := tinyString_sound hb hk
+            have hnk_ge := tinySkipFrom_ge bs nk
+            have hvstart_gt : i < skipFrom bs (skipFrom bs nk + 1) := by
+              have h1 := tinySkipFrom_ge bs (skipFrom bs nk + 1)
+              omega
+            have hvlt := (ihAt _ hvstart_gt hv.lt_length).1 _ _ hv
+            have hvend_gt : i < nv := by
+              have hnv := tinySkipFrom_ge bs nv
+              omega
+            let nex := skipFrom bs (skipFrom bs nv + 1)
+            have hnex_gt : i < nex := by
+              have h1 := tinySkipFrom_ge bs nv
+              have h2 := tinySkipFrom_ge bs (skipFrom bs nv + 1)
+              omega
+            have hstartLt := TinyMembersAt.start_lt_length htail
+            have htailLt := (ihAt nex hnex_gt hstartLt).2.2.1 _ _ htail
+            omega
+      have arrBodyHere : ∀ (vs : List Value) (j : Nat),
+          TinyArrBodyAt bs i vs j → i < j := by
+        intro vs j hb
+        cases hb with
+        | empty hclose =>
+            have hge := tinySkipFrom_ge bs i
+            have hLt := (ByteString.getElem?_eq_some_iff.mp hclose).1
+            omega
+        | @elems _ vs k he =>
+            let st := skipFrom bs i
+            have hst_ge : i ≤ st := tinySkipFrom_ge bs i
+            by_cases hst : st = i
+            · have he' : TinyElemsAt bs i vs k := by
+                simpa [st, hst] using he
+              have hlt := elemsHere _ _ he'
+              omega
+            · have hst_gt : i < st := by omega
+              have hstart := TinyElemsAt.start_lt_length he
+              have heLt := (ihAt st hst_gt hstart).2.1 _ _ he
+              omega
+      have objBodyHere : ∀ (ms : List (List Nat × Value)) (j : Nat),
+          TinyObjBodyAt bs i ms j → i < j := by
+        intro ms j hb
+        cases hb with
+        | empty hclose =>
+            have hge := tinySkipFrom_ge bs i
+            have hLt := (ByteString.getElem?_eq_some_iff.mp hclose).1
+            omega
+        | @members _ ms k hm =>
+            let st := skipFrom bs i
+            have hst_ge : i ≤ st := tinySkipFrom_ge bs i
+            by_cases hst : st = i
+            · have hm' : TinyMembersAt bs i ms k := by
+                simpa [st, hst] using hm
+              have hlt := membersHere _ _ hm'
+              omega
+            · have hst_gt : i < st := by omega
+              have hstart := TinyMembersAt.start_lt_length hm
+              have hmLt := (ihAt st hst_gt hstart).2.2.1 _ _ hm
+              omega
+      exact ⟨valueAtHere, elemsHere, membersHere, arrBodyHere, objBodyHere⟩
+
+private theorem TinyValueAt.lt_end {bs : Bytes} {i : Nat}
+    {v : Value} {j : Nat} (h : TinyValueAt bs i v j) : i < j :=
+  (tinyAt_bounds_pack bs (bs.length - i) i (Nat.le_refl _)).1 v j h
+
+/-- The empty-array case of `TinyArrayBranch`: an accepted empty array body
+constructs the fresh list object at the closing-bracket successor. -/
+theorem tinyValueFuel_array_empty_branch (fuel : Nat) :
+    ∀ {m0 : Mem} {ks : TinyKeyClientState} {bs : Bytes} {i : Nat} {j : Nat},
+      TinyKeyInvariant tinySingletons m0 ks →
+      ks.st.items = [] →
+      ks.st.inv.err = none →
+      ks.st.cur.n = bs.length →
+      ks.st.cur.bytes = tinyByteAt bs →
+      ks.st.cur.i = i →
+      bs.length ≤ tinyBoundBytes →
+      fuel + i ≥ bs.length →
+      bs[i]? = some 0x5B →
+      TinyArrBodyAt bs (i + 1) [] j →
+      ∃ (o : ObjId) (ks' : TinyKeyClientState),
+        tinyValueFuel tinySingletons dictEnv shippedTinyValueOps (fuel + 1) ks =
+          (.ok o, ks') ∧
+        ks'.st.cur.i = j ∧
+        ks'.st.cur.n = bs.length ∧
+        ks'.st.cur.bytes = tinyByteAt bs ∧
+        TinyValueDenotes tinySingletons ks'.st.inv o (.array []) := by
+  intro m0 ks bs i j hinv hitems herr hn hbytes hi hbound hprev hbracket hbody
+  cases hbody with
+  | empty hclosing =>
+      obtain ⟨o, ks', hrun, hcur, hn', hbytes', hden⟩ :=
+        tinyValueFuel_array_empty fuel hn hbytes hi hbracket hclosing
+      exact ⟨o, ks', hrun, hcur, hn', hbytes', hden⟩
+  | elems he => cases he
+
+/-- The empty-object case of `TinyObjectBranch`: an accepted empty object body
+constructs the fresh dict object at the closing-brace successor. -/
+theorem tinyValueFuel_object_empty_branch (fuel : Nat) :
+    ∀ {m0 : Mem} {ks : TinyKeyClientState} {bs : Bytes} {i : Nat} {j : Nat},
+      TinyKeyInvariant tinySingletons m0 ks →
+      ks.st.items = [] →
+      ks.st.inv.err = none →
+      ks.st.cur.n = bs.length →
+      ks.st.cur.bytes = tinyByteAt bs →
+      ks.st.cur.i = i →
+      bs.length ≤ tinyBoundBytes →
+      fuel + i ≥ bs.length →
+      bs[i]? = some 0x7B →
+      TinyObjBodyAt bs (i + 1) [] j →
+      ∃ (o : ObjId) (ks' : TinyKeyClientState),
+        tinyValueFuel tinySingletons dictEnv shippedTinyValueOps (fuel + 1) ks =
+          (.ok o, ks') ∧
+        ks'.st.cur.i = j ∧
+        ks'.st.cur.n = bs.length ∧
+        ks'.st.cur.bytes = tinyByteAt bs ∧
+        TinyValueDenotes tinySingletons ks'.st.inv o (.object []) := by
+  intro m0 ks bs i j hinv hitems herr hn hbytes hi hbound hprev hbrace hbody
+  cases hbody with
+  | empty hclosing =>
+      obtain ⟨o, ks', hrun, hcur, hn', hbytes', hden⟩ :=
+        tinyValueFuel_object_empty fuel hn hbytes hi hbrace hclosing
+      exact ⟨o, ks', hrun, hcur, hn', hbytes', hden⟩
+  | members hm => cases hm
+
 /-- The literal branch is discharged; the remaining contract is the string,
 number, array and object branches at every fuel. -/
 theorem TinyValueFuelValueSpec_of_remainingBranches
@@ -1145,10 +1909,128 @@ theorem witness_tinyValueFuel_literal_true :
   refine ⟨o, ks', hrun, hci, ?_, hden⟩
   rw [hcn, literal_length, hlen]
 
+/-- Concrete source witness for the discharged empty-array case: the shipped
+`Tiny.value` on `[]` constructs a list object whose denotation is `.array []`
+at cursor `2`. -/
+theorem witness_tinyValueFuel_empty_array :
+    let bytes : List UInt8 := [0x5B, 0x5D]
+    let b : Bytes := ByteString.literal bytes
+    let a := tinyDocArena bytes
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyValueFuel tinySingletons dictEnv shippedTinyValueOps 3 ks = (.ok o, ks') ∧
+      ks'.st.cur.i = 2 ∧ ks'.st.cur.n = 2 ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.array []) := by
+  dsimp only
+  let bytes : List UInt8 := [0x5B, 0x5D]
+  let b : Bytes := ByteString.literal bytes
+  let a := tinyDocArena bytes
+  let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+  have hlen : bytes.length = 2 := by decide
+  have hwf : a.2.WF := tinyDocArena_wf bytes
+  have hread : ∀ k, k < bytes.length → a.1.Readable a.2 k := by
+    intro k hk
+    exact tinyDocArena_readable bytes k hk
+  have hstart := tinyFullStart_invariant (S := tinySingletons)
+    (inv0 := tinyInitialInvocation) tinyInitialInvocation_multiSafe rfl hwf hread
+    (by rw [hlen]; decide : bytes.length ≤ 64)
+  dsimp only at hstart
+  obtain ⟨hkey, -, -, hitems, herr, -⟩ := hstart
+  have hbytes : ks.st.cur.bytes = tinyByteAt b := by
+    funext k
+    change utf8MemByte a.1 a.2 k = tinyByteAt b k
+    rw [tinyDocArena_utf8MemByte bytes k]
+    unfold tinyByteAt
+    simp [b, ByteString.getElem?_literal, List.getD_eq_getElem?_getD]
+  have hksn : ks.st.cur.n = b.length := by
+    change bytes.length = (ByteString.literal bytes).length
+    rw [literal_length]
+  have hksi : ks.st.cur.i = 0 := rfl
+  have hblen : b.length = 2 := by rw [literal_length, hlen]
+  have hbound : b.length ≤ tinyBoundBytes := by
+    rw [hblen]
+    simp [tinyBoundBytes_eq]
+  have hbracket : b[0]? = some 0x5B := by decide +kernel
+  have hbody : TinyArrBodyAt b 1 [] 2 := by
+    have hs : skipFrom b 1 = 1 := by decide +kernel
+    have hclose : b[skipFrom b 1]? = some 0x5D := by
+      rw [hs]
+      decide +kernel
+    have h := TinyArrBodyAt.empty (bs := b) (i := 1) hclose
+    simpa [hs] using h
+  obtain ⟨o, ks', hrun, hci, hcn, -, hden⟩ :=
+    tinyValueFuel_array_empty_branch 2 (m0 := a.2) (ks := ks) (bs := b)
+      (i := 0) (j := 2) hkey hitems herr hksn hbytes hksi hbound
+      (by omega) hbracket hbody
+  refine ⟨o, ks', hrun, ?_, ?_, hden⟩
+  · rw [hci]
+  · rw [hcn, hblen]
+
+/-- Concrete source witness for the discharged empty-object case: the shipped
+`Tiny.value` on `{}` constructs a dict object whose denotation is
+`.object []` at cursor `2`. -/
+theorem witness_tinyValueFuel_empty_object :
+    let bytes : List UInt8 := [0x7B, 0x7D]
+    let b : Bytes := ByteString.literal bytes
+    let a := tinyDocArena bytes
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyValueFuel tinySingletons dictEnv shippedTinyValueOps 3 ks = (.ok o, ks') ∧
+      ks'.st.cur.i = 2 ∧ ks'.st.cur.n = 2 ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.object []) := by
+  dsimp only
+  let bytes : List UInt8 := [0x7B, 0x7D]
+  let b : Bytes := ByteString.literal bytes
+  let a := tinyDocArena bytes
+  let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+  have hlen : bytes.length = 2 := by decide
+  have hwf : a.2.WF := tinyDocArena_wf bytes
+  have hread : ∀ k, k < bytes.length → a.1.Readable a.2 k := by
+    intro k hk
+    exact tinyDocArena_readable bytes k hk
+  have hstart := tinyFullStart_invariant (S := tinySingletons)
+    (inv0 := tinyInitialInvocation) tinyInitialInvocation_multiSafe rfl hwf hread
+    (by rw [hlen]; decide : bytes.length ≤ 64)
+  dsimp only at hstart
+  obtain ⟨hkey, -, -, hitems, herr, -⟩ := hstart
+  have hbytes : ks.st.cur.bytes = tinyByteAt b := by
+    funext k
+    change utf8MemByte a.1 a.2 k = tinyByteAt b k
+    rw [tinyDocArena_utf8MemByte bytes k]
+    unfold tinyByteAt
+    simp [b, ByteString.getElem?_literal, List.getD_eq_getElem?_getD]
+  have hksn : ks.st.cur.n = b.length := by
+    change bytes.length = (ByteString.literal bytes).length
+    rw [literal_length]
+  have hksi : ks.st.cur.i = 0 := rfl
+  have hblen : b.length = 2 := by rw [literal_length, hlen]
+  have hbound : b.length ≤ tinyBoundBytes := by
+    rw [hblen]
+    simp [tinyBoundBytes_eq]
+  have hbrace : b[0]? = some 0x7B := by decide +kernel
+  have hbody : TinyObjBodyAt b 1 [] 2 := by
+    have hs : skipFrom b 1 = 1 := by decide +kernel
+    have hclose : b[skipFrom b 1]? = some 0x7D := by
+      rw [hs]
+      decide +kernel
+    have h := TinyObjBodyAt.empty (bs := b) (i := 1) hclose
+    simpa [hs] using h
+  obtain ⟨o, ks', hrun, hci, hcn, -, hden⟩ :=
+    tinyValueFuel_object_empty_branch 2 (m0 := a.2) (ks := ks) (bs := b)
+      (i := 0) (j := 2) hkey hitems herr hksn hbytes hksi hbound
+      (by omega) hbrace hbody
+  refine ⟨o, ks', hrun, ?_, ?_, hden⟩
+  · rw [hci]
+  · rw [hcn, hblen]
+
 #print axioms shippedTinyValueOps_spec
 #print axioms tinyValueFuel_literal_branch
 #print axioms TinyValueFuelValueSpec_of_branches
 #print axioms TinyValueFuelValueSpec_of_remainingBranches
 #print axioms witness_tinyValueFuel_literal_true
+#print axioms tinyValueFuel_array_empty_branch
+#print axioms tinyValueFuel_object_empty_branch
+#print axioms witness_tinyValueFuel_empty_array
+#print axioms witness_tinyValueFuel_empty_object
 
 end Zjson.ParserProof.FusedRefinement
