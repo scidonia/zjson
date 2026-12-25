@@ -112,12 +112,45 @@ theorem TinyHeapPreserved.trans {inv₁ inv₂ inv₃ : Invocation}
   exact ⟨c₃, h₃, ho₃.trans ho₂⟩
 
 /-- The strengthened per-value postcondition: the source recursion leaves the
-key-cache client state in the shipped method post shape and preserves every
-pre-existing heap cell's payload object. -/
+key-cache client state in the shipped method post shape, preserves every
+pre-existing heap cell's payload object, and preserves the key-cache
+bytes-to-code-points content relation whenever it holds on the input. -/
 def TinyValuePost (S : Singletons) (m0 : Mem) (ks : TinyKeyClientState)
     (o : ObjId) (ks' : TinyKeyClientState) : Prop :=
   TinyMethodOkPost S m0 ks o ks' ∧
-    TinyHeapPreserved ks.st.inv ks'.st.inv
+    TinyHeapPreserved ks.st.inv ks'.st.inv ∧
+    (TinyKeyCacheContent ks.kc ks.st.inv →
+      TinyKeyCacheContent ks'.kc ks'.st.inv)
+
+private theorem TinyKeyCacheContent.transport_inv {kc : GlobalKeyCache}
+    {inv inv' : Invocation} (hc : TinyKeyCacheContent kc inv)
+    (hpres : TinyHeapPreserved inv inv') :
+    TinyKeyCacheContent kc inv' :=
+  TinyKeyCacheContent.heap_preserved hc hpres
+
+private theorem TinyKeyCacheContent.transport_eq {kc kc' : GlobalKeyCache}
+    {inv inv' : Invocation} (hc : TinyKeyCacheContent kc inv)
+    (hs : kc'.single = kc.single) (ht : kc'.table = kc.table)
+    (hpres : TinyHeapPreserved inv inv') :
+    TinyKeyCacheContent kc' inv' :=
+  TinyKeyCacheContent.heap_preserved
+    (TinyKeyCacheContent.of_single_table_eq hc hs ht) hpres
+
+private theorem keyCacheBegin_content (kc : GlobalKeyCache) (inv : Invocation)
+    (n : Nat) (hc : TinyKeyCacheContent kc inv) :
+    TinyKeyCacheContent (keyCacheBegin kc n) inv := by
+  apply TinyKeyCacheContent.of_single_table_eq hc
+  · unfold keyCacheBegin
+    split <;> rfl
+  · unfold keyCacheBegin
+    split <;> rfl
+
+private theorem tinyFullStart_content {S : Singletons} (inv0 : Invocation)
+    (m : Mem) (doc : Ptr) (n : Nat) :
+    TinyKeyCacheContent (tinyFullStart S inv0 m doc n).kc
+      (tinyFullStart S inv0 m doc n).st.inv := by
+  unfold tinyFullStart tinyKeyBeginState tinyKeyInitialState
+  exact keyCacheBegin_content initialKeyCache _ n (initialKeyCache_content _)
 
 /-! ## Shipped tiny-builder operation bundle -/
 
@@ -374,6 +407,7 @@ def TinyValueFuelValueSpec (fuel : Nat) : Prop :=
     ks.st.cur.bytes = tinyByteAt bs →
     ks.st.cur.i = i →
     bs.length ≤ tinyBoundBytes →
+    TinyKeyCacheContent ks.kc ks.st.inv →
     fuel + i ≥ bs.length + 1 →
     TinyValueAt bs i v j →
     ∃ (o : ObjId) (ks' : TinyKeyClientState),
@@ -444,6 +478,10 @@ theorem shippedTiny_tinyAccept_agreement_of_valueFuel
   let ks0 := tinyKeySkipWsStep ks
   have hks0Inv : TinyKeyInvariant tinySingletons a.2 ks0 :=
     tinyKeySkipWsStep_invariant hksInv
+  have hcontFull : TinyKeyCacheContent ks.kc ks.st.inv :=
+    tinyFullStart_content tinyInitialInvocation a.2 a.1 bs.length
+  have hcontKs0 : TinyKeyCacheContent ks0.kc ks0.st.inv := by
+    simpa [ks0, tinyKeySkipWsStep, tinySkipWsStep] using hcontFull
   have hks0i : ks0.st.cur.i = i := by
     have hmodel : tinySkipWsModel ks.st.cur.bytes ks.st.cur.n 0 =
         skipFrom b 0 := by
@@ -479,9 +517,9 @@ theorem shippedTiny_tinyAccept_agreement_of_valueFuel
       rw [← hlenB]
       exact hbnd.2
     simpa [tinyBoundBytes_eq, ModelFused.tinyBound] using hle
-  obtain ⟨o, ksv, hrun, hcurj, hcurN, hcurB, hden, -, -⟩ :=
+  obtain ⟨o, ksv, hrun, hcurj, hcurN, hcurB, hden, -⟩ :=
     hspec hks0Inv hks0items hks0err hks0n hks0bytes hks0i hboundB
-      hfuelcond hvalb
+      hcontKs0 hfuelcond hvalb
   have hrun' : tinyFullValueStep tinySingletons dictEnv shippedTinyValueOps ks0 =
       (.ok o, ksv) := by
     rw [hstep]
@@ -1081,6 +1119,7 @@ def TinyArrayBranch (fuel : Nat) : Prop :=
     ks.st.cur.bytes = tinyByteAt bs →
     ks.st.cur.i = i →
     bs.length ≤ tinyBoundBytes →
+    TinyKeyCacheContent ks.kc ks.st.inv →
     fuel + i ≥ bs.length →
     bs[i]? = some 0x5B →
     TinyArrBodyAt bs (i + 1) vs j →
@@ -1105,6 +1144,7 @@ def TinyObjectBranch (fuel : Nat) : Prop :=
     ks.st.cur.bytes = tinyByteAt bs →
     ks.st.cur.i = i →
     bs.length ≤ tinyBoundBytes →
+    TinyKeyCacheContent ks.kc ks.st.inv →
     fuel + i ≥ bs.length →
     bs[i]? = some 0x7B →
     TinyObjBodyAt bs (i + 1) ms j →
@@ -1131,11 +1171,11 @@ theorem TinyValueFuelValueSpec_of_branches
   intro fuel
   induction fuel with
   | zero =>
-      intro m0 ks bs i v j hinv hitems herr hn hbytes hi hbound hfuel hval
+      intro m0 ks bs i v j hinv hitems herr hn hbytes hi hbound hcont hfuel hval
       have hlt := hval.lt_length
       omega
   | succ fuel ih =>
-      intro m0 ks bs i v j hinv hitems herr hn hbytes hi hbound hfuel hval
+      intro m0 ks bs i v j hinv hitems herr hn hbytes hi hbound hcont hfuel hval
       cases hval with
       | literal hlitbm =>
           exact hlit fuel hinv hitems herr hn hbytes hi hbound hlitbm
@@ -1144,10 +1184,10 @@ theorem TinyValueFuelValueSpec_of_branches
       | number hstart hnumbm =>
           exact hnum fuel hinv hitems herr hn hbytes hi hbound hstart hnumbm
       | array hbrack hbody =>
-          exact harr fuel ih hinv hitems herr hn hbytes hi hbound
+          exact harr fuel ih hinv hitems herr hn hbytes hi hbound hcont
             (by omega) hbrack hbody
       | object hbrace hbody =>
-          exact hobj fuel ih hinv hitems herr hn hbytes hi hbound
+          exact hobj fuel ih hinv hitems herr hn hbytes hi hbound hcont
             (by omega) hbrace hbody
 
 private theorem tinyConstructorEnv_dictEnv : tinyConstructorEnv dictEnv := by
@@ -1485,7 +1525,9 @@ theorem tinyValueFuel_literal_branch (fuel : Nat) :
           rfl ?_
         exact cellIs_true_of_multiSafe hframe.1.tiny.multiSafe
       · exact hpostLit
-      · exact hpresLit
+      · refine ⟨hpresLit, ?_⟩
+        intro hcont
+        simpa [ksT] using TinyKeyCacheContent.transport_inv hcont hpresLit
     · by_cases hc66 : c = 0x66
       · subst c
         have hlit0 : tinyLit bs i [0x66, 0x61, 0x6C, 0x73, 0x65] (.bool false) =
@@ -1566,7 +1608,9 @@ theorem tinyValueFuel_literal_branch (fuel : Nat) :
             rfl ?_
           exact cellIs_false_of_multiSafe hframe.1.tiny.multiSafe
         · exact hpostLit
-        · exact hpresLit
+        · refine ⟨hpresLit, ?_⟩
+          intro hcont
+          simpa [ksF] using TinyKeyCacheContent.transport_inv hcont hpresLit
       · by_cases hc6e : c = 0x6E
         · subst c
           have hlit0 : tinyLit bs i [0x6E, 0x75, 0x6C, 0x6C] .null =
@@ -1646,7 +1690,9 @@ theorem tinyValueFuel_literal_branch (fuel : Nat) :
               (st := tinyInvState ksN.st.inv) (o := tinySingletons.none) rfl ?_
             exact cellIs_none_of_multiSafe hframe.1.tiny.multiSafe
           · exact hpostLit
-          · exact hpresLit
+          · refine ⟨hpresLit, ?_⟩
+            intro hcont
+            simpa [ksN] using TinyKeyCacheContent.transport_inv hcont hpresLit
         · exfalso
           have hbad := hlitOrig
           simp [tinyLiteral, hb, hc74, hc66, hc6e] at hbad
@@ -4466,7 +4512,9 @@ theorem tinyValueFuel_string_branch (fuel : Nat) :
           refine ⟨{ obj := .str st, refcnt := 1, immortal := false }, ?_, rfl⟩
           simpa [ksOut, st, tinyInvState] using heap_lookup_fresh_alloc ks.st.inv (.str st)
         · exact hpostKeep
-        · exact hpresStr
+        · refine ⟨hpresStr, ?_⟩
+          intro hcont
+          simpa [ksOut] using TinyKeyCacheContent.transport_inv hcont hpresStr
       · have hanyF : (cs.any (fun c => decide (0x80 ≤ c))) = false := by
           cases hb : (cs.any (fun c => decide (0x80 ≤ c))) with
           | false => rfl
@@ -4560,7 +4608,9 @@ theorem tinyValueFuel_string_branch (fuel : Nat) :
           refine ⟨{ obj := .str st, refcnt := 1, immortal := false }, ?_, rfl⟩
           simpa [ksOut, st, tinyInvState] using heap_lookup_fresh_alloc ks.st.inv (.str st)
         · exact hpostKeep
-        · exact hpresStr
+        · refine ⟨hpresStr, ?_⟩
+          intro hcont
+          simpa [ksOut] using TinyKeyCacheContent.transport_inv hcont hpresStr
 
 /-- Concrete source witness for the discharged ASCII string branch: the
 shipped `Tiny.value` on `"a"` returns the constructed string cell at cursor 3
@@ -7195,7 +7245,8 @@ private theorem tinyNumberFinish_float_source
       ks'.st.cur.n = bs.length ∧
       ks'.st.cur.bytes = tinyByteAt bs ∧
       TinyValueDenotes tinySingletons ks'.st.inv o (.number lex) ∧
-      TinyHeapPreserved ks.st.inv ks'.st.inv := by
+      TinyHeapPreserved ks.st.inv ks'.st.inv ∧
+      ks'.kc = ks.kc := by
   have hrunOK := tinyNumberFinish_runEnd_ok hbytes hn hrunend
   let ksPos : TinyKeyClientState :=
     { ks with st := { ks.st with cur := { ks.st.cur with i := j3 } } }
@@ -7238,7 +7289,7 @@ private theorem tinyNumberFinish_float_source
         (decide (st2.frac > 0) || hasExp) = (.ok k, ksOut) := by
     rw [hfin, hnew]
     rfl
-  refine ⟨k, ksOut, hsrc, rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨k, ksOut, hsrc, rfl, ?_, ?_, ?_, ?_, ?_⟩
   · show ksOut.st.cur.n = bs.length
     rw [show ksOut.st.cur.n = ks.st.cur.n from rfl, hn]
   · show ksOut.st.cur.bytes = tinyByteAt bs
@@ -7251,6 +7302,7 @@ private theorem tinyNumberFinish_float_source
         heap_lookup_fresh_alloc ks.st.inv (.float v)
     · exact ParserNumberObjectDenotes.floatLexeme lex v hlexNe hconv
   · simpa [ksOut, k] using alloc_fresh_heapPreserved ks.st.inv (.float v)
+  · rfl
 
 private theorem tinyNumberFinish_commit_signed
     {ks : TinyKeyClientState} {bs : Bytes} {j3 : Nat} {v : Int} {lex : Bytes}
@@ -7268,7 +7320,8 @@ private theorem tinyNumberFinish_commit_signed
       ks'.st.cur.n = bs.length ∧
       ks'.st.cur.bytes = tinyByteAt bs ∧
       TinyValueDenotes tinySingletons ks'.st.inv o (.number lex) ∧
-      TinyHeapPreserved ks.st.inv ks'.st.inv := by
+      TinyHeapPreserved ks.st.inv ks'.st.inv ∧
+      ks'.kc = ks.kc := by
   let ksPos : TinyKeyClientState :=
     { ks with st := { ks.st with cur := { ks.st.cur with i := j3 } } }
   let k := freshObjId ks.st.inv
@@ -7280,7 +7333,7 @@ private theorem tinyNumberFinish_commit_signed
       (.ok k, ksOut) := by
     rw [shippedTinyValueOps_newSigned]
     rfl
-  refine ⟨k, ksOut, ?_, rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨k, ksOut, ?_, rfl, ?_, ?_, ?_, ?_, ?_⟩
   · simpa [ksPos] using hnew
   · show ksOut.st.cur.n = bs.length
     rw [show ksOut.st.cur.n = ks.st.cur.n from rfl, hn]
@@ -7296,6 +7349,7 @@ private theorem tinyNumberFinish_commit_signed
         heap_lookup_fresh_alloc ks.st.inv (.int (PyLong.ofInt v))
     · exact ParserNumberObjectDenotes.signed lex v hlexNe hparse ⟨hvlo, hvhi⟩
   · simpa [ksOut, k] using alloc_fresh_heapPreserved ks.st.inv (.int (PyLong.ofInt v))
+  · rfl
 
 private theorem tinyNumberFinish_commit_unsigned
     {ks : TinyKeyClientState} {bs : Bytes} {j3 v : Nat} {lex : Bytes}
@@ -7312,7 +7366,8 @@ private theorem tinyNumberFinish_commit_unsigned
       ks'.st.cur.n = bs.length ∧
       ks'.st.cur.bytes = tinyByteAt bs ∧
       TinyValueDenotes tinySingletons ks'.st.inv o (.number lex) ∧
-      TinyHeapPreserved ks.st.inv ks'.st.inv := by
+      TinyHeapPreserved ks.st.inv ks'.st.inv ∧
+      ks'.kc = ks.kc := by
   let ksPos : TinyKeyClientState :=
     { ks with st := { ks.st with cur := { ks.st.cur with i := j3 } } }
   let k := freshObjId ks.st.inv
@@ -7324,7 +7379,7 @@ private theorem tinyNumberFinish_commit_unsigned
       (.ok k, ksOut) := by
     rw [shippedTinyValueOps_newUnsigned]
     rfl
-  refine ⟨k, ksOut, ?_, rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨k, ksOut, ?_, rfl, ?_, ?_, ?_, ?_, ?_⟩
   · simpa [ksPos] using hnew
   · show ksOut.st.cur.n = bs.length
     rw [show ksOut.st.cur.n = ks.st.cur.n from rfl, hn]
@@ -7340,6 +7395,7 @@ private theorem tinyNumberFinish_commit_unsigned
         heap_lookup_fresh_alloc ks.st.inv (.int (PyLong.ofNat v))
     · exact ParserNumberObjectDenotes.unsigned lex v hlexNe hparse hvge
   · simpa [ksOut, k] using alloc_fresh_heapPreserved ks.st.inv (.int (PyLong.ofNat v))
+  · rfl
 
 private theorem tinyIntScan_frac_zero {bs : Bytes} {j0 : Nat} {c0 : UInt8}
     {st1 : NumState} {j1 : Nat}
@@ -7404,7 +7460,8 @@ private theorem tinyNumberFinish_int_source
       ks'.st.cur.n = bs.length ∧
       ks'.st.cur.bytes = tinyByteAt bs ∧
       TinyValueDenotes tinySingletons ks'.st.inv o (.number lex) ∧
-      TinyHeapPreserved ks.st.inv ks'.st.inv := by
+      TinyHeapPreserved ks.st.inv ks'.st.inv ∧
+      ks'.kc = ks.kc := by
   have hrunOK := tinyNumberFinish_runEnd_ok hbytes hn hrunend
   let ksPos : TinyKeyClientState :=
     { ks with st := { ks.st with cur := { ks.st.cur with i := j3 } } }
@@ -7463,10 +7520,10 @@ private theorem tinyNumberFinish_int_source
         have hvhi : tinyMinI64 < Int.ofNat (2 ^ 63) := by
           unfold tinyMinI64
           decide
-        obtain ⟨o, ks', hok, hci, hcn, hcb, hden, hpres⟩ :=
+        obtain ⟨o, ks', hok, hci, hcn, hcb, hden, hpres, hkc⟩ :=
           tinyNumberFinish_commit_signed (ks := ks) (bs := bs) (j3 := j3)
             (v := tinyMinI64) (lex := lex) hbytes hn hlexNe hparseMin hvlo hvhi
-        refine ⟨o, ks', ?_, hci, hcn, hcb, hden, hpres⟩
+        refine ⟨o, ks', ?_, hci, hcn, hcb, hden, hpres, hkc⟩
         rw [hbase]
         simp only [if_pos rfl, if_neg hltFalse, if_pos heq]
         exact hok
@@ -7477,11 +7534,11 @@ private theorem tinyNumberFinish_int_source
           have hneg : -(Int.ofNat st2.mant) ≤ 0 :=
             Int.neg_nonpos_of_nonneg (Int.natCast_nonneg _)
           omega
-        obtain ⟨o, ks', hok, hci, hcn, hcb, hden, hpres⟩ :=
+        obtain ⟨o, ks', hok, hci, hcn, hcb, hden, hpres, hkc⟩ :=
           tinyNumberFinish_commit_signed (ks := ks) (bs := bs) (j3 := j3)
             (v := -(Int.ofNat st2.mant)) (lex := lex) hbytes hn hlexNe
             hparseV hvlo hvhi
-        refine ⟨o, ks', ?_, hci, hcn, hcb, hden, hpres⟩
+        refine ⟨o, ks', ?_, hci, hcn, hcb, hden, hpres, hkc⟩
         rw [hbase]
         simp only [if_pos rfl, if_neg hltFalse, if_neg heq]
         exact hok
@@ -7502,21 +7559,21 @@ private theorem tinyNumberFinish_int_source
         have hvhi : Int.ofNat st2.mant < Int.ofNat (2 ^ 63) := by
           unfold tinyI64Max at hle
           exact Int.ofNat_lt.mpr (by omega)
-        obtain ⟨o, ks', hok, hci, hcn, hcb, hden, hpres⟩ :=
+        obtain ⟨o, ks', hok, hci, hcn, hcb, hden, hpres, hkc⟩ :=
           tinyNumberFinish_commit_signed (ks := ks) (bs := bs) (j3 := j3)
             (v := Int.ofNat st2.mant) (lex := lex) hbytes hn hlexNe
             hparseV hvlo hvhi
-        refine ⟨o, ks', ?_, hci, hcn, hcb, hden, hpres⟩
+        refine ⟨o, ks', ?_, hci, hcn, hcb, hden, hpres, hkc⟩
         rw [hbase]
         simp only [if_neg hnegNF, if_pos hle]
         exact hok
       · have hvge : (2 ^ 63 : Nat) ≤ st2.mant := by
           unfold tinyI64Max at hle
           omega
-        obtain ⟨o, ks', hok, hci, hcn, hcb, hden, hpres⟩ :=
+        obtain ⟨o, ks', hok, hci, hcn, hcb, hden, hpres, hkc⟩ :=
           tinyNumberFinish_commit_unsigned (ks := ks) (bs := bs) (j3 := j3)
             (v := st2.mant) (lex := lex) hbytes hn hlexNe hparseV hvge
-        refine ⟨o, ks', ?_, hci, hcn, hcb, hden, hpres⟩
+        refine ⟨o, ks', ?_, hci, hcn, hcb, hden, hpres, hkc⟩
         rw [hbase]
         simp only [if_neg hnegNF, if_neg hle]
         exact hok
@@ -7565,7 +7622,8 @@ private theorem tinyNumberFinish_source
       ks'.st.cur.n = bs.length ∧
       ks'.st.cur.bytes = tinyByteAt bs ∧
       TinyValueDenotes tinySingletons ks'.st.inv o (.number lex) ∧
-      TinyHeapPreserved ks.st.inv ks'.st.inv := by
+      TinyHeapPreserved ks.st.inv ks'.st.inv ∧
+      ks'.kc = ks.kc := by
   by_cases hfl : st2.frac > 0 ∨ hasExp = true
   · rcases hdisj with ⟨-, hovf, hbig, hnd, hlo, hhi⟩ | ⟨hnfl, -⟩
     · have hifloat : (decide (st2.frac > 0) || hasExp) = true := by
@@ -7638,7 +7696,8 @@ private theorem tinyNumberStep_source
       ks'.st.cur.n = bs.length ∧
       ks'.st.cur.bytes = tinyByteAt bs ∧
       TinyValueDenotes tinySingletons ks'.st.inv o v ∧
-      TinyHeapPreserved ks.st.inv ks'.st.inv := by
+      TinyHeapPreserved ks.st.inv ks'.st.inv ∧
+      ks'.kc = ks.kc := by
   obtain ⟨lex, neg, j0, c0, st1, j1, st2, j2, j3, expI, big, hasExp,
     hv, hneg, hj0, hc0, hint, hfrac, hexp, hlex, hj, hrunend, hdisj⟩ :=
     tinyNumber_some_components hnum
@@ -7691,13 +7750,13 @@ private theorem tinyNumberStep_source
     hndEq, hintLenMax, hexpI, hovers'⟩ :=
     tinyNumber_lex_decomp hneg hj0 hc0 hint hfrac hexp hlex hovers
       hbig_of_exp hbound
-  obtain ⟨o, ks', hok, hci, hcn, hcb, hden, hpres⟩ :=
+  obtain ⟨o, ks', hok, hci, hcn, hcb, hden, hpres, hkc⟩ :=
     tinyNumberFinish_source hbytes hn hlexNe hintNe hintDig hfracDig hexpDig
       hfracNil hfracNe hExpFalse
       (fun hh => ⟨(hExpTrue hh).1, (hExpTrue hh).2.1⟩)
       hlexList hj3le hmant hfracEqLen
       hndEq hintLenMax hexpI hovers' hrunend hdisj
-  refine ⟨o, ks', hstep.trans hok, hci.trans hj.symm, hcn, hcb, hden, hpres⟩
+  refine ⟨o, ks', hstep.trans hok, hci.trans hj.symm, hcn, hcb, hden, hpres, hkc⟩
 
 private theorem tinyValueFuel_number_dispatch
     {fuel : Nat} {ks : TinyKeyClientState}
@@ -7754,7 +7813,7 @@ theorem tinyValueFuel_number_branch (fuel : Nat) :
       rw [hbval]
       simpa [isDigit] using hdig
   rw [tinyValueFuel_number_dispatch hguard hbyteNum]
-  obtain ⟨o, ks', hrunStep, hci, hcn, hcb, hden, hpresNum⟩ :=
+  obtain ⟨o, ks', hrunStep, hci, hcn, hcb, hden, hpresNum, hkcNum⟩ :=
     tinyNumberStep_source hbytes hn hi hbound hstart hnum
   have hpostNum : TinyMethodOkPost tinySingletons m0 ks o ks' := by
     have hfull := tinyNumberStep_contract (S := tinySingletons) (E := dictEnv)
@@ -7762,7 +7821,11 @@ theorem tinyValueFuel_number_branch (fuel : Nat) :
     have h := (hfull ks hinv hitems herr (by rw [hi, hn]; exact hilt)
       (by rw [hn]; exact hbound)).1 o (by rw [hrunStep])
     simpa [hrunStep] using h
-  exact ⟨o, ks', hrunStep, hci, hcn, hcb, hden, hpostNum, hpresNum⟩
+  refine ⟨o, ks', hrunStep, hci, hcn, hcb, hden, hpostNum, ⟨hpresNum, ?_⟩⟩
+  intro hcont
+  have hcont' := TinyKeyCacheContent.transport_inv hcont hpresNum
+  rw [hkcNum]
+  exact hcont'
 
 private theorem ParserValuesDenote.append {S : Singletons} {m : Mem}
     {st : FusedDomState} {ids₁ : List ObjId} {vs₁ : List Value}
@@ -8031,6 +8094,7 @@ private def TinyArrayLoopClaim (fuelOuter : Nat) (m0 : Mem) (bs : Bytes)
     2 * saved.length ≤ cur.st.cur.i - p0 →
     bs.length - p + 1 ≤ loopFuel →
     ParserValuesDenote tinySingletons Mem.empty (tinyInvState cur.st.inv) oids vals →
+    TinyKeyCacheContent cur.kc cur.st.inv →
     ∃ (o : ObjId) (ks' : TinyKeyClientState),
       tinyArrayLoop tinySingletons dictEnv shippedTinyValueOps
         (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuelOuter)
@@ -8052,7 +8116,8 @@ private def TinyArrayLoopClaim (fuelOuter : Nat) (m0 : Mem) (bs : Bytes)
       ks'.st.cur.i ≤ ks'.st.cur.n ∧
       TinyHeapPreserved cur.st.inv ks'.st.inv ∧
       TinyValueDenotes tinySingletons ks'.st.inv o
-        (.array (vals ++ vs))
+        (.array (vals ++ vs)) ∧
+      TinyKeyCacheContent ks'.kc ks'.st.inv
 
 private theorem tinyArrayLoop_last_step (fuelOuter : Nat) {m0 : Mem}
     {bs : Bytes} {p0 : Nat} {p : Nat} {v : Value} {j : Nat}
@@ -8060,7 +8125,7 @@ private theorem tinyArrayLoop_last_step (fuelOuter : Nat) {m0 : Mem}
     (hclose : bs[skipFrom bs j]? = some 0x5D) :
     TinyArrayLoopClaim fuelOuter m0 bs p0 p [v] (skipFrom bs j) := by
   intro hchild loopFuel cur oids vals saved hsaved hinv hitems herr hn hbytes hi
-    hbound hfuelOuter hdelta0 hdelta hloopFuel hvals
+    hbound hfuelOuter hdelta0 hdelta hloopFuel hvals hcont
   have hp_lt : p < bs.length := hv.lt_length
   have hskip_lt : skipFrom bs j < bs.length :=
     (ByteString.getElem?_eq_some_iff.mp hclose).1
@@ -8083,12 +8148,16 @@ private theorem tinyArrayLoop_last_step (fuelOuter : Nat) {m0 : Mem}
     simpa [tinyContainerSuspendItems] using hbytes
   have herrSusp : (tinyContainerSuspendItems cur).st.inv.err = none := by
     simpa [tinyContainerSuspendItems] using herr
+  have hcontSusp : TinyKeyCacheContent (tinyContainerSuspendItems cur).kc
+      (tinyContainerSuspendItems cur).st.inv := by
+    simpa [tinyContainerSuspendItems] using hcont
   obtain ⟨o, ksChild, hrunChild, hciChild, hcnChild, hbytesChild, hdenChild,
     hpostChild⟩ :=
     hchild (m0 := m0) (ks := tinyContainerSuspendItems cur) (bs := bs)
       (i := p) (v := v) (j := j) hchildInv rfl herrSusp hnSusp
-      hbytesSusp hiSusp hbound hfuelOuter hv
-  rcases hpostChild with ⟨hpostOK, hpresChild0⟩
+      hbytesSusp hiSusp hbound hcontSusp hfuelOuter hv
+  rcases hpostChild with ⟨hpostOK, hpresAndCont⟩
+  rcases hpresAndCont with ⟨hpresChild0, hcontChildImp⟩
   rcases hpostOK with ⟨hkeyChild, hmemChildS, hdocChildS, -, -, hitemsChild,
     hcodesChildS, herrChild, hownedChild, -, -, hileChild, hresChildS⟩
   have hmemChild : ksChild.st.mem = cur.st.mem := by
@@ -8103,6 +8172,8 @@ private theorem tinyArrayLoop_last_step (fuelOuter : Nat) {m0 : Mem}
     simpa [tinyResidualOwned, tinyContainerSuspendItems] using hresChildS x
   have hpresChild : TinyHeapPreserved cur.st.inv ksChild.st.inv := by
     simpa [tinyContainerSuspendItems] using hpresChild0
+  have hcontChild : TinyKeyCacheContent ksChild.kc ksChild.st.inv :=
+    hcontChildImp hcontSusp
   let ksPush : TinyKeyClientState :=
     tinyContainerRestorePush ksChild cur.st.items o
   let ksWs1 : TinyKeyClientState := tinyContainerSkipWs ksPush
@@ -8325,7 +8396,7 @@ private theorem tinyArrayLoop_last_step (fuelOuter : Nat) {m0 : Mem}
       rw [hEq]
       exact hlook
     · rw [hobj, hchildren]
-  refine ⟨oRoot, ksFin, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨oRoot, ksFin, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hloopStep, hfinRun]
   · rw [hcurFin, hcloseI]
   · rw [hcurFin]
@@ -8349,6 +8420,9 @@ private theorem tinyArrayLoop_last_step (fuelOuter : Nat) {m0 : Mem}
     refine ParserValueDenotes.array (S := tinySingletons) (m := Mem.empty)
       (st := tinyInvState ksFin.st.inv) (o := oRoot)
       (ids := oids ++ [o]) (vs := vals ++ [v]) hcell hprefixFin
+  · have h := TinyKeyCacheContent.transport_inv hcontChild hpresFin
+    simpa [ksFin, ksClose, ksWs1, ksPush, tinyContainerAdvance,
+      tinyContainerSkipWs, tinySkipWsStep, tinyContainerRestorePush] using h
 
 private theorem tinyArrayLoop_cons_step (fuelOuter : Nat) {m0 : Mem}
     {bs : Bytes} {p0 : Nat} {p : Nat} {v : Value} {j : Nat}
@@ -8360,7 +8434,7 @@ private theorem tinyArrayLoop_cons_step (fuelOuter : Nat) {m0 : Mem}
       (skipFrom bs (skipFrom bs j + 1)) vsTail k) :
     TinyArrayLoopClaim fuelOuter m0 bs p0 p (v :: vsTail) k := by
   intro hchild loopFuel cur oids vals saved hsaved hinv hitems herr hn hbytes hi
-    hbound hfuelOuter hdelta0 hdelta hloopFuel hvals
+    hbound hfuelOuter hdelta0 hdelta hloopFuel hvals hcont
   have hp_lt : p < bs.length := hv.lt_length
   have hskip_lt : skipFrom bs j < bs.length :=
     (ByteString.getElem?_eq_some_iff.mp hcomma).1
@@ -8386,12 +8460,16 @@ private theorem tinyArrayLoop_cons_step (fuelOuter : Nat) {m0 : Mem}
     simpa [tinyContainerSuspendItems] using hbytes
   have herrSusp : (tinyContainerSuspendItems cur).st.inv.err = none := by
     simpa [tinyContainerSuspendItems] using herr
+  have hcontSusp : TinyKeyCacheContent (tinyContainerSuspendItems cur).kc
+      (tinyContainerSuspendItems cur).st.inv := by
+    simpa [tinyContainerSuspendItems] using hcont
   obtain ⟨o, ksChild, hrunChild, hciChild, hcnChild, hbytesChild, hdenChild,
     hpostChild⟩ :=
     hchild (m0 := m0) (ks := tinyContainerSuspendItems cur) (bs := bs)
       (i := p) (v := v) (j := j) hchildInv rfl herrSusp hnSusp
-      hbytesSusp hiSusp hbound hfuelOuter hv
-  rcases hpostChild with ⟨hpostOK, hpresChild0⟩
+      hbytesSusp hiSusp hbound hcontSusp hfuelOuter hv
+  rcases hpostChild with ⟨hpostOK, hpresAndCont⟩
+  rcases hpresAndCont with ⟨hpresChild0, hcontChildImp⟩
   rcases hpostOK with ⟨hkeyChild, hmemChildS, hdocChildS, -, -, hitemsChild,
     hcodesChildS, herrChild, hownedChild, -, -, hileChild, hresChildS⟩
   have hmemChild : ksChild.st.mem = cur.st.mem := by
@@ -8406,6 +8484,8 @@ private theorem tinyArrayLoop_cons_step (fuelOuter : Nat) {m0 : Mem}
     simpa [tinyResidualOwned, tinyContainerSuspendItems] using hresChildS x
   have hpresChild : TinyHeapPreserved cur.st.inv ksChild.st.inv := by
     simpa [tinyContainerSuspendItems] using hpresChild0
+  have hcontChild : TinyKeyCacheContent ksChild.kc ksChild.st.inv :=
+    hcontChildImp hcontSusp
   let ksPush : TinyKeyClientState :=
     tinyContainerRestorePush ksChild cur.st.items o
   let ksWs1 : TinyKeyClientState := tinyContainerSkipWs ksPush
@@ -8570,12 +8650,16 @@ private theorem tinyArrayLoop_cons_step (fuelOuter : Nat) {m0 : Mem}
   have hdelta0Next : p0 ≤ ksNext.st.cur.i := by
     rw [hNextI]
     omega
+  have hcontNext : TinyKeyCacheContent ksNext.kc ksNext.st.inv := by
+    have h := hcontChild
+    simpa [ksNext, ksComma, ksWs1, ksPush, tinyContainerAdvance,
+      tinyContainerSkipWs, tinySkipWsStep, tinyContainerRestorePush] using h
   obtain ⟨oRoot, ksFin, hrunTail, hciFin, hcnFin, hbytesFin, hitemsFin,
     herrFin, hkeyFin, hmemFinNext, hdocFinNext, hcodesFinNext, hresFinNext,
-    hownedRoot, hiFinNext, hileFin, hpresFinNext, hdenFin⟩ :=
+    hownedRoot, hiFinNext, hileFin, hpresFinNext, hdenFin, hcontFin⟩ :=
     ih hchild lf ksNext (oids ++ [o]) (vals ++ [v]) (saved ++ [some o])
       hSlotsNext hinvNext hNextItems hNextErr hNextN hNextB hNextI hbound
-      hfuelNext hdelta0Next hdeltaNext hloopFuelNext hprefixNext
+      hfuelNext hdelta0Next hdeltaNext hloopFuelNext hprefixNext hcontNext
   have hmemNext : ksNext.st.mem = cur.st.mem := by
     simp [ksNext, ksComma, ksWs1, ksPush, tinyContainerAdvance,
       tinyContainerSkipWs, tinySkipWsStep, tinyContainerRestorePush,
@@ -8625,13 +8709,14 @@ private theorem tinyArrayLoop_cons_step (fuelOuter : Nat) {m0 : Mem}
     omega
   refine ⟨oRoot, ksFin, hloopStep.trans hrunTail, hciFin, hcnFin, hbytesFin,
     hitemsFin, herrFin, hkeyFin, ?_, ?_, ?_, hresFin, hownedRoot, ?_, hileFin,
-    ?_, ?_⟩
+    ?_, ?_, ?_⟩
   · rw [hmemFinNext, hmemNext]
   · rw [hdocFinNext, hdocNext]
   · rw [hcodesFinNext, hcodesNext]
   · omega
   · exact hpresChild.trans hpresNext
   · simpa [List.append_assoc] using hdenFin
+  · exact hcontFin
 
 private theorem tinyArrayLoop_elems (fuelOuter : Nat) (hchild : TinyValueFuelValueSpec fuelOuter)
     {m0 : Mem} {bs : Bytes} {p0 : Nat} {p : Nat} {vs : List Value} {k : Nat}
@@ -8667,7 +8752,7 @@ private theorem tinyArrayLoop_elems (fuelOuter : Nat) (hchild : TinyValueFuelVal
 
 theorem tinyValueFuel_array_branch (fuel : Nat)
     (hchild : TinyValueFuelValueSpec fuel) : TinyArrayBranch fuel := by
-  intro m0 ks bs i vs j hinv hitems herr hn hbytes hi hbound hfuel hbracket hbody
+  intro m0 ks bs i vs j hinv hitems herr hn hbytes hi hbound hcont hfuel hbracket hbody
   have hi_lt : i < bs.length := (ByteString.getElem?_eq_some_iff.mp hbracket).1
   have hguard : ¬ ks.st.cur.i ≥ ks.st.cur.n := by
     rw [hi, hn]; omega
@@ -8837,25 +8922,32 @@ theorem tinyValueFuel_array_branch (fuel : Nat)
         refine ParserValueDenotes.array (S := tinySingletons) (m := Mem.empty)
           (st := tinyInvState ksFin.st.inv) (o := oRoot) (ids := []) (vs := [])
           hcell ParserValuesDenote.nil
-      · refine ⟨?_, hpres⟩
-        unfold TinyMethodOkPost
-        refine ⟨hkeyFin', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · rw [hmemFin, hCloseMem]
-        · rw [hdocFin, hCloseDoc]
-        · rw [hcurFin, hCloseN, ← hn]
-        · rw [hcurFin, hCloseB, ← hbytes]
-        · rfl
-        · rw [hcodesFin, hCloseCodes]
-        · exact herrFin
-        · exact hownedRoot
-        · rw [show ksFin.st.inv.errRefs = [] from by
-            unfold Invocation.errRefs; rw [herrFin]]
-          simp
-        · rw [hi, hcurFin, hCloseI]
-          have hskip := tinySkipFrom_ge bs (i + 1)
-          omega
-        · rw [hcurFin, hCloseI, hCloseN]; omega
-        · exact hresFin
+      · refine ⟨?_, ?_⟩
+        · unfold TinyMethodOkPost
+          refine ⟨hkeyFin', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · rw [hmemFin, hCloseMem]
+          · rw [hdocFin, hCloseDoc]
+          · rw [hcurFin, hCloseN, ← hn]
+          · rw [hcurFin, hCloseB, ← hbytes]
+          · rfl
+          · rw [hcodesFin, hCloseCodes]
+          · exact herrFin
+          · exact hownedRoot
+          · rw [show ksFin.st.inv.errRefs = [] from by
+              unfold Invocation.errRefs; rw [herrFin]]
+            simp
+          · rw [hi, hcurFin, hCloseI]
+            have hskip := tinySkipFrom_ge bs (i + 1)
+            omega
+          · rw [hcurFin, hCloseI, hCloseN]; omega
+          · exact hresFin
+        · refine ⟨hpres, ?_⟩
+          intro _
+          have hcontFin : TinyKeyCacheContent ksFin.kc ksFin.st.inv := by
+            have h := TinyKeyCacheContent.transport_inv hcont hpres
+            simpa [ksFin, ksClose, ksWs, ksOpen, tinyContainerAdvance,
+              tinyContainerSkipWs, tinySkipWsStep] using h
+          exact hcontFin
   | elems he =>
       have hsLt : skipFrom bs (i + 1) < bs.length :=
         TinyElemsAt.start_lt_length he
@@ -8886,13 +8978,16 @@ theorem tinyValueFuel_array_branch (fuel : Nat)
       have hloopFuel : bs.length - skipFrom bs (i + 1) + 1 ≤
           ksWs.st.cur.n + 1 := by
         rw [hWsN]; omega
+      have hcontWs : TinyKeyCacheContent ksWs.kc ksWs.st.inv := by
+        simpa [ksWs, ksOpen, tinyContainerAdvance, tinyContainerSkipWs,
+          tinySkipWsStep] using hcont
       have hloopRes := (tinyArrayLoop_elems fuel hchild he)
         hchild (ksWs.st.cur.n + 1) ksWs [] [] [] rfl hinvWs hWsItems hWsErr
         hWsN hWsB hWsI hbound hfuelLoop (Nat.le_refl _) (by simp) hloopFuel
-        ParserValuesDenote.nil
+        ParserValuesDenote.nil hcontWs
       obtain ⟨oRoot, ksFin, hrunLoop, hciFin, hcnFin, hbytesFin, hitemsFin,
         herrFin, hkeyFin, hmemFin, hdocFin, hcodesFin, hresFin, hownedRoot,
-        hiFin, hileFin, hpresFin, hdenFin⟩ := hloopRes
+        hiFin, hileFin, hpresFin, hdenFin, hcontFin⟩ := hloopRes
       have hWsMem : ksWs.st.mem = ks.st.mem := by
         simp [ksWs, ksOpen, tinyContainerAdvance, tinyContainerSkipWs,
           tinySkipWsStep]
@@ -8930,23 +9025,26 @@ theorem tinyValueFuel_array_branch (fuel : Nat)
         omega
       refine ⟨oRoot, ksFin, hrun, hciFin, hcnFin, hbytesFin, ?_, ?_⟩
       · simpa [List.nil_append] using hdenFin
-      · refine ⟨?_, hpres⟩
-        unfold TinyMethodOkPost
-        refine ⟨hkeyFin, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · rw [hmemFin, hWsMem]
-        · rw [hdocFin, hWsDoc]
-        · rw [hcnFin, ← hn]
-        · rw [hbytesFin, ← hbytes]
-        · exact hitemsFin
-        · rw [hcodesFin, hWsCodes]
-        · exact herrFin
-        · exact hownedRoot
-        · rw [show ksFin.st.inv.errRefs = [] from by
-            unfold Invocation.errRefs; rw [herrFin]]
-          simp
-        · exact hiLt
-        · exact hileFin
-        · exact hresNext
+      · refine ⟨?_, ?_⟩
+        · unfold TinyMethodOkPost
+          refine ⟨hkeyFin, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · rw [hmemFin, hWsMem]
+          · rw [hdocFin, hWsDoc]
+          · rw [hcnFin, ← hn]
+          · rw [hbytesFin, ← hbytes]
+          · exact hitemsFin
+          · rw [hcodesFin, hWsCodes]
+          · exact herrFin
+          · exact hownedRoot
+          · rw [show ksFin.st.inv.errRefs = [] from by
+              unfold Invocation.errRefs; rw [herrFin]]
+            simp
+          · exact hiLt
+          · exact hileFin
+          · exact hresNext
+        · refine ⟨hpres, ?_⟩
+          intro _
+          exact hcontFin
 
 /-- The literal, string, number and array branches are discharged; the object
 branch remains the only residual tiny-value branch. -/
@@ -9192,7 +9290,8 @@ theorem witness_tinyValueFuel_array_single
   obtain ⟨o, ks', hrun, hci, hcn, -, hden, -⟩ :=
     tinyValueFuel_array_branch 6 (hspec 6) (m0 := a.2) (ks := ks) (bs := b)
       (i := 0) (vs := [.bool true]) (j := 6) hkey hitems herr hksn hbytes hksi
-      hbound (by rw [hblen]; omega) hbracket hbody
+      hbound (tinyFullStart_content tinyInitialInvocation a.2 a.1 bytes.length)
+      (by rw [hblen]; omega) hbracket hbody
   refine ⟨o, ks', hrun, hci, ?_, hden⟩
   rw [hcn, hblen]
 
@@ -9271,7 +9370,9 @@ theorem witness_tinyValueFuel_array_two
   obtain ⟨o, ks', hrun, hci, hcn, -, hden, -⟩ :=
     tinyValueFuel_array_branch 12 (hspec 12) (m0 := a.2) (ks := ks) (bs := b)
       (i := 0) (vs := [.bool true, .bool false]) (j := 12) hkey hitems herr
-      hksn hbytes hksi hbound (by rw [hblen]; omega) hbracket hbody
+      hksn hbytes hksi hbound
+      (tinyFullStart_content tinyInitialInvocation a.2 a.1 bytes.length)
+      (by rw [hblen]; omega) hbracket hbody
   refine ⟨o, ks', hrun, hci, ?_, hden⟩
   rw [hcn, hblen]
 
