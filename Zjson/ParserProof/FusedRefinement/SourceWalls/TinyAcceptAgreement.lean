@@ -9,23 +9,24 @@ of `ModelFused.tinyAccept` (`TinyAcceptGrammar`), and reduces universal
 agreement over `ModelFused.tinyAccept`'s accepting domain to the per-method
 value contract `TinyValueFuelValueSpec`.
 
-The reduction is exact and sorry-free.  The literal branch
-(`tinyValueFuel_literal_branch`) is discharged for the shipped `Tiny.literal`
-body, including the singleton denotation, and the empty-array and empty-object
-container bodies are discharged (`tinyValueFuel_array_empty_branch`,
-`tinyValueFuel_object_empty_branch`).  The branch obligations carry the source
-document bound (`bs.length ≤ tinyBoundBytes`) needed by the shipped method
-contracts and the predecessor-fuel adequacy `fuel + i ≥ bs.length` needed by
-container recursion; the residual source-level obligations are the general
-string, number, array and object branches (`TinyStringBranch`,
-`TinyNumberBranch`, `TinyArrayBranch`, `TinyObjectBranch`), including their
-CPython heap content and frame preservation.  The model grammar derivation,
-the grammar span bounds, and the source run/skip composition are proved here.
-The shipped number digit, fraction and exponent loops are bridged to the
-model scans (`tinyNumberDigitLoop_scanMantGo`,
-`tinyNumberDigitLoop_scanFracGo`, `tinyNumberExpLoop_scanExpGo`), together
-with the decimal digit-value fold and `takeWhile` scan normalizations, as
-partial progress toward `TinyNumberBranch`.
+The reduction is exact and sorry-free.  The literal, string and number branches
+(`tinyValueFuel_literal_branch`, `tinyValueFuel_string_branch`,
+`tinyValueFuel_number_branch`) are discharged for the shipped `Tiny.literal`,
+`Tiny.string` and `Tiny.number` method bodies, including the singleton, string
+and signed/unsigned/float number object denotations and their concrete
+witnesses; the empty-array and empty-object container bodies are discharged
+(`tinyValueFuel_array_empty_branch`, `tinyValueFuel_object_empty_branch`).
+The branch obligations carry the source document bound
+(`bs.length ≤ tinyBoundBytes`) needed by the shipped method contracts and the
+predecessor-fuel adequacy `fuel + i ≥ bs.length` needed by container recursion;
+the residual source-level obligations are the general array and object branches
+(`TinyArrayBranch`, `TinyObjectBranch`), including their CPython heap content
+and frame preservation.  The model grammar derivation, the grammar span bounds,
+and the source run/skip composition are proved here.  The shipped number digit,
+fraction and exponent loops are bridged to the model scans
+(`tinyNumberDigitLoop_scanMantGo`, `tinyNumberDigitLoop_scanFracGo`,
+`tinyNumberExpLoop_scanExpGo`), and the finish/step connection aligns the model
+`tinyNumber` result with the shipped signed, unsigned and float constructors.
 -/
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyRunClosure
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyAcceptGrammar
@@ -2286,8 +2287,8 @@ theorem tinyValueFuel_object_empty_branch (fuel : Nat) :
       exact ⟨o, ks', hrun, hcur, hn', hbytes', hden⟩
   | members hm => cases hm
 
-/-- The literal branch is discharged; the remaining contract is the string,
-number, array and object branches at every fuel. -/
+/-- The literal, string and number branches are discharged; the remaining
+contract is the array and object branches at every fuel. -/
 theorem TinyValueFuelValueSpec_of_remainingBranches
     (hstr : ∀ fuel : Nat, TinyStringBranch fuel)
     (hnum : ∀ fuel : Nat, TinyNumberBranch fuel)
@@ -5939,8 +5940,8 @@ private theorem tinyNumberExpPhase_source
 /-! ## Model number success components -/
 
 private theorem tinyNumberFinish_model_some
-    {bs : Bytes} {start : Nat} {lex : Bytes} {j3 j : Nat}
-    {st2 : NumState} {expI : Int} {big hasExp : Bool}
+    {bs : Bytes} {start : Nat} {j3 j : Nat}
+    {st2 : NumState} {expI : Int} {big hasExp : Bool} {v : Value}
     (h : (if (st2.frac > 0 ∨ hasExp = true) then
             (if (st2.overflow = false ∧ big = false ∧ st2.nd ≤ 15 ∧
                 (-22 : Int) ≤ expI - (st2.frac : Int) ∧
@@ -5953,8 +5954,8 @@ private theorem tinyNumberFinish_model_some
               some (Value.number ((bs.drop start).take (j3 - start)), j3)
             else none)
           else some (Value.number ((bs.drop start).take (j3 - start)), j3)) =
-        some (.number lex, j)) :
-    lex = (bs.drop start).take (j3 - start) ∧ j = j3 ∧
+        some (v, j)) :
+    v = .number ((bs.drop start).take (j3 - start)) ∧ j = j3 ∧
       (((st2.frac > 0 ∨ hasExp = true) ∧
           st2.overflow = false ∧ big = false ∧ st2.nd ≤ 15 ∧
           (-22 : Int) ≤ expI - (st2.frac : Int) ∧
@@ -5970,8 +5971,7 @@ private theorem tinyNumberFinish_model_some
     · rw [if_pos hfc] at h
       injection h with hpair
       injection hpair with hnum hj
-      injection hnum with hlex
-      exact ⟨hlex.symm, hj.symm, Or.inl ⟨hfloat, hfc⟩⟩
+      exact ⟨hnum.symm, hj.symm, Or.inl ⟨hfloat, hfc⟩⟩
     · rw [if_neg hfc] at h
       cases h
   · rw [if_neg hfloat] at h
@@ -5988,22 +5988,22 @@ private theorem tinyNumberFinish_model_some
           · rw [if_pos hle] at h
             injection h with hpair
             injection hpair with hnum hj
-            injection hnum with hlex
-            exact ⟨hlex.symm, hj.symm, Or.inr ⟨hfloat, rfl, fun _ => hle⟩⟩
+            exact ⟨hnum.symm, hj.symm, Or.inr ⟨hfloat, rfl, fun _ => hle⟩⟩
           · rw [if_neg hle] at h
             cases h
         · rw [if_neg hnegP] at h
           injection h with hpair
           injection hpair with hnum hj
-          injection hnum with hlex
-          exact ⟨hlex.symm, hj.symm,
+          exact ⟨hnum.symm, hj.symm,
             Or.inr ⟨hfloat, rfl, fun hp => absurd hp hnegP⟩⟩
 
 private theorem tinyNumber_some_components {bs : Bytes} {start : Nat}
-    {lex : Bytes} {j : Nat}
-    (h : tinyNumber bs start = some (.number lex, j)) :
-    ∃ (neg : Bool) (j0 : Nat) (c0 : UInt8) (st1 : NumState) (j1 : Nat)
-      (st2 : NumState) (j2 : Nat) (j3 : Nat) (expI : Int) (big hasExp : Bool),
+    {v : Value} {j : Nat}
+    (h : tinyNumber bs start = some (v, j)) :
+    ∃ (lex : Bytes) (neg : Bool) (j0 : Nat) (c0 : UInt8) (st1 : NumState)
+      (j1 : Nat) (st2 : NumState) (j2 : Nat) (j3 : Nat) (expI : Int)
+      (big hasExp : Bool),
+      v = .number lex ∧
       neg = decide (bs[start]? = some 0x2D) ∧
       j0 = (if neg then start + 1 else start) ∧
       bs[j0]? = some c0 ∧
@@ -6086,7 +6086,7 @@ private theorem tinyNumber_some_components {bs : Bytes} {start : Nat}
                             some (Value.number ((bs.drop start).take (j3 - start)), j3)
                           else none)
                         else some (Value.number ((bs.drop start).take (j3 - start)), j3)) =
-                        some (.number lex, j) := by
+                        some (v, j) := by
                     cases hj3 : bs[j3]? with
                     | none =>
                         simpa only [hj3] using h
@@ -6097,9 +6097,9 @@ private theorem tinyNumber_some_components {bs : Bytes} {start : Nat}
                           simp only [hj3] at h
                           rw [if_neg hr] at h
                           cases h
-                  obtain ⟨hlex, hj, hdisj⟩ :=
+                  obtain ⟨hv, hj, hdisj⟩ :=
                     tinyNumberFinish_model_some (bs := bs) (start := start)
-                      (lex := lex) (j3 := j3) (j := j) (st2 := st2)
+                      (j3 := j3) (j := j) (v := v) (st2 := st2)
                       (expI := expI) (big := big) (hasExp := hasExp) hfinish
                   have hdisj' :
                       (((st2.frac > 0 ∨ hasExp = true) ∧
@@ -6117,8 +6117,10 @@ private theorem tinyNumber_some_components {bs : Bytes} {start : Nat}
                       intro hnt
                       apply himp
                       simpa [neg] using hnt
-                  exact ⟨neg, j0, c0, st1, j1, st2, j2, j3, expI, big, hasExp,
-                    rfl, rfl, hc0, hint, hfrac, hexp, hlex, hj, hrunend, hdisj'⟩
+                  exact ⟨(bs.drop start).take (j3 - start),
+                    neg, j0, c0, st1, j1, st2, j2, j3, expI, big, hasExp,
+                    hv, rfl, rfl, hc0, hint, hfrac, hexp, rfl, hj, hrunend,
+                    hdisj'⟩
 
 /-! ## Number scan decomposition into lexeme digit segments -/
 
@@ -7087,5 +7089,601 @@ private theorem tinyNumberFinish_commit_unsigned
       simpa [ksOut, k, tinyInvState] using
         heap_lookup_fresh_alloc ks.st.inv (.int (PyLong.ofNat v))
     · exact ParserNumberObjectDenotes.unsigned lex v hlexNe hparse hvge
+
+private theorem tinyIntScan_frac_zero {bs : Bytes} {j0 : Nat} {c0 : UInt8}
+    {st1 : NumState} {j1 : Nat}
+    (h : tinyIntScan bs j0 c0 = some (st1, j1)) : st1.frac = 0 := by
+  rcases tinyIntScan_some h with ⟨h0, hst, hj1⟩ | ⟨hlo, hhi, hscan⟩
+  · subst hst; rfl
+  · have hscanGo : scanMantGo j0
+        ({ mant := 0, nd := 0, overflow := false, frac := 0 } : NumState)
+        (bs.drop j0).toList = (st1, j1) := by
+      simpa [scanMant] using hscan
+    have hf := congrArg (fun p : NumState × Nat => p.1.frac) hscanGo
+    dsimp only at hf
+    rw [scanMantGo_frac] at hf
+    simpa using hf.symm
+
+private theorem tinyNumMant_lt_pow10 (intD fracD : List UInt8)
+    (hint : ∀ b ∈ intD, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hfrac : ∀ b ∈ fracD, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hnd : intD.length + fracD.length ≤ 15) :
+    tinyNumMant intD fracD < 2 ^ 53 := by
+  have hx : decimalDigitsValue intD < 10 ^ intD.length :=
+    decimalDigitsValue_lt_pow10 intD hint
+  have hy : decimalDigitsValue fracD < 10 ^ fracD.length :=
+    decimalDigitsValue_lt_pow10 fracD hfrac
+  have hmul : (decimalDigitsValue intD + 1) * 10 ^ fracD.length ≤
+      10 ^ intD.length * 10 ^ fracD.length :=
+    Nat.mul_le_mul_right _ (by omega)
+  rw [Nat.add_mul, Nat.one_mul] at hmul
+  have hpow : 10 ^ intD.length * 10 ^ fracD.length =
+      10 ^ (intD.length + fracD.length) := by
+    rw [← Nat.pow_add]
+  have hle : 10 ^ (intD.length + fracD.length) ≤ 10 ^ 15 :=
+    Nat.pow_le_pow_right (by decide) hnd
+  have h15 : (10 : Nat) ^ 15 < 2 ^ 53 := by decide
+  unfold tinyNumMant
+  omega
+
+private theorem tinyNumberFinish_int_source
+    {ks : TinyKeyClientState} {bs : Bytes} {neg : Bool}
+    {j3 : Nat} {st2 : NumState} {expI : Int} {big hasExp : Bool}
+    {lex : Bytes} {intD : List UInt8}
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hn : ks.st.cur.n = bs.length)
+    (hlexNe : lex ≠ ByteString.empty)
+    (hintNe : intD ≠ [])
+    (hintDig : ∀ b ∈ intD, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hintLenMax : intD.length ≤ maxDecimalDigits)
+    (hmantEq : st2.mant = decimalDigitsValue intD)
+    (hfrac0 : st2.frac = 0)
+    (hovers : st2.overflow = false)
+    (hhasF : hasExp = false)
+    (hlexEq : lex.toList = (if neg then [0x2D] else []) ++ intD)
+    (hrunend : j3 ≥ bs.length ∨
+      ∃ b : UInt8, bs[j3]? = some b ∧ isRunEnd b = true)
+    (hmodel : ¬ (st2.frac > 0 ∨ hasExp = true) ∧
+      (neg = true → st2.mant ≤ 2 ^ 63)) :
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyNumberFinish tinySingletons dictEnv shippedTinyValueOps ks neg j3
+          st2.mant st2.nd st2.frac st2.overflow expI big
+          (decide (st2.frac > 0) || hasExp) = (.ok o, ks') ∧
+      ks'.st.cur.i = j3 ∧
+      ks'.st.cur.n = bs.length ∧
+      ks'.st.cur.bytes = tinyByteAt bs ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.number lex) := by
+  have hrunOK := tinyNumberFinish_runEnd_ok hbytes hn hrunend
+  let ksPos : TinyKeyClientState :=
+    { ks with st := { ks.st with cur := { ks.st.cur with i := j3 } } }
+  have hparse : parseDecimalLong (lex.toList ++ [0]) =
+      .ok (if neg then -Int.ofNat st2.mant else Int.ofNat st2.mant) := by
+    rw [hlexEq]
+    have h := parseDecimalLong_digits neg intD hintNe hintDig hintLenMax
+    rw [← hmantEq] at h
+    simpa [List.append_assoc] using h
+  have hifloatF : (decide (st2.frac > 0) || hasExp) = false := by
+    rcases hmodel with ⟨hm, -⟩
+    have hf : ¬ st2.frac > 0 := fun h => hm (Or.inl h)
+    simp [hf, hhasF]
+  have hifloatNF : ¬ ((decide (st2.frac > 0) || hasExp) = true) := by
+    rw [hifloatF]; decide
+  have hovNF : ¬ (st2.overflow = true) := by rw [hovers]; decide
+  have hbase : tinyNumberFinish tinySingletons dictEnv shippedTinyValueOps ks neg
+        j3 st2.mant st2.nd st2.frac st2.overflow expI big
+        (decide (st2.frac > 0) || hasExp) =
+      (if neg then
+        (if tinyI64Limit < st2.mant then
+          (.error .fallback, ksPos)
+         else if st2.mant = tinyI64Limit then
+          tinyKeyLiftFail (shippedTinyValueOps.newSigned ksPos tinyMinI64)
+         else
+          tinyKeyLiftFail (shippedTinyValueOps.newSigned ksPos
+            (-(Int.ofNat st2.mant))))
+       else
+        (if st2.mant ≤ tinyI64Max then
+          tinyKeyLiftFail (shippedTinyValueOps.newSigned ksPos
+            (Int.ofNat st2.mant))
+         else
+          tinyKeyLiftFail (shippedTinyValueOps.newUnsigned ksPos st2.mant))) := by
+    unfold tinyNumberFinish
+    dsimp only
+    rw [if_neg hrunOK]
+    rw [if_neg hifloatNF]
+    rw [if_neg hovNF]
+  cases neg with
+  | true =>
+      have hle : st2.mant ≤ 2 ^ 63 := hmodel.2 rfl
+      have hltFalse : ¬ tinyI64Limit < st2.mant := by
+        unfold tinyI64Limit
+        omega
+      have hparseV : parseDecimalLong (lex.toList ++ [0]) =
+          .ok (-(Int.ofNat st2.mant)) := by
+        rw [hparse, if_pos rfl]
+      by_cases heq : st2.mant = tinyI64Limit
+      · have hparseMin : parseDecimalLong (lex.toList ++ [0]) = .ok tinyMinI64 := by
+          rw [hparseV, heq]
+          unfold tinyMinI64 tinyI64Limit
+          rfl
+        have hvlo : -(Int.ofNat (2 ^ 63)) ≤ tinyMinI64 := by
+          unfold tinyMinI64
+          exact Int.le_refl _
+        have hvhi : tinyMinI64 < Int.ofNat (2 ^ 63) := by
+          unfold tinyMinI64
+          decide
+        obtain ⟨o, ks', hok, hci, hcn, hcb, hden⟩ :=
+          tinyNumberFinish_commit_signed (ks := ks) (bs := bs) (j3 := j3)
+            (v := tinyMinI64) (lex := lex) hbytes hn hlexNe hparseMin hvlo hvhi
+        refine ⟨o, ks', ?_, hci, hcn, hcb, hden⟩
+        rw [hbase]
+        simp only [if_pos rfl, if_neg hltFalse, if_pos heq]
+        exact hok
+      · have hvlo : -(Int.ofNat (2 ^ 63)) ≤ -(Int.ofNat st2.mant) :=
+          Int.neg_le_neg (Int.ofNat_le.mpr hle)
+        have hvhi : -(Int.ofNat st2.mant) < Int.ofNat (2 ^ 63) := by
+          have hpos : (0 : Int) < Int.ofNat (2 ^ 63) := by decide
+          have hneg : -(Int.ofNat st2.mant) ≤ 0 :=
+            Int.neg_nonpos_of_nonneg (Int.natCast_nonneg _)
+          omega
+        obtain ⟨o, ks', hok, hci, hcn, hcb, hden⟩ :=
+          tinyNumberFinish_commit_signed (ks := ks) (bs := bs) (j3 := j3)
+            (v := -(Int.ofNat st2.mant)) (lex := lex) hbytes hn hlexNe
+            hparseV hvlo hvhi
+        refine ⟨o, ks', ?_, hci, hcn, hcb, hden⟩
+        rw [hbase]
+        simp only [if_pos rfl, if_neg hltFalse, if_neg heq]
+        exact hok
+  | false =>
+      have hnegNF : ¬ (false = true) := by decide
+      have hparseV : parseDecimalLong (lex.toList ++ [0]) =
+          .ok (Int.ofNat st2.mant) := by
+        rw [hparse, if_neg hnegNF]
+      by_cases hle : st2.mant ≤ tinyI64Max
+      · have hvlo : -(Int.ofNat (2 ^ 63)) ≤ Int.ofNat st2.mant := by
+          have hnonneg : (0 : Int) ≤ Int.ofNat st2.mant :=
+            Int.natCast_nonneg _
+          have hneg : -(Int.ofNat (2 ^ 63)) ≤ 0 := by
+            have := Int.neg_nonpos_of_nonneg
+              (Int.natCast_nonneg (2 ^ 63) : (0 : Int) ≤ (2 ^ 63 : Int))
+            exact this
+          omega
+        have hvhi : Int.ofNat st2.mant < Int.ofNat (2 ^ 63) := by
+          unfold tinyI64Max at hle
+          exact Int.ofNat_lt.mpr (by omega)
+        obtain ⟨o, ks', hok, hci, hcn, hcb, hden⟩ :=
+          tinyNumberFinish_commit_signed (ks := ks) (bs := bs) (j3 := j3)
+            (v := Int.ofNat st2.mant) (lex := lex) hbytes hn hlexNe
+            hparseV hvlo hvhi
+        refine ⟨o, ks', ?_, hci, hcn, hcb, hden⟩
+        rw [hbase]
+        simp only [if_neg hnegNF, if_pos hle]
+        exact hok
+      · have hvge : (2 ^ 63 : Nat) ≤ st2.mant := by
+          unfold tinyI64Max at hle
+          omega
+        obtain ⟨o, ks', hok, hci, hcn, hcb, hden⟩ :=
+          tinyNumberFinish_commit_unsigned (ks := ks) (bs := bs) (j3 := j3)
+            (v := st2.mant) (lex := lex) hbytes hn hlexNe hparseV hvge
+        refine ⟨o, ks', ?_, hci, hcn, hcb, hden⟩
+        rw [hbase]
+        simp only [if_neg hnegNF, if_neg hle]
+        exact hok
+
+private theorem tinyNumberFinish_source
+    {ks : TinyKeyClientState} {bs : Bytes} {neg : Bool}
+    {j3 : Nat} {st2 : NumState} {expI : Int} {big hasExp : Bool}
+    {lex : Bytes} {intD fracD expD : List UInt8} {hasDot : Bool}
+    {eChar : UInt8} {esignOpt : Option UInt8}
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hn : ks.st.cur.n = bs.length)
+    (hlexNe : lex ≠ ByteString.empty)
+    (hintNe : intD ≠ [])
+    (hintDig : ∀ b ∈ intD, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hfracDig : ∀ b ∈ fracD, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hexpDig : ∀ b ∈ expD, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hfracNil : hasDot = false → fracD = [])
+    (hfracNe : hasDot = true → fracD ≠ [])
+    (hExpFalse : hasExp = false → expD = [] ∧ esignOpt = none ∧ eChar = 0x65)
+    (hExpTrue : hasExp = true →
+      (eChar = 0x65 ∨ eChar = 0x45) ∧ expD ≠ [])
+    (hlexList : lex.toList =
+      tinyNumLexList neg hasDot hasExp eChar esignOpt intD fracD expD)
+    (hj3le : j3 ≤ bs.length)
+    (hmant : st2.mant = tinyNumMant intD fracD)
+    (hfracEqLen : st2.frac = fracD.length)
+    (hndEq : st2.nd = intD.length + fracD.length)
+    (hintLenMax : intD.length ≤ maxDecimalDigits)
+    (hexpI : expI = (if hasExp = true then
+      tinyExpSignValue esignOpt (decimalDigitsValue expD) else 0))
+    (hovers : st2.overflow = false)
+    (hrunend : j3 ≥ bs.length ∨
+      ∃ b : UInt8, bs[j3]? = some b ∧ isRunEnd b = true)
+    (hdisj : ((st2.frac > 0 ∨ hasExp = true) ∧
+        st2.overflow = false ∧ big = false ∧ st2.nd ≤ 15 ∧
+        (-22 : Int) ≤ expI - (st2.frac : Int) ∧
+        expI - (st2.frac : Int) ≤ (22 : Int)) ∨
+      (¬ (st2.frac > 0 ∨ hasExp = true) ∧
+        st2.overflow = false ∧
+        (neg = true → st2.mant ≤ 2 ^ 63))) :
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyNumberFinish tinySingletons dictEnv shippedTinyValueOps ks neg j3
+          st2.mant st2.nd st2.frac st2.overflow expI big
+          (decide (st2.frac > 0) || hasExp) = (.ok o, ks') ∧
+      ks'.st.cur.i = j3 ∧
+      ks'.st.cur.n = bs.length ∧
+      ks'.st.cur.bytes = tinyByteAt bs ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.number lex) := by
+  by_cases hfl : st2.frac > 0 ∨ hasExp = true
+  · rcases hdisj with ⟨-, hovf, hbig, hnd, hlo, hhi⟩ | ⟨hnfl, -⟩
+    · have hifloat : (decide (st2.frac > 0) || hasExp) = true := by
+        rcases hfl with h | h
+        · simp [h]
+        · simp [h]
+      have hmant53 : st2.mant < 2 ^ 53 := by
+        rw [hmant]
+        exact tinyNumMant_lt_pow10 intD fracD hintDig hfracDig
+          (by rw [← hndEq]; exact hnd)
+      have heChar : hasExp = true → (eChar = 0x65 ∨ eChar = 0x45) :=
+        fun hh => (hExpTrue hh).1
+      have hexpNe : hasExp = true → expD ≠ [] :=
+        fun hh => (hExpTrue hh).2
+      have hE : tinyNumE10 hasExp esignOpt expD fracD =
+          expI - Int.ofNat st2.frac := by
+        unfold tinyNumE10
+        rw [hexpI, hfracEqLen]
+      have hconv : floatOfDecimalBytes (lex.toList ++ [0]) =
+          some (tinyNumFloatValue neg st2.mant st2.frac expI) := by
+        unfold floatOfDecimalBytes
+        rw [hlexList]
+        simpa [tinyNumFloatValue, hE, hmant] using
+          (parseDecimalFloatList_tiny neg hasDot hasExp eChar esignOpt
+            intD fracD expD hintNe hintDig hfracDig hexpDig hfracNil hfracNe
+            heChar hexpNe)
+      exact tinyNumberFinish_float_source hbytes hn hj3le hifloat
+        ⟨hovf, hbig, hnd, hlo, hhi⟩ hmant53 hrunend hlexNe hconv rfl
+    · exact absurd hfl hnfl
+  · rcases hdisj with ⟨hfl', -⟩ | ⟨_, hovf, himp⟩
+    · exact absurd hfl' hfl
+    · have hfrac0 : st2.frac = 0 := by omega
+      have hhasF : hasExp = false := by
+        cases hasExp with
+        | false => rfl
+        | true => exact absurd (Or.inr rfl) hfl
+      have hdotF : hasDot = false := by
+        cases hd : hasDot with
+        | false => rfl
+        | true =>
+            have hne := hfracNe hd
+            have hposLen : 0 < fracD.length := by
+              cases fracD with
+              | nil => exact absurd rfl hne
+              | cons _ _ => simp
+            have : st2.frac > 0 := by rw [hfracEqLen]; omega
+            exact absurd (Or.inl this) hfl
+      have hfracNilF : fracD = [] := hfracNil hdotF
+      have hmantEq : st2.mant = decimalDigitsValue intD := by
+        rw [hmant, tinyNumMant, hfracNilF]
+        simp [decimalDigitsValue_nil]
+      have hlexEq : lex.toList = (if neg then [0x2D] else []) ++ intD := by
+        rw [hlexList]
+        simp [tinyNumLexList, hdotF, hhasF]
+      exact tinyNumberFinish_int_source hbytes hn hlexNe hintNe hintDig
+        hintLenMax hmantEq hfrac0 hovers hhasF hlexEq hrunend ⟨hfl, himp⟩
+
+private theorem tinyNumberStep_source
+    {ks : TinyKeyClientState} {bs : Bytes} {i : Nat} {v : Value} {j : Nat}
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hn : ks.st.cur.n = bs.length)
+    (hi : ks.st.cur.i = i)
+    (hbound : bs.length ≤ tinyBoundBytes)
+    (hstart : TinyNumberStart bs i)
+    (hnum : tinyNumber bs i = some (v, j)) :
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyNumberStep tinySingletons dictEnv shippedTinyValueOps ks =
+        (.ok o, ks') ∧
+      ks'.st.cur.i = j ∧
+      ks'.st.cur.n = bs.length ∧
+      ks'.st.cur.bytes = tinyByteAt bs ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o v := by
+  obtain ⟨lex, neg, j0, c0, st1, j1, st2, j2, j3, expI, big, hasExp,
+    hv, hneg, hj0, hc0, hint, hfrac, hexp, hlex, hj, hrunend, hdisj⟩ :=
+    tinyNumber_some_components hnum
+  subst v
+  have hlt : i < bs.length := by
+    rcases hstart with h | ⟨b, h, hdig⟩
+    · exact (ByteString.getElem?_eq_some_iff.mp h).1
+    · exact (ByteString.getElem?_eq_some_iff.mp h).1
+  have hbyteAt : tinyByteAt bs i = bs[i] := tinyByteAt_eq_getElem_of_lt hlt
+  have hcondIff : (tinyByteAt bs i = 0x2D) ↔ (neg = true) := by
+    rw [hneg, hbyteAt]
+    have hsome : bs[i]? = some (bs[i]) := ByteString.getElem?_eq_getElem hlt
+    rw [hsome]
+    by_cases hb : bs[i] = 0x2D <;> simp [hb]
+  have hdecEq : decide (tinyByteAt bs i = 0x2D) = neg := by
+    rw [hneg, hbyteAt]
+    have hsome : bs[i]? = some (bs[i]) := ByteString.getElem?_eq_getElem hlt
+    rw [hsome]
+    by_cases hb : bs[i] = 0x2D <;> simp [hb]
+  have hj0' : (if neg = true then i + 1 else i) = j0 := by
+    simpa [hi] using hj0.symm
+  have hj0lt : j0 < bs.length := (ByteString.getElem?_eq_some_iff.mp hc0).1
+  have hguard : ¬ ks.st.cur.i ≥ ks.st.cur.n := by
+    rw [hi, hn]; omega
+  have hovers : st2.overflow = false := by
+    rcases hdisj with ⟨-, hov, -⟩ | ⟨-, hov, -⟩ <;> exact hov
+  have hbig_of_exp : hasExp = true → big = false := by
+    intro hh
+    rcases hdisj with ⟨-, -, hbig, -⟩ | ⟨hnfl, -⟩
+    · exact hbig
+    · exact absurd (Or.inr hh) hnfl
+  have hstep : tinyNumberStep tinySingletons dictEnv shippedTinyValueOps ks =
+      tinyNumberFinish tinySingletons dictEnv shippedTinyValueOps ks neg j3
+        st2.mant st2.nd st2.frac st2.overflow expI big
+        (decide (st2.frac > 0) || hasExp) := by
+    unfold tinyNumberStep
+    dsimp only
+    rw [if_neg hguard]
+    rw [hbytes, hi, hn]
+    rw [hdecEq]
+    simp only [hcondIff]
+    rw [hj0']
+    rw [if_neg (by omega : ¬ j0 ≥ bs.length)]
+    rw [tinyNumberIntPhase_source hbytes hn (by rw [hn]; exact hj0lt) hc0 hint]
+    rw [tinyNumberFracPhase_source hbytes hn (tinyIntScan_frac_zero hint) hfrac]
+    rw [tinyNumberExpPhase_source hbytes hn hexp]
+  obtain ⟨intD, fracD, expD, hasDot, eChar, esignOpt,
+    hintNe, hintDig, hfracDig, hexpDig, hfracNil, hfracNe,
+    hExpFalse, hExpTrue, hlexList, hlexNe, hj3le, hmant, hfracEqLen,
+    hndEq, hintLenMax, hexpI, hovers'⟩ :=
+    tinyNumber_lex_decomp hneg hj0 hc0 hint hfrac hexp hlex hovers
+      hbig_of_exp hbound
+  obtain ⟨o, ks', hok, hci, hcn, hcb, hden⟩ :=
+    tinyNumberFinish_source hbytes hn hlexNe hintNe hintDig hfracDig hexpDig
+      hfracNil hfracNe hExpFalse
+      (fun hh => ⟨(hExpTrue hh).1, (hExpTrue hh).2.1⟩)
+      hlexList hj3le hmant hfracEqLen
+      hndEq hintLenMax hexpI hovers' hrunend hdisj
+  refine ⟨o, ks', hstep.trans hok, hci.trans hj.symm, hcn, hcb, hden⟩
+
+private theorem tinyValueFuel_number_dispatch
+    {fuel : Nat} {ks : TinyKeyClientState}
+    (hguard : ¬ ks.st.cur.i ≥ ks.st.cur.n)
+    (hbyte : ks.st.cur.bytes ks.st.cur.i = 0x2D ∨
+      (0x30 ≤ ks.st.cur.bytes ks.st.cur.i ∧
+        ks.st.cur.bytes ks.st.cur.i ≤ 0x39)) :
+    tinyValueFuel tinySingletons dictEnv shippedTinyValueOps (fuel + 1) ks =
+      tinyNumberStep tinySingletons dictEnv shippedTinyValueOps ks := by
+  have h77 : ks.st.cur.bytes ks.st.cur.i ≠ 0x7B := by
+    rcases hbyte with h | ⟨hlo, hhi⟩
+    · rw [h]; decide
+    · intro h'; rw [h'] at hhi; exact absurd hhi (by decide)
+  have h5B : ks.st.cur.bytes ks.st.cur.i ≠ 0x5B := by
+    rcases hbyte with h | ⟨hlo, hhi⟩
+    · rw [h]; decide
+    · intro h'; rw [h'] at hhi; exact absurd hhi (by decide)
+  have h22 : ks.st.cur.bytes ks.st.cur.i ≠ 0x22 := by
+    rcases hbyte with h | ⟨hlo, hhi⟩
+    · rw [h]; decide
+    · intro h'; rw [h'] at hlo; exact absurd hlo (by decide)
+  unfold tinyValueFuel
+  rw [if_neg hguard]
+  rw [if_neg h77, if_neg h5B, if_neg h22]
+  rw [if_pos hbyte]
+
+/-! ## Number branch discharge and concrete witnesses -/
+
+theorem tinyValueFuel_number_branch (fuel : Nat) :
+    TinyNumberBranch fuel := by
+  intro m0 ks bs i v j hinv hitems herr hn hbytes hi hbound hstart hnum
+  have hilt : i < bs.length := by
+    rcases hstart with h | ⟨b, h, hdig⟩
+    · exact (ByteString.getElem?_eq_some_iff.mp h).1
+    · exact (ByteString.getElem?_eq_some_iff.mp h).1
+  have hguard : ¬ ks.st.cur.i ≥ ks.st.cur.n := by
+    rw [hi, hn]; omega
+  have hbyteNum : ks.st.cur.bytes ks.st.cur.i = 0x2D ∨
+      (0x30 ≤ ks.st.cur.bytes ks.st.cur.i ∧
+        ks.st.cur.bytes ks.st.cur.i ≤ 0x39) := by
+    rw [hbytes, hi]
+    have hbEq : tinyByteAt bs i = bs[i] :=
+      tinyByteAt_eq_getElem_of_lt hilt
+    rw [hbEq]
+    rcases hstart with h | ⟨b, h, hdig⟩
+    · left
+      have hget := ByteString.getElem?_eq_getElem (bs := bs) hilt
+      rw [hget] at h
+      exact Option.some.inj h
+    · right
+      have hget := ByteString.getElem?_eq_getElem (bs := bs) hilt
+      rw [hget] at h
+      have hbval : bs[i] = b := Option.some.inj h
+      rw [hbval]
+      simpa [isDigit] using hdig
+  rw [tinyValueFuel_number_dispatch hguard hbyteNum]
+  exact tinyNumberStep_source hbytes hn hi hbound hstart hnum
+
+/-- The literal, string and number branches are discharged; the remaining
+contract is the array and object branches at every fuel. -/
+theorem TinyValueFuelValueSpec_of_containerBranches
+    (harr : ∀ fuel : Nat, TinyValueFuelValueSpec fuel → TinyArrayBranch fuel)
+    (hobj : ∀ fuel : Nat, TinyValueFuelValueSpec fuel → TinyObjectBranch fuel) :
+    ∀ fuel : Nat, TinyValueFuelValueSpec fuel :=
+  TinyValueFuelValueSpec_of_branches tinyValueFuel_literal_branch
+    (fun fuel => tinyValueFuel_string_branch fuel)
+    (fun fuel => tinyValueFuel_number_branch fuel) harr hobj
+
+theorem witness_tinyValueFuel_number_signed :
+    let bytes : List UInt8 := [0x2D, 0x31]
+    let b : Bytes := ByteString.literal bytes
+    let a := tinyDocArena bytes
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyValueFuel tinySingletons dictEnv shippedTinyValueOps 3 ks = (.ok o, ks') ∧
+      ks'.st.cur.i = 2 ∧ ks'.st.cur.n = 2 ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o
+        (.number (ByteString.literal [0x2D, 0x31])) := by
+  dsimp only
+  let bytes : List UInt8 := [0x2D, 0x31]
+  let b : Bytes := ByteString.literal bytes
+  let a := tinyDocArena bytes
+  let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+  have hlen : bytes.length = 2 := by decide
+  have hwf : a.2.WF := tinyDocArena_wf bytes
+  have hread : ∀ k, k < bytes.length → a.1.Readable a.2 k := by
+    intro k hk
+    exact tinyDocArena_readable bytes k hk
+  have hstartInv := tinyFullStart_invariant (S := tinySingletons)
+    (inv0 := tinyInitialInvocation) tinyInitialInvocation_multiSafe rfl hwf hread
+    (by rw [hlen]; decide : bytes.length ≤ 64)
+  dsimp only at hstartInv
+  obtain ⟨hkey, -, -, hitems, herr, -⟩ := hstartInv
+  have hbytes : ks.st.cur.bytes = tinyByteAt b := by
+    funext k
+    change utf8MemByte a.1 a.2 k = tinyByteAt b k
+    rw [tinyDocArena_utf8MemByte bytes k]
+    unfold tinyByteAt
+    simp [b, ByteString.getElem?_literal, List.getD_eq_getElem?_getD]
+  have hksn : ks.st.cur.n = b.length := by
+    change bytes.length = (ByteString.literal bytes).length
+    rw [literal_length]
+  have hksi : ks.st.cur.i = 0 := rfl
+  have hblen : b.length = 2 := by rw [literal_length, hlen]
+  have hbound : b.length ≤ tinyBoundBytes := by
+    rw [hblen]; simp [tinyBoundBytes_eq]
+  have hnumstart : TinyNumberStart b 0 := by
+    unfold TinyNumberStart
+    left
+    decide +kernel
+  have hnum : tinyNumber b 0 =
+      some (.number (ByteString.literal [0x2D, 0x31]), 2) := by
+    decide +kernel
+  obtain ⟨o, ks', hrun, hci, hcn, -, hden⟩ :=
+    tinyValueFuel_number_branch 2 (m0 := a.2) (ks := ks) (bs := b)
+      (i := 0) (v := .number (ByteString.literal [0x2D, 0x31])) (j := 2)
+      hkey hitems herr hksn hbytes hksi hbound hnumstart hnum
+  refine ⟨o, ks', hrun, hci, ?_, hden⟩
+  rw [hcn, hblen]
+
+theorem witness_tinyValueFuel_number_unsigned :
+    let bytes : List UInt8 :=
+        [0x39, 0x32, 0x32, 0x33, 0x33, 0x37, 0x32, 0x30, 0x33,
+         0x36, 0x38, 0x35, 0x34, 0x37, 0x37, 0x35, 0x38, 0x30, 0x38]
+    let b : Bytes := ByteString.literal bytes
+    let a := tinyDocArena bytes
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyValueFuel tinySingletons dictEnv shippedTinyValueOps 3 ks = (.ok o, ks') ∧
+      ks'.st.cur.i = 19 ∧ ks'.st.cur.n = 19 ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o
+        (.number (ByteString.literal
+          [0x39, 0x32, 0x32, 0x33, 0x33, 0x37, 0x32, 0x30, 0x33,
+           0x36, 0x38, 0x35, 0x34, 0x37, 0x37, 0x35, 0x38, 0x30, 0x38])) := by
+  dsimp only
+  let bytes : List UInt8 :=
+    [0x39, 0x32, 0x32, 0x33, 0x33, 0x37, 0x32, 0x30, 0x33,
+     0x36, 0x38, 0x35, 0x34, 0x37, 0x37, 0x35, 0x38, 0x30, 0x38]
+  let b : Bytes := ByteString.literal bytes
+  let a := tinyDocArena bytes
+  let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+  have hlen : bytes.length = 19 := by decide
+  have hwf : a.2.WF := tinyDocArena_wf bytes
+  have hread : ∀ k, k < bytes.length → a.1.Readable a.2 k := by
+    intro k hk
+    exact tinyDocArena_readable bytes k hk
+  have hstartInv := tinyFullStart_invariant (S := tinySingletons)
+    (inv0 := tinyInitialInvocation) tinyInitialInvocation_multiSafe rfl hwf hread
+    (by rw [hlen]; decide : bytes.length ≤ 64)
+  dsimp only at hstartInv
+  obtain ⟨hkey, -, -, hitems, herr, -⟩ := hstartInv
+  have hbytes : ks.st.cur.bytes = tinyByteAt b := by
+    funext k
+    change utf8MemByte a.1 a.2 k = tinyByteAt b k
+    rw [tinyDocArena_utf8MemByte bytes k]
+    unfold tinyByteAt
+    simp [b, ByteString.getElem?_literal, List.getD_eq_getElem?_getD]
+  have hksn : ks.st.cur.n = b.length := by
+    change bytes.length = (ByteString.literal bytes).length
+    rw [literal_length]
+  have hksi : ks.st.cur.i = 0 := rfl
+  have hblen : b.length = 19 := by rw [literal_length, hlen]
+  have hbound : b.length ≤ tinyBoundBytes := by
+    rw [hblen]; simp [tinyBoundBytes_eq]
+  let lex : Bytes := ByteString.literal
+    [0x39, 0x32, 0x32, 0x33, 0x33, 0x37, 0x32, 0x30, 0x33,
+     0x36, 0x38, 0x35, 0x34, 0x37, 0x37, 0x35, 0x38, 0x30, 0x38]
+  have hnumstart : TinyNumberStart b 0 := by
+    unfold TinyNumberStart
+    right
+    exact ⟨0x39, by decide +kernel, by decide +kernel⟩
+  have hnum : tinyNumber b 0 = some (.number lex, 19) := by
+    decide +kernel
+  obtain ⟨o, ks', hrun, hci, hcn, -, hden⟩ :=
+    tinyValueFuel_number_branch 2 (m0 := a.2) (ks := ks) (bs := b)
+      (i := 0) (v := .number lex) (j := 19)
+      hkey hitems herr hksn hbytes hksi hbound hnumstart hnum
+  refine ⟨o, ks', hrun, hci, ?_, hden⟩
+  rw [hcn, hblen]
+
+theorem witness_tinyValueFuel_number_float :
+    let bytes : List UInt8 := [0x31, 0x2E, 0x35]
+    let b : Bytes := ByteString.literal bytes
+    let a := tinyDocArena bytes
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyValueFuel tinySingletons dictEnv shippedTinyValueOps 3 ks = (.ok o, ks') ∧
+      ks'.st.cur.i = 3 ∧ ks'.st.cur.n = 3 ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o
+        (.number (ByteString.literal [0x31, 0x2E, 0x35])) := by
+  dsimp only
+  let bytes : List UInt8 := [0x31, 0x2E, 0x35]
+  let b : Bytes := ByteString.literal bytes
+  let a := tinyDocArena bytes
+  let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+  have hlen : bytes.length = 3 := by decide
+  have hwf : a.2.WF := tinyDocArena_wf bytes
+  have hread : ∀ k, k < bytes.length → a.1.Readable a.2 k := by
+    intro k hk
+    exact tinyDocArena_readable bytes k hk
+  have hstartInv := tinyFullStart_invariant (S := tinySingletons)
+    (inv0 := tinyInitialInvocation) tinyInitialInvocation_multiSafe rfl hwf hread
+    (by rw [hlen]; decide : bytes.length ≤ 64)
+  dsimp only at hstartInv
+  obtain ⟨hkey, -, -, hitems, herr, -⟩ := hstartInv
+  have hbytes : ks.st.cur.bytes = tinyByteAt b := by
+    funext k
+    change utf8MemByte a.1 a.2 k = tinyByteAt b k
+    rw [tinyDocArena_utf8MemByte bytes k]
+    unfold tinyByteAt
+    simp [b, ByteString.getElem?_literal, List.getD_eq_getElem?_getD]
+  have hksn : ks.st.cur.n = b.length := by
+    change bytes.length = (ByteString.literal bytes).length
+    rw [literal_length]
+  have hksi : ks.st.cur.i = 0 := rfl
+  have hblen : b.length = 3 := by rw [literal_length, hlen]
+  have hbound : b.length ≤ tinyBoundBytes := by
+    rw [hblen]; simp [tinyBoundBytes_eq]
+  have hnumstart : TinyNumberStart b 0 := by
+    unfold TinyNumberStart
+    right
+    exact ⟨0x31, by decide +kernel, by decide +kernel⟩
+  have hnum : tinyNumber b 0 =
+      some (.number (ByteString.literal [0x31, 0x2E, 0x35]), 3) := by
+    decide +kernel
+  obtain ⟨o, ks', hrun, hci, hcn, -, hden⟩ :=
+    tinyValueFuel_number_branch 2 (m0 := a.2) (ks := ks) (bs := b)
+      (i := 0) (v := .number (ByteString.literal [0x31, 0x2E, 0x35])) (j := 3)
+      hkey hitems herr hksn hbytes hksi hbound hnumstart hnum
+  refine ⟨o, ks', hrun, hci, ?_, hden⟩
+  rw [hcn, hblen]
+
+#print axioms tinyNumberFinish_int_source
+#print axioms tinyNumberFinish_source
+#print axioms tinyNumberStep_source
+#print axioms tinyValueFuel_number_dispatch
+#print axioms tinyValueFuel_number_branch
+#print axioms witness_tinyValueFuel_number_signed
+#print axioms witness_tinyValueFuel_number_unsigned
+#print axioms witness_tinyValueFuel_number_float
+#print axioms TinyValueFuelValueSpec_of_containerBranches
 
 end Zjson.ParserProof.FusedRefinement
