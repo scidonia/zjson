@@ -6338,4 +6338,336 @@ private theorem tinyFracScan_decomp
       by simp, by intro _; exact hne, by simp [hj2, k, Nat.add_assoc],
       hsplitDot, hst1ov, hmant, hnd, hfr⟩
 
+private theorem tinyExpSignValue_eq (opt : Option UInt8) (v : Nat) :
+    (if opt = some 0x2D then (-1 : Int) else 1) * Int.ofNat v =
+      tinyExpSignValue opt v := by
+  cases opt with
+  | none => simp [tinyExpSignValue]
+  | some c =>
+      by_cases hc : c = 0x2D
+      · simp [tinyExpSignValue, hc]
+      · simp [tinyExpSignValue, hc]
+
+private theorem tinyExpScan_decomp_noexp
+    {bs : Bytes} {j2 j3 : Nat} {expI : Int} {big : Bool}
+    (hexp : tinyExpScan bs j2 = some (j3, expI, big, false)) :
+    j3 = j2 ∧ expI = 0 ∧ big = false ∧
+      (bs.drop j2).toList = ([] : List UInt8) ++ (bs.drop j3).toList := by
+  rcases tinyExpScan_some hexp with
+    ⟨hno, hj3, hexpI, hbig, hhas⟩ |
+    ⟨e, b, k0, k, eRes, esign, hj2lt, hbj, he, hk0, hesign, hk, hklt,
+      hbk, hdig, hgo, hhas, hexpIeq⟩
+  · exact ⟨hj3, hexpI, hbig, by simp [hj3]⟩
+  · cases hhas
+
+private theorem tinyExpScan_decomp_exp
+    {bs : Bytes} {j2 j3 : Nat} {expI : Int} {big : Bool}
+    (hexp : tinyExpScan bs j2 = some (j3, expI, big, true))
+    (hbig : big = false) :
+    ∃ (expD : List UInt8) (eChar : UInt8) (esignOpt : Option UInt8),
+      (eChar = 0x65 ∨ eChar = 0x45) ∧
+      expD ≠ [] ∧
+      (∀ b ∈ expD, 0x30 ≤ b ∧ b ≤ 0x39) ∧
+      j2 ≤ j3 ∧
+      esignOpt = bs[j2 + 1]? ∧
+      expI = tinyExpSignValue esignOpt (decimalDigitsValue expD) ∧
+      (bs.drop j2).toList =
+        (eChar :: (tinyExpSignBytes esignOpt ++ expD)) ++ (bs.drop j3).toList := by
+  rcases tinyExpScan_some hexp with
+    ⟨hno, hj3, hexpI, hbigF, hhas⟩ |
+    ⟨e, b, k0, k, eRes, esign, hj2lt, hbj, he, hk0, hesign, hk, hklt,
+      hbk, hdig, hgo, hhas, hexpIeq⟩
+  · cases hhas
+  · let expD := ((bs.drop k).toList).takeWhile isDigit
+    have hgo' : scanExpGo k 0 false (bs.drop k).toList = (eRes, false, j3) := by
+      rw [hgo, hbig]
+    have hfalse : (scanExpGo k 0 false (bs.drop k).toList).2.1 = false := by
+      rw [hgo']
+    have hval := scanExpGo_value_false (bs.drop k).toList k 0 hfalse
+    rw [hgo'] at hval
+    have hval' : eRes = decimalDigitsValue expD := by
+      rw [decimalDigitsValue_eq_foldl']
+      simpa [expD] using hval
+    have hj3k : j3 = k + expD.length := by
+      have hc := scanExpGo_cursor (bs.drop k).toList k 0 false
+      rw [hgo'] at hc
+      simpa [expD] using hc
+    have hhead : ((bs.drop k).toList).head? = some b := drop_toList_head? hbk
+    have hpos : 0 < expD.length :=
+      takeWhile_length_pos_of_head (p := isDigit) hhead hdig
+    have htake : ((bs.drop k).take expD.length).toList = expD := by
+      rw [ByteString.toList_take]
+      change ((bs.drop k).toList).take
+          (((bs.drop k).toList).takeWhile isDigit).length =
+        ((bs.drop k).toList).takeWhile isDigit
+      exact (list_takeWhile_eq_take_length isDigit
+        ((bs.drop k).toList)).symm
+    have hsplitK : (bs.drop k).toList = expD ++ (bs.drop j3).toList := by
+      have h0 := toList_drop_split bs k expD.length
+      rw [htake] at h0
+      rw [← hj3k] at h0
+      exact h0.symm
+    have hdropJ2 : (bs.drop j2).toList = e :: (bs.drop k0).toList := by
+      rw [ByteString.drop_eq_getElem_cons hbj, ByteString.toList_cons,
+        ← hk0]
+    let esignOpt : Option UInt8 := bs[k0]?
+    have hesignOpt : esignOpt = bs[j2 + 1]? := by
+      simp [esignOpt, hk0]
+    have hsignInt : esign = (if esignOpt = some 0x2D then (-1 : Int) else 1) := by
+      simp [esignOpt, hesign]
+    have hexpI : expI = tinyExpSignValue esignOpt (decimalDigitsValue expD) := by
+      have h1 : expI = esign * Int.ofNat eRes := by
+        rw [hexpIeq, hbig]
+        simp
+      rw [h1, hsignInt, ← hval']
+      exact tinyExpSignValue_eq esignOpt eRes
+    have htail : (bs.drop j2).toList =
+        (e :: (tinyExpSignBytes esignOpt ++ expD)) ++ (bs.drop j3).toList := by
+      cases hs : bs[k0]? with
+      | none =>
+          have hk0eq : k = k0 := by
+            rw [hk]
+            simp [hs]
+          rw [hk0eq] at hbk
+          rw [hs] at hbk
+          cases hbk
+      | some c =>
+          by_cases hc2d : c = 0x2D
+          · subst c
+            have hkeq : k = k0 + 1 := by
+              rw [hk]
+              simp [hs]
+            have hdropK0 : (bs.drop k0).toList = 0x2D :: (bs.drop k).toList := by
+              rw [ByteString.drop_eq_getElem_cons hs, ByteString.toList_cons, hkeq]
+            rw [hdropJ2, hdropK0, hsplitK]
+            simp [esignOpt, hs, tinyExpSignBytes]
+          · by_cases hc2b : c = 0x2B
+            · subst c
+              have hkeq : k = k0 + 1 := by
+                rw [hk]
+                simp [hs]
+              have hdropK0 : (bs.drop k0).toList = 0x2B :: (bs.drop k).toList := by
+                rw [ByteString.drop_eq_getElem_cons hs, ByteString.toList_cons, hkeq]
+              rw [hdropJ2, hdropK0, hsplitK]
+              simp [esignOpt, hs, hc2d, tinyExpSignBytes]
+            · have hkeq : k = k0 := by
+                rw [hk]
+                simp [hs, hc2d, hc2b]
+              have hdropK0 : (bs.drop k0).toList = (bs.drop k).toList := by
+                rw [hkeq]
+              rw [hdropJ2, hdropK0, hsplitK]
+              simp [esignOpt, hs, hc2d, hc2b, tinyExpSignBytes]
+    have hkge : k0 ≤ k := by
+      rw [hk]
+      by_cases hc : (bs[k0]? = some 0x2B ∨ bs[k0]? = some 0x2D)
+      · rw [if_pos hc]
+        omega
+      · rw [if_neg hc]
+        omega
+    have hj2lej3 : j2 ≤ j3 := by
+      rw [hj3k]
+      omega
+    refine ⟨expD, e, esignOpt, he, ?_, takeWhile_isDigit_bounds ((bs.drop k).toList),
+      hj2lej3, hesignOpt, hexpI, ?_⟩
+    · intro hnil
+      rw [hnil] at hpos
+      simp at hpos
+    · simpa [List.cons_append] using htail
+
+private theorem tinyNumber_lex_decomp
+    {bs : Bytes} {start : Nat} {lex : Bytes}
+    {neg : Bool} {j0 : Nat} {c0 : UInt8} {st1 : NumState} {j1 : Nat}
+    {st2 : NumState} {j2 : Nat} {j3 : Nat} {expI : Int}
+    {big hasExp : Bool}
+    (hneg : neg = decide (bs[start]? = some 0x2D))
+    (hj0 : j0 = (if neg then start + 1 else start))
+    (hc0 : bs[j0]? = some c0)
+    (hint : tinyIntScan bs j0 c0 = some (st1, j1))
+    (hfrac : tinyFracScan bs st1 j1 = some (st2, j2))
+    (hexp : tinyExpScan bs j2 = some (j3, expI, big, hasExp))
+    (hlex : lex = (bs.drop start).take (j3 - start))
+    (hovers : st2.overflow = false)
+    (hbig_of_exp : hasExp = true → big = false)
+    (hbound : bs.length ≤ tinyBoundBytes) :
+    ∃ (intD fracD expD : List UInt8) (hasDot : Bool)
+      (eChar : UInt8) (esignOpt : Option UInt8),
+      intD ≠ [] ∧
+      (∀ b ∈ intD, 0x30 ≤ b ∧ b ≤ 0x39) ∧
+      (∀ b ∈ fracD, 0x30 ≤ b ∧ b ≤ 0x39) ∧
+      (∀ b ∈ expD, 0x30 ≤ b ∧ b ≤ 0x39) ∧
+      (hasDot = false → fracD = []) ∧
+      (hasDot = true → fracD ≠ []) ∧
+      (hasExp = false → expD = [] ∧ esignOpt = none ∧ eChar = 0x65) ∧
+      (hasExp = true →
+        (eChar = 0x65 ∨ eChar = 0x45) ∧ expD ≠ [] ∧
+          esignOpt = bs[j2 + 1]?) ∧
+      lex.toList =
+        tinyNumLexList neg hasDot hasExp eChar esignOpt intD fracD expD ∧
+      lex ≠ ByteString.empty ∧
+      st2.mant = tinyNumMant intD fracD ∧
+      st2.frac = fracD.length ∧
+      st2.nd = intD.length + fracD.length ∧
+      intD.length ≤ maxDecimalDigits ∧
+      expI = (if hasExp = true then
+        tinyExpSignValue esignOpt (decimalDigitsValue expD) else 0) ∧
+      st2.overflow = false := by
+  obtain ⟨intD, hintNe, hintDig, hintJ1, hintSplit, hintImp⟩ :=
+    tinyIntScan_decomp hc0 hint
+  obtain ⟨fracD, hasDot, hfracDig, hfracNil, hfracNe, hfracJ2, hfracSplit,
+    hst1ov, hfracMant, hfracNd, hfracFrac⟩ :=
+    tinyFracScan_decomp hfrac hovers
+  obtain ⟨hintMant, hintNd, hintFrac⟩ := hintImp hst1ov
+  have hExpPack :
+      ∃ (expD : List UInt8) (eChar : UInt8) (esignOpt : Option UInt8),
+        (∀ b ∈ expD, 0x30 ≤ b ∧ b ≤ 0x39) ∧
+        (hasExp = false → expD = [] ∧ esignOpt = none ∧ eChar = 0x65) ∧
+        (hasExp = true →
+          (eChar = 0x65 ∨ eChar = 0x45) ∧ expD ≠ [] ∧
+            esignOpt = bs[j2 + 1]?) ∧
+        j2 ≤ j3 ∧
+        (bs.drop j2).toList =
+          (if hasExp = true then
+            (eChar :: (tinyExpSignBytes esignOpt ++ expD)) else []) ++
+            (bs.drop j3).toList ∧
+        expI = (if hasExp = true then
+          tinyExpSignValue esignOpt (decimalDigitsValue expD) else 0) := by
+    by_cases hhasT : hasExp = true
+    · have hbigF : big = false := hbig_of_exp hhasT
+      have hexpT : tinyExpScan bs j2 = some (j3, expI, big, true) := by
+        simpa [hhasT] using hexp
+      obtain ⟨expD, eChar, esignOpt, heChar, hne, hdig, hj2le, hesignOpt,
+        hexpI, hsplitE⟩ := tinyExpScan_decomp_exp hexpT hbigF
+      refine ⟨expD, eChar, esignOpt, hdig, ?_, ?_, hj2le, ?_, ?_⟩
+      · intro hf
+        rw [hhasT] at hf
+        cases hf
+      · intro _
+        exact ⟨heChar, hne, hesignOpt⟩
+      · simpa [hhasT] using hsplitE
+      · simpa [hhasT] using hexpI
+    · have hhasF : hasExp = false := by cases hasExp <;> simp_all
+      have hexpF : tinyExpScan bs j2 = some (j3, expI, big, false) := by
+        simpa [hhasF] using hexp
+      obtain ⟨hj3eq, hexpI0, hbigF, hsplitE⟩ :=
+        tinyExpScan_decomp_noexp hexpF
+      refine ⟨[], 0x65, none, by simp, ?_, ?_, by omega, ?_, ?_⟩
+      · intro _
+        exact ⟨rfl, rfl, rfl⟩
+      · intro h
+        rw [hhasF] at h
+        cases h
+      · simpa [hhasF] using hsplitE
+      · simpa [hhasF] using hexpI0
+  obtain ⟨expD, eChar, esignOpt, hExpDig, hExpFalse, hExpTrue, hj2lej3,
+    hExpSplit, hExpI⟩ := hExpPack
+  have hj0ge : start ≤ j0 := by
+    by_cases hb : neg = true
+    · rw [hj0, hb]
+      simp
+    · have hbf : neg = false := by cases neg <;> simp_all
+      rw [hj0, hbf]
+      simp
+  have hj0lt : j0 < bs.length := (ByteString.getElem?_eq_some_iff.mp hc0).1
+  have hintLenLe : intD.length ≤ bs.length := by
+    have hlen := congrArg List.length hintSplit
+    have h0 : (bs.drop j0).toList.length = bs.length - j0 :=
+      toList_drop_length_eq bs j0 (Nat.le_of_lt hj0lt)
+    rw [h0, List.length_append] at hlen
+    omega
+  have hj1lej2 : j1 ≤ j2 := by
+    by_cases hd : hasDot = true
+    · rw [hfracJ2, hd]
+      simp
+      omega
+    · have hdf : hasDot = false := by cases hasDot <;> simp_all
+      rw [hfracJ2, hdf]
+      simp
+  have hstart_le : start ≤ j3 := by
+    have h1 : j0 < j1 := by
+      have hne := hintNe
+      have hpos : 0 < intD.length := by
+        cases intD with
+        | nil => exact absurd rfl hne
+        | cons _ _ => simp
+      rw [hintJ1]
+      omega
+    omega
+  have hsignSplit : (bs.drop start).toList =
+      (if neg = true then [0x2D] else []) ++ (bs.drop j0).toList := by
+    by_cases hb : neg = true
+    · have hdec : decide (bs[start]? = some 0x2D) = true := by
+        rw [← hneg]
+        exact hb
+      have hP : bs[start]? = some 0x2D := of_decide_eq_true hdec
+      have hj0eq : j0 = start + 1 := by
+        rw [hj0, hb]
+        rfl
+      rw [if_pos hb]
+      rw [ByteString.drop_eq_getElem_cons hP, ByteString.toList_cons]
+      rw [hj0eq]
+      simp
+    · have hbf : neg = false := by cases neg <;> simp_all
+      have hj0eq : j0 = start := by
+        rw [hj0, hbf]
+        rfl
+      rw [hbf, hj0eq]
+      simp
+  have hExpSplit' : (bs.drop j2).toList =
+      (if hasExp = true then
+        (eChar :: (tinyExpSignBytes esignOpt ++ expD)) else []) ++
+        (bs.drop j3).toList := hExpSplit
+  have hdecomp : (bs.drop start).toList =
+      tinyNumLexList neg hasDot hasExp eChar esignOpt intD fracD expD ++
+        (bs.drop j3).toList := by
+    rw [hsignSplit, hintSplit, hfracSplit, hExpSplit']
+    simp only [tinyNumLexList, List.append_assoc, List.nil_append]
+  have hlexSplit := toList_drop_split bs start (j3 - start)
+  have hsub : start + (j3 - start) = j3 := by omega
+  rw [hsub, ← hlex, hdecomp] at hlexSplit
+  have hlexList := list_append_cancel_right_l hlexSplit
+  have hlexList_ne :
+      tinyNumLexList neg hasDot hasExp eChar esignOpt intD fracD expD ≠ [] := by
+    let s := if neg = true then ([0x2D] : List UInt8) else []
+    let f := if hasDot = true then (0x2E :: fracD : List UInt8) else []
+    let e := if hasExp = true then
+      (eChar :: (tinyExpSignBytes esignOpt ++ expD) : List UInt8) else []
+    have hform : tinyNumLexList neg hasDot hasExp eChar esignOpt intD fracD expD =
+        s ++ intD ++ f ++ e := by
+      simp [tinyNumLexList, s, f, e, List.append_assoc]
+    have hlen : intD.length ≤
+        (tinyNumLexList neg hasDot hasExp eChar esignOpt intD fracD expD).length := by
+      rw [hform]
+      simp only [List.append_assoc, List.length_append]
+      omega
+    intro hnil
+    have hlenpos : 0 < intD.length := by
+      cases intD with
+      | nil => exact absurd rfl hintNe
+      | cons _ _ => simp
+    rw [hnil, List.length_nil] at hlen
+    omega
+  have hlexNe : lex ≠ ByteString.empty := by
+    intro hnil
+    apply hlexList_ne
+    rw [← hlexList, hnil]
+    simp [ByteString.toList_empty]
+  have hintLenMax : intD.length ≤ maxDecimalDigits := by
+    have hbound' : bs.length ≤ 64 := by simpa [tinyBoundBytes_eq] using hbound
+    unfold maxDecimalDigits
+    omega
+  have hmant : st2.mant = tinyNumMant intD fracD := by
+    rw [hfracMant, digitFold_shift, ← decimalDigitsValue_eq_foldl', hintMant]
+    unfold tinyNumMant
+    rw [Nat.add_comm]
+  have hfracEqLen : st2.frac = fracD.length := by
+    rw [hfracFrac, hintFrac]
+    simp
+  have hndEq : st2.nd = intD.length + fracD.length := by
+    rw [hfracNd, hintNd]
+  have hexpI' : expI = (if hasExp = true then
+      tinyExpSignValue esignOpt (decimalDigitsValue expD) else 0) := hExpI
+  refine ⟨intD, fracD, expD, hasDot, eChar, esignOpt, hintNe, hintDig,
+    hfracDig, hExpDig, hfracNil, hfracNe, hExpFalse, hExpTrue, hlexList,
+    hlexNe, hmant, hfracEqLen, hndEq, hintLenMax, hexpI', hovers⟩
+
 end Zjson.ParserProof.FusedRefinement
