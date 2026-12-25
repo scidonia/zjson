@@ -1099,9 +1099,56 @@ theorem TinyValueFuelValueSpec_of_remainingBranches
   TinyValueFuelValueSpec_of_branches tinyValueFuel_literal_branch
     hstr hnum harr hobj
 
+/-- Concrete source witness for the discharged literal branch: the shipped
+`Tiny.value` on the document `true` returns the pinned `True` singleton at
+cursor `4` with its `.bool true` denotation. -/
+theorem witness_tinyValueFuel_literal_true :
+    let bytes : List UInt8 := [0x74, 0x72, 0x75, 0x65]
+    let b : Bytes := ByteString.literal bytes
+    let a := tinyDocArena bytes
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyValueFuel tinySingletons dictEnv shippedTinyValueOps 2 ks = (.ok o, ks') ∧
+      ks'.st.cur.i = 4 ∧ ks'.st.cur.n = 4 ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.bool true) := by
+  dsimp only
+  let bytes : List UInt8 := [0x74, 0x72, 0x75, 0x65]
+  let b : Bytes := ByteString.literal bytes
+  let a := tinyDocArena bytes
+  let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+  have hlen : bytes.length = 4 := by decide
+  have hwf : a.2.WF := tinyDocArena_wf bytes
+  have hread : ∀ k, k < bytes.length → a.1.Readable a.2 k := by
+    intro k hk
+    exact tinyDocArena_readable bytes k hk
+  have hstart := tinyFullStart_invariant (S := tinySingletons)
+    (inv0 := tinyInitialInvocation) tinyInitialInvocation_multiSafe rfl hwf hread
+    (by rw [hlen]; decide : bytes.length ≤ 64)
+  dsimp only at hstart
+  obtain ⟨hkey, -, -, hitems, herr, -⟩ := hstart
+  have hbytes : ks.st.cur.bytes = tinyByteAt b := by
+    funext k
+    change utf8MemByte a.1 a.2 k = tinyByteAt b k
+    rw [tinyDocArena_utf8MemByte bytes k]
+    unfold tinyByteAt
+    simp [b, ByteString.getElem?_literal, List.getD_eq_getElem?_getD]
+  have hksn : ks.st.cur.n = b.length := by
+    change bytes.length = (ByteString.literal bytes).length
+    rw [literal_length]
+  have hksi : ks.st.cur.i = 0 := rfl
+  have hlit : tinyLiteral b 0 = some (.bool true, 4) := by
+    decide +kernel
+  obtain ⟨o, ks', hrun, hci, hcn, -, hden⟩ :=
+    tinyValueFuel_literal_branch 1 (m0 := a.2) (ks := ks) (bs := b)
+      (i := 0) (v := .bool true) (j := 4)
+      hkey hitems herr hksn hbytes hksi hlit
+  refine ⟨o, ks', hrun, hci, ?_, hden⟩
+  rw [hcn, literal_length, hlen]
+
 #print axioms shippedTinyValueOps_spec
 #print axioms tinyValueFuel_literal_branch
 #print axioms TinyValueFuelValueSpec_of_branches
 #print axioms TinyValueFuelValueSpec_of_remainingBranches
+#print axioms witness_tinyValueFuel_literal_true
 
 end Zjson.ParserProof.FusedRefinement
