@@ -582,6 +582,11 @@ private theorem toList_drop_length_eq (bs : Bytes) (i : Nat) (hi : i ≤ bs.leng
   rw [ByteString.toList_drop, List.length_drop, ByteString.toList_length,
     ← ByteString.length_eq_size]
 
+private theorem toList_drop_length_any (bs : Bytes) (i : Nat) :
+    (bs.drop i).toList.length = bs.length - i := by
+  rw [ByteString.toList_drop, List.length_drop, ByteString.toList_length,
+    ← ByteString.length_eq_size]
+
 private theorem tinyByteAt_eq_head {bs : Bytes} {i : Nat} {b : UInt8} {rest : List UInt8}
     (h : (bs.drop i).toList = b :: rest) :
     i < bs.length ∧ tinyByteAt bs i = b := by
@@ -6371,6 +6376,7 @@ private theorem tinyExpScan_decomp_exp
       j2 ≤ j3 ∧
       esignOpt = bs[j2 + 1]? ∧
       expI = tinyExpSignValue esignOpt (decimalDigitsValue expD) ∧
+      j3 = j2 + (eChar :: (tinyExpSignBytes esignOpt ++ expD)).length ∧
       (bs.drop j2).toList =
         (eChar :: (tinyExpSignBytes esignOpt ++ expD)) ++ (bs.drop j3).toList := by
   rcases tinyExpScan_some hexp with
@@ -6467,8 +6473,39 @@ private theorem tinyExpScan_decomp_exp
     have hj2lej3 : j2 ≤ j3 := by
       rw [hj3k]
       omega
+    have hj3rel :
+        j3 = j2 + (e :: (tinyExpSignBytes esignOpt ++ expD)).length := by
+      cases hs : bs[k0]? with
+      | none =>
+          have hk0eq : k = k0 := by
+            rw [hk]
+            simp [hs]
+          rw [hk0eq] at hbk
+          rw [hs] at hbk
+          cases hbk
+      | some c =>
+          by_cases hc2d : c = 0x2D
+          · subst c
+            have hkeq : k = k0 + 1 := by
+              rw [hk]
+              simp [hs]
+            rw [hj3k, hkeq, hk0]
+            simp [esignOpt, hs, tinyExpSignBytes, Nat.add_assoc] <;> omega
+          · by_cases hc2b : c = 0x2B
+            · subst c
+              have hkeq : k = k0 + 1 := by
+                rw [hk]
+                simp [hs]
+              rw [hj3k, hkeq, hk0]
+              simp [esignOpt, hs, hc2d, tinyExpSignBytes, Nat.add_assoc] <;> omega
+            · have hkeq : k = k0 := by
+                rw [hk]
+                simp [hs, hc2d, hc2b]
+              rw [hj3k, hkeq, hk0]
+              simp [esignOpt, hs, hc2d, hc2b, tinyExpSignBytes,
+                Nat.add_assoc] <;> omega
     refine ⟨expD, e, esignOpt, he, ?_, takeWhile_isDigit_bounds ((bs.drop k).toList),
-      hj2lej3, hesignOpt, hexpI, ?_⟩
+      hj2lej3, hesignOpt, hexpI, hj3rel, ?_⟩
     · intro hnil
       rw [hnil] at hpos
       simp at hpos
@@ -6504,6 +6541,7 @@ private theorem tinyNumber_lex_decomp
       lex.toList =
         tinyNumLexList neg hasDot hasExp eChar esignOpt intD fracD expD ∧
       lex ≠ ByteString.empty ∧
+      j3 ≤ bs.length ∧
       st2.mant = tinyNumMant intD fracD ∧
       st2.frac = fracD.length ∧
       st2.nd = intD.length + fracD.length ∧
@@ -6525,6 +6563,8 @@ private theorem tinyNumber_lex_decomp
           (eChar = 0x65 ∨ eChar = 0x45) ∧ expD ≠ [] ∧
             esignOpt = bs[j2 + 1]?) ∧
         j2 ≤ j3 ∧
+        j3 = (if hasExp = true then
+          j2 + (eChar :: (tinyExpSignBytes esignOpt ++ expD)).length else j2) ∧
         (bs.drop j2).toList =
           (if hasExp = true then
             (eChar :: (tinyExpSignBytes esignOpt ++ expD)) else []) ++
@@ -6536,13 +6576,14 @@ private theorem tinyNumber_lex_decomp
       have hexpT : tinyExpScan bs j2 = some (j3, expI, big, true) := by
         simpa [hhasT] using hexp
       obtain ⟨expD, eChar, esignOpt, heChar, hne, hdig, hj2le, hesignOpt,
-        hexpI, hsplitE⟩ := tinyExpScan_decomp_exp hexpT hbigF
-      refine ⟨expD, eChar, esignOpt, hdig, ?_, ?_, hj2le, ?_, ?_⟩
+        hexpI, hj3rel, hsplitE⟩ := tinyExpScan_decomp_exp hexpT hbigF
+      refine ⟨expD, eChar, esignOpt, hdig, ?_, ?_, hj2le, ?_, ?_, ?_⟩
       · intro hf
         rw [hhasT] at hf
         cases hf
       · intro _
         exact ⟨heChar, hne, hesignOpt⟩
+      · simpa [hhasT] using hj3rel
       · simpa [hhasT] using hsplitE
       · simpa [hhasT] using hexpI
     · have hhasF : hasExp = false := by cases hasExp <;> simp_all
@@ -6550,16 +6591,17 @@ private theorem tinyNumber_lex_decomp
         simpa [hhasF] using hexp
       obtain ⟨hj3eq, hexpI0, hbigF, hsplitE⟩ :=
         tinyExpScan_decomp_noexp hexpF
-      refine ⟨[], 0x65, none, by simp, ?_, ?_, by omega, ?_, ?_⟩
+      refine ⟨[], 0x65, none, by simp, ?_, ?_, by omega, ?_, ?_, ?_⟩
       · intro _
         exact ⟨rfl, rfl, rfl⟩
       · intro h
         rw [hhasF] at h
         cases h
+      · simpa [hhasF] using hj3eq
       · simpa [hhasF] using hsplitE
       · simpa [hhasF] using hexpI0
   obtain ⟨expD, eChar, esignOpt, hExpDig, hExpFalse, hExpTrue, hj2lej3,
-    hExpSplit, hExpI⟩ := hExpPack
+    hExpJ3, hExpSplit, hExpI⟩ := hExpPack
   have hj0ge : start ≤ j0 := by
     by_cases hb : neg = true
     · rw [hj0, hb]
@@ -6651,6 +6693,37 @@ private theorem tinyNumber_lex_decomp
     apply hlexList_ne
     rw [← hlexList, hnil]
     simp [ByteString.toList_empty]
+  have hsize : ByteString.length bs = ByteArray.size bs :=
+    ByteString.length_eq_size bs
+  have hj1le : j1 ≤ bs.length := by
+    have hlen := congrArg List.length hintSplit
+    rw [List.length_append] at hlen
+    rw [toList_drop_length_any bs j0, toList_drop_length_any bs j1] at hlen
+    omega
+  have hj2le : j2 ≤ bs.length := by
+    have hlen := congrArg List.length hfracSplit
+    rw [List.length_append] at hlen
+    rw [toList_drop_length_any bs j1, toList_drop_length_any bs j2] at hlen
+    by_cases hd : hasDot = true
+    · rw [hd] at hlen hfracJ2
+      simp at hlen hfracJ2
+      omega
+    · have hdf : hasDot = false := by cases hasDot <;> simp_all
+      rw [hdf] at hlen hfracJ2
+      simp at hlen hfracJ2
+      omega
+  have hj3le : j3 ≤ bs.length := by
+    have hlen := congrArg List.length hExpSplit
+    rw [List.length_append] at hlen
+    rw [toList_drop_length_any bs j2, toList_drop_length_any bs j3] at hlen
+    by_cases hh : hasExp = true
+    · rw [hh] at hlen hExpJ3
+      simp at hlen hExpJ3
+      omega
+    · have hhf : hasExp = false := by cases hasExp <;> simp_all
+      rw [hhf] at hlen hExpJ3
+      simp at hlen hExpJ3
+      omega
   have hintLenMax : intD.length ≤ maxDecimalDigits := by
     have hbound' : bs.length ≤ 64 := by simpa [tinyBoundBytes_eq] using hbound
     unfold maxDecimalDigits
@@ -6668,6 +6741,351 @@ private theorem tinyNumber_lex_decomp
       tinyExpSignValue esignOpt (decimalDigitsValue expD) else 0) := hExpI
   refine ⟨intD, fracD, expD, hasDot, eChar, esignOpt, hintNe, hintDig,
     hfracDig, hExpDig, hfracNil, hfracNe, hExpFalse, hExpTrue, hlexList,
-    hlexNe, hmant, hfracEqLen, hndEq, hintLenMax, hexpI', hovers⟩
+    hlexNe, hj3le, hmant, hfracEqLen, hndEq, hintLenMax, hexpI', hovers⟩
+
+/-! ## Tiny number constructor denotation helpers -/
+
+private theorem tinyKeyInvariant_advance {S : Singletons} {m0 : Mem}
+    {ks : TinyKeyClientState} (h : TinyKeyInvariant S m0 ks) {i' : Nat}
+    (hle : i' ≤ ks.st.cur.n) :
+    TinyKeyInvariant S m0
+      { ks with st := { ks.st with cur := { ks.st.cur with i := i' } } } := by
+  refine ⟨h.tiny.cursorPos hle, ?_, ?_⟩
+  · simpa using h.cache
+  · intro x
+    simpa using h.combined x
+
+private theorem tinyPow10At_eq_pow10 {e : Nat} (he : e < 23) :
+    tinyPow10At e = some (pow10 e) := by
+  rw [tinyPow10At_of_lt he]
+  rfl
+
+private theorem tinyFloat_ofBits_tinyBitsInt (f : Float) :
+    Float.ofBits (UInt64.ofNat (tinyFloatBitsInt f).toNat) = f := by
+  unfold tinyFloatBitsInt
+  simp only [Int.toNat_natCast, UInt64.ofNat_toNat]
+  rcases f with ⟨m⟩
+  show Float.ofModel (Float.Model.ofBits m.toBits) = Float.ofModel m
+  congr 1
+  show Float.Model.ofBits m.toBits = m
+  unfold Float.Model.ofBits
+  change Float.Model.pack m.unpack = m
+  exact Zjson.Python.FloatGlue.model_pack_unpack m
+
+private theorem float_ofBits_toBits (f : Float) :
+    Float.ofBits (Float.toBits f) = f := by
+  have h := tinyFloat_ofBits_tinyBitsInt f
+  unfold tinyFloatBitsInt at h
+  have hcast : ((Float.toBits f).toNat : Int).toNat = (Float.toBits f).toNat := by
+    simp
+  rw [hcast] at h
+  have hu : UInt64.ofNat (Float.toBits f).toNat = Float.toBits f := by
+    simp
+  rw [hu] at h
+  exact h
+
+private theorem tinyNewFloat_ok {S : Singletons} {E : Env}
+    {ops : TinyConstructorOps S E} (hspec : TinyConstructorOps.Spec S E ops)
+    {m0 : Mem} {ks : TinyKeyClientState}
+    (hkey : TinyKeyInvariant S m0 ks) (v : Float)
+    {k : ObjId} {ks' : TinyKeyClientState}
+    (heq : ops.newFloat ks (tinyFloatBitsInt v) = (.ok k, ks')) :
+    TinyConstructorOkFrame S m0 ks ks' k ∧
+      CellIs ks'.st.inv k (.float v) := by
+  obtain ⟨hframe, hden⟩ := hspec.newFloat_ok hkey heq
+  obtain ⟨-, hshape⟩ := newFloat_denotation_multiSafe hkey.tiny.multiSafe hden
+  rcases hshape with ⟨o, hr, hcell, -⟩ | ⟨hr, -⟩
+  · have hko : k = o := by
+      cases hr
+      rfl
+    subst o
+    refine ⟨hframe, ?_⟩
+    have hcell' : CellIs ks'.st.inv k
+        (.float (Float.ofBits (UInt64.ofNat (tinyFloatBitsInt v).toNat))) := hcell
+    rw [tinyFloat_ofBits_tinyBitsInt v] at hcell'
+    exact hcell'
+  · cases hr
+
+private theorem tinyNewSigned_ok {S : Singletons} {E : Env}
+    {ops : TinyConstructorOps S E} (hspec : TinyConstructorOps.Spec S E ops)
+    {m0 : Mem} {ks : TinyKeyClientState}
+    (hkey : TinyKeyInvariant S m0 ks) (v : Int)
+    {k : ObjId} {ks' : TinyKeyClientState}
+    (heq : ops.newSigned ks v = (.ok k, ks')) :
+    TinyConstructorOkFrame S m0 ks ks' k ∧
+      CellIs ks'.st.inv k (.int (PyLong.ofInt v)) := by
+  obtain ⟨hframe, hden⟩ := hspec.newSigned_ok hkey heq
+  obtain ⟨-, hshape⟩ := newSigned_denotation_multiSafe hkey.tiny.multiSafe hden
+  rcases hshape with ⟨o, hr, hcell, -⟩ | ⟨hr, -⟩
+  · have hko : k = o := by
+      cases hr
+      rfl
+    subst o
+    exact ⟨hframe, hcell⟩
+  · cases hr
+
+private theorem tinyNewUnsigned_ok {S : Singletons} {E : Env}
+    {ops : TinyConstructorOps S E} (hspec : TinyConstructorOps.Spec S E ops)
+    {m0 : Mem} {ks : TinyKeyClientState}
+    (hkey : TinyKeyInvariant S m0 ks) (v : Nat)
+    {k : ObjId} {ks' : TinyKeyClientState}
+    (heq : ops.newUnsigned ks v = (.ok k, ks')) :
+    TinyConstructorOkFrame S m0 ks ks' k ∧
+      CellIs ks'.st.inv k (.int (PyLong.ofNat v)) := by
+  obtain ⟨hframe, hden⟩ := hspec.newUnsigned_ok hkey heq
+  obtain ⟨-, hshape⟩ := newUnsigned_denotation_multiSafe hkey.tiny.multiSafe hden
+  rcases hshape with ⟨o, hr, hcell, -⟩ | ⟨hr, -⟩
+  · have hko : k = o := by
+      cases hr
+      rfl
+    subst o
+    refine ⟨hframe, ?_⟩
+    simpa using hcell
+  · cases hr
+
+private theorem tinyNumberFinish_runEnd_ok
+    {ks : TinyKeyClientState} {bs : Bytes} {j3 : Nat}
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hn : ks.st.cur.n = bs.length)
+    (hrunend : j3 ≥ bs.length ∨
+      ∃ b : UInt8, bs[j3]? = some b ∧ isRunEnd b = true) :
+    ¬ (j3 < ks.st.cur.n ∧ tinyIsRunEnd (ks.st.cur.bytes j3) = false) := by
+  intro h
+  rcases hrunend with hge | ⟨b, hbj, hrend⟩
+  · have := h.1
+    rw [hn] at this
+    omega
+  · have hbyte : ks.st.cur.bytes j3 = b := by
+      rw [hbytes]
+      exact tinyByteAt_eq_of_getElem? hbj
+    have ht : tinyIsRunEnd (ks.st.cur.bytes j3) = true := by
+      rw [hbyte]
+      exact hrend
+    rw [ht] at h
+    cases h.2
+
+private theorem shippedTinyValueOps_newFloat (ks : TinyKeyClientState) (bits : Int) :
+    shippedTinyValueOps.newFloat ks bits =
+      (.ok (freshObjId ks.st.inv),
+       { ks with st := { ks.st with
+         inv := ks.st.inv.alloc (freshObjId ks.st.inv)
+           (.float (Float.ofBits (UInt64.ofNat bits.toNat))) } }) := by
+  rfl
+
+private theorem shippedTinyValueOps_newSigned (ks : TinyKeyClientState) (v : Int) :
+    shippedTinyValueOps.newSigned ks v =
+      (.ok (freshObjId ks.st.inv),
+       { ks with st := { ks.st with
+         inv := ks.st.inv.alloc (freshObjId ks.st.inv) (.int (PyLong.ofInt v)) } }) := by
+  rfl
+
+private theorem shippedTinyValueOps_newUnsigned (ks : TinyKeyClientState) (v : Nat) :
+    shippedTinyValueOps.newUnsigned ks v =
+      (.ok (freshObjId ks.st.inv),
+       { ks with st := { ks.st with
+         inv := ks.st.inv.alloc (freshObjId ks.st.inv) (.int (PyLong.ofNat v)) } }) := by
+  rfl
+
+private theorem tinyFloatFinish_vOpt_eq (m : Nat) (e : Int)
+    (hm : m < 2 ^ 53) (hlo : (-22 : Int) ≤ e) (hhi : e ≤ (22 : Int)) :
+    (if e > 0 then
+       (tinyPow10At e.toNat).map (fun p => Float.mul (Float.ofNat m) p)
+     else if e < 0 then
+       (tinyPow10At (-e).toNat).map (fun p => Float.div (Float.ofNat m) p)
+     else some (Float.ofNat m)) =
+      some (Float.ofModel (Float.Model.ofScientific m e)) := by
+  have h := float_ofNat_pow10_scientific_eq m e hm hlo hhi
+  by_cases hp : e > 0
+  · have hlt : e.toNat < 23 := by
+      have : e.toNat ≤ 22 := Int.ofNat_le.mp (by omega)
+      omega
+    rw [if_pos hp, tinyPow10At_eq_pow10 hlt]
+    simp only [Option.map_some]
+    rw [if_pos hp] at h
+    exact h
+  · rw [if_neg hp]
+    by_cases hn : e < 0
+    · have hlt : (-e).toNat < 23 := by
+        have : (-e).toNat ≤ 22 := Int.ofNat_le.mp (by omega)
+        omega
+      rw [if_pos hn, tinyPow10At_eq_pow10 hlt]
+      simp only [Option.map_some]
+      rw [if_neg hp, if_pos hn] at h
+      exact h
+    · rw [if_neg hn]
+      have he0 : e = 0 := by omega
+      subst e
+      rw [if_neg hp, if_neg hn] at h
+      exact h
+
+private def tinyNumFloatValue (neg : Bool) (mant frac : Nat) (expI : Int) : Float :=
+  let v : Float := Float.ofModel
+    (Float.Model.ofScientific mant (expI - Int.ofNat frac))
+  if neg then -v else v
+
+private theorem tinyNumberFinish_float_source
+    {ks : TinyKeyClientState} {bs : Bytes} {neg : Bool}
+    {j3 : Nat} {st2 : NumState} {expI : Int} {big hasExp : Bool}
+    {lex : Bytes} {v : Float}
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hn : ks.st.cur.n = bs.length)
+    (hj3le : j3 ≤ bs.length)
+    (hifloat : (decide (st2.frac > 0) || hasExp) = true)
+    (hfloatcond : st2.overflow = false ∧ big = false ∧ st2.nd ≤ 15 ∧
+      (-22 : Int) ≤ expI - Int.ofNat st2.frac ∧
+      expI - Int.ofNat st2.frac ≤ (22 : Int))
+    (hmant53 : st2.mant < 2 ^ 53)
+    (hrunend : j3 ≥ bs.length ∨
+      ∃ b : UInt8, bs[j3]? = some b ∧ isRunEnd b = true)
+    (hlexNe : lex ≠ ByteString.empty)
+    (hconv : floatOfDecimalBytes (lex.toList ++ [0]) = some v)
+    (hvsrc : v = tinyNumFloatValue neg st2.mant st2.frac expI) :
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyNumberFinish tinySingletons dictEnv shippedTinyValueOps ks neg j3
+          st2.mant st2.nd st2.frac st2.overflow expI big
+          (decide (st2.frac > 0) || hasExp) = (.ok o, ks') ∧
+      ks'.st.cur.i = j3 ∧
+      ks'.st.cur.n = bs.length ∧
+      ks'.st.cur.bytes = tinyByteAt bs ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.number lex) := by
+  have hrunOK := tinyNumberFinish_runEnd_ok hbytes hn hrunend
+  let ksPos : TinyKeyClientState :=
+    { ks with st := { ks.st with cur := { ks.st.cur with i := j3 } } }
+  let vModel : Float := Float.ofModel
+    (Float.Model.ofScientific st2.mant (expI - Int.ofNat st2.frac))
+  let k := freshObjId ks.st.inv
+  let ksOut : TinyKeyClientState :=
+    { ks with st := { ks.st with
+        cur := { ks.st.cur with i := j3 },
+        inv := ks.st.inv.alloc k (.float v) } }
+  have hbits : (if neg then -vModel else vModel) = v := by
+    rw [hvsrc]
+    unfold tinyNumFloatValue
+    rfl
+  have hfin : tinyNumberFinish tinySingletons dictEnv shippedTinyValueOps ks neg j3
+        st2.mant st2.nd st2.frac st2.overflow expI big
+        (decide (st2.frac > 0) || hasExp) =
+      tinyKeyLiftFail (shippedTinyValueOps.newFloat ksPos
+        (tinyFloatBitsInt (if neg then -vModel else vModel))) := by
+    unfold tinyNumberFinish
+    dsimp only
+    rw [if_neg hrunOK]
+    rw [hifloat]
+    rw [if_pos rfl]
+    rw [if_pos hfloatcond]
+    rw [tinyFloatFinish_vOpt_eq st2.mant (expI - Int.ofNat st2.frac)
+      hmant53 hfloatcond.2.2.2.1 hfloatcond.2.2.2.2]
+  have hnew : shippedTinyValueOps.newFloat ksPos
+        (tinyFloatBitsInt (if neg then -vModel else vModel)) =
+      (.ok k, ksOut) := by
+    rw [shippedTinyValueOps_newFloat]
+    simp only [ksPos, ksOut, k]
+    have hobj : Float.ofBits (UInt64.ofNat
+        (tinyFloatBitsInt (if neg then -vModel else vModel)).toNat) = v := by
+      rw [hbits]
+      exact tinyFloat_ofBits_tinyBitsInt v
+    rw [hobj]
+  have hsrc : tinyNumberFinish tinySingletons dictEnv shippedTinyValueOps ks neg j3
+        st2.mant st2.nd st2.frac st2.overflow expI big
+        (decide (st2.frac > 0) || hasExp) = (.ok k, ksOut) := by
+    rw [hfin, hnew]
+    rfl
+  refine ⟨k, ksOut, hsrc, rfl, ?_, ?_, ?_⟩
+  · show ksOut.st.cur.n = bs.length
+    rw [show ksOut.st.cur.n = ks.st.cur.n from rfl, hn]
+  · show ksOut.st.cur.bytes = tinyByteAt bs
+    rw [show ksOut.st.cur.bytes = ks.st.cur.bytes from rfl, hbytes]
+  · unfold TinyValueDenotes
+    refine ParserValueDenotes.number (o := k) (lex := lex) (py := .float v) ?_ ?_
+    · unfold CellIs
+      refine ⟨{ obj := .float v, refcnt := 1, immortal := false }, ?_, rfl⟩
+      simpa [ksOut, k, tinyInvState] using
+        heap_lookup_fresh_alloc ks.st.inv (.float v)
+    · exact ParserNumberObjectDenotes.floatLexeme lex v hlexNe hconv
+
+private theorem tinyNumberFinish_commit_signed
+    {ks : TinyKeyClientState} {bs : Bytes} {j3 : Nat} {v : Int} {lex : Bytes}
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hn : ks.st.cur.n = bs.length)
+    (hlexNe : lex ≠ ByteString.empty)
+    (hparse : parseDecimalLong (lex.toList ++ [0]) = .ok v)
+    (hvlo : -(Int.ofNat (2 ^ 63)) ≤ v)
+    (hvhi : v < Int.ofNat (2 ^ 63)) :
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyKeyLiftFail (shippedTinyValueOps.newSigned
+          { ks with st := { ks.st with
+            cur := { ks.st.cur with i := j3 } } } v) = (.ok o, ks') ∧
+      ks'.st.cur.i = j3 ∧
+      ks'.st.cur.n = bs.length ∧
+      ks'.st.cur.bytes = tinyByteAt bs ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.number lex) := by
+  let ksPos : TinyKeyClientState :=
+    { ks with st := { ks.st with cur := { ks.st.cur with i := j3 } } }
+  let k := freshObjId ks.st.inv
+  let ksOut : TinyKeyClientState :=
+    { ks with st := { ks.st with
+        cur := { ks.st.cur with i := j3 },
+        inv := ks.st.inv.alloc k (.int (PyLong.ofInt v)) } }
+  have hnew : tinyKeyLiftFail (shippedTinyValueOps.newSigned ksPos v) =
+      (.ok k, ksOut) := by
+    rw [shippedTinyValueOps_newSigned]
+    rfl
+  refine ⟨k, ksOut, ?_, rfl, ?_, ?_, ?_⟩
+  · simpa [ksPos] using hnew
+  · show ksOut.st.cur.n = bs.length
+    rw [show ksOut.st.cur.n = ks.st.cur.n from rfl, hn]
+  · show ksOut.st.cur.bytes = tinyByteAt bs
+    rw [show ksOut.st.cur.bytes = ks.st.cur.bytes from rfl, hbytes]
+  · unfold TinyValueDenotes
+    refine ParserValueDenotes.number (o := k) (lex := lex)
+      (py := .int (PyLong.ofInt v)) ?_ ?_
+    · unfold CellIs
+      refine ⟨{ obj := .int (PyLong.ofInt v), refcnt := 1, immortal := false },
+        ?_, rfl⟩
+      simpa [ksOut, k, tinyInvState] using
+        heap_lookup_fresh_alloc ks.st.inv (.int (PyLong.ofInt v))
+    · exact ParserNumberObjectDenotes.signed lex v hlexNe hparse ⟨hvlo, hvhi⟩
+
+private theorem tinyNumberFinish_commit_unsigned
+    {ks : TinyKeyClientState} {bs : Bytes} {j3 v : Nat} {lex : Bytes}
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hn : ks.st.cur.n = bs.length)
+    (hlexNe : lex ≠ ByteString.empty)
+    (hparse : parseDecimalLong (lex.toList ++ [0]) = .ok (Int.ofNat v))
+    (hvge : (2 ^ 63 : Nat) ≤ v) :
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyKeyLiftFail (shippedTinyValueOps.newUnsigned
+          { ks with st := { ks.st with
+            cur := { ks.st.cur with i := j3 } } } v) = (.ok o, ks') ∧
+      ks'.st.cur.i = j3 ∧
+      ks'.st.cur.n = bs.length ∧
+      ks'.st.cur.bytes = tinyByteAt bs ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.number lex) := by
+  let ksPos : TinyKeyClientState :=
+    { ks with st := { ks.st with cur := { ks.st.cur with i := j3 } } }
+  let k := freshObjId ks.st.inv
+  let ksOut : TinyKeyClientState :=
+    { ks with st := { ks.st with
+        cur := { ks.st.cur with i := j3 },
+        inv := ks.st.inv.alloc k (.int (PyLong.ofNat v)) } }
+  have hnew : tinyKeyLiftFail (shippedTinyValueOps.newUnsigned ksPos v) =
+      (.ok k, ksOut) := by
+    rw [shippedTinyValueOps_newUnsigned]
+    rfl
+  refine ⟨k, ksOut, ?_, rfl, ?_, ?_, ?_⟩
+  · simpa [ksPos] using hnew
+  · show ksOut.st.cur.n = bs.length
+    rw [show ksOut.st.cur.n = ks.st.cur.n from rfl, hn]
+  · show ksOut.st.cur.bytes = tinyByteAt bs
+    rw [show ksOut.st.cur.bytes = ks.st.cur.bytes from rfl, hbytes]
+  · unfold TinyValueDenotes
+    refine ParserValueDenotes.number (o := k) (lex := lex)
+      (py := .int (PyLong.ofNat v)) ?_ ?_
+    · unfold CellIs
+      refine ⟨{ obj := .int (PyLong.ofNat v), refcnt := 1, immortal := false },
+        ?_, rfl⟩
+      simpa [ksOut, k, tinyInvState] using
+        heap_lookup_fresh_alloc ks.st.inv (.int (PyLong.ofNat v))
+    · exact ParserNumberObjectDenotes.unsigned lex v hlexNe hparse hvge
 
 end Zjson.ParserProof.FusedRefinement
