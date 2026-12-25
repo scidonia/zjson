@@ -798,6 +798,161 @@ theorem boundary_hash_refuted :
     externalBoundary.any (fun e => e.id == "X4-hash" && e.status == .refuted) = true := by
   decide
 
+/-- Preserving the caller-side key-free condition across a bytes payload write:
+only the target cell changes, and a bytes cell has no dict entries. -/
+theorem Heap.keyFree_modify_bytes {h : Heap} {o : ObjId} {bt : Bytes}
+    (hk : ∀ e, e ∈ h → o ∉ e.2.obj.dictEntries.map Prod.fst) :
+    ∀ e, e ∈ h.modify o (fun c => { c with obj := .bytes bt }) →
+      o ∉ e.2.obj.dictEntries.map Prod.fst := by
+  induction h with
+  | nil => intro e he; simp [Heap.modify] at he
+  | cons cell rest ih =>
+      obtain ⟨i, c0⟩ := cell
+      intro e he
+      by_cases hio : i = o
+      · rw [Heap.modify, if_pos hio] at he
+        rcases List.mem_cons.mp he with hEq | hrest
+        · subst hEq
+          simp [PyObject.dictEntries]
+        · exact hk e (List.mem_cons_of_mem _ hrest)
+      · rw [Heap.modify, if_neg hio] at he
+        rcases List.mem_cons.mp he with hEq | hrest
+        · subst hEq
+          exact hk (i, c0) (List.mem_cons_self ..)
+        · exact ih (fun x hx => hk x (List.mem_cons_of_mem _ hx)) e hrest
+
+theorem Invocation.KeyFree.modify_bytes {s : Invocation} {o : ObjId} {bt : Bytes}
+    (hk : s.KeyFree o) :
+    ({ s with heap := s.heap.modify o (fun e => { e with obj := .bytes bt }) }).KeyFree o := by
+  unfold Invocation.KeyFree at hk ⊢
+  exact Heap.keyFree_modify_bytes hk
+
+/-- A fresh bytes allocation has no dictionary entry naming its id, so it is
+key-free. -/
+theorem Invocation.keyFree_alloc {S : Singletons} {s : Invocation} {o : ObjId}
+    {obj : PyObject} (hsafe : Invocation.Safe S s) (hfresh : o ∉ s.heap.objects)
+    (hde : obj.dictEntries = []) :
+    (s.alloc o obj).KeyFree o := by
+  intro e he hmem
+  unfold Invocation.alloc at he
+  rw [List.mem_append] at he
+  rcases he with heOld | heNew
+  · have hdlAll : ∀ p ∈ e.2.obj.dictEntries,
+        (s.heap.live p.1 && s.heap.live p.2) = true :=
+      List.all_eq_true.mp (List.all_eq_true.mp hsafe.1.heap.dict_live e heOld)
+    obtain ⟨p, hp, hpfst⟩ := List.mem_map.mp hmem
+    have hpall := hdlAll p hp
+    have hliveP1 : s.heap.live p.1 = true :=
+      (Bool.and_eq_true_iff.mp hpall).1
+    have hliveKey : s.heap.live o = true := by
+      rw [← hpfst]; exact hliveP1
+    unfold Heap.live at hliveKey
+    rw [Heap.lookup_eq_none_of_not_mem_objects hfresh] at hliveKey
+    simp at hliveKey
+  · rw [List.mem_singleton] at heNew
+    rw [heNew] at hmem
+    simp [hde] at hmem
+
+/-- A fresh `PyBytes_FromStringAndSize` post supplies the private resize
+precondition for every non-negative new size. -/
+theorem PrivateBytesPre.of_fresh_alloc {S : Singletons} {E : Env}
+    {s t : Invocation} {o : ObjId} {bt : Bytes} {n : Int} {r : ApiResult}
+    (hsafe : Invocation.Safe S s)
+    (hpost : AllocPost s (.bytes bt) r t) (hr : r = .newRef o) (hn : 0 ≤ n) :
+    PrivateBytesPre E t o n := by
+  have hpostKeep := hpost
+  obtain ⟨o', hr', hfresh, hown, hbor, ht⟩ := hpost
+  have ho : o' = o := by
+    have hEq : ApiResult.newRef o' = ApiResult.newRef o := hr'.symm.trans hr
+    cases hEq; rfl
+  subst ho
+  subst ht
+  have hlook : (s.alloc o' (.bytes bt)).heap.lookup o' =
+      some ({ obj := .bytes bt, refcnt := 1, immortal := false } : HeapObject) := by
+    unfold Invocation.alloc
+    rw [Heap.lookup_append_of_none (Heap.lookup_eq_none_of_not_mem_objects hfresh)]
+    simp
+  have hedge0 : s.heap.edgeCount o' = 0 := by
+    cases hzero : s.heap.edgeCount o' with
+    | zero => rfl
+    | succ k =>
+        exfalso
+        have hpos : 0 < s.heap.edgeCount o' := by omega
+        have hlive := Heap.live_of_edgeCount_pos hsafe.1.heap hpos
+        unfold Heap.live at hlive
+        rw [Heap.lookup_eq_none_of_not_mem_objects hfresh] at hlive
+        simp at hlive
+  have herrOld : o' ∉ s.errRefs :=
+    AllocPost.fresh_not_errRef (k := .bytes bt) (r := r) (o := o') hpostKeep
+      hsafe.1.exceptionRefsLive hr'
+  refine ⟨?_, ?_, ?_⟩
+  · unfold bytesResize
+    refine ⟨bt, ({ obj := .bytes bt, refcnt := 1, immortal := false } : HeapObject),
+      ⟨{ obj := .bytes bt, refcnt := 1, immortal := false }, hlook, rfl⟩,
+      hlook, hn, List.mem_cons_self .., hbor⟩
+  · refine ⟨?_, ?_, ?_⟩
+    · change (s.heap ++ [(o', ({ obj := .bytes bt, refcnt := 1, immortal := false } : HeapObject))]).edgeCount o' = 0
+      rw [Heap.edgeCount_append_of_children_nil (p := (o', ({ obj := .bytes bt, refcnt := 1, immortal := false } : HeapObject))) (by rfl)]
+      exact hedge0
+    · intro c hlc
+      change (s.heap ++ [(o', ({ obj := .bytes bt, refcnt := 1, immortal := false } : HeapObject))]).lookup o' = some c at hlc
+      rw [Heap.lookup_append_of_none (Heap.lookup_eq_none_of_not_mem_objects hfresh)] at hlc
+      simp at hlc
+      subst hlc
+      rfl
+    · simpa [Invocation.errRefs, Invocation.alloc] using herrOld
+  · exact Invocation.keyFree_alloc hsafe hfresh (by rfl)
+
+/-- A successful resize preserves the private bytes precondition for every
+non-negative follow-up size. -/
+theorem PrivateBytesPre.preserve_ok {E : Env} {s t : Invocation} {o : ObjId}
+    {n : Int} {r : ApiResult} {out : List Arg}
+    (hpre : PrivateBytesPre E s o n)
+    (hpost : (bytesResize E).postOk s [.obj (some o), .num n] r out t) :
+    ∀ n' : Int, 0 ≤ n' → PrivateBytesPre E t o n' := by
+  intro n' hn'
+  obtain ⟨bt, c, hcell, hlook, hn, hownS, hborS⟩ := hpre.contract
+  obtain ⟨hnoEdge, himm, herr⟩ := hpre.unshared
+  obtain ⟨bt0, bt1, hcellS, hcellT, hsize, hprefix, hr, hout, hownT, hborT,
+    herrT, hheapT⟩ := by
+    unfold bytesResize at hpost
+    exact hpost
+  have hc : c.obj = .bytes bt := by
+    obtain ⟨c', hl', hobj'⟩ := hcell
+    rw [hlook] at hl'
+    have heqc : c = c' := Option.some.inj hl'
+    rw [heqc]
+    exact hobj'
+  obtain ⟨cT, hlookT, hobjT⟩ := hcellT
+  have hEdge : t.heap.edgeCount o = 0 := by
+    rw [hheapT]
+    rw [Heap.edgeCount_modify_of_lookup_children (h := s.heap) (o := o)
+      (f := fun e => { e with obj := .bytes bt1 }) (c := c) hlook
+      (by rw [hc]; rfl)]
+    exact hnoEdge
+  have hImm : ∀ c', t.heap.lookup o = some c' → c'.immortal = false := by
+    intro c' hlc'
+    rw [hheapT, Heap.lookup_modify_self] at hlc'
+    cases hl : s.heap.lookup o with
+    | none => rw [hl] at hlc'; simp at hlc'
+    | some c0 =>
+        rw [hl] at hlc'
+        simp at hlc'
+        rw [← hlc']
+        exact himm c0 hl
+  have hErr : o ∉ t.errRefs := by
+    simpa [Invocation.errRefs, herrT] using herr
+  have hkfT : t.KeyFree o := by
+    have hkfS : s.KeyFree o := hpre.keyFree
+    unfold Invocation.KeyFree at hkfS ⊢
+    rw [hheapT]
+    exact Heap.keyFree_modify_bytes hkfS
+  refine ⟨?_, ⟨hEdge, hImm, hErr⟩, hkfT⟩
+  unfold bytesResize
+  refine ⟨bt1, cT, ⟨cT, hlookT, hobjT⟩, hlookT, hn', ?_, ?_⟩
+  · rw [hownT]; exact hownS
+  · rw [hborT]; exact hborS
+
 /-- The model-side claim the class record names, proved: every bucket has a
 nonempty CPython class name. -/
 theorem class_record_proved : ExcClassBoundaryClaim := excClassBoundaryClaim
@@ -846,5 +1001,62 @@ theorem boundary_hash_corrected :
       HashBoundaryClaimReduced :=
   ⟨boundary_hash_refuted, hashBoundaryClaimReduced_holds⟩
 
+/-- A kernel-checked corrected hash contract: a concrete runtime hash that is
+bounded by `Py_hash_t` everywhere and agrees with the reduced model hash. -/
+structure ReducedHashContract where
+  runtimeHash : PyObject → Int
+  bounded : ∀ o, PyHashT (runtimeHash o)
+  agrees : ∀ o, runtimeHash o = hashScalar (o.hashModelB % hashMod)
+
+def reducedHashContract_witness : ReducedHashContract where
+  runtimeHash := fun o => hashScalar (o.hashModelB % hashMod)
+  bounded := fun o => hashScalar_preserves_PyHashT (hashReduced_PyHashT (o.hashModelB))
+  agrees := fun _ => rfl
+
+theorem reducedHashContract_nonempty : Nonempty ReducedHashContract :=
+  ⟨reducedHashContract_witness⟩
+
+theorem ReducedHashContract.toHashRuntimeAgreementReduced
+    (h : ReducedHashContract) :
+    HashRuntimeAgreementReduced h.runtimeHash :=
+  ⟨h.bounded, h.agrees⟩
+
+/-- The kernel-checked contract each boundary status denotes: an open entry is
+one of the four named X4/X5 interpreter/layout/allocator assumptions, and the
+only refuted entry is the raw hash equality with its kernel-checked refutation. -/
+def BoundaryEntry.StatusContract (e : BoundaryEntry) : Prop :=
+  match e.status with
+  | .proved => True
+  | .refuted => e.id = "X4-hash" ∧ ¬ HashBoundaryClaim
+  | .open =>
+      e.id = "X4-exception-class" ∨ e.id = "X4-layout" ∨
+        e.id = "X4-interpreter" ∨ e.id = "X5-allocator"
+
+/-- Every entry in the CPython boundary list satisfies the contract of its
+recorded status; no status is asserted without a matching kernel-checked
+proposition. -/
+theorem externalBoundary_status_contracts :
+    ∀ e ∈ externalBoundary, BoundaryEntry.StatusContract e := by
+  intro e he
+  simp only [externalBoundary, List.mem_cons, List.not_mem_nil, or_false] at he
+  rcases he with rfl | rfl | rfl | rfl | rfl
+  · exact ⟨rfl, hashBoundaryClaim_refuted⟩
+  · exact Or.inl rfl
+  · exact Or.inr (Or.inl rfl)
+  · exact Or.inr (Or.inr (Or.inl rfl))
+  · exact Or.inr (Or.inr (Or.inr rfl))
+
+/-- The reconciled boundary summary: the legacy status counts are unchanged,
+every status is backed by its kernel-checked contract, and the corrected
+reduced hash contract is provided. -/
+theorem boundary_status_reconciled :
+    externalBoundary.length = 5 ∧
+    (externalBoundary.filter (fun e => e.status == .open)).length = 4 ∧
+    (externalBoundary.filter (fun e => e.status == .refuted)).length = 1 ∧
+    (∀ e ∈ externalBoundary, BoundaryEntry.StatusContract e) ∧
+    Nonempty ReducedHashContract ∧
+    HashBoundaryClaimReduced := by
+  refine ⟨by decide, by decide, by decide, externalBoundary_status_contracts,
+    reducedHashContract_nonempty, hashBoundaryClaimReduced_holds⟩
 
 end Zjson.CPython

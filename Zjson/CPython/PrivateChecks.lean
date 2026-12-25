@@ -227,6 +227,22 @@ theorem witness_entry_bound :
 theorem witness_boundary_ids : (externalBoundary.map (fun e => e.id)).Nodup :=
   boundary_ids_distinct
 
+theorem witness_reducedHashContract : Nonempty ReducedHashContract :=
+  reducedHashContract_nonempty
+
+theorem witness_externalBoundary_status :
+    ∀ e ∈ externalBoundary, BoundaryEntry.StatusContract e :=
+  externalBoundary_status_contracts
+
+theorem witness_boundary_status_reconciled :
+    externalBoundary.length = 5 ∧
+    (externalBoundary.filter (fun e => e.status == .open)).length = 4 ∧
+    (externalBoundary.filter (fun e => e.status == .refuted)).length = 1 ∧
+    (∀ e ∈ externalBoundary, BoundaryEntry.StatusContract e) ∧
+    Nonempty ReducedHashContract ∧
+    HashBoundaryClaimReduced :=
+  boundary_status_reconciled
+
 
 /-! ### Axiom census -/
 
@@ -317,5 +333,18 @@ theorem witness_boundary_ids : (externalBoundary.map (fun e => e.id)).Nodup :=
 #print axioms class_record_proved
 #print axioms externalBoundary_open_entries_named
 #print axioms boundary_hash_corrected
+#print axioms reducedHashContract_witness
+#print axioms ReducedHashContract.toHashRuntimeAgreementReduced
+#print axioms externalBoundary_status_contracts
+#print axioms boundary_status_reconciled
+#print axioms witness_reducedHashContract
+#print axioms witness_externalBoundary_status
+#print axioms witness_boundary_status_reconciled
+#print axioms Heap.keyFree_modify_bytes
+#print axioms Invocation.KeyFree.modify_bytes
+#print axioms Invocation.keyFree_alloc
+#print axioms PrivateBytesPre.of_fresh_alloc
+#print axioms PrivateBytesPre.preserve_ok
+#print axioms reducedHashContract_nonempty
 
 end Zjson.CPython
