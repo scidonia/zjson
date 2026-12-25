@@ -2700,7 +2700,7 @@ theorem materializeInnerDeinitOwnership_holds (S : Singletons) :
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12,
     hfreeP, hfreeC, hfreeS⟩
 
-private theorem materializeInnerDefaultDomOps_spec
+theorem materializeInnerDefaultDomOps_spec
     {S : Singletons} {A : AllocOp} {E : Env}
     (hA : A.Admissible) (hL : E.layout.sequence.Assumptions)
     (hU : E.layout.unicode.Assumptions) :
@@ -2776,7 +2776,7 @@ private theorem materializeInnerDefaultDomOps_spec
         keyCache_eq := rfl, frames_eq := rfl, root_eq := rfl,
         stack_eq := rfl, cache_eq := rfl }
 
-private theorem materializeInnerWriteOutcome_cells_other (m : Mem)
+theorem materializeInnerWriteOutcome_cells_other (m : Mem)
     (outDesc : PtrDesc) (status reason offset : Nat) {id : AllocId}
     (hid : id ≠ outDesc.alloc) :
     (materializeInnerWriteOutcome m outDesc status reason offset).cells id =
@@ -2938,7 +2938,7 @@ private theorem materializeInnerExactForm?_none_of_bom
     split <;> simp [hmList, hmDict, hmStr, hmTrue, hmFalse, hmNull]
   · rw [if_neg hb]
 
-private theorem FusedDeinitDenotes_shape (m : Mem) (st : FusedDomState) :
+theorem FusedDeinitDenotes_shape (m : Mem) (st : FusedDomState) :
     let d := FusedDeinitDenotes m st
     d.1.base.refs.stack = [] ∧ d.1.base.refs.root = none ∧
       d.1.base.keyCache = none ∧ d.1.base.scratch = ScratchState.empty ∧
@@ -3071,7 +3071,7 @@ private theorem rejectOfModel_lt_two_pow_64 (r : Nat) :
       · rw [if_pos h2]; omega
       · rw [if_neg h2]; omega
 
-private theorem materializeInnerFinishValue_mem (st : FusedDomState) (m : Mem) :
+theorem materializeInnerFinishValue_mem (st : FusedDomState) (m : Mem) :
     (materializeInnerFinishValue st m).2.2 = m := by
   unfold materializeInnerFinishValue
   split
@@ -3080,7 +3080,7 @@ private theorem materializeInnerFinishValue_mem (st : FusedDomState) (m : Mem) :
     · rfl
     · split <;> rfl
 
-private theorem materializeInnerFinishValue_ok_shape {st : FusedDomState}
+theorem materializeInnerFinishValue_ok_shape {st : FusedDomState}
     {m : Mem} {stF : FusedDomState} {root : Option ObjId} {mF : Mem}
     (h : materializeInnerFinishValue st m = (stF, .ok root, mF)) :
     ∃ r : ObjId, st.base.frames = [] ∧ st.base.pending = none ∧
