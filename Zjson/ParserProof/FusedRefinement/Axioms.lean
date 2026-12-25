@@ -201,6 +201,9 @@ set_option autoImplicit false
 #print axioms Zjson.ParserProof.FusedRefinement.witness_tinyValueFuel_number_signed
 #print axioms Zjson.ParserProof.FusedRefinement.witness_tinyValueFuel_number_unsigned
 #print axioms Zjson.ParserProof.FusedRefinement.witness_tinyValueFuel_number_float
+#print axioms Zjson.ParserProof.FusedRefinement.tinyValueFuel_array_branch
+#print axioms Zjson.ParserProof.FusedRefinement.witness_tinyValueFuel_array_single
+#print axioms Zjson.ParserProof.FusedRefinement.witness_tinyValueFuel_array_two
 #print axioms Zjson.ParserProof.FusedRefinement.tinyValueFuel_array_empty_branch
 #print axioms Zjson.ParserProof.FusedRefinement.tinyValueFuel_object_empty_branch
 #print axioms Zjson.ParserProof.FusedRefinement.witness_tinyValueFuel_empty_array
