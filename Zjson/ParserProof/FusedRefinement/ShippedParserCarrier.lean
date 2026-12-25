@@ -444,6 +444,27 @@ theorem shippedParserSource_tinyAcceptValue_of_valueFuel
       TinyValueDenotes tinySingletons out.2.st.inv o v :=
   shippedTiny_tinyAccept_agreement_of_valueFuel hfuel bs v hacc
 
+/-- The same tiny-value agreement reduced to the four remaining method
+branches: the shipped `Tiny.literal` branch is discharged (`tinyValueFuel_literal_branch`),
+while `Tiny.string`, `Tiny.number`, `Tiny.array` and `Tiny.object` remain the
+explicit branch obligations.  This is still conditional, not the unconditional
+P9 carrier theorem. -/
+theorem shippedParserSource_tinyAcceptValue_of_remainingBranches
+    (hstr : ∀ fuel : Nat, TinyStringBranch fuel)
+    (hnum : ∀ fuel : Nat, TinyNumberBranch fuel)
+    (harr : ∀ fuel : Nat, TinyValueFuelValueSpec fuel → TinyArrayBranch fuel)
+    (hobj : ∀ fuel : Nat, TinyValueFuelValueSpec fuel → TinyObjectBranch fuel)
+    (bs : List UInt8) (v : Value)
+    (hacc : ModelFused.tinyAccept (ByteString.literal bs) = some v) :
+    let b : Bytes := ByteString.literal bs
+    let a := tinyDocArena bs
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bs.length
+    let out := tinyFullRunStep tinySingletons dictEnv shippedTinyValueOps ks
+    ∃ o : ObjId, out.1 = .ok o ∧
+      TinyValueDenotes tinySingletons out.2.st.inv o v :=
+  shippedParserSource_tinyAcceptValue_of_valueFuel
+    (TinyValueFuelValueSpec_of_remainingBranches hstr hnum harr hobj) bs v hacc
+
 /-- Non-vacuity of the tiny accepted grammar and value denotation witnesses. -/
 theorem shippedParserSource_tinyValue_witnesses :
     (∃ i j : Nat,
@@ -538,6 +559,7 @@ theorem shippedParserCarrier_witnessMaterializeFrame (u : Utf8CheckOp) :
 #print axioms shippedParserCarrier_witnessMaterializeFrame
 #print axioms shippedParserSource_tinyAcceptGrammar
 #print axioms shippedParserSource_tinyAcceptValue_of_valueFuel
+#print axioms shippedParserSource_tinyAcceptValue_of_remainingBranches
 #print axioms shippedParserSource_tinyValue_witnesses
 #print axioms ModelFused.TinyValueAt.lt_length
 #print axioms ModelFused.tinyAccept_accepted

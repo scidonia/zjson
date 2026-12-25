@@ -188,6 +188,11 @@ set_option autoImplicit false
 #print axioms Zjson.ParserProof.ModelFused.TinyValueAt.lt_length
 #print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyAcceptGrammar
 #print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyAcceptValue_of_valueFuel
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyAcceptValue_of_remainingBranches
+#print axioms Zjson.ParserProof.FusedRefinement.TinyValueFuelValueSpec_of_branches
+#print axioms Zjson.ParserProof.FusedRefinement.TinyValueFuelValueSpec_of_remainingBranches
+#print axioms Zjson.ParserProof.FusedRefinement.tinyValueFuel_literal_branch
+#print axioms Zjson.ParserProof.FusedRefinement.shippedTinyValueOps_spec
 #print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyValue_witnesses
 
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.parseLiteralSource_contract
