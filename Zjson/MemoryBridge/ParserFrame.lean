@@ -82,4 +82,24 @@ theorem allocParser_admissible : ParserAdmissible allocParser := by
   subst hm
   exact ⟨[(1, .cpython)], rfl⟩
 
+/-- `allocParser` is a concrete witness that `ParserAdmissible` is not vacuous. -/
+theorem parserAdmissible_exists : ∃ run : Mem → Span → ParseResult × Mem,
+    ParserAdmissible run :=
+  ⟨allocParser, allocParser_admissible⟩
+
+/-- `allocParser` is non-identity: on the concrete input-buffer witness memory
+it creates the fresh cell at `nextId` while preserving the pre-existing cells. -/
+theorem allocParser_nonidentity :
+    ∃ (run : Mem → Span → ParseResult × Mem) (m : Mem) (span : Span)
+      (res : ParseResult) (m' : Mem) (id : AllocId) (c : Cell),
+      ParserAdmissible run ∧ run m span = (res, m') ∧
+        m'.cells id = some c ∧ m.cells id = none := by
+  refine ⟨allocParser, witnessMem, ⟨witnessInputPtr, 0⟩, .accepted, _, witnessMem.nextId,
+    Cell.fresh 0 1 .cpython, allocParser_admissible, rfl, ?_, ?_⟩
+  · simp [allocParser, witnessMem, Mem.alloc, Cell.fresh]
+  · simp [witnessMem]
+
+#print axioms Zjson.MemoryBridge.parserAdmissible_exists
+#print axioms Zjson.MemoryBridge.allocParser_nonidentity
+
 end Zjson.MemoryBridge

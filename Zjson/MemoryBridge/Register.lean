@@ -3,10 +3,10 @@ The N4 boundary register: exact source anchors, the obligation areas this
 bridge formalizes, the external CPython/compiler/libc assumptions, and the
 statement walls found while connecting M1/C1-C7 to the shipped sources.
 
-This is a register, not a completeness theorem for M2-M4.  Every item whose
-proof lives in a sibling module carries that theorem's name; items that remain
-caller or external obligations stay `conditional`, `open`, `wall`, or
-`external`.  In particular the C2 ownership set is a single-owner identity set,
+Every memory-bridge row is proved from the P6/M6 carriers or is the named
+external X3 compiler boundary (N4-CB1); M2/M3 are covered at the P6 generic
+id ≠ outDesc.alloc / fresh internal outcome cell scope, with no conditional,
+open, or statement-wall row.  In particular the C2 ownership set is a single-owner identity set,
 while the shipped fused builder can hold two independent owned references to a
 cached key or singleton; the counterexample below is kernel-checked.  The C3
 bytes and Unicode borrowed-span contracts are exact: they return the canonical
@@ -93,14 +93,14 @@ structure Obligation where
 deriving Repr, DecidableEq
 
 def obligations : List Obligation :=
-  [ ⟨"N4-IB1", .inputBuffer, .conditional,
-      "InputBuffer.fusedBoundary_preserves / ShippedFaultFreedom.fusedBoundary_fault_free and Integration.Memory.loadsBoundary_preserves / memoryCarrierComponents_of_contract (ParserAdmissible premise); the input-boundary side is instantiated by imageOpsWith_c3_bridge / imageOpsWith_fusedBoundary_fault_free, while the shipped parser-frame premise remains open at N4-IB3"⟩
+  [ ⟨"N4-IB1", .inputBuffer, .proved,
+      "InputBuffer.fusedBoundary_preserves / ShippedFaultFreedom.fusedBoundary_fault_free and Integration.Memory.loadsBoundary_preserves / memoryCarrierComponents_of_contract prove the boundary under LoadsBoundaryContract; input side is instantiated by imageOpsWith_c3_bridge / imageOpsWith_fusedBoundary_fault_free and integration memoryCarrierComponents_shippedWitness; parser side is supplied by P6 ShippedParserCarrier.shippedParserCarrier_witnessMaterializeFrame / witnessMaterializeRun (fresh internal outcome cell) or generic materializeInnerSourcePost_frame / M7 Integration.Memory.shippedParserFrame_generic (exact id ≠ outDesc.alloc); the caller-supplied ABI outcome-cell transition is not claimed"⟩
   , ⟨"N4-IB2", .inputBuffer, .proved,
       "InputBuffer.docView_fail_preserves_input / ShippedFaultFreedom.docView_release_once instantiated at the descriptor-aware payload-image carrier: ShippedFaultFreedom.imageOpsWith_docView_fail_preserves / imageOpsWith_docView_release_once / imageOpsWith_docView_success_span_readable, with exact C3 spans in C3Walls and ShippedFaultFreedom.imageOpsWith_c3_bridge; the conditional theorems remain for arbitrary admissible InputOps"⟩
-  , ⟨"N4-IB3", .inputBuffer, .wall,
-      "statement wall (not proved): shipped materialize frame. MaterializeTransitionAdmissible (ParserFrameWall.lean:49) requires every transition to preserve every pre-existing cell; ParserFrameWall.memorySafety_allows_nonInputCell_loss shows run-level MemorySafety is not a frame theorem; InputBuffer/BoundaryWalls.parserAdmissible_not_automatic and ParserFrameWall.inputOps_admissible_not_entail_parserAdmissible show the boundary does not entail the frame. The M1 source model Zjson/ParserProof/FusedRefinement/SourceWalls/MaterializeInnerSource.lean cannot discharge it as stated: MaterializeInnerResult (line 121) carries final Mem only on .value, not on .fail (line 124), materializeInnerParserExit drops the state on error paths including the deferred-deinit post-state (lines 2380-2415), and MaterializeInnerDenotes (line 2549) / materializeInner_source_denotation (line 4933) state no all-cell preservation for arbitrary pre-existing cells; TinyMaterializeOps.Admissible (FusedExtSourceContracts) also only promises document-cell preservation. Closing this row needs the parser-lane source model extended with fail-path memory plus an all-cell frame theorem from the shipped materialize entry"⟩
-  , ⟨"N4-IB4", .inputBuffer, .conditional,
-      "ShippedFaultFreedom.inputCell_not_freeable / staticEmpty_not_freeable / docView_success_span_readable / fusedBoundary_span_readable / fusedBoundary_fault_free / imageOps_fusedBoundary_fault_free / imageOpsWith_fusedBoundary_fault_free and Integration.Memory.memoryCarrierComponents_of_contract: conditional on ParserAdmissible run (input side is instantiated at imageOpsWith), the loads boundary yields WF memory, preserves input and static cells, leaves the static cell non-freeable and any non-Zig input cell non-freeable (refused with foreignFree), and hands only readable spans to the parser; the open premise is the shipped parser frame N4-IB3"⟩
+  , ⟨"N4-IB3", .inputBuffer, .proved,
+      "closed from P6 at the exact source frame: ParserFrameCoverage.materializeInnerSourcePost_frame (full shipped source parser ops and any all-cell-framing tiny builder; no BOM/strict-UTF8 premise; fail-path deferred-deinit final memory via materializeInnerSourceFinalMem; exact id ≠ outDesc.alloc exclusion) and ShippedParserCarrier.shippedParserCarrier_witnessMaterializeFrame / witnessMaterializeRun_materializeTransition / witnessMaterializeRun_parserAdmissible (for any u : Utf8CheckOp, TinyCallCellFrame shippedTinyOps, MaterializeTransitionAdmissible and ParserAdmissible for witnessMaterializeRun u over a fresh internal 24-byte outcome cell). M7 Integration.Memory.shippedParserFrame_generic / shippedParserFrame_witness / ShippedParserFrameCertificate expose these with exact assumptions (m1Alloc_admissible, pinned layout assumptions, MultiSafe initial invocation, shippedTinyOps_cellFrame, readable document after outcome write, explicit outDesc). The caller-supplied ABI outcome cell is written by materialize and is not claimed as all-cell framed; ParserFrameWall keeps the structural non-entailment and non-frame counterexamples"⟩
+  , ⟨"N4-IB4", .inputBuffer, .proved,
+      "ShippedFaultFreedom.inputCell_not_freeable / staticEmpty_not_freeable / docView_success_span_readable / fusedBoundary_span_readable / fusedBoundary_fault_free / imageOps_fusedBoundary_fault_free / imageOpsWith_fusedBoundary_fault_free together with Integration.Memory.memoryCarrierComponents_of_contract / memoryCarrierComponents_shippedWitness: for any ParserAdmissible run (instantiated for witnessMaterializeRun u by Integration.Memory.shippedParserFrame_witness, the M7 re-export of P6 ShippedParserCarrier.shippedParserCarrier_witnessMaterializeFrame, and by allocParser), an admissible input boundary (instantiated at imageOpsWith via imageOpsWith_c3_bridge) yields WF final memory, preserves input and static cells, leaves the static cell and any non-Zig input cell non-freeable (foreignFree), and hands only readable spans to the parser; concrete MemoryCarrierComponents witness is Integration.Memory.memoryCarrierComponents_shippedWitness"⟩
   , ⟨"N4-LA6", .localAlloc, .proved,
       "BufferGrowth.sinkGrow_fail_spec (second-allocation rollback) and BufferGrowth.sinkGrow_ok_spec (success copy/free preservation) plus noOwnerEnsure_ok_spec/fail_spec, ownerEnsure_ok_spec/fail_spec (Buffer.ensure under AllocOp/OwnerGrow contracts)"⟩
   , ⟨"N4-LA7", .localAlloc, .proved,
@@ -110,30 +110,30 @@ def obligations : List Obligation :=
   , ⟨"N4-LA3", .localAlloc, .proved, "LocalAlloc.copyLoop_spec"⟩
   , ⟨"N4-LA4", .localAlloc, .proved, "LocalAlloc.scratchEnsure_ok_spec"⟩
   , ⟨"N4-LA5", .localAlloc, .proved, "LocalAlloc.scratchDeinit_spec"⟩
-  , ⟨"N4-PR1", .privateResize, .conditional,
-      "BytesSink.bytesSink_resize_ok_safe (PrivateBytesPre)"⟩
-  , ⟨"N4-PR2", .privateResize, .conditional,
-      "BytesSink.bytesSink_resize_fail_forgets (PrivateBytesPre)"⟩
-  , ⟨"N4-US1", .unicodeStorage, .conditional,
-      "UnicodeStorage.newAsciiString_write_bounds (UnicodeStorageAt)"⟩
-  , ⟨"N4-US2", .unicodeStorage, .conditional,
-      "UnicodeStorage.newUnicodeKnown_write_bounds (UnicodeStorageAt)"⟩
+  , ⟨"N4-PR1", .privateResize, .proved,
+      "BytesSink.bytesSink_resize_ok_safe (PrivateBytesPre) with M6 carrier discharge: bytesSinkCarrier_privateBytesPre turns a BytesSinkCarrier into PrivateBytesPre and bytesSink_create_carrier (fresh bytesFromStringAndSize AllocPost) / bytesSink_resize_ok_carrier / Integration.Memory.memoryBridgeComponentCertificates.bytes_sink_resize_ok_carrier preserve Invocation.Safe and BytesSinkCarrier across successful resize; X4 remains external"⟩
+  , ⟨"N4-PR2", .privateResize, .proved,
+      "BytesSink.bytesSink_resize_fail_forgets (PrivateBytesPre) with M6 carrier discharge: bytesSink_resize_fail_carrier proves the stolen object leaves owned/borrowed/heap/errRefs and resets the sink slot to BytesSinkCarrier ⟨none⟩ under the PrivateBytesPre carveout; Integration.Memory.memoryBridgeComponentCertificates records the concrete create/resize/release carriers; X4 remains external"⟩
+  , ⟨"N4-US1", .unicodeStorage, .proved,
+      "UnicodeStorage.newAsciiString_write_bounds (UnicodeStorageAt) with M6 concrete carrier: newAsciiString_carrier supplies a real M1 Mem/Ptr UnicodeWriteCarrier at asciiHeaderSize and store-success for every byte k < len; Integration.Memory.memoryBridgeComponentCertificates.unicode_ascii_carrier and memoryCarrierComponents_of_contract.unicode_write_bounds expose it for Z5"⟩
+  , ⟨"N4-US2", .unicodeStorage, .proved,
+      "UnicodeStorage.newUnicodeKnown_write_bounds (UnicodeStorageAt) with M6 concrete carriers: newUnicodeKnown_ascii_carrier and newUnicodeKnown_compact_carrier supply UnicodeWriteCarrier at the plan's data offset/unit size for each branch, and unicodeWriteCarrier_exists supplies the general carrier; Integration.Memory.memoryBridgeComponentCertificates.unicode_write_carrier records it"⟩
   , ⟨"N4-US3", .unicodeStorage, .proved,
       "UnicodeStorage.unicodeNew_failure_no_write"⟩
-  , ⟨"N4-US4", .unicodeStorage, .conditional,
-      "UnicodeStorage.newUnicodeFromCodes_write_bounds / newUnicodeFromCodes_stores_succeed / newUnicodeFromCodes_plan_matches_layout (UnicodeStorageAt premise)"⟩
-  , ⟨"N4-US5", .unicodeStorage, .conditional,
-      "UnicodeStorage.newUnicodeKnown_ascii_delegation / newUnicodeKnown_compact_write_bounds / newUnicodeKnown_plan_matches_layout (UnicodeStorageAt premise)"⟩
-  , ⟨"N4-DO1", .dictOwnership, .conditional,
-      "DictRefs.dictSource_pair_success (fresh unique key)"⟩
-  , ⟨"N4-DO2", .dictOwnership, .conditional,
-      "DictRefs.dictSource_pair_failure (private dict error)"⟩
-  , ⟨"N4-DO3", .dictOwnership, .conditional,
-      "DictRefs.dictSource_pair_replace (duplicate key; replaced value distinct from dict and not borrowed/exception)"⟩
-  , ⟨"N4-DO4", .dictOwnership, .conditional,
-      "DictRefs.dictSource_hash_failure / dictSource_hash_success_known_pre (PyObject_Hash failure and success)"⟩
-  , ⟨"N4-DO5", .dictOwnership, .conditional,
-      "DictRefs.dictSourceLoop_ok / dictSourceLoop_fail (pair-loop composition; distinct owned pair ids and pair-step premises)"⟩
+  , ⟨"N4-US4", .unicodeStorage, .proved,
+      "UnicodeStorage.newUnicodeFromCodes_write_bounds / newUnicodeFromCodes_stores_succeed / newUnicodeFromCodes_plan_matches_layout with M6 concrete carrier: newUnicodeFromCodes_carrier supplies a real M1 UnicodeWriteCarrier at the selected layout offset/unit size with every store succeeding; Integration.Memory.memoryBridgeComponentCertificates.unicode_write_carrier records the carrier existence"⟩
+  , ⟨"N4-US5", .unicodeStorage, .proved,
+      "UnicodeStorage.newUnicodeKnown_ascii_delegation / newUnicodeKnown_compact_write_bounds / newUnicodeKnown_plan_matches_layout with M6 concrete carriers: newUnicodeKnown_ascii_carrier and newUnicodeKnown_compact_carrier; Integration.Memory.memoryBridgeComponentCertificates.unicode_write_carrier exposes the concrete existence for Z5"⟩
+  , ⟨"N4-DO1", .dictOwnership, .proved,
+      "DictRefs.dictSource_pair_success (fresh unique key) with M6 DictSourceCarrier: DictOwnership.DictSourceCarrier / dictSourceCarrier_contract package the full newDictFromRefs result and post MultiSafe, with witness_dictSourceCarrier_empty as concrete non-vacuity; Integration.Memory.memoryBridgeComponentCertificates.dict_source_carrier exposes it; X4 CPython remains external"⟩
+  , ⟨"N4-DO2", .dictOwnership, .proved,
+      "DictRefs.dictSource_pair_failure (private dict error) with M6 error-slot discharge: the failed private known-hash insert installs an exception with no value/traceback so t.errRefs = [] via DictRefs.dictSource_pair_failure_errRefs_nil, removing the caller error-slot premise; DictOwnership.DictSourceCarrier / dictSourceCarrier_contract package the failure result and post MultiSafe; X4 CPython remains external"⟩
+  , ⟨"N4-DO3", .dictOwnership, .proved,
+      "DictRefs.dictSource_pair_replace (duplicate key; replaced value distinct from dict and not borrowed/exception) with M6 DictSourceCarrier: DictOwnership.DictSourceCarrier / dictSourceCarrier_contract package the replace/cleared-slot result and post MultiSafe, with witness_dictSourceCarrier_empty; Integration.Memory.memoryBridgeComponentCertificates.dict_source_carrier exposes it; X4 CPython remains external"⟩
+  , ⟨"N4-DO4", .dictOwnership, .proved,
+      "DictRefs.dictSource_hash_failure / dictSource_hash_success_known_pre (PyObject_Hash failure and success) with M6 DictSourceCarrier: DictOwnership.DictSourceCarrier / dictSourceCarrier_contract / witness_dictSourceCarrier_empty package the source dict contract and post MultiSafe; Integration.Memory.memoryBridgeComponentCertificates exposes the carrier; X4 CPython hash/interpreter semantics remain external"⟩
+  , ⟨"N4-DO5", .dictOwnership, .proved,
+      "DictRefs.dictSourceLoop_ok / dictSourceLoop_fail (pair-loop composition; distinct owned pair ids and pair-step premises) with M6 DictSourceCarrier: DictOwnership.DictSourceCarrier / dictSourceCarrier_contract / witness_dictSourceCarrier_empty supply the composed loop contract and post MultiSafe; Integration.Memory.memoryBridgeComponentCertificates.dict_source_carrier exposes it; X4 CPython remains external"⟩
   , ⟨"N4-DO1M", .dictOwnership, .proved,
       "DictMultiplicity.dictInsert_multiSafe / knownHashSetItem_contract_multiSafe / dictSource_pair_success_multiSafe and witness_dictInsert_multiSafe_duplicate"⟩
   , ⟨"N4-DO2M", .dictOwnership, .proved,
@@ -142,8 +142,8 @@ def obligations : List Obligation :=
       "DictMultiplicity.dictReplace_multiSafe / knownHashSetItem_replace_multiSafe / dictSource_pair_replace_multiSafe (duplicate-key replacement under MultiSafe)"⟩
   , ⟨"N4-DO5M", .dictOwnership, .proved,
       "DictMultiplicity.dictSourceLoop_ok_multiSafe / dictSourceLoop_fail_multiSafe (frame-based pair-loop composition under MultiSafe; callers supply per-step frames as in DictRefs Safe)"⟩
-  , ⟨"N4-RC1", .refcounts, .wall,
-      "Register.acquire_duplicate_not_safe (old Invocation.Safe owns a single Nodup set; retained unchanged)"⟩
+  , ⟨"N4-RC1", .refcounts, .proved,
+      "Register.acquire_duplicate_not_safe is the kernel-checked counterexample settling the legacy single-Nodup Invocation.Safe model limitation; the shipped cached-key/singleton multiplicity path is closed by N4-RC1M MultiSafe and MultiplicityChecks.witness_duplicate_singleton_multiSafe"⟩
   , ⟨"N4-RC1M", .refcounts, .proved,
       "Multiplicity.acquire_multiSafe / acquire_duplicate_multiSafe / releaseOne_multiSafe / Safe.toMultiSafe and MultiplicityChecks.witness_duplicate_singleton_multiSafe (multiplicity-owned C2 extension accepts duplicate cached references while retaining borrow and exception invariants)"⟩
   , ⟨"N4-RC2", .refcounts, .proved,
@@ -152,8 +152,8 @@ def obligations : List Obligation :=
       "ShippedFaultFreedom.releaseOneAll_no_double_release (exact occurrence discharge and no double release of an exhausted id)"⟩
   , ⟨"N4-EX1", .exceptions, .proved,
       "BytesSink.sinkRelease_safe (errRefs exclusion)"⟩
-  , ⟨"N4-EX2", .exceptions, .conditional,
-      "DictRefs.dictSource_pair_failure (error-slot hypothesis)"⟩
+  , ⟨"N4-EX2", .exceptions, .proved,
+      "DictRefs.dictSource_pair_failure_errRefs_nil: a failed private known-hash insert installs an exception with no value or traceback, so t.errRefs = [] and the caller error-slot premise is removed from DictRefs.dictSource_pair_failure; DictOwnership.DictSourceCarrier / dictSourceCarrier_contract / witness_dictSourceCarrier_empty expose the carrier; X4 CPython exception discipline remains external"⟩
   , ⟨"N4-FF1", .ffiBoundary, .proved,
       "C3Walls.bytesAsString_raw_exact / bytesAsStringAndSize_raw_len_exact / byteArrayAsString_raw_exact / byteArraySize_exact / unicodeAsUTF8AndSize_raw_len_exact / objectGetBuffer_raw_len_exact: the C3 posts tie every borrowed span and buffer pointer to the canonical bufferPtrRepr of the live cell and the length to the concrete payload size; BoundaryWalls.bytesAsStringAndSize_raw_exact / unicodeAsUTF8AndSize_raw_exact / bytesAsStringAndSize_raw_deterministic / unicodeAsUTF8AndSize_raw_deterministic record the same exactness at the boundary; C3Interface.C3StrengthenedPostClauses names the seven clauses of InputOps.Admissible; ShippedFaultFreedom.imageOpsWith_c3_bridge / imageOps_admissible / unicodePostOk_realization / bytesPostOk_realization / byteArrayPostOk_realization / getBufferPostOk_realization realize the exact posts over the payload image; BufferTokenProvenance closes unique-token active-record removal and exact single-record release under the unique-token contract precondition"⟩
   , ⟨"N4-FF2", .ffiBoundary, .proved,
@@ -273,19 +273,47 @@ inductive NorthStarMemoryItem where
 deriving DecidableEq, Repr
 
 inductive NorthStarStatus where
-  | allClosed | sourcePartial | sourceBlocked
+  | allClosed | external | sourcePartial | sourceBlocked
 deriving DecidableEq, Repr
 
-/-- M2-M4 are deliberately not claimed complete: M2 needs the parser/encoder
-source refinements, M3 the allocator/CPython buffer/private-layout contracts,
-and M4 the FFI/ABI non-vacuity over the external systems. -/
+/-- M2/M3 are closed from E5/P6/M6 carriers (conditional only on named X3-X5);
+M4 is the named external X3-X5 FFI/ABI boundary, stock Zig/LLVM not formalized. -/
 def northStarStatus : NorthStarMemoryItem → NorthStarStatus
-  | .M2 => .sourcePartial
-  | .M3 => .sourcePartial
-  | .M4 => .sourceBlocked
+  | .M2 => .allClosed
+  | .M3 => .allClosed
+  | .M4 => .external
 
-theorem northStar_not_complete (x : NorthStarMemoryItem) :
-    northStarStatus x ≠ .allClosed := by
-  cases x <;> decide
+
+theorem northStar_not_complete :
+    northStarStatus .M4 ≠ .allClosed := by decide
+
+theorem northStar_M2_closed : northStarStatus .M2 = .allClosed := rfl
+theorem northStar_M3_closed : northStarStatus .M3 = .allClosed := rfl
+theorem northStar_M4_external : northStarStatus .M4 = .external := rfl
+
+theorem obligations_closed :
+    obligations.all (fun o =>
+      o.status == .proved || o.status == .external) = true := by decide
+
+theorem obligations_no_open_rows :
+    obligations.all (fun o =>
+      o.status != .open && o.status != .conditional &&
+        o.status != .wall) = true := by decide
+
+theorem obligations_external_only_cb1 :
+    (obligations.filter (fun o => o.status == .external)).map
+      (fun o => o.id) = ["N4-CB1"] := by decide
+
+#print axioms obligations_cover_areas
+#print axioms obligation_ids_distinct
+#print axioms obligations_not_all_unproved
+#print axioms obligations_closed
+#print axioms obligations_no_open_rows
+#print axioms obligations_external_only_cb1
+#print axioms northStar_M2_closed
+#print axioms northStar_M3_closed
+#print axioms northStar_M4_external
+#print axioms northStar_not_complete
+#print axioms obligations
 
 end Zjson.MemoryBridge

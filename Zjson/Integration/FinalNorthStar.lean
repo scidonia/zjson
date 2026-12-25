@@ -778,14 +778,13 @@ structure FinalNorthStarBlockers : Prop where
     (Zjson.MemoryBridge.obligations.any
       (fun o => o.status != .proved)) = true
   memory_bridge_north_star_incomplete :
-    ∀ x : Zjson.MemoryBridge.NorthStarMemoryItem,
-      Zjson.MemoryBridge.northStarStatus x ≠ .allClosed
-  memory_bridge_M2_partial :
-    Zjson.MemoryBridge.northStarStatus .M2 = .sourcePartial
-  memory_bridge_M3_partial :
-    Zjson.MemoryBridge.northStarStatus .M3 = .sourcePartial
-  memory_bridge_M4_blocked :
-    Zjson.MemoryBridge.northStarStatus .M4 = .sourceBlocked
+    Zjson.MemoryBridge.northStarStatus .M4 ≠ .allClosed
+  memory_bridge_M2_closed :
+    Zjson.MemoryBridge.northStarStatus .M2 = .allClosed
+  memory_bridge_M3_closed :
+    Zjson.MemoryBridge.northStarStatus .M3 = .allClosed
+  memory_bridge_M4_external :
+    Zjson.MemoryBridge.northStarStatus .M4 = .external
   external_assumptions_count :
     Zjson.MemoryBridge.externalAssumptions.length = 5
   external_boundary_length :
@@ -828,9 +827,9 @@ theorem finalNorthStarBlockers : FinalNorthStarBlockers where
     by decide, by decide⟩
   memory_bridge_unproved := memoryBridge_has_unproved_obligation
   memory_bridge_north_star_incomplete := memoryBridge_northStar_incomplete
-  memory_bridge_M2_partial := rfl
-  memory_bridge_M3_partial := rfl
-  memory_bridge_M4_blocked := rfl
+  memory_bridge_M2_closed := rfl
+  memory_bridge_M3_closed := rfl
+  memory_bridge_M4_external := rfl
   external_assumptions_count := by decide
   external_boundary_length := by decide
   external_boundary_open_count := by decide
@@ -856,8 +855,8 @@ propositions. -/
 def finalBlockerRows : List FinalBlockerRow :=
   [     ⟨"raw-payload-c3-walls", "0 rows remaining",
       "rawPayloadResidualWalls = [] at Zjson/MemoryBridge/RawPayloadBridge.lean; the C3 clause residual is closed"⟩,
-    ⟨"memory-bridge-register", "open",
-      "obligations.any (status != proved) = true; northStarStatus M2=sourcePartial, M3=sourcePartial, M4=sourceBlocked; named boundary/parser-frame walls remain in BoundaryWalls/C3Model/ParserFrameWall"⟩,
+    ⟨"memory-bridge-register", "closed except named external M4 X3-X5 boundary",
+      "obligations.any (status != proved) = true only for N4-CB1 external X3 compiler; northStarStatus M2=allClosed, M3=allClosed, M4=external; no conditional/wall/open memory-bridge rows remain; parser frame closed at the P6 generic id ≠ outDesc.alloc / fresh internal outcome cell scope"⟩,
     ⟨"external-x3-x5", "external trust required",
       "five MemoryBridge.externalAssumptions entries; CPython externalBoundary has five entries: four open and one refuted (X4-hash); X4/X5 remain uncompensated external assumptions"⟩,
     ⟨"shipped-refinement-realization", "encoder float source contract proved; parser/memory carrier not instantiated",

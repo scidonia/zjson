@@ -24,9 +24,11 @@ closure wave:
 * `imageOps_c3_bridge`: the concrete payload image's input operations satisfy
   both `InputOps.Admissible` and the seven C3 call-level clauses.
 
-The parser frame itself (`ParserAdmissible` for the shipped materialize entry)
-is not proved here; `ParserFrameWall` records the exact remaining wall and the
-`ParserAdmissible` premise stays explicit on every boundary theorem.
+The M7 parser frame certificates are exposed in `Integration/Memory`
+(witness-qualified fresh-internal-outcome-cell frame and the P6 generic
+`id ≠ outDesc.alloc` frame); `ParserFrameWall` keeps the structural
+non-entailment counterexamples and the `ParserAdmissible` premise stays
+explicit on every boundary theorem.
 -/
 import Zjson.MemoryBridge.InputBuffer
 import Zjson.MemoryBridge.BuilderMultiplicity
