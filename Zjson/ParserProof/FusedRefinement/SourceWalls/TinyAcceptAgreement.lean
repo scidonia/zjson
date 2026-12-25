@@ -2450,6 +2450,1054 @@ theorem witness_tinyValueFuel_empty_object :
   · rw [hci]
   · rw [hcn, hblen]
 
+private theorem tinyByteAt_eq_of_drop_cons {bs : Bytes} {i : Nat} {b : UInt8}
+    {rest : Bytes} (h : bs.drop i = b +: rest) :
+    tinyByteAt bs i = b := by
+  have hhead : bs[i]? = some b := by
+    rw [← ByteString.head?_drop, h, ByteString.head?_cons]
+  simp [tinyByteAt, hhead]
+
+private theorem tinyByteAt_eq_of_drop_drop_cons {bs : Bytes} {i n : Nat}
+    {b : UInt8} {rest : Bytes} (h : (bs.drop i).drop n = b +: rest) :
+    tinyByteAt bs (i + n) = b := by
+  have hhead : ((bs.drop i).drop n).head? = some b := by
+    rw [h]
+    rfl
+  have hsome : (bs.drop i)[n]? = some b := by
+    rw [← ByteString.head?_drop (bs.drop i) n]
+    exact hhead
+  have hsome' : bs[i + n]? = some b := by
+    rw [← ByteString.getElem?_drop bs i n]
+    exact hsome
+  unfold tinyByteAt
+  rw [hsome']
+  simp
+
+private theorem drop_length_eq {b r : Bytes} {k w : Nat}
+    (hk : b.drop k = r) (hle : k ≤ b.length) (hlen : b.length = r.length + w) :
+    k = w := by
+  have h1 : (b.drop k).length = r.length := by rw [hk]
+  rw [ByteString.length_drop] at h1
+  omega
+
+private theorem land_C0_eq_80 (n : Nat) (hlo : 0x80 ≤ n) (hhi : n ≤ 0xBF) :
+    Nat.land n 0xC0 = 0x80 := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.land_eq, Nat.testBit_and]
+  have hd7 : decide (7 = i) = decide (i = 7) := by simp [eq_comm]
+  have hd6 : decide (6 = i) = decide (i = 6) := by simp [eq_comm]
+  have h128 : (0x80 : Nat).testBit i = decide (i = 7) := by
+    rw [show (0x80 : Nat) = 2 ^ 7 by decide, Nat.testBit_two_pow, hd7]
+  have hC0 : (0xC0 : Nat).testBit i = (decide (i = 7) || decide (i = 6)) := by
+    rw [show (0xC0 : Nat) = 2 ^ 7 ||| 2 ^ 6 by decide, Nat.testBit_or,
+      Nat.testBit_two_pow, Nat.testBit_two_pow, hd7, hd6]
+  rw [h128, hC0]
+  by_cases hi7 : i = 7
+  · subst i
+    have h7n : n.testBit 7 = true := by
+      apply Nat.testBit_of_two_pow_le_and_two_pow_add_one_gt (i := 7)
+      · omega
+      · omega
+    simp [h7n]
+  · by_cases hi6 : i = 6
+    · subst i
+      have h6n : n.testBit 6 = false := by
+        rw [Nat.testBit_eq_decide_div_mod_eq]
+        have hdiv : n / 2 ^ 6 = 2 := by
+          rw [show (2 : Nat) ^ 6 = 64 by decide]
+          omega
+        simp [hdiv]
+      simp [h6n]
+    · simp [hi7, hi6]
+
+private theorem utf8SeqCpStepNat_two (get : Nat → UInt8) (b0 b1 : UInt8)
+    (g0 : get 0 = b0) (g1 : get 1 = b1)
+    (h0 : 0xC2 ≤ b0.toNat) (h0' : b0.toNat ≤ 0xDF)
+    (h1 : 0x80 ≤ b1.toNat) (h1' : b1.toNat ≤ 0xBF) :
+    utf8SeqCpStepNat get =
+      (b0.toNat - 0xC0) * 0x40 + (b1.toNat - 0x80) := by
+  have hlt80 : ¬ (b0 < 0x80) := by rw [UInt8.lt_iff_toNat_lt]; simp; omega
+  have hltE0 : b0 < 0xE0 := by rw [UInt8.lt_iff_toNat_lt]; simp; omega
+  unfold utf8SeqCpStepNat
+  simp [g0, g1, hlt80, hltE0]
+  rw [Nat.and_two_pow_sub_one_eq_mod b0.toNat 5,
+      Nat.and_two_pow_sub_one_eq_mod b1.toNat 6]
+  have hm0 : 2 ^ 5 = (32 : Nat) := by decide
+  have hm1 : 2 ^ 6 = (64 : Nat) := by decide
+  rw [hm0, hm1]
+  have hb0mod : b0.toNat % 32 = b0.toNat - 192 := by omega
+  have hb1mod : b1.toNat % 64 = b1.toNat - 128 := by omega
+  rw [hb0mod, hb1mod]
+  have hb : b1.toNat - 128 < 2 ^ 6 := by show b1.toNat - 128 < 64; omega
+  rw [← Nat.shiftLeft_add_eq_or_of_lt (i := 6) (b := b1.toNat - 128)
+    (a := b0.toNat - 192) hb]
+  simp [Nat.shiftLeft_eq]
+
+private theorem utf8SeqCpStepNat_three (get : Nat → UInt8) (b0 b1 b2 : UInt8)
+    (g0 : get 0 = b0) (g1 : get 1 = b1) (g2 : get 2 = b2)
+    (h0 : 0xE0 ≤ b0.toNat) (h0' : b0.toNat ≤ 0xEF)
+    (h1 : 0x80 ≤ b1.toNat) (h1' : b1.toNat ≤ 0xBF)
+    (h2 : 0x80 ≤ b2.toNat) (h2' : b2.toNat ≤ 0xBF) :
+    utf8SeqCpStepNat get =
+      (b0.toNat - 0xE0) * 0x1000 + (b1.toNat - 0x80) * 0x40 + (b2.toNat - 0x80) := by
+  have hlt80 : ¬ (b0 < 0x80) := by rw [UInt8.lt_iff_toNat_lt]; simp; omega
+  have hltE0 : ¬ (b0 < 0xE0) := by rw [UInt8.lt_iff_toNat_lt]; simp; omega
+  have hltF0 : b0 < 0xF0 := by rw [UInt8.lt_iff_toNat_lt]; simp; omega
+  unfold utf8SeqCpStepNat
+  simp [g0, g1, g2, hlt80, hltE0, hltF0]
+  rw [Nat.and_two_pow_sub_one_eq_mod b0.toNat 4,
+      Nat.and_two_pow_sub_one_eq_mod b1.toNat 6,
+      Nat.and_two_pow_sub_one_eq_mod b2.toNat 6]
+  have hm0 : 2 ^ 4 = (16 : Nat) := by decide
+  have hm1 : 2 ^ 6 = (64 : Nat) := by decide
+  rw [hm0, hm1]
+  have ha : b0.toNat % 16 = b0.toNat - 0xE0 := by omega
+  have hb : b1.toNat % 64 = b1.toNat - 0x80 := by omega
+  have hc : b2.toNat % 64 = b2.toNat - 0x80 := by omega
+  rw [ha, hb, hc]
+  have hb_lt : b1.toNat - 0x80 < 2 ^ 6 := by show b1.toNat - 128 < 64; omega
+  have hc_lt : b2.toNat - 0x80 < 2 ^ 6 := by show b2.toNat - 128 < 64; omega
+  have hinner : (b0.toNat - 0xE0) <<< 12 ||| (b1.toNat - 0x80) <<< 6 =
+      (((b0.toNat - 0xE0) <<< 6) + (b1.toNat - 0x80)) <<< 6 := by
+    rw [show (b0.toNat - 0xE0) <<< 12 = ((b0.toNat - 0xE0) <<< 6) <<< 6 by
+      simp [Nat.shiftLeft_eq, Nat.mul_assoc]]
+    rw [← Nat.shiftLeft_or_distrib]
+    rw [← Nat.shiftLeft_add_eq_or_of_lt (i := 6) (b := b1.toNat - 0x80)
+      (a := (b0.toNat - 0xE0)) hb_lt]
+  rw [hinner]
+  have houter : ((((b0.toNat - 0xE0) <<< 6) + (b1.toNat - 0x80)) <<< 6 |||
+      (b2.toNat - 0x80)) =
+      ((((b0.toNat - 0xE0) <<< 6) + (b1.toNat - 0x80)) <<< 6) + (b2.toNat - 0x80) := by
+    exact (Nat.shiftLeft_add_eq_or_of_lt (i := 6) (b := b2.toNat - 0x80)
+      (a := ((b0.toNat - 0xE0) <<< 6) + (b1.toNat - 0x80)) hc_lt).symm
+  rw [houter]
+  simp [Nat.shiftLeft_eq, Nat.add_mul, Nat.mul_assoc]
+
+private theorem utf8SeqCpStepNat_four (get : Nat → UInt8) (b0 b1 b2 b3 : UInt8)
+    (g0 : get 0 = b0) (g1 : get 1 = b1) (g2 : get 2 = b2) (g3 : get 3 = b3)
+    (h0 : 0xF0 ≤ b0.toNat) (h0' : b0.toNat ≤ 0xF4)
+    (h1 : 0x80 ≤ b1.toNat) (h1' : b1.toNat ≤ 0xBF)
+    (h2 : 0x80 ≤ b2.toNat) (h2' : b2.toNat ≤ 0xBF)
+    (h3 : 0x80 ≤ b3.toNat) (h3' : b3.toNat ≤ 0xBF) :
+    utf8SeqCpStepNat get =
+      (b0.toNat - 0xF0) * 0x40000 + (b1.toNat - 0x80) * 0x1000 +
+        (b2.toNat - 0x80) * 0x40 + (b3.toNat - 0x80) := by
+  have hlt80 : ¬ (b0 < 0x80) := by rw [UInt8.lt_iff_toNat_lt]; simp; omega
+  have hltE0 : ¬ (b0 < 0xE0) := by rw [UInt8.lt_iff_toNat_lt]; simp; omega
+  have hltF0 : ¬ (b0 < 0xF0) := by rw [UInt8.lt_iff_toNat_lt]; simp; omega
+  unfold utf8SeqCpStepNat
+  simp [g0, g1, g2, g3, hlt80, hltE0, hltF0]
+  rw [Nat.and_two_pow_sub_one_eq_mod b0.toNat 3,
+      Nat.and_two_pow_sub_one_eq_mod b1.toNat 6,
+      Nat.and_two_pow_sub_one_eq_mod b2.toNat 6,
+      Nat.and_two_pow_sub_one_eq_mod b3.toNat 6]
+  have hm0 : 2 ^ 3 = (8 : Nat) := by decide
+  have hm1 : 2 ^ 6 = (64 : Nat) := by decide
+  rw [hm0, hm1]
+  have ha : b0.toNat % 8 = b0.toNat - 0xF0 := by omega
+  have hb : b1.toNat % 64 = b1.toNat - 0x80 := by omega
+  have hc : b2.toNat % 64 = b2.toNat - 0x80 := by omega
+  have hd : b3.toNat % 64 = b3.toNat - 0x80 := by omega
+  rw [ha, hb, hc, hd]
+  generalize hga : b0.toNat - 0xF0 = a
+  generalize hgb : b1.toNat - 0x80 = b
+  generalize hgc : b2.toNat - 0x80 = c
+  generalize hgd : b3.toNat - 0x80 = d
+  have hb_lt : b < 2 ^ 6 := by
+    rw [← hgb]; show b1.toNat - 128 < 64; omega
+  have hc_lt : c < 2 ^ 6 := by
+    rw [← hgc]; show b2.toNat - 128 < 64; omega
+  have hd_lt : d < 2 ^ 6 := by
+    rw [← hgd]; show b3.toNat - 128 < 64; omega
+  have hstep1 : a <<< 18 ||| b <<< 12 = ((a <<< 6) + b) <<< 12 := by
+    rw [show a <<< 18 = (a <<< 6) <<< 12 by simp [Nat.shiftLeft_eq, Nat.mul_assoc]]
+    rw [← Nat.shiftLeft_or_distrib]
+    rw [← Nat.shiftLeft_add_eq_or_of_lt (i := 6) (b := b) (a := a) hb_lt]
+  rw [hstep1]
+  have hstep2 : (((a <<< 6) + b) <<< 12 ||| c <<< 6) =
+      (((((a <<< 6) + b) <<< 6) + c) <<< 6) := by
+    rw [show ((a <<< 6) + b) <<< 12 = ((((a <<< 6) + b) <<< 6) <<< 6) by
+      simp [Nat.shiftLeft_eq, Nat.mul_assoc]]
+    rw [← Nat.shiftLeft_or_distrib]
+    rw [← Nat.shiftLeft_add_eq_or_of_lt (i := 6) (b := c)
+      (a := ((a <<< 6) + b)) hc_lt]
+  rw [hstep2]
+  have hstep3 : (((((a <<< 6) + b) <<< 6) + c) <<< 6 ||| d) =
+      (((((a <<< 6) + b) <<< 6) + c) <<< 6) + d := by
+    exact (Nat.shiftLeft_add_eq_or_of_lt (i := 6) (b := d)
+      (a := (((a <<< 6) + b) <<< 6) + c) hd_lt).symm
+  rw [hstep3]
+  rw [← hga, ← hgb, ← hgc, ← hgd]
+  simp [Nat.shiftLeft_eq, Nat.add_mul, Nat.mul_assoc]
+
+/-- Model strict `utf8Step` success yields both source step denotations. -/
+theorem tiny_utf8Denote_of_utf8Step {bs : Bytes} {i stop cp k : Nat}
+    (h : utf8Step bs i stop = some (cp, k)) :
+    utf8StepDenote (tinyByteAt bs) i stop = (cp, k) ∧
+      utf8StepStrictDenote (tinyByteAt bs) i stop = some (cp, k) := by
+  obtain ⟨hstop, hkne, hchar, hlen⟩ := utf8Step_forward h
+  let get := tinyByteAt bs
+  change utf8StepDenote get i stop = (cp, k) ∧
+    utf8StepStrictDenote get i stop = some (cp, k)
+  generalize hb : bs.drop i = b at hchar
+  generalize hk3 : b.drop k = r at hchar
+  have hk_le : k ≤ b.length := by
+    rw [← hb, ByteString.length_drop]
+    omega
+  have hpin : ∀ w : Nat, b.length = r.length + w → k = w :=
+    fun w hlen' => drop_length_eq hk3 hk_le hlen'
+  cases hchar with
+  | @one b0 rest hlt =>
+      have hkw : k = 1 := by
+        apply hpin
+        rw [ByteString.length_cons]
+      rw [hkw] at hstop hlen ⊢
+      have hb0 : get i = b0 := tinyByteAt_eq_of_drop_cons hb
+      have hstop1 : i + 1 ≤ stop := hstop
+      have hnotge : ¬ i ≥ stop := by omega
+      constructor
+      · have hnc : ¬ i + utf8SeqLenStepNat (get i) > stop := by
+          rw [hb0]
+          simp [utf8SeqLenStepNat, hlt]
+          omega
+        unfold utf8StepDenote
+        rw [if_neg hnc]
+        simp [get, hb0, utf8SeqLenStepNat, hlt, utf8SeqCpStepNat]
+      · unfold utf8StepStrictDenote
+        simp [hnotge, hb0, hlt]
+  | @two b0 b1 rest h0 h0' h1 h1' =>
+      have hkw : k = 2 := by
+        apply hpin
+        rw [ByteString.length_cons, ByteString.length_cons]
+      rw [hkw] at hstop hlen ⊢
+      have hb0 : get i = b0 := tinyByteAt_eq_of_drop_cons hb
+      have hb1 : get (i + 1) = b1 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 1)
+          (b := b1) (rest := r) (by rw [hb]; simp)
+      have h0n : 0xC2 ≤ b0.toNat ∧ b0.toNat ≤ 0xDF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h0 h0'
+        exact ⟨h0, h0'⟩
+      have h1n : 0x80 ≤ b1.toNat ∧ b1.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h1 h1'
+        exact ⟨h1, h1'⟩
+      have hnot80 : ¬ (b0 < 0x80) := by
+        rw [UInt8.lt_iff_toNat_lt]; simp; omega
+      have hnotge : ¬ i ≥ stop := by omega
+      have hnottail : ¬ (i + 2 > stop) := by omega
+      have hlo_ok : ¬ (get (i + 1) < 0x80) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hhi_ok : ¬ (0xBF < get (i + 1)) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hcp : utf8SeqCpStepNat (fun r => get (i + r)) =
+          (b0.toNat - 0xC0) * 0x40 + (b1.toNat - 0x80) := by
+        exact utf8SeqCpStepNat_two (fun r => get (i + r)) b0 b1
+          (by simpa using hb0) (by simpa using hb1)
+          h0n.1 h0n.2 h1n.1 h1n.2
+      have hltE0 : b0 < 0xE0 := by rw [UInt8.lt_iff_toNat_lt]; simp; omega
+      have hnc : ¬ i + utf8SeqLenStepNat (get i) > stop := by
+        have hlen2 : utf8SeqLenStepNat b0 = 2 := by
+          unfold utf8SeqLenStepNat
+          rw [if_neg hnot80, if_pos hltE0]
+        rw [hb0, hlen2]; omega
+      constructor
+      · unfold utf8StepDenote
+        rw [if_neg hnc]
+        simp [get, hb0, hnc, utf8SeqLenStepNat, hnot80, hltE0, hcp]
+      · unfold utf8StepStrictDenote
+        simp [hnotge, hb0, hb1, hnot80, h0, h0', h1, h1', hnottail,
+          hlo_ok, hhi_ok, hcp]
+  | @three₀ b1 b2 rest h1 h1' h2 h2' =>
+      have hkw : k = 3 := by
+        apply hpin
+        rw [ByteString.length_cons, ByteString.length_cons, ByteString.length_cons]
+      rw [hkw] at hstop hlen ⊢
+      have hb0 : get i = 0xE0 := tinyByteAt_eq_of_drop_cons hb
+      have hb1 : get (i + 1) = b1 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 1)
+          (b := b1) (rest := b2 +: r) (by rw [hb]; rfl)
+      have hb2 : get (i + 2) = b2 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 2)
+          (b := b2) (rest := r) (by rw [hb]; rfl)
+      have h1n : 0xA0 ≤ b1.toNat ∧ b1.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h1 h1'
+        exact ⟨h1, h1'⟩
+      have h2n : 0x80 ≤ b2.toNat ∧ b2.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h2 h2'
+        exact ⟨h2, h2'⟩
+      have hnot80 : ¬ ((0xE0 : UInt8) < 0x80) := by decide
+      have hnotge : ¬ i ≥ stop := by omega
+      have hnottail : ¬ (i + 3 > stop) := by omega
+      have hlo_ok : ¬ (get (i + 1) < 0xA0) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hhi_ok : ¬ (0xBF < get (i + 1)) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hcont2 : b2.toNat &&& 0xC0 = 0x80 := by
+        simpa [Nat.land_eq] using land_C0_eq_80 b2.toNat h2n.1 h2n.2
+      have hcp : utf8SeqCpStepNat (fun r => get (i + r)) =
+          (b1.toNat - 0x80) * 0x40 + (b2.toNat - 0x80) := by
+        have h := utf8SeqCpStepNat_three (fun r => get (i + r)) 0xE0 b1 b2
+          (by simpa using hb0) (by simpa using hb1) (by simpa using hb2)
+          (by decide) (by decide) (by omega : 0x80 ≤ b1.toNat) h1n.2
+          h2n.1 h2n.2
+        simpa using h
+      have hnc : ¬ i + utf8SeqLenStepNat (get i) > stop := by
+        rw [hb0]
+        have hlen3 : utf8SeqLenStepNat (0xE0 : UInt8) = 3 := by decide
+        rw [hlen3]; omega
+      constructor
+      · unfold utf8StepDenote
+        rw [if_neg hnc]
+        simp [get, hb0, hnc, utf8SeqLenStepNat, hnot80, hcp]
+      · unfold utf8StepStrictDenote
+        simp [hnotge, hb0, hb1, hb2, hnot80, h1, h1', h2, h2', hnottail,
+          hlo_ok, hhi_ok, hcont2, hcp]
+  | @three₁ b0 b1 b2 rest h0 h0' h1 h1' h2 h2' =>
+      have hkw : k = 3 := by
+        apply hpin
+        rw [ByteString.length_cons, ByteString.length_cons, ByteString.length_cons]
+      rw [hkw] at hstop hlen ⊢
+      have hb0 : get i = b0 := tinyByteAt_eq_of_drop_cons hb
+      have hb1 : get (i + 1) = b1 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 1)
+          (b := b1) (rest := b2 +: r) (by rw [hb]; rfl)
+      have hb2 : get (i + 2) = b2 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 2)
+          (b := b2) (rest := r) (by rw [hb]; rfl)
+      have h0n : 0xE1 ≤ b0.toNat ∧ b0.toNat ≤ 0xEC := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h0 h0'
+        exact ⟨h0, h0'⟩
+      have h1n : 0x80 ≤ b1.toNat ∧ b1.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h1 h1'
+        exact ⟨h1, h1'⟩
+      have h2n : 0x80 ≤ b2.toNat ∧ b2.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h2 h2'
+        exact ⟨h2, h2'⟩
+      have hnot80 : ¬ (b0 < 0x80) := by
+        rw [UInt8.lt_iff_toNat_lt]; simp; omega
+      have hnot2 : ¬ (0xC2 ≤ b0 ∧ b0 ≤ 0xDF) := by
+        intro hh
+        have hle := UInt8.le_iff_toNat_le.mp hh.2
+        simp at hle; omega
+      have hnotE0 : ¬ b0 = 0xE0 := by
+        intro hh
+        have hE : b0.toNat = 0xE0 := by rw [hh]; decide
+        omega
+      have hnotge : ¬ i ≥ stop := by omega
+      have hnottail : ¬ (i + 3 > stop) := by omega
+      have hlo_ok : ¬ (get (i + 1) < 0x80) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hhi_ok : ¬ (0xBF < get (i + 1)) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hcont2 : b2.toNat &&& 0xC0 = 0x80 := by
+        simpa [Nat.land_eq] using land_C0_eq_80 b2.toNat h2n.1 h2n.2
+      have hcp : utf8SeqCpStepNat (fun r => get (i + r)) =
+          (b0.toNat - 0xE0) * 0x1000 +
+            (b1.toNat - 0x80) * 0x40 + (b2.toNat - 0x80) := by
+        exact utf8SeqCpStepNat_three (fun r => get (i + r)) b0 b1 b2
+          (by simpa using hb0) (by simpa using hb1) (by simpa using hb2)
+          (by omega) (by omega) h1n.1 h1n.2 h2n.1 h2n.2
+      have hltE0 : ¬ (b0 < 0xE0) := by
+        rw [UInt8.lt_iff_toNat_lt]; simp; omega
+      have hltF0 : b0 < 0xF0 := by
+        rw [UInt8.lt_iff_toNat_lt]; simp; omega
+      have hlen3 : utf8SeqLenStepNat b0 = 3 := by
+        unfold utf8SeqLenStepNat
+        rw [if_neg hnot80, if_neg hltE0, if_pos hltF0]
+      have hnc : ¬ i + utf8SeqLenStepNat (get i) > stop := by
+        rw [hb0, hlen3]; omega
+      constructor
+      · unfold utf8StepDenote
+        rw [if_neg hnc, hb0, hlen3, hcp]
+      · unfold utf8StepStrictDenote
+        simp [hnotge, hb0, hb1, hb2, hnot80, hnot2, hnotE0, h0, h0',
+          h1, h1', h2, h2', hnottail, hlo_ok, hhi_ok, hcont2, hcp]
+  | @three₂ b1 b2 rest h1 h1' h2 h2' =>
+      have hkw : k = 3 := by
+        apply hpin
+        rw [ByteString.length_cons, ByteString.length_cons, ByteString.length_cons]
+      rw [hkw] at hstop hlen ⊢
+      have hb0 : get i = 0xED := tinyByteAt_eq_of_drop_cons hb
+      have hb1 : get (i + 1) = b1 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 1)
+          (b := b1) (rest := b2 +: r) (by rw [hb]; rfl)
+      have hb2 : get (i + 2) = b2 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 2)
+          (b := b2) (rest := r) (by rw [hb]; rfl)
+      have h1n : 0x80 ≤ b1.toNat ∧ b1.toNat ≤ 0x9F := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h1 h1'
+        exact ⟨h1, h1'⟩
+      have h2n : 0x80 ≤ b2.toNat ∧ b2.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h2 h2'
+        exact ⟨h2, h2'⟩
+      have hnotge : ¬ i ≥ stop := by omega
+      have hnottail : ¬ (i + 3 > stop) := by omega
+      have hlo_ok : ¬ (get (i + 1) < 0x80) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hhi_ok : ¬ (0x9F < get (i + 1)) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hcont2 : b2.toNat &&& 0xC0 = 0x80 := by
+        simpa [Nat.land_eq] using land_C0_eq_80 b2.toNat h2n.1 h2n.2
+      have hcp : utf8SeqCpStepNat (fun r => get (i + r)) =
+          0xD000 + (b1.toNat - 0x80) * 0x40 + (b2.toNat - 0x80) := by
+        have h := utf8SeqCpStepNat_three (fun r => get (i + r)) 0xED b1 b2
+          (by simpa using hb0) (by simpa using hb1) (by simpa using hb2)
+          (by decide) (by decide) h1n.1 (by omega : b1.toNat ≤ 0xBF)
+          h2n.1 h2n.2
+        simpa using h
+      have hlen3 : utf8SeqLenStepNat (0xED : UInt8) = 3 := by decide
+      have hnc : ¬ i + utf8SeqLenStepNat (get i) > stop := by
+        rw [hb0, hlen3]; omega
+      constructor
+      · unfold utf8StepDenote
+        rw [if_neg hnc, hb0, hlen3, hcp]
+      · unfold utf8StepStrictDenote
+        simp [hnotge, hb0, hb1, hb2, h1, h1', h2, h2', hnottail,
+          hlo_ok, hhi_ok, hcont2, hcp]
+  | @three₃ b0 b1 b2 rest h0 h0' h1 h1' h2 h2' =>
+      have hkw : k = 3 := by
+        apply hpin
+        rw [ByteString.length_cons, ByteString.length_cons, ByteString.length_cons]
+      rw [hkw] at hstop hlen ⊢
+      have hb0 : get i = b0 := tinyByteAt_eq_of_drop_cons hb
+      have hb1 : get (i + 1) = b1 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 1)
+          (b := b1) (rest := b2 +: r) (by rw [hb]; rfl)
+      have hb2 : get (i + 2) = b2 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 2)
+          (b := b2) (rest := r) (by rw [hb]; rfl)
+      have h0n : 0xEE ≤ b0.toNat ∧ b0.toNat ≤ 0xEF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h0 h0'
+        exact ⟨h0, h0'⟩
+      have h1n : 0x80 ≤ b1.toNat ∧ b1.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h1 h1'
+        exact ⟨h1, h1'⟩
+      have h2n : 0x80 ≤ b2.toNat ∧ b2.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h2 h2'
+        exact ⟨h2, h2'⟩
+      have hnot80 : ¬ (b0 < 0x80) := by
+        rw [UInt8.lt_iff_toNat_lt]; simp; omega
+      have hnot2 : ¬ (0xC2 ≤ b0 ∧ b0 ≤ 0xDF) := by
+        intro hh
+        have hle := UInt8.le_iff_toNat_le.mp hh.2
+        simp at hle; omega
+      have hnotE0 : ¬ b0 = 0xE0 := by
+        intro hh
+        have hE : b0.toNat = 0xE0 := by rw [hh]; decide
+        omega
+      have hnotE1EC : ¬ (0xE1 ≤ b0 ∧ b0 ≤ 0xEC) := by
+        intro hh
+        have hle : b0.toNat ≤ 0xEC := by
+          simpa using UInt8.le_iff_toNat_le.mp hh.2
+        omega
+      have hnotED : ¬ b0 = 0xED := by
+        intro hh
+        have hE : b0.toNat = 0xED := by rw [hh]; decide
+        omega
+      have hnotge : ¬ i ≥ stop := by omega
+      have hnottail : ¬ (i + 3 > stop) := by omega
+      have hlo_ok : ¬ (get (i + 1) < 0x80) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hhi_ok : ¬ (0xBF < get (i + 1)) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hcont2 : b2.toNat &&& 0xC0 = 0x80 := by
+        simpa [Nat.land_eq] using land_C0_eq_80 b2.toNat h2n.1 h2n.2
+      have hcp : utf8SeqCpStepNat (fun r => get (i + r)) =
+          (b0.toNat - 0xE0) * 0x1000 +
+            (b1.toNat - 0x80) * 0x40 + (b2.toNat - 0x80) := by
+        exact utf8SeqCpStepNat_three (fun r => get (i + r)) b0 b1 b2
+          (by simpa using hb0) (by simpa using hb1) (by simpa using hb2)
+          (by omega) (by omega) h1n.1 h1n.2 h2n.1 h2n.2
+      have hltE0 : ¬ (b0 < 0xE0) := by
+        rw [UInt8.lt_iff_toNat_lt]; simp; omega
+      have hltF0 : b0 < 0xF0 := by
+        rw [UInt8.lt_iff_toNat_lt]; simp; omega
+      have hlen3 : utf8SeqLenStepNat b0 = 3 := by
+        unfold utf8SeqLenStepNat
+        rw [if_neg hnot80, if_neg hltE0, if_pos hltF0]
+      have hnc : ¬ i + utf8SeqLenStepNat (get i) > stop := by
+        rw [hb0, hlen3]; omega
+      constructor
+      · unfold utf8StepDenote
+        rw [if_neg hnc, hb0, hlen3, hcp]
+      · unfold utf8StepStrictDenote
+        simp [hnotge, hb0, hb1, hb2, hnot80, hnot2, hnotE0, hnotE1EC,
+          hnotED, h0, h0', h1, h1', h2, h2', hnottail, hlo_ok, hhi_ok,
+          hcont2, hcp]
+  | @four₀ b1 b2 b3 rest h1 h1' h2 h2' h3 h3' =>
+      have hkw : k = 4 := by
+        apply hpin
+        rw [ByteString.length_cons, ByteString.length_cons,
+          ByteString.length_cons, ByteString.length_cons]
+      rw [hkw] at hstop hlen ⊢
+      have hb0 : get i = 0xF0 := tinyByteAt_eq_of_drop_cons hb
+      have hb1 : get (i + 1) = b1 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 1)
+          (b := b1) (rest := b2 +: b3 +: r) (by rw [hb]; rfl)
+      have hb2 : get (i + 2) = b2 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 2)
+          (b := b2) (rest := b3 +: r) (by rw [hb]; rfl)
+      have hb3 : get (i + 3) = b3 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 3)
+          (b := b3) (rest := r) (by rw [hb]; rfl)
+      have h1n : 0x90 ≤ b1.toNat ∧ b1.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h1 h1'
+        exact ⟨h1, h1'⟩
+      have h2n : 0x80 ≤ b2.toNat ∧ b2.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h2 h2'
+        exact ⟨h2, h2'⟩
+      have h3n : 0x80 ≤ b3.toNat ∧ b3.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h3 h3'
+        exact ⟨h3, h3'⟩
+      have hnotge : ¬ i ≥ stop := by omega
+      have hnottail : ¬ (i + 4 > stop) := by omega
+      have hlo_ok : ¬ (get (i + 1) < 0x90) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hhi_ok : ¬ (0xBF < get (i + 1)) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hcont2 : b2.toNat &&& 0xC0 = 0x80 := by
+        simpa [Nat.land_eq] using land_C0_eq_80 b2.toNat h2n.1 h2n.2
+      have hcont3 : b3.toNat &&& 0xC0 = 0x80 := by
+        simpa [Nat.land_eq] using land_C0_eq_80 b3.toNat h3n.1 h3n.2
+      have hcontAll : ∀ x, x < 2 →
+          (get (i + 2 + x)).toNat &&& 0xC0 = 0x80 := by
+        intro x hx
+        have hx01 : x = 0 ∨ x = 1 := by omega
+        rcases hx01 with rfl | rfl
+        · simpa [hb2] using hcont2
+        · have hi3 : i + 2 + 1 = i + 3 := by omega
+          rw [hi3]
+          simpa [hb3] using hcont3
+      have hcp : utf8SeqCpStepNat (fun r => get (i + r)) =
+          (b1.toNat - 0x80) * 0x1000 + (b2.toNat - 0x80) * 0x40 +
+            (b3.toNat - 0x80) := by
+        have h := utf8SeqCpStepNat_four (fun r => get (i + r)) 0xF0 b1 b2 b3
+          (by simpa using hb0) (by simpa using hb1) (by simpa using hb2)
+          (by simpa using hb3) (by decide) (by decide)
+          (by omega : 0x80 ≤ b1.toNat) h1n.2 h2n.1 h2n.2 h3n.1 h3n.2
+        simpa using h
+      have hlen4 : utf8SeqLenStepNat (0xF0 : UInt8) = 4 := by decide
+      have hnc : ¬ i + utf8SeqLenStepNat (get i) > stop := by
+        rw [hb0, hlen4]; omega
+      constructor
+      · unfold utf8StepDenote
+        rw [if_neg hnc, hb0, hlen4, hcp]
+      · unfold utf8StepStrictDenote
+        simp [hnotge, hb0, hb1, hb2, hb3, h1, h1', h2, h2', h3, h3',
+          hnottail, hlo_ok, hhi_ok, hcont2, hcont3, hcontAll, hcp]
+        exact hcontAll
+  | @four₁ b0 b1 b2 b3 rest h0 h0' h1 h1' h2 h2' h3 h3' =>
+      have hkw : k = 4 := by
+        apply hpin
+        rw [ByteString.length_cons, ByteString.length_cons,
+          ByteString.length_cons, ByteString.length_cons]
+      rw [hkw] at hstop hlen ⊢
+      have hb0 : get i = b0 := tinyByteAt_eq_of_drop_cons hb
+      have hb1 : get (i + 1) = b1 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 1)
+          (b := b1) (rest := b2 +: b3 +: r) (by rw [hb]; rfl)
+      have hb2 : get (i + 2) = b2 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 2)
+          (b := b2) (rest := b3 +: r) (by rw [hb]; rfl)
+      have hb3 : get (i + 3) = b3 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 3)
+          (b := b3) (rest := r) (by rw [hb]; rfl)
+      have h0n : 0xF1 ≤ b0.toNat ∧ b0.toNat ≤ 0xF3 := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h0 h0'
+        exact ⟨h0, h0'⟩
+      have h1n : 0x80 ≤ b1.toNat ∧ b1.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h1 h1'
+        exact ⟨h1, h1'⟩
+      have h2n : 0x80 ≤ b2.toNat ∧ b2.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h2 h2'
+        exact ⟨h2, h2'⟩
+      have h3n : 0x80 ≤ b3.toNat ∧ b3.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h3 h3'
+        exact ⟨h3, h3'⟩
+      have hnot80 : ¬ (b0 < 0x80) := by
+        rw [UInt8.lt_iff_toNat_lt]; simp; omega
+      have hnot2 : ¬ (0xC2 ≤ b0 ∧ b0 ≤ 0xDF) := by
+        intro hh
+        have hle : b0.toNat ≤ 0xDF := by
+          simpa using UInt8.le_iff_toNat_le.mp hh.2
+        omega
+      have hnotE0 : ¬ b0 = 0xE0 := by
+        intro hh
+        have hE : b0.toNat = 0xE0 := by rw [hh]; decide
+        omega
+      have hnotE1EC : ¬ (0xE1 ≤ b0 ∧ b0 ≤ 0xEC) := by
+        intro hh
+        have hle : b0.toNat ≤ 0xEC := by
+          simpa using UInt8.le_iff_toNat_le.mp hh.2
+        omega
+      have hnotED : ¬ b0 = 0xED := by
+        intro hh
+        have hE : b0.toNat = 0xED := by rw [hh]; decide
+        omega
+      have hnotEEEF : ¬ (0xEE ≤ b0 ∧ b0 ≤ 0xEF) := by
+        intro hh
+        have hle : b0.toNat ≤ 0xEF := by
+          simpa using UInt8.le_iff_toNat_le.mp hh.2
+        omega
+      have hnotF0 : ¬ b0 = 0xF0 := by
+        intro hh
+        have hE : b0.toNat = 0xF0 := by rw [hh]; decide
+        omega
+      have hnotge : ¬ i ≥ stop := by omega
+      have hnottail : ¬ (i + 4 > stop) := by omega
+      have hlo_ok : ¬ (get (i + 1) < 0x80) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hhi_ok : ¬ (0xBF < get (i + 1)) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hcont2 : b2.toNat &&& 0xC0 = 0x80 := by
+        simpa [Nat.land_eq] using land_C0_eq_80 b2.toNat h2n.1 h2n.2
+      have hcont3 : b3.toNat &&& 0xC0 = 0x80 := by
+        simpa [Nat.land_eq] using land_C0_eq_80 b3.toNat h3n.1 h3n.2
+      have hcontAll : ∀ x, x < 2 →
+          (get (i + 2 + x)).toNat &&& 0xC0 = 0x80 := by
+        intro x hx
+        have hx01 : x = 0 ∨ x = 1 := by omega
+        rcases hx01 with rfl | rfl
+        · simpa [hb2] using hcont2
+        · have hi3 : i + 2 + 1 = i + 3 := by omega
+          rw [hi3]
+          simpa [hb3] using hcont3
+      have hcp : utf8SeqCpStepNat (fun r => get (i + r)) =
+          (b0.toNat - 0xF0) * 0x40000 + (b1.toNat - 0x80) * 0x1000 +
+            (b2.toNat - 0x80) * 0x40 + (b3.toNat - 0x80) := by
+        exact utf8SeqCpStepNat_four (fun r => get (i + r)) b0 b1 b2 b3
+          (by simpa using hb0) (by simpa using hb1) (by simpa using hb2)
+          (by simpa using hb3) (by omega) (by omega)
+          h1n.1 h1n.2 h2n.1 h2n.2 h3n.1 h3n.2
+      have hltE0 : ¬ (b0 < 0xE0) := by
+        rw [UInt8.lt_iff_toNat_lt]; simp; omega
+      have hltF0 : ¬ (b0 < 0xF0) := by
+        rw [UInt8.lt_iff_toNat_lt]; simp; omega
+      have hlen4 : utf8SeqLenStepNat b0 = 4 := by
+        unfold utf8SeqLenStepNat
+        rw [if_neg hnot80, if_neg hltE0, if_neg hltF0]
+      have hnc : ¬ i + utf8SeqLenStepNat (get i) > stop := by
+        rw [hb0, hlen4]; omega
+      constructor
+      · unfold utf8StepDenote
+        rw [if_neg hnc, hb0, hlen4, hcp]
+      · unfold utf8StepStrictDenote
+        simp [hnotge, hb0, hb1, hb2, hb3, hnot80, hnot2, hnotE0, hnotE1EC,
+          hnotED, hnotEEEF, hnotF0, h0, h0', h1, h1', h2, h2', h3, h3',
+          hnottail, hlo_ok, hhi_ok, hcont2, hcont3, hcontAll, hcp]
+        exact hcontAll
+  | @four₂ b1 b2 b3 rest h1 h1' h2 h2' h3 h3' =>
+      have hkw : k = 4 := by
+        apply hpin
+        rw [ByteString.length_cons, ByteString.length_cons,
+          ByteString.length_cons, ByteString.length_cons]
+      rw [hkw] at hstop hlen ⊢
+      have hb0 : get i = 0xF4 := tinyByteAt_eq_of_drop_cons hb
+      have hb1 : get (i + 1) = b1 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 1)
+          (b := b1) (rest := b2 +: b3 +: r) (by rw [hb]; rfl)
+      have hb2 : get (i + 2) = b2 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 2)
+          (b := b2) (rest := b3 +: r) (by rw [hb]; rfl)
+      have hb3 : get (i + 3) = b3 := by
+        exact tinyByteAt_eq_of_drop_drop_cons (bs := bs) (i := i) (n := 3)
+          (b := b3) (rest := r) (by rw [hb]; rfl)
+      have h1n : 0x80 ≤ b1.toNat ∧ b1.toNat ≤ 0x8F := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h1 h1'
+        exact ⟨h1, h1'⟩
+      have h2n : 0x80 ≤ b2.toNat ∧ b2.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h2 h2'
+        exact ⟨h2, h2'⟩
+      have h3n : 0x80 ≤ b3.toNat ∧ b3.toNat ≤ 0xBF := by
+        simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h3 h3'
+        exact ⟨h3, h3'⟩
+      have hnotge : ¬ i ≥ stop := by omega
+      have hnottail : ¬ (i + 4 > stop) := by omega
+      have hlo_ok : ¬ (get (i + 1) < 0x80) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hhi_ok : ¬ (0x8F < get (i + 1)) := by
+        rw [hb1, UInt8.lt_iff_toNat_lt]; simp; omega
+      have hcont2 : b2.toNat &&& 0xC0 = 0x80 := by
+        simpa [Nat.land_eq] using land_C0_eq_80 b2.toNat h2n.1 h2n.2
+      have hcont3 : b3.toNat &&& 0xC0 = 0x80 := by
+        simpa [Nat.land_eq] using land_C0_eq_80 b3.toNat h3n.1 h3n.2
+      have hcontAll : ∀ x, x < 2 →
+          (get (i + 2 + x)).toNat &&& 0xC0 = 0x80 := by
+        intro x hx
+        have hx01 : x = 0 ∨ x = 1 := by omega
+        rcases hx01 with rfl | rfl
+        · simpa [hb2] using hcont2
+        · have hi3 : i + 2 + 1 = i + 3 := by omega
+          rw [hi3]
+          simpa [hb3] using hcont3
+      have hcp : utf8SeqCpStepNat (fun r => get (i + r)) =
+          0x100000 + (b1.toNat - 0x80) * 0x1000 +
+            (b2.toNat - 0x80) * 0x40 + (b3.toNat - 0x80) := by
+        have h := utf8SeqCpStepNat_four (fun r => get (i + r)) 0xF4 b1 b2 b3
+          (by simpa using hb0) (by simpa using hb1) (by simpa using hb2)
+          (by simpa using hb3) (by decide) (by decide)
+          h1n.1 (by omega : b1.toNat ≤ 0xBF) h2n.1 h2n.2 h3n.1 h3n.2
+        simpa using h
+      have hlen4 : utf8SeqLenStepNat (0xF4 : UInt8) = 4 := by decide
+      have hnc : ¬ i + utf8SeqLenStepNat (get i) > stop := by
+        rw [hb0, hlen4]; omega
+      constructor
+      · unfold utf8StepDenote
+        rw [if_neg hnc, hb0, hlen4, hcp]
+      · unfold utf8StepStrictDenote
+        simp [hnotge, hb0, hb1, hb2, hb3, h1, h1', h2, h2', h3, h3',
+          hnottail, hlo_ok, hhi_ok, hcont2, hcont3, hcontAll, hcp]
+        exact hcontAll
+
+private theorem list_any_reverse_nat (p : Nat → Bool) (l : List Nat) :
+    l.reverse.any p = l.any p := by
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+      rw [List.reverse_cons, List.any_append, ih]
+      simp [List.any, Bool.or_comm]
+
+private theorem tinyByteAt_eq_of_getElem? {bs : Bytes} {i : Nat} {b : UInt8}
+    (h : bs[i]? = some b) : tinyByteAt bs i = b := by
+  simp [tinyByteAt, h]
+
+/-- The source `Tiny.string` scan agrees with the model `tinyStringGo` on
+accepted model scans: it closes at the predecessor of the model's next index,
+tracks the final code-point count and high-byte flag, and leaves a maximum
+code point bounding every scanned code point. -/
+private theorem tinyStringScanAux_go (bs : Bytes) :
+    ∀ (rest : List UInt8) (pos : Nat) (acc : List Nat) (fuel : Nat)
+      (high : Bool) (nchars maxchar : Nat) (cs : List Nat) (e : Nat),
+      rest = (bs.drop pos).toList →
+      rest.length + 1 ≤ fuel →
+      nchars = acc.length →
+      high = acc.any (fun c => decide (0x80 ≤ c)) →
+      (∀ c ∈ acc, c < 0x80 ∨ c ≤ maxchar) →
+      tinyStringGo bs pos acc rest = some (cs, e) →
+      ∃ mf : Nat,
+        tinyStringScanAux (tinyByteAt bs) bs.length fuel pos high nchars maxchar =
+          .close (e - 1) (cs.any (fun c => decide (0x80 ≤ c))) cs.length mf ∧
+        maxchar ≤ mf ∧
+        (∀ c ∈ cs, c < 0x80 ∨ c ≤ mf) := by
+  have main : ∀ n : Nat, ∀ (rest : List UInt8), rest.length = n →
+      ∀ (pos : Nat) (acc : List Nat) (fuel : Nat)
+        (high : Bool) (nchars maxchar : Nat) (cs : List Nat) (e : Nat),
+        rest = (bs.drop pos).toList →
+        rest.length + 1 ≤ fuel →
+        nchars = acc.length →
+        high = acc.any (fun c => decide (0x80 ≤ c)) →
+        (∀ c ∈ acc, c < 0x80 ∨ c ≤ maxchar) →
+        tinyStringGo bs pos acc rest = some (cs, e) →
+        ∃ mf : Nat,
+          tinyStringScanAux (tinyByteAt bs) bs.length fuel pos high nchars maxchar =
+            .close (e - 1) (cs.any (fun c => decide (0x80 ≤ c))) cs.length mf ∧
+          maxchar ≤ mf ∧
+          (∀ c ∈ cs, c < 0x80 ∨ c ≤ mf) := by
+    intro n
+    induction n using Nat.strongRecOn with
+    | ind n ih =>
+        intro rest hlen pos acc fuel high nchars maxchar cs e hrest hfuel
+          hnchar hhigh hmaxv hgo
+        cases rest with
+        | nil => simp [tinyStringGo] at hgo
+        | cons b t =>
+            have hrest' : (bs.drop pos).toList = b :: t := hrest.symm
+            have ht1 : t = (bs.drop (pos + 1)).toList := toList_drop_inv hrest'
+            have hb : bs[pos]? = some b := by
+              rw [← ByteString.head?_drop, ByteString.head?_toList, hrest']
+              rfl
+            have hipos : pos < bs.length :=
+              (ByteString.getElem?_eq_some_iff.mp hb).1
+            have hbyte : tinyByteAt bs pos = b := tinyByteAt_eq_of_getElem? hb
+            cases fuel with
+            | zero => simp at hfuel
+            | succ f =>
+                have hf : t.length + 1 ≤ f := by
+                  simp only [List.length_cons] at hfuel
+                  omega
+                have hlen_rest : (b :: t).length = bs.length - pos := by
+                  rw [← hrest']
+                  simpa [ByteString.toList_length] using ByteString.length_drop bs pos
+                have hn_eq : n = bs.length - pos := hlen.symm.trans hlen_rest
+                have hn_le_f : n ≤ f := by
+                  rw [← hlen]
+                  simpa [List.length_cons] using hf
+                simp only [tinyStringGo] at hgo
+                by_cases hq : b = 0x22
+                · rw [if_pos hq] at hgo
+                  simp only [Option.some.injEq, Prod.mk.injEq] at hgo
+                  obtain ⟨hcs, he⟩ := hgo
+                  subst hcs
+                  subst he
+                  have hscan : tinyStringScanAux (tinyByteAt bs) bs.length (f + 1)
+                      pos high nchars maxchar = .close pos high nchars maxchar := by
+                    simp only [tinyStringScanAux]
+                    rw [if_pos hipos]
+                    simp [hbyte, hq]
+                  refine ⟨maxchar, ?_, Nat.le_refl _, ?_⟩
+                  · rw [show pos + 1 - 1 = pos by omega,
+                      List.length_reverse, ← hnchar]
+                    -- reorder `high` to `acc.reverse.any`
+                    rw [hscan]
+                    congr 1
+                    rw [hhigh, list_any_reverse_nat]
+                  · intro c hc
+                    rw [List.mem_reverse] at hc
+                    exact hmaxv c hc
+                · rw [if_neg hq] at hgo
+                  by_cases hbs : (b == 0x5C || decide (b < 0x20)) = true
+                  · rw [if_pos hbs] at hgo
+                    simp at hgo
+                  · rw [if_neg hbs] at hgo
+                    by_cases hlt : b < 0x80
+                    · rw [if_pos hlt] at hgo
+                      have hb20 : ¬ (b < 0x20) := by
+                        intro hh; apply hbs; simp [hh]
+                      have hb5c : ¬ (b = 0x5C) := by
+                        intro hh; apply hbs; simp [hh]
+                      have hltn : t.length < n := by
+                        rw [List.length_cons] at hlen; omega
+                      have hbtlt : b.toNat < 0x80 := by
+                        simpa [UInt8.lt_iff_toNat_lt] using hlt
+                      have hnchar' : nchars + 1 = (b.toNat :: acc).length := by
+                        rw [hnchar]; simp
+                      have hhigh' : high =
+                          (b.toNat :: acc).any (fun c => decide (0x80 ≤ c)) := by
+                        rw [hhigh, List.any_cons]
+                        have hdec : decide (0x80 ≤ b.toNat) = false := by
+                          simp; omega
+                        simp [hdec]
+                      have hmaxv' : ∀ c ∈ b.toNat :: acc,
+                          c < 0x80 ∨ c ≤ maxchar := by
+                        intro c hc
+                        rcases List.mem_cons.mp hc with rfl | hc
+                        · exact Or.inl hbtlt
+                        · exact hmaxv c hc
+                      obtain ⟨mf, hrec, hmx, hmemb⟩ :=
+                        ih t.length hltn t rfl (pos + 1) (b.toNat :: acc) f
+                          high (nchars + 1) maxchar cs e ht1 hf hnchar'
+                          hhigh' hmaxv' hgo
+                      have hscan : tinyStringScanAux (tinyByteAt bs) bs.length (f + 1)
+                          pos high nchars maxchar =
+                          tinyStringScanAux (tinyByteAt bs) bs.length f (pos + 1)
+                            high (nchars + 1) maxchar := by
+                        simp only [tinyStringScanAux]
+                        rw [if_pos hipos]
+                        rw [hbyte, if_neg hq, if_neg hb20, if_neg hb5c,
+                          if_pos hlt]
+                      exact ⟨mf, by rw [hscan]; exact hrec, hmx, hmemb⟩
+                    · rw [if_neg hlt] at hgo
+                      cases hu : utf8Step bs pos bs.length with
+                      | none =>
+                          rw [hu] at hgo
+                          simp at hgo
+                      | some p =>
+                          obtain ⟨cp, k⟩ := p
+                          simp only [hu] at hgo
+                          by_cases hncT : IsNoncharacter cp = true
+                          · rw [if_pos hncT] at hgo
+                            simp at hgo
+                          · rw [if_neg hncT] at hgo
+                            have hnc : IsNoncharacter cp = false := by
+                              cases hh : IsNoncharacter cp <;> simp_all
+                            obtain ⟨hchar, hbound, hk1, hk4⟩ := utf8Step_char hu
+                            have hlead : (0x80 : UInt8) ≤ b := by
+                              rw [UInt8.le_iff_toNat_le]
+                              exact Nat.not_lt.mp (by
+                                simpa [UInt8.lt_iff_toNat_lt] using hlt)
+                            have hhead : (bs.drop pos).head? = some b := by
+                              rw [ByteString.head?_drop, hb]
+                            have hcp80 : 0x80 ≤ cp :=
+                              utf8Char_cp_ge_0x80_of_lead hchar hhead hlead
+                            have hk : k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by omega
+                            have hstrict := (tiny_utf8Denote_of_utf8Step hu).2
+                            have hnonchar : tinyIsNoncharacter cp = false := by
+                              rw [tinyIsNoncharacter_eq_IsNoncharacter]; exact hnc
+                            have htail_len : ∀ w : Nat,
+                                (bs.drop (pos + w)).toList.length =
+                                  bs.length - (pos + w) := by
+                              intro w
+                              simpa [ByteString.toList_length] using
+                                ByteString.length_drop bs (pos + w)
+                            rcases hk with rfl | rfl | rfl | rfl
+                            · simp at hgo
+                            · have h2le : 2 ≤ (bs.drop pos).length := by
+                                rw [ByteString.length_drop]
+                                have hbnd : pos + 2 ≤ bs.length := by simpa using hbound
+                                omega
+                              obtain ⟨x, y, hxy⟩ := exists_two_of_length
+                                (by rw [ByteString.toList_length]
+                                    exact take_length_of_le h2le)
+                              have hdec : b :: t =
+                                  ((bs.drop pos).take 2).toList ++
+                                    (bs.drop (pos + 2)).toList := by
+                                rw [← hrest', ← toList_drop_split]
+                              rw [hxy] at hdec
+                              simp only [List.cons_append, List.nil_append] at hdec
+                              injection hdec with _ ht2
+                              rw [ht2] at hgo
+                              simp only at hgo
+                              have hbnd : pos + 2 ≤ bs.length := by simpa using hbound
+                              have hltn : (bs.drop (pos + 2)).toList.length < n := by
+                                rw [htail_len 2]; omega
+                              have hfuel' : (bs.drop (pos + 2)).toList.length + 1 ≤ f := by
+                                rw [htail_len 2]; omega
+                              have hnchar' : nchars + 1 = (cp :: acc).length := by
+                                rw [hnchar]; simp
+                              have hhigh' : true =
+                                  (cp :: acc).any (fun c => decide (0x80 ≤ c)) := by
+                                rw [List.any_cons]
+                                have hdec : decide (0x80 ≤ cp) = true := by
+                                  simp; omega
+                                simp [hdec]
+                              have hmaxv' : ∀ c ∈ cp :: acc,
+                                  c < 0x80 ∨ c ≤ Nat.max maxchar cp := by
+                                intro c hc
+                                rcases List.mem_cons.mp hc with rfl | hc
+                                · exact Or.inr (Nat.le_max_right _ _)
+                                · rcases hmaxv c hc with hlow | hhi
+                                  · exact Or.inl hlow
+                                  · exact Or.inr (Nat.le_trans hhi (Nat.le_max_left _ _))
+                              obtain ⟨mf, hrec, hmx, hmemb⟩ :=
+                                ih (bs.drop (pos + 2)).toList.length hltn
+                                  (bs.drop (pos + 2)).toList rfl (pos + 2)
+                                  (cp :: acc) f true (nchars + 1)
+                                  (Nat.max maxchar cp) cs e rfl hfuel' hnchar'
+                                  hhigh' hmaxv' hgo
+                              have hscan : tinyStringScanAux (tinyByteAt bs) bs.length
+                                  (f + 1) pos high nchars maxchar =
+                                  tinyStringScanAux (tinyByteAt bs) bs.length f
+                                    (pos + 2) true (nchars + 1) (Nat.max maxchar cp) := by
+                                simp only [tinyStringScanAux]
+                                rw [if_pos hipos]
+                                rw [hbyte, if_neg hq, if_neg (by
+                                  intro hh; apply hbs; simp [hh]),
+                                  if_neg (by intro hh; apply hbs; simp [hh]),
+                                  if_neg hlt]
+                                rw [hstrict]
+                                simp only
+                                rw [if_neg (by simp [hnonchar])]
+                              exact ⟨mf, by rw [hscan]; exact hrec,
+                                Nat.le_trans (Nat.le_max_left _ _) hmx, hmemb⟩
+                            · have h3le : 3 ≤ (bs.drop pos).length := by
+                                rw [ByteString.length_drop]
+                                have hbnd : pos + 3 ≤ bs.length := by simpa using hbound
+                                omega
+                              obtain ⟨x, y, z, hxyz⟩ := exists_three_of_length
+                                (by rw [ByteString.toList_length]
+                                    exact take_length_of_le h3le)
+                              have hdec : b :: t =
+                                  ((bs.drop pos).take 3).toList ++
+                                    (bs.drop (pos + 3)).toList := by
+                                rw [← hrest', ← toList_drop_split]
+                              rw [hxyz] at hdec
+                              simp only [List.cons_append, List.nil_append] at hdec
+                              injection hdec with _ ht3
+                              rw [ht3] at hgo
+                              simp only at hgo
+                              have hbnd : pos + 3 ≤ bs.length := by simpa using hbound
+                              have hltn : (bs.drop (pos + 3)).toList.length < n := by
+                                rw [htail_len 3]; omega
+                              have hfuel' : (bs.drop (pos + 3)).toList.length + 1 ≤ f := by
+                                rw [htail_len 3]; omega
+                              have hnchar' : nchars + 1 = (cp :: acc).length := by
+                                rw [hnchar]; simp
+                              have hhigh' : true =
+                                  (cp :: acc).any (fun c => decide (0x80 ≤ c)) := by
+                                rw [List.any_cons]
+                                have hdec : decide (0x80 ≤ cp) = true := by
+                                  simp; omega
+                                simp [hdec]
+                              have hmaxv' : ∀ c ∈ cp :: acc,
+                                  c < 0x80 ∨ c ≤ Nat.max maxchar cp := by
+                                intro c hc
+                                rcases List.mem_cons.mp hc with rfl | hc
+                                · exact Or.inr (Nat.le_max_right _ _)
+                                · rcases hmaxv c hc with hlow | hhi
+                                  · exact Or.inl hlow
+                                  · exact Or.inr (Nat.le_trans hhi (Nat.le_max_left _ _))
+                              obtain ⟨mf, hrec, hmx, hmemb⟩ :=
+                                ih (bs.drop (pos + 3)).toList.length hltn
+                                  (bs.drop (pos + 3)).toList rfl (pos + 3)
+                                  (cp :: acc) f true (nchars + 1)
+                                  (Nat.max maxchar cp) cs e rfl hfuel' hnchar'
+                                  hhigh' hmaxv' hgo
+                              have hscan : tinyStringScanAux (tinyByteAt bs) bs.length
+                                  (f + 1) pos high nchars maxchar =
+                                  tinyStringScanAux (tinyByteAt bs) bs.length f
+                                    (pos + 3) true (nchars + 1) (Nat.max maxchar cp) := by
+                                simp only [tinyStringScanAux]
+                                rw [if_pos hipos]
+                                rw [hbyte, if_neg hq, if_neg (by
+                                  intro hh; apply hbs; simp [hh]),
+                                  if_neg (by intro hh; apply hbs; simp [hh]),
+                                  if_neg hlt]
+                                rw [hstrict]
+                                simp only
+                                rw [if_neg (by simp [hnonchar])]
+                              exact ⟨mf, by rw [hscan]; exact hrec,
+                                Nat.le_trans (Nat.le_max_left _ _) hmx, hmemb⟩
+                            · have h4le : 4 ≤ (bs.drop pos).length := by
+                                rw [ByteString.length_drop]
+                                have hbnd : pos + 4 ≤ bs.length := by simpa using hbound
+                                omega
+                              obtain ⟨x, y, z, w, hxyzw⟩ := exists_four_of_length
+                                (by rw [ByteString.toList_length]
+                                    exact take_length_of_le h4le)
+                              have hdec : b :: t =
+                                  ((bs.drop pos).take 4).toList ++
+                                    (bs.drop (pos + 4)).toList := by
+                                rw [← hrest', ← toList_drop_split]
+                              rw [hxyzw] at hdec
+                              simp only [List.cons_append, List.nil_append] at hdec
+                              injection hdec with _ ht4
+                              rw [ht4] at hgo
+                              simp only at hgo
+                              have hbnd : pos + 4 ≤ bs.length := by simpa using hbound
+                              have hltn : (bs.drop (pos + 4)).toList.length < n := by
+                                rw [htail_len 4]; omega
+                              have hfuel' : (bs.drop (pos + 4)).toList.length + 1 ≤ f := by
+                                rw [htail_len 4]; omega
+                              have hnchar' : nchars + 1 = (cp :: acc).length := by
+                                rw [hnchar]; simp
+                              have hhigh' : true =
+                                  (cp :: acc).any (fun c => decide (0x80 ≤ c)) := by
+                                rw [List.any_cons]
+                                have hdec : decide (0x80 ≤ cp) = true := by
+                                  simp; omega
+                                simp [hdec]
+                              have hmaxv' : ∀ c ∈ cp :: acc,
+                                  c < 0x80 ∨ c ≤ Nat.max maxchar cp := by
+                                intro c hc
+                                rcases List.mem_cons.mp hc with rfl | hc
+                                · exact Or.inr (Nat.le_max_right _ _)
+                                · rcases hmaxv c hc with hlow | hhi
+                                  · exact Or.inl hlow
+                                  · exact Or.inr (Nat.le_trans hhi (Nat.le_max_left _ _))
+                              obtain ⟨mf, hrec, hmx, hmemb⟩ :=
+                                ih (bs.drop (pos + 4)).toList.length hltn
+                                  (bs.drop (pos + 4)).toList rfl (pos + 4)
+                                  (cp :: acc) f true (nchars + 1)
+                                  (Nat.max maxchar cp) cs e rfl hfuel' hnchar'
+                                  hhigh' hmaxv' hgo
+                              have hscan : tinyStringScanAux (tinyByteAt bs) bs.length
+                                  (f + 1) pos high nchars maxchar =
+                                  tinyStringScanAux (tinyByteAt bs) bs.length f
+                                    (pos + 4) true (nchars + 1) (Nat.max maxchar cp) := by
+                                simp only [tinyStringScanAux]
+                                rw [if_pos hipos]
+                                rw [hbyte, if_neg hq, if_neg (by
+                                  intro hh; apply hbs; simp [hh]),
+                                  if_neg (by intro hh; apply hbs; simp [hh]),
+                                  if_neg hlt]
+                                rw [hstrict]
+                                simp only
+                                rw [if_neg (by simp [hnonchar])]
+                              exact ⟨mf, by rw [hscan]; exact hrec,
+                                Nat.le_trans (Nat.le_max_left _ _) hmx, hmemb⟩
+  intro rest pos acc fuel high nchars maxchar cs e
+  exact main rest.length rest rfl pos acc fuel high nchars maxchar cs e
+
 #print axioms shippedTinyValueOps_spec
 #print axioms tinyValueFuel_literal_branch
 #print axioms TinyValueFuelValueSpec_of_branches

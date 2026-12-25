@@ -1264,7 +1264,7 @@ private theorem utf8StepDenote_bounds (get : Nat → UInt8) (i len : Nat)
     exact utf8SeqLenStepNat_pos _
 
 /-- The source `utf8Step` loop over bytes `i < len`, with fuel. -/
-private def utf8TraceFuel (get : Nat → UInt8) (i len : Nat) :
+def utf8TraceFuel (get : Nat → UInt8) (i len : Nat) :
     Nat → List Utf8StepRecord × Nat
   | 0 => ([], i)
   | f + 1 =>
@@ -1275,10 +1275,10 @@ private def utf8TraceFuel (get : Nat → UInt8) (i len : Nat) :
       else ([], i)
 
 /-- The complete `utf8Step` trace from `i` to `len`. -/
-private def utf8Steps (get : Nat → UInt8) (i len : Nat) : List Utf8StepRecord :=
+def utf8Steps (get : Nat → UInt8) (i len : Nat) : List Utf8StepRecord :=
   (utf8TraceFuel get i len (len - i + 1)).1
 
-private theorem utf8TraceFuel_spec (get : Nat → UInt8) (i len fuel : Nat)
+theorem utf8TraceFuel_spec (get : Nat → UInt8) (i len fuel : Nat)
     (hi : i ≤ len) (hf : len - i + 1 ≤ fuel) :
     (∀ r ∈ (utf8TraceFuel get i len fuel).1,
       r.start < len ∧ 1 ≤ r.len ∧ r.start + r.len ≤ len) ∧
@@ -1335,6 +1335,26 @@ def unicodeKnownMask (width : Nat) : Nat :=
 def unicodeKnownValues (m : Mem) (src : Ptr) (byte_len width : Nat) : List Nat :=
   (unicodeSourceSteps m src byte_len).map
     (fun r => Nat.land r.cp (unicodeKnownMask width))
+
+/-- The source `utf8Step` trace over a byte span is the fuel-driven trace
+computed with the span length as fuel. -/
+theorem unicodeSourceSteps_eq_utf8TraceFuel (m : Mem) (src : Ptr)
+    (byte_len : Nat) :
+    unicodeSourceSteps m src byte_len =
+      (utf8TraceFuel (fun k => asciiSourceByte m src k) 0 byte_len
+        (byte_len + 1)).1 := by
+  unfold unicodeSourceSteps utf8Steps
+  rw [Nat.sub_zero]
+
+/-- The compact-width code-point content written by `newUnicodeKnown` is the
+masked code-point trace of the source byte span. -/
+theorem unicodeKnownValues_eq_trace (m : Mem) (src : Ptr) (byte_len width : Nat) :
+    unicodeKnownValues m src byte_len width =
+      ((utf8TraceFuel (fun k => asciiSourceByte m src k) 0 byte_len
+        (byte_len + 1)).1).map
+        (fun r => Nat.land r.cp (unicodeKnownMask width)) := by
+  unfold unicodeKnownValues
+  rw [unicodeSourceSteps_eq_utf8TraceFuel m src byte_len]
 
 /-- Source `newUnicodeKnown` write transition after a successful allocation:
 the ASCII-width branch delegates to `newAsciiString`; the compact branches
