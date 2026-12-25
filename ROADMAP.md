@@ -387,10 +387,39 @@ before advancing dependent items.
       "commit": "proof: close universal tinyAccept value denotation"
     },
     {
+      "id": "P9",
+      "title": "Discharge the tiny builder per-value source contract",
+      "outcome": "The per-value source contract `TinyValueFuelValueSpec` is discharged for the five shipped Tiny method bodies (literal, string, number, array and object), yielding unconditional `shippedTiny_tinyAccept_agreement` over `ModelFused.tinyAccept` and exposing it on `ShippedParserCarrier`; the theorem covers the whole `tinyAccept` accepting domain and claims no Z0 Program.",
+      "dependsOn": ["P8", "P6", "P7"],
+      "consumes": ["TINY_ACCEPT_AGREEMENT", "OUTER_PARSER_FRAME", "FULL_PARSER_REFINEMENT"],
+      "ownedPaths": [
+        "Zjson/ParserProof/FusedRefinement/SourceWalls/TinyAcceptAgreement.lean",
+        "Zjson/ParserProof/FusedRefinement/ShippedParserCarrier.lean",
+        "Zjson/ParserProof/FusedRefinement/Axioms.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyScalarMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyStringMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyContainerMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyHelperDenotations.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyRunClosure.lean"
+      ],
+      "overlap": "advisory",
+      "overlapNote": "extends landed P8 conditional tinyAccept reduction by discharging its per-method value obligation; P8/P6/P7 carriers stay intact",
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "branch": "wi/p9-tiny-value",
+      "evidence": [
+        "focused module build and whole-project `nix develop --offline -c lake build`",
+        "`scripts/check-lean.sh` on the item branch",
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "unconditional `shippedTiny_tinyAccept_agreement` and concrete accepting witnesses"
+      ],
+      "commit": "proof: discharge tiny builder per-value source contract"
+    },
+    {
       "id": "Z4",
       "title": "Discharge shipped refinement and end-to-end correctness assembly",
       "outcome": "The shipped parser/builder/encoder carriers from P7/M6/M7/E5 and the tinyAccept source agreement from P8 are assembled into `ShippedRefinementInterface` and `EndToEnd` correctness theorems (`loads_dumps`, `dumps_loads`, canonical round-trips) with no open remaining-wall or carrier premise; `ShippedRefinement`, `EndToEnd`, `Walls`, `Checks` and integration counts record the exact result, and `EndToEnd` is decoupled from `performanceGateStatus`.",
-      "dependsOn": ["P6", "P7", "P8", "M6", "M7", "E5"],
+      "dependsOn": ["P6", "P7", "P8", "P9", "M6", "M7", "E5"],
       "consumes": ["FULL_PARSER_REFINEMENT", "TINY_ACCEPT_AGREEMENT", "CPYTHON_CONTRACT", "MEMORY_BRIDGE_COMPONENTS", "ENCODER_CARRIER"],
       "ownedPaths": [
         "Zjson/Integration/EndToEnd.lean",
