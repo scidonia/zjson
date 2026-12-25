@@ -4670,7 +4670,6 @@ theorem witness_tinyValueFuel_string_unicode :
 #print axioms witness_tinyValueFuel_string_ascii
 #print axioms witness_tinyValueFuel_string_unicode
 #print axioms TinyValueFuelValueSpec_of_branches
-#print axioms TinyValueFuelValueSpec_of_remainingBranches
 #print axioms witness_tinyValueFuel_literal_true
 #print axioms tinyValueFuel_array_empty_branch
 #print axioms tinyValueFuel_object_empty_branch
@@ -9288,5 +9287,6 @@ theorem witness_tinyValueFuel_array_two
 #print axioms witness_tinyValueFuel_number_unsigned
 #print axioms witness_tinyValueFuel_number_float
 #print axioms TinyValueFuelValueSpec_of_containerBranches
+#print axioms TinyValueFuelValueSpec_of_remainingBranches
 
 end Zjson.ParserProof.FusedRefinement
