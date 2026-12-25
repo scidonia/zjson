@@ -21,6 +21,11 @@ string, number, array and object branches (`TinyStringBranch`,
 `TinyNumberBranch`, `TinyArrayBranch`, `TinyObjectBranch`), including their
 CPython heap content and frame preservation.  The model grammar derivation,
 the grammar span bounds, and the source run/skip composition are proved here.
+The shipped number digit, fraction and exponent loops are bridged to the
+model scans (`tinyNumberDigitLoop_scanMantGo`,
+`tinyNumberDigitLoop_scanFracGo`, `tinyNumberExpLoop_scanExpGo`), together
+with the decimal digit-value fold and `takeWhile` scan normalizations, as
+partial progress toward `TinyNumberBranch`.
 -/
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyRunClosure
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyAcceptGrammar
@@ -2454,5 +2459,13 @@ theorem witness_tinyValueFuel_empty_object :
 #print axioms tinyValueFuel_object_empty_branch
 #print axioms witness_tinyValueFuel_empty_array
 #print axioms witness_tinyValueFuel_empty_object
+#print axioms Zjson.ParserProof.FusedRefinement.tinyNumberDigitLoop_scanMantGo
+#print axioms Zjson.ParserProof.FusedRefinement.tinyNumberDigitLoop_scanFracGo
+#print axioms Zjson.ParserProof.FusedRefinement.tinyNumberExpLoop_scanExpGo
+#print axioms Zjson.ParserProof.FusedRefinement.scanMantGo_eq_takeWhile
+#print axioms Zjson.ParserProof.FusedRefinement.scanFracGo_eq_takeWhile
+#print axioms Zjson.ParserProof.FusedRefinement.scanExpGo_big_mono
+#print axioms Zjson.ParserProof.FusedRefinement.decimalDigitsValueAux_eq_foldl
+#print axioms Zjson.ParserProof.FusedRefinement.decimalDigitsValue_eq_foldl
 
 end Zjson.ParserProof.FusedRefinement
