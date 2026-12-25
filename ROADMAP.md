@@ -737,10 +737,42 @@ before advancing dependent items.
       "commit": "proof: discharge tiny object branch and unconditional tiny agreement"
     },
     {
+      "id": "P20",
+      "title": "Close tiny object branch with match-style eviction-aware transport",
+      "outcome": "The eviction-aware heap-preservation relation and its `ParserValueDenotes`/`ParserValuesDenote`/`ParserObjectEntriesDenote` transport are proved using a match-style mutual recursion (or explicit recursor), freeing the object branch; keyed `tinyString(true)`, general `TinyObjBodyAt`/`TinyMembersAt` induction, dict dedup/upsert denotation, object witnesses, and unconditional `shippedTiny_tinyAccept_agreement` exposure on `ShippedParserCarrier` are completed with no Z0 Program claimed.",
+      "dependsOn": ["P19"],
+      "consumes": ["TINY_ACCEPT_AGREEMENT"],
+      "ownedPaths": [
+        "Zjson/ParserProof/FusedRefinement/SourceWalls/TinyAcceptAgreement.lean",
+        "Zjson/ParserProof/FusedRefinement/ShippedParserCarrier.lean",
+        "Zjson/ParserProof/FusedRefinement/Axioms.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyContainerMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyHelperDenotations.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyRunClosure.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinySourceBoundary.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyStringMethods.lean",
+        "Zjson/MemoryBridge/TinyKeyCache.lean",
+        "Zjson/ParserProof/FusedRefinement/KeyCacheSource.lean",
+        "Zjson/ParserProof/FusedRefinement/SourceWalls/ParserValueDenotation.lean"
+      ],
+      "overlap": "advisory",
+      "overlapNote": "continues P18/P19 key-cache content and eviction-aware heap preservation; may expose/match ParserValueDenotation transport patterns",
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "branch": "wi/p20-tiny-object-final",
+      "evidence": [
+        "focused module build and whole-project `nix develop --offline -c lake build`",
+        "`scripts/check-lean.sh` on the item branch",
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "unconditional `shippedTiny_tinyAccept_agreement` and concrete object witnesses"
+      ],
+      "commit": "proof: close tiny object branch and unconditional tiny agreement"
+    },
+    {
       "id": "Z4",
       "title": "Assemble source-semantics shipped refinement and end-to-end correctness",
       "outcome": "The user-authorized source-semantics boundary replaces the unimplemented Z0 `Program`/`RefinesSource` premise with direct shipped source carriers from P5/P6/P7/P8/P9/P10/P11, M7 and E5; `ShippedRefinementInterface` and `EndToEnd` correctness theorems (`loads_dumps`, `dumps_loads`, canonical round-trips) are assembled with no open remaining-wall, carrier, or Z0-program premise; `ShippedRefinement`, `EndToEnd`, `Walls`, `Checks` and integration counts record the exact source-boundary result, and `EndToEnd` is decoupled from `performanceGateStatus`.",
-      "dependsOn": ["P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P15", "P16", "P17", "P18", "P19", "M6", "M7", "E5"],
+      "dependsOn": ["P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P15", "P16", "P17", "P18", "P19", "P20", "M6", "M7", "E5"],
       "consumes": ["FULL_PARSER_REFINEMENT", "TINY_ACCEPT_AGREEMENT", "CPYTHON_CONTRACT", "MEMORY_BRIDGE_COMPONENTS", "ENCODER_CARRIER"],
       "ownedPaths": [
         "Zjson/Integration/EndToEnd.lean",
