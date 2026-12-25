@@ -55,7 +55,7 @@ before advancing dependent items.
 {
   "version": 2,
   "collector": "dag/zjson-final",
-  "base": "7b8f9d01d0c58e7bc8a4e39de740b9650ff6018f",
+  "base": "dd7cfa3586c098a10e532ff75ac7387d81eed2b4",
   "merge": "merge",
   "delivery": "branch",
   "ci": "advisory",
@@ -88,6 +88,15 @@ before advancing dependent items.
         "Zjson/ParserProof/FusedRefinement/Refinement.lean",
         "Zjson/ParserProof/FusedRefinement/SourceParser.lean",
         "Zjson/ParserProof/FusedRefinement/Inventory.lean"
+      ]
+    },
+    {
+      "id": "TINY_ACCEPT_AGREEMENT",
+      "name": "universal source tiny-builder value agreement with ModelFused.tinyAccept",
+      "owner": "P8",
+      "surface": [
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinySourceBoundary.lean",
+        "Zjson/ParserProof/FusedRefinement/ShippedParserCarrier.lean"
       ]
     },
     {
@@ -353,11 +362,36 @@ before advancing dependent items.
       "commit": "proof: close shipped parser frame and memory bridge register"
     },
     {
+      "id": "P8",
+      "title": "Close universal tinyAccept value denotation",
+      "outcome": "Universal agreement of the shipped source tiny builder's constructed object value with `ModelFused.tinyAccept` is proved over the accepting domain, and the tiny value denotation is exposed on the source parser carrier for Z4's source-level loads assembly; no Z0 Program is claimed.",
+      "dependsOn": ["P6", "P7"],
+      "consumes": ["OUTER_PARSER_FRAME", "FULL_PARSER_REFINEMENT"],
+      "ownedPaths": [
+        "Zjson/MemoryBridge/BuilderSourceWalls",
+        "Zjson/ParserProof/FusedRefinement/SourceWalls/TinyAcceptAgreement.lean",
+        "Zjson/ParserProof/FusedRefinement/ShippedParserCarrier.lean",
+        "Zjson/ParserProof/FusedRefinement/Axioms.lean"
+      ],
+      "overlap": "advisory",
+      "overlapNote": "extends P6/P7 source-carrier surfaces with the tiny-builder value denotation; P8 depends on P6 and P7 and lands after them",
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "branch": "wi/p8-tiny-accept",
+      "evidence": [
+        "focused module build and whole-project `nix develop --offline -c lake build`",
+        "`scripts/check-lean.sh` on the item branch",
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "universal tinyAccept value agreement theorem and non-vacuity witnesses"
+      ],
+      "commit": "proof: close universal tinyAccept value denotation"
+    },
+    {
       "id": "Z4",
       "title": "Discharge shipped refinement and end-to-end correctness assembly",
-      "outcome": "The shipped parser/builder/encoder carriers from P7/M6/M7/E5 are assembled into `ShippedRefinementInterface` and `EndToEnd` correctness theorems (`loads_dumps`, `dumps_loads`, canonical round-trips) with no open remaining-wall or carrier premise; `ShippedRefinement`, `EndToEnd`, `Walls`, `Checks` and integration counts record the exact result, and `EndToEnd` is decoupled from `performanceGateStatus`.",
-      "dependsOn": ["P6", "P7", "M6", "M7", "E5"],
-      "consumes": ["FULL_PARSER_REFINEMENT", "CPYTHON_CONTRACT", "MEMORY_BRIDGE_COMPONENTS", "ENCODER_CARRIER"],
+      "outcome": "The shipped parser/builder/encoder carriers from P7/M6/M7/E5 and the tinyAccept source agreement from P8 are assembled into `ShippedRefinementInterface` and `EndToEnd` correctness theorems (`loads_dumps`, `dumps_loads`, canonical round-trips) with no open remaining-wall or carrier premise; `ShippedRefinement`, `EndToEnd`, `Walls`, `Checks` and integration counts record the exact result, and `EndToEnd` is decoupled from `performanceGateStatus`.",
+      "dependsOn": ["P6", "P7", "P8", "M6", "M7", "E5"],
+      "consumes": ["FULL_PARSER_REFINEMENT", "TINY_ACCEPT_AGREEMENT", "CPYTHON_CONTRACT", "MEMORY_BRIDGE_COMPONENTS", "ENCODER_CARRIER"],
       "ownedPaths": [
         "Zjson/Integration/EndToEnd.lean",
         "Zjson/Integration/ShippedRefinement.lean",
