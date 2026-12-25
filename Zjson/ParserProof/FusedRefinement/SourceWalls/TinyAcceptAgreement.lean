@@ -18,7 +18,6 @@ derivation and the source run/skip composition are proved here.
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyRunClosure
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyAcceptGrammar
 import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserValueDenotation
-import Zjson.ParserProof.ReferenceFull.SimRef
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -110,6 +109,29 @@ private theorem uint8_beq_nat_beq (c : UInt8) (n : Nat) (hn : n < 256) :
       | true => exact absurd (beq_iff_eq.mp hb) hcn
     rw [hbc, hbn]
 
+private theorem decide_uint8_eq_nat_beq (c : UInt8) (n : Nat) (hn : n < 256) :
+    decide (c = UInt8.ofNat n) = (c.toNat == n) := by
+  by_cases h : c = UInt8.ofNat n
+  · subst c
+    rw [UInt8.toNat_ofNat', Nat.mod_eq_of_lt hn]
+    have hb : (n == n) = true := beq_iff_eq.mpr rfl
+    rw [hb]
+    simp
+  · have hcn : c.toNat ≠ n := by
+      intro hh
+      apply h
+      apply UInt8.toNat_inj.mp
+      rw [hh, UInt8.toNat_ofNat', Nat.mod_eq_of_lt hn]
+    have hdf : decide (c = UInt8.ofNat n) = false := by
+      cases hd : decide (c = UInt8.ofNat n) with
+      | false => rfl
+      | true => exact absurd (of_decide_eq_true hd) h
+    have hbn : (c.toNat == n) = false := by
+      cases hb : (c.toNat == n) with
+      | false => rfl
+      | true => exact absurd (beq_iff_eq.mp hb) hcn
+    rw [hdf, hbn]
+
 theorem tinyIsWs_eq_IsSpaceB (c : UInt8) : tinyIsWs c = IsSpaceB c := by
   have hc : c.toNat < 256 := by have := c.toNat_lt; omega
   have hof : UInt8.ofNat c.toNat = c := by
@@ -127,12 +149,48 @@ theorem tinyIsWs_eq_IsSpaceB (c : UInt8) : tinyIsWs c = IsSpaceB c := by
   have h09 : (c == 0x09) = (c.toNat == 9) := by
     have h : UInt8.ofNat 9 = 0x09 := by decide
     simpa [h] using uint8_beq_nat_beq c 9 (by decide)
+  have h20d : decide (c = (0x20 : UInt8)) = (c.toNat == 32) := by
+    have h : (0x20 : UInt8) = UInt8.ofNat 32 := by decide
+    simpa [h] using decide_uint8_eq_nat_beq c 32 (by decide)
+  have h09d : decide (c = (0x09 : UInt8)) = (c.toNat == 9) := by
+    have h : (0x09 : UInt8) = UInt8.ofNat 9 := by decide
+    simpa [h] using decide_uint8_eq_nat_beq c 9 (by decide)
+  have h0Ad : decide (c = (0x0A : UInt8)) = (c.toNat == 10) := by
+    have h : (0x0A : UInt8) = UInt8.ofNat 10 := by decide
+    simpa [h] using decide_uint8_eq_nat_beq c 10 (by decide)
+  have h0Dd : decide (c = (0x0D : UInt8)) = (c.toNat == 13) := by
+    have h : (0x0D : UInt8) = UInt8.ofNat 13 := by decide
+    simpa [h] using decide_uint8_eq_nat_beq c 13 (by decide)
   have his : tinyIsWs c = Zjson.ParserProof.Core.isWsSpace c.toNat := by
     unfold tinyIsWs Zjson.ParserProof.Core.isWsSpace
     rw [h20, h0A, h0D, h09]
   rw [his]
-  have hsp := Zjson.ParserProof.ReferenceFull.isWsSpace_eq_isSpaceB hc
-  simpa [hof] using hsp
+  unfold Zjson.ParserProof.Core.isWsSpace IsSpaceB
+  rw [h20d, h09d, h0Ad, h0Dd]
+  simp only [Bool.or_assoc, Bool.or_comm, Bool.or_left_comm]
+
+private theorem tinySpaceRun_le_length (bs : Bytes) : spaceRun bs ≤ bs.length := by
+  refine ByteString.induction_on
+    (C := fun bs => spaceRun bs ≤ bs.length) bs ?_ ?_
+  · rw [spaceRun_empty, ByteString.length_empty]
+    exact Nat.zero_le _
+  · intro b rest ih
+    rw [spaceRun_cons]
+    split
+    · rw [ByteString.length_cons]
+      omega
+    · exact Nat.zero_le _
+
+private theorem tinySkipFrom_ge (bs : Bytes) (i : Nat) : i ≤ skipFrom bs i := by
+  rw [skipFrom_def]
+  omega
+
+private theorem tinySkipFrom_le_length (bs : Bytes) (i : Nat)
+    (h : i ≤ bs.length) : skipFrom bs i ≤ bs.length := by
+  rw [skipFrom_def]
+  have hs := tinySpaceRun_le_length (bs.drop i)
+  have hd : (bs.drop i).length = bs.length - i := ByteString.length_drop bs i
+  omega
 
 private theorem skipFrom_step (bs : Bytes) (i : Nat) {b : UInt8}
     (hb : bs[i]? = some b) :
@@ -213,9 +271,9 @@ theorem tinySkipWsModel_eq_skipFrom (bytes : Nat → UInt8) (bs : Bytes)
             simp
           rw [hieq, hmodel0]
           have hge : bs.length ≤ skipFrom bs bs.length :=
-            LeanLLVM.JSON.skipFrom_ge bs bs.length
+            tinySkipFrom_ge bs bs.length
           have hle : skipFrom bs bs.length ≤ bs.length :=
-            LeanLLVM.JSON.skipFrom_le_length bs bs.length (Nat.le_refl _)
+            tinySkipFrom_le_length bs bs.length (Nat.le_refl _)
           exact (Nat.le_antisymm hle hge).symm
   exact hmain (bs.length - i) i rfl hi
 
@@ -379,7 +437,7 @@ theorem shippedTiny_tinyAccept_agreement_of_valueFuel
   have hks1i : ks1.st.cur.i = b.length := by
     have hle_j : j ≤ b.length := by
       rw [← hskipjL]
-      exact LeanLLVM.JSON.skipFrom_ge b j
+      exact tinySkipFrom_ge b j
     have h := tinySkipWsModel_eq_skipFrom ksv.st.cur.bytes b hcurB
       ksv.st.cur.n ksv.st.cur.i (by rw [hcurN])
       (by rw [hcurj, hcurN]; exact hle_j)
