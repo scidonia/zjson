@@ -621,7 +621,7 @@ private theorem TinyKeyCacheContent.transport_inv {S : Singletons} {m0 : Mem}
     (hc : TinyKeyCacheContent kc ks.st.inv)
     (hpres : TinyHeapPreserved ks ks') :
     TinyKeyCacheContent kc ks'.st.inv := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · intro b obj hb hget
     obtain ⟨ps, hcell, hcp⟩ := hc.1 b obj hb hget
     rcases hcell with ⟨c, hlook, hobj⟩
@@ -634,7 +634,7 @@ private theorem TinyKeyCacheContent.transport_inv {S : Singletons} {m0 : Mem}
       ⟨c', hlook', hobj'⟩
     exact ⟨ps, ⟨c', hlook', by rw [hobj']; exact hobj⟩, hcp⟩
   · intro slot hm obj hobj
-    obtain ⟨ps, hcell, hcp⟩ := hc.2 slot hm obj hobj
+    obtain ⟨ps, hcell, hcp⟩ := hc.2.1 slot hm obj hobj
     rcases hcell with ⟨c, hlook, hobjc⟩
     have hmem : obj ∈ kc.ids := mem_kc_ids_of_table hm hobj
     have hlive : ks'.st.inv.heap.live obj = true := by
@@ -643,6 +643,7 @@ private theorem TinyKeyCacheContent.transport_inv {S : Singletons} {m0 : Mem}
     rcases TinyHeapPreserved.live_cell hpres hlook hlive with
       ⟨c', hlook', hobj'⟩
     exact ⟨ps, ⟨c', hlook', by rw [hobj']; exact hobjc⟩, hcp⟩
+  · exact hc.2.2
 
 private theorem TinyKeyCacheContent.transport_eq {S : Singletons} {m0 : Mem}
     {kc kc' : GlobalKeyCache} {ks ks' : TinyKeyClientState}

@@ -696,20 +696,27 @@ def TinyKeyCacheContent (kc : GlobalKeyCache) (inv : Invocation) : Prop :=
         ps.codePoints = [b]) ∧
   (∀ slot ∈ kc.table, ∀ obj : ObjId, slot.obj = some obj →
       ∃ ps : PyStr, CellIs inv obj (.str ps) ∧
-        ps.codePoints = (slot.bytes.take slot.len).map UInt8.toNat)
+        ps.codePoints = (slot.bytes.take slot.len).map UInt8.toNat) ∧
+  (∀ x : ObjId, kc.ids.occurs x ≤ 1)
 
 /-- Content is invariant under changes that keep the cache tables intact. -/
 theorem TinyKeyCacheContent.of_single_table_eq {kc kc' : GlobalKeyCache}
     {inv : Invocation} (hc : TinyKeyCacheContent kc inv)
     (hs : kc'.single = kc.single) (ht : kc'.table = kc.table) :
     TinyKeyCacheContent kc' inv := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · intro b obj hb hget
     rw [hs] at hget
     exact hc.1 b obj hb hget
   · intro slot hm obj hobj
     rw [ht] at hm
-    exact hc.2 slot hm obj hobj
+    exact hc.2.1 slot hm obj hobj
+  · intro x
+    have hids : kc'.ids = kc.ids := by
+      simp [GlobalKeyCache.ids, GlobalKeyCache.tableIds,
+        GlobalKeyCache.singleIds, hs, ht]
+    rw [hids]
+    exact hc.2.2 x
 
 /-- Content is preserved whenever every existing heap cell keeps its payload
 object (with a possibly modified reference count). -/
@@ -719,17 +726,18 @@ theorem TinyKeyCacheContent.heap_preserved {kc : GlobalKeyCache}
       inv.heap.lookup x = some c →
         ∃ c' : HeapObject, inv'.heap.lookup x = some c' ∧ c'.obj = c.obj) :
     TinyKeyCacheContent kc inv' := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · intro b obj hb hget
     obtain ⟨ps, hcell, hcp⟩ := hc.1 b obj hb hget
     rcases hcell with ⟨c, hlook, hobj⟩
     rcases hpres obj c hlook with ⟨c', hlook', hobj'⟩
     exact ⟨ps, ⟨c', hlook', by rw [hobj']; exact hobj⟩, hcp⟩
   · intro slot hm obj hobj
-    obtain ⟨ps, hcell, hcp⟩ := hc.2 slot hm obj hobj
+    obtain ⟨ps, hcell, hcp⟩ := hc.2.1 slot hm obj hobj
     rcases hcell with ⟨c, hlook, hobjc⟩
     rcases hpres obj c hlook with ⟨c', hlook', hobj'⟩
     exact ⟨ps, ⟨c', hlook', by rw [hobj']; exact hobjc⟩, hcp⟩
+  · exact hc.2.2
 
 private theorem getD_replicate_none {α : Type} (n b : Nat)
     (d : Option α) (hb : b < n) :
@@ -747,7 +755,7 @@ private theorem getD_replicate_none {α : Type} (n b : Nat)
 /-- The initial cache satisfies the content invariant vacuously. -/
 theorem initialKeyCache_content (inv : Invocation) :
     TinyKeyCacheContent initialKeyCache inv := by
-  constructor
+  refine ⟨?_, ?_, ?_⟩
   · intro b obj hb hget
     have hget' : initialKeyCache.single.getD b none = none := by
       unfold initialKeyCache
@@ -760,6 +768,18 @@ theorem initialKeyCache_content (inv : Invocation) :
     obtain ⟨-, hEq⟩ := hm
     rw [hEq] at hobj
     simp [emptyKeyCacheSlot] at hobj
+  · intro x
+    have hrep0 : ∀ n, List.filterMap KeyCacheSlot.objId
+        (List.replicate n emptyKeyCacheSlot) = [] := by
+      intro n
+      induction n with
+      | zero => rfl
+      | succ n ih =>
+          rw [List.replicate_succ]
+          simp [KeyCacheSlot.objId, emptyKeyCacheSlot, ih]
+    have hrep := hrep0 keyCacheSlots
+    simp [initialKeyCache, GlobalKeyCache.ids, GlobalKeyCache.tableIds,
+      GlobalKeyCache.singleIds, hrep, List.occurs]
 
 private theorem keyCacheTableCandidate_mem_local {kc : GlobalKeyCache}
     {bytes : List UInt8} {len : Nat}
@@ -844,7 +864,7 @@ theorem keyCacheLookup_content {S : Singletons} {kc : GlobalKeyCache}
             subst obj
             have hmem := keyCacheTableCandidate_mem_local
               (kc := kc) (bytes := bytes) (len := len) htable
-            obtain ⟨ps, hcell, hcp⟩ := hc.2 _ hmem found hobj
+            obtain ⟨ps, hcell, hcp⟩ := hc.2.1 _ hmem found hobj
             have hbytesLen : (keyCacheTableCandidate kc bytes len).bytes.length =
                 keyCacheMaxLen := hbytes _ hmem
             have hlenStored : len ≤
@@ -1256,7 +1276,12 @@ theorem keyCacheStore_content {S : Singletons} {kc : GlobalKeyCache}
         have h := hout1
         simp only [hb, if_pos hb] at h
         exact h
-      refine ⟨?_, ?_⟩
+      have hOldNot : kc.single.getD b.toNat none ≠ some obj := by
+        intro hEq
+        apply hOldNe
+        rw [tinyKeyCacheStoreOld_single hb]
+        exact hEq
+      refine ⟨?_, ?_, ?_⟩
       · intro j x hj hget
         by_cases hjb : j = b.toNat
         · subst j
@@ -1305,13 +1330,44 @@ theorem keyCacheStore_content {S : Singletons} {kc : GlobalKeyCache}
           simpa [keyCacheSetSingle] using h
         have hmOld : slot ∈ kc.table := by
           simpa [keyCacheSetSingle] using hmOut
-        obtain ⟨ps, hcellOld, hcp⟩ := hc.2 slot hmOld x hobj
+        obtain ⟨ps, hcellOld, hcp⟩ := hc.2.1 slot hmOld x hobj
         have hmemOut : x ∈ (keyCacheSetSingle kc b.toNat obj).ids :=
           mem_ids_of_table (kc := keyCacheSetSingle kc b.toNat obj) hmOut hobj
         have hxid : x ∈ out.1.ids := by
           rw [hout1']
           exact hmemOut
         exact ⟨ps, cell_of_old_mem x ps hxid hcellOld, hcp⟩
+      · intro x
+        have hocc := keyCache_single_update_ids_occurs (kc := kc)
+          (b := b.toNat) (obj := obj) (o := x) hv.single_len
+          (by simpa [keyCacheSingleLen] using hb)
+        have hxocc : out.1.ids.occurs x =
+            kc.ids.occurs x -
+              (kc.single.getD b.toNat none).toList.occurs x +
+              (if x = obj then 1 else 0) := by
+          rw [hout1']
+          exact hocc
+        rw [hxocc]
+        by_cases hx : x = obj
+        · subst x
+          have hz : kc.ids.occurs obj = 0 :=
+            List.occurs_eq_zero_of_not_mem hfresh
+          have hOldOcc : (kc.single.getD b.toNat none).toList.occurs obj = 0 := by
+            cases h : kc.single.getD b.toNat none with
+            | none => rfl
+            | some y =>
+                have hy : y ≠ obj := by
+                  intro hEq
+                  apply hOldNot
+                  rw [h, hEq]
+                simp [List.occurs, hy]
+          have hif : (if obj = obj then (1 : Nat) else 0) = 1 := by simp
+          rw [hif, hz, hOldOcc]
+          omega
+        · have hif : (if x = obj then (1 : Nat) else 0) = 0 := if_neg hx
+          rw [hif]
+          have hle := hc.2.2 x
+          omega
     · have hnotSingle : ¬ (len = 1 ∧ ∃ (b : UInt8) (rest : List UInt8),
         bytes = b :: rest ∧ b.toNat < 128) := hsingle
       have hOldNe : keyCacheStoreOld kc bytes len ≠ some obj := by
@@ -1345,6 +1401,11 @@ theorem keyCacheStore_content {S : Singletons} {kc : GlobalKeyCache}
                       exact hnotSingle ⟨rfl, b, rest, rfl, hb⟩
                     simpa [hb] using h
             | succ m => simpa using h
+      have hOldNot : (keyCacheTableCandidate kc bytes len).obj ≠ some obj := by
+        intro hEq
+        apply hOldNe
+        rw [tinyKeyCacheStoreOld_eq_table hnotSingle]
+        exact hEq
       let idx := keyCacheSlotOfHash (keyCacheHash bytes len)
       let slotOld := keyCacheTableSlot kc idx
       let newSlot : KeyCacheSlot :=
@@ -1357,7 +1418,7 @@ theorem keyCacheStore_content {S : Singletons} {kc : GlobalKeyCache}
           keyCacheSetAt kc.table idx newSlot := by
         rw [keyCacheStoreTableUpdate]
         rfl
-      refine ⟨?_, ?_⟩
+      refine ⟨?_, ?_, ?_⟩
       · intro j x hj hget
         have hgetOld : kc.single.getD j none = some x := by
           have h := hget
@@ -1399,7 +1460,7 @@ theorem keyCacheStore_content {S : Singletons} {kc : GlobalKeyCache}
             rw [List.take_append_of_le_length (by omega)]
             rw [List.take_of_length_le (by omega)]
           simp [newSlot, htake]
-        · obtain ⟨ps, hcellOld, hcp⟩ := hc.2 slot hslotOld x hobj
+        · obtain ⟨ps, hcellOld, hcp⟩ := hc.2.1 slot hslotOld x hobj
           have hmemOut : x ∈ (keyCacheStoreTableUpdate kc bytes len obj).ids := by
             apply mem_ids_of_table (kc := keyCacheStoreTableUpdate kc bytes len obj)
             · exact hmNew
@@ -1408,6 +1469,37 @@ theorem keyCacheStore_content {S : Singletons} {kc : GlobalKeyCache}
             rw [hout1']
             exact hmemOut
           exact ⟨ps, cell_of_old_mem x ps hxid hcellOld, hcp⟩
+      · intro x
+        have hocc := keyCache_table_update_ids_occurs (kc := kc)
+          (bytes := bytes) (len := len) (obj := obj) (o := x) hv.table_len
+        have hxocc : out.1.ids.occurs x =
+            kc.ids.occurs x -
+              (keyCacheTableCandidate kc bytes len).obj.toList.occurs x +
+              (if x = obj then 1 else 0) := by
+          rw [hout1']
+          exact hocc
+        rw [hxocc]
+        by_cases hx : x = obj
+        · subst x
+          have hz : kc.ids.occurs obj = 0 :=
+            List.occurs_eq_zero_of_not_mem hfresh
+          have hOldOcc :
+              (keyCacheTableCandidate kc bytes len).obj.toList.occurs obj = 0 := by
+            cases h : (keyCacheTableCandidate kc bytes len).obj with
+            | none => rfl
+            | some y =>
+                have hy : y ≠ obj := by
+                  intro hEq
+                  apply hOldNot
+                  rw [h, hEq]
+                simp [List.occurs, hy]
+          have hif : (if obj = obj then (1 : Nat) else 0) = 1 := by simp
+          rw [hif, hz, hOldOcc]
+          omega
+        · have hif : (if x = obj then (1 : Nat) else 0) = 0 := if_neg hx
+          rw [hif]
+          have hle := hc.2.2 x
+          omega
 
 #print axioms initialKeyCache_content
 #print axioms keyCacheLookup_content

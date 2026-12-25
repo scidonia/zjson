@@ -1509,7 +1509,7 @@ private theorem keyCache_releaseOne_owned_occurs (s : Invocation) (a o : ObjId)
     rw [List.occurs_removeFirstOwned_of_ne (l := s.owned) (o := a) (x := o) hne]
     simp [h]
 
-private theorem keyCache_single_update_ids_occurs {kc : GlobalKeyCache}
+theorem keyCache_single_update_ids_occurs {kc : GlobalKeyCache}
     {b : Nat} {obj o : ObjId}
     (hlen : kc.single.length = keyCacheSingleLen) (hb : b < keyCacheSingleLen) :
     (keyCacheSetSingle kc b obj).ids.occurs o =
@@ -1581,7 +1581,7 @@ private theorem keyCache_mem_filterMap_setAt {α : Type} (f : α → Option ObjI
     rw [List.mem_filterMap]
     exact ⟨a, hmem, hfa⟩
 
-private theorem keyCache_table_update_ids_occurs {kc : GlobalKeyCache}
+theorem keyCache_table_update_ids_occurs {kc : GlobalKeyCache}
     {bytes : List UInt8} {len : Nat} {obj o : ObjId}
     (htable : kc.table.length = keyCacheSlots) :
     (keyCacheStoreTableUpdate kc bytes len obj).ids.occurs o =
