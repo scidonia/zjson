@@ -5633,4 +5633,302 @@ private theorem tinyNumberFracPhase_source
       exact hst2frac.symm
     rw [harg, hpos]
 
+private theorem tinyByteAt_eq_getElem_of_lt {bs : Bytes} {i : Nat}
+    (hi : i < bs.length) : tinyByteAt bs i = bs[i] := by
+  have h := ByteString.getElem?_eq_getElem (bs := bs) hi
+  simp [tinyByteAt, h]
+
+private theorem getElem?_eq_some_of_tinyByteAt_eq {bs : Bytes} {i : Nat}
+    {b : UInt8} (hi : i < bs.length) (h : tinyByteAt bs i = b) :
+    bs[i]? = some b := by
+  rw [ByteString.getElem?_eq_getElem hi, ← tinyByteAt_eq_getElem_of_lt hi, h]
+
+/-! ## Exponent scan shape and phase alignment -/
+
+private theorem tinyExpScan_inner_some {bs : Bytes} {k : Nat} {esign : Int}
+    {j3 : Nat} {expI : Int} {big hasExp : Bool}
+    (h : (match bs[k]? with
+        | some b =>
+            if isDigit b = true then
+              let (e, big, k2) := scanExpGo k 0 false (bs.drop k).toList
+              some (k2, (if big = true then 0 else esign * (e : Int)), big, true)
+            else none
+        | none => none) = some (j3, expI, big, hasExp)) :
+    ∃ (b : UInt8) (eRes : Nat),
+      k < bs.length ∧ bs[k]? = some b ∧ isDigit b = true ∧
+      scanExpGo k 0 false (bs.drop k).toList = (eRes, big, j3) ∧
+      hasExp = true ∧ expI = (if big then 0 else esign * Int.ofNat eRes) := by
+  cases hk : bs[k]? with
+  | none =>
+      simp only [hk] at h
+      simp at h
+  | some b =>
+      simp only [hk] at h
+      by_cases hd : isDigit b = true
+      · rw [if_pos hd] at h
+        rcases hgo : scanExpGo k 0 false (bs.drop k).toList with ⟨eRes, bigRes, k2⟩
+        rw [hgo] at h
+        dsimp only at h
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨h1, h2, h3, h4⟩ := h
+        refine ⟨b, eRes, (ByteString.getElem?_eq_some_iff.mp hk).1, rfl, hd, ?_, ?_, ?_⟩
+        · simp [h3, h1]
+        · exact h4.symm
+        · rw [← h2, ← h3]
+          rfl
+      · have hd' : isDigit b = false := by cases isDigit b <;> simp_all
+        simp [hd'] at h
+
+private theorem tinyExpScan_some {bs : Bytes} {j2 j3 : Nat} {expI : Int}
+    {big hasExp : Bool}
+    (h : tinyExpScan bs j2 = some (j3, expI, big, hasExp)) :
+    (¬ (j2 < bs.length ∧ (bs[j2]? = some 0x65 ∨ bs[j2]? = some 0x45)) ∧
+      j3 = j2 ∧ expI = 0 ∧ big = false ∧ hasExp = false) ∨
+    (∃ (e b : UInt8) (k0 k eRes : Nat) (esign : Int),
+      j2 < bs.length ∧ bs[j2]? = some e ∧ (e = 0x65 ∨ e = 0x45) ∧
+      k0 = j2 + 1 ∧
+      esign = (if bs[k0]? = some 0x2D then (-1 : Int) else 1) ∧
+      k = (if bs[k0]? = some 0x2B ∨ bs[k0]? = some 0x2D then k0 + 1 else k0) ∧
+      k < bs.length ∧ bs[k]? = some b ∧ isDigit b = true ∧
+      scanExpGo k 0 false (bs.drop k).toList = (eRes, big, j3) ∧
+      hasExp = true ∧ expI = (if big then 0 else esign * Int.ofNat eRes)) := by
+  unfold tinyExpScan at h
+  cases hb : bs[j2]? with
+  | none =>
+      simp only [hb] at h
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨h1, h2, h3, h4⟩ := h
+      exact Or.inl ⟨by simp [hb], h1.symm, h2.symm, h3.symm, h4.symm⟩
+  | some e =>
+      simp only [hb] at h
+      try dsimp only at h
+      by_cases he : (e = 0x65 ∨ e = 0x45)
+      · rw [if_pos he] at h
+        cases hs : bs[j2 + 1]? with
+        | none =>
+            simp only [hs] at h
+            try dsimp only at h
+            cases h
+        | some c =>
+            by_cases h2d : c = 0x2D
+            · subst c
+              simp only [hs] at h
+              try dsimp only at h
+              have hinner := tinyExpScan_inner_some (bs := bs) (k := j2 + 1 + 1)
+                (esign := -1) h
+              obtain ⟨b, eRes, hklt, hkget, hdig, hgo, hhas, hexpI⟩ := hinner
+              refine Or.inr ⟨e, b, j2 + 1, j2 + 1 + 1, eRes, -1, ?_⟩
+              refine ⟨(ByteString.getElem?_eq_some_iff.mp hb).1, rfl, he, rfl, ?_, ?_,
+                hklt, hkget, hdig, hgo, hhas, hexpI⟩
+              · simp [hs]
+              · simp [hs]
+            · by_cases h2b : c = 0x2B
+              · subst c
+                simp only [hs] at h
+                try dsimp only at h
+                have hinner := tinyExpScan_inner_some (bs := bs) (k := j2 + 1 + 1)
+                  (esign := 1) h
+                obtain ⟨b, eRes, hklt, hkget, hdig, hgo, hhas, hexpI⟩ := hinner
+                refine Or.inr ⟨e, b, j2 + 1, j2 + 1 + 1, eRes, 1, ?_⟩
+                refine ⟨(ByteString.getElem?_eq_some_iff.mp hb).1, rfl, he, rfl, ?_, ?_,
+                  hklt, hkget, hdig, hgo, hhas, hexpI⟩
+                · simp [hs]
+                · simp [hs]
+              · have hc2d : bs[j2 + 1]? ≠ some 0x2D := by
+                  intro h'; rw [hs] at h'; injection h' with hc; exact h2d hc
+                have hc2b : bs[j2 + 1]? ≠ some 0x2B := by
+                  intro h'; rw [hs] at h'; injection h' with hc; exact h2b hc
+                have hes : (match bs[j2 + 1]? with
+                    | some 0x2D => (-1 : Int)
+                    | _ => (1 : Int)) = 1 := by
+                  rw [hs]; simp [h2d]
+                have hk : (match bs[j2 + 1]? with
+                    | some 0x2B => j2 + 1 + 1
+                    | some 0x2D => j2 + 1 + 1
+                    | _ => j2 + 1) = j2 + 1 := by
+                  rw [hs]; simp [h2b, h2d]
+                simp only [hes, hk] at h
+                have hinner := tinyExpScan_inner_some (bs := bs) (k := j2 + 1)
+                  (esign := 1) h
+                obtain ⟨b, eRes, hklt, hkget, hdig, hgo, hhas, hexpI⟩ := hinner
+                refine Or.inr ⟨e, b, j2 + 1, j2 + 1, eRes, 1, ?_⟩
+                refine ⟨(ByteString.getElem?_eq_some_iff.mp hb).1, rfl, he, rfl, ?_, ?_,
+                  hklt, hkget, hdig, hgo, hhas, hexpI⟩
+                · simp [hs, h2d, h2b]
+                · simp [hs, h2d, h2b]
+      · have he' : ¬ (e = 0x65 ∨ e = 0x45) := he
+        rw [if_neg he'] at h
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨h1, h2, h3, h4⟩ := h
+        exact Or.inl ⟨by simp [he], h1.symm, h2.symm, h3.symm, h4.symm⟩
+
+private theorem tinyNumberFinish_expBig_true
+    (S : Singletons) (E : Env) (ops : TinyConstructorOps S E)
+    (ks : TinyKeyClientState) (neg : Bool) (i mant nd frac : Nat)
+    (overflow : Bool) (exp1 exp2 : Int) (isFloat : Bool) :
+    tinyNumberFinish S E ops ks neg i mant nd frac overflow exp1 true isFloat =
+    tinyNumberFinish S E ops ks neg i mant nd frac overflow exp2 true isFloat := by
+  unfold tinyNumberFinish
+  dsimp only
+  by_cases hrun : i < ks.st.cur.n ∧ tinyIsRunEnd (ks.st.cur.bytes i) = false
+  · rw [if_pos hrun, if_pos hrun]
+  · rw [if_neg hrun, if_neg hrun]
+    by_cases hf : isFloat = true
+    · rw [if_pos hf, if_pos hf]
+      have hc1 : ¬ (overflow = false ∧ true = false ∧ nd ≤ 15 ∧
+          (-22 : Int) ≤ exp1 - Int.ofNat frac ∧
+          exp1 - Int.ofNat frac ≤ (22 : Int)) := by simp
+      have hc2 : ¬ (overflow = false ∧ true = false ∧ nd ≤ 15 ∧
+          (-22 : Int) ≤ exp2 - Int.ofNat frac ∧
+          exp2 - Int.ofNat frac ≤ (22 : Int)) := by simp
+      rw [if_neg hc1, if_neg hc2]
+    · rw [if_neg hf, if_neg hf]
+
+private theorem tinyNumberSignIdx_eq
+    {bs : Bytes} {j2 k0 k : Nat} {esign : Int}
+    (hk0 : k0 = j2 + 1)
+    (hesign : esign = (if bs[k0]? = some 0x2D then (-1 : Int) else 1))
+    (hk : k = (if bs[k0]? = some 0x2B ∨ bs[k0]? = some 0x2D then k0 + 1 else k0)) :
+    (if j2 + 1 < bs.length ∧
+        (tinyByteAt bs (j2 + 1) = 0x2B ∨ tinyByteAt bs (j2 + 1) = 0x2D) then
+        ((if tinyByteAt bs (j2 + 1) = 0x2D then (-1 : Int) else 1), j2 + 1 + 1)
+      else ((1 : Int), j2 + 1)) = (esign, k) := by
+  subst k0
+  cases hs : bs[j2 + 1]? with
+  | none =>
+      have hge : ¬ (j2 + 1 < bs.length) := by
+        intro hlt
+        have hget : bs[j2 + 1]? = some (bs[j2 + 1]) :=
+          ByteString.getElem?_eq_getElem hlt
+        rw [hs] at hget
+        cases hget
+      have hcond : ¬ (j2 + 1 < bs.length ∧
+          (tinyByteAt bs (j2 + 1) = 0x2B ∨
+            tinyByteAt bs (j2 + 1) = 0x2D)) := fun h => hge h.1
+      have he : esign = 1 := by simpa [hs] using hesign
+      have hk' : k = j2 + 1 := by simpa [hs] using hk
+      rw [if_neg hcond, he, hk']
+  | some c =>
+      have hlt : j2 + 1 < bs.length :=
+        (ByteString.getElem?_eq_some_iff.mp hs).1
+      have hbyte : tinyByteAt bs (j2 + 1) = c :=
+        tinyByteAt_eq_of_getElem? hs
+      by_cases hc2d : c = 0x2D
+      · have he : esign = -1 := by simpa [hs, hc2d] using hesign
+        have hk' : k = j2 + 1 + 1 := by simpa [hs, hc2d] using hk
+        have hbyte' : tinyByteAt bs (j2 + 1) = 0x2D := by
+          rw [hbyte, hc2d]
+        have hcond : j2 + 1 < bs.length ∧
+            (tinyByteAt bs (j2 + 1) = 0x2B ∨
+              tinyByteAt bs (j2 + 1) = 0x2D) := ⟨hlt, Or.inr hbyte'⟩
+        rw [if_pos hcond, if_pos hbyte', he, hk']
+      · by_cases hc2b : c = 0x2B
+        · have he : esign = 1 := by
+            simpa [hs, hc2d, hc2b] using hesign
+          have hk' : k = j2 + 1 + 1 := by simpa [hs, hc2b] using hk
+          have hbyte' : tinyByteAt bs (j2 + 1) = 0x2B := by
+            rw [hbyte, hc2b]
+          have hne : tinyByteAt bs (j2 + 1) ≠ 0x2D := by
+            rw [hbyte]; exact hc2d
+          have hcond : j2 + 1 < bs.length ∧
+              (tinyByteAt bs (j2 + 1) = 0x2B ∨
+                tinyByteAt bs (j2 + 1) = 0x2D) := ⟨hlt, Or.inl hbyte'⟩
+          rw [if_pos hcond, if_neg hne, he, hk']
+        · have he : esign = 1 := by
+            simpa [hs, hc2d] using hesign
+          have hk' : k = j2 + 1 := by
+            simpa [hs, hc2d, hc2b] using hk
+          have hcond : ¬ (j2 + 1 < bs.length ∧
+              (tinyByteAt bs (j2 + 1) = 0x2B ∨
+                tinyByteAt bs (j2 + 1) = 0x2D)) := by
+            intro h
+            rcases h.2 with h2b | h2d
+            · apply hc2b
+              rw [← hbyte, h2b]
+            · apply hc2d
+              rw [← hbyte, h2d]
+          rw [if_neg hcond, he, hk']
+
+private theorem tinyNumberExpPhase_source
+    {S : Singletons} {E : Env} {ops : TinyConstructorOps S E}
+    {ks : TinyKeyClientState} {bs : Bytes} {neg : Bool}
+    {j2 : Nat} {st2 : NumState} {j3 : Nat} {expI : Int}
+    {big hasExp : Bool}
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hn : ks.st.cur.n = bs.length)
+    (hexp : tinyExpScan bs j2 = some (j3, expI, big, hasExp)) :
+    tinyNumberExpPhase S E ops ks neg j2 st2.mant st2.nd st2.frac st2.overflow
+        (decide (st2.frac > 0)) =
+      tinyNumberFinish S E ops ks neg j3 st2.mant st2.nd st2.frac st2.overflow
+        expI big (decide (st2.frac > 0) || hasExp) := by
+  unfold tinyNumberExpPhase
+  dsimp only
+  by_cases hcond : j2 < ks.st.cur.n ∧
+      (ks.st.cur.bytes j2 = 0x65 ∨ ks.st.cur.bytes j2 = 0x45)
+  · rw [if_pos hcond]
+    rw [hbytes, hn]
+    rcases tinyExpScan_some hexp with
+      ⟨hno, -, -, -, -⟩ |
+      ⟨e, b, k0, k, eRes, esign, hj2lt, hbj, he, hk0, hesign, hk, hklt,
+        hbk, hdig, hgo, hhas, hexpIeq⟩
+    · exfalso
+      apply hno
+      have hlt : j2 < bs.length := by
+        have h := hcond.1
+        rw [hn] at h
+        exact h
+      refine ⟨hlt, ?_⟩
+      rcases hcond.2 with h65 | h45
+      · left
+        apply getElem?_eq_some_of_tinyByteAt_eq hlt
+        rw [← hbytes]
+        exact h65
+      · right
+        apply getElem?_eq_some_of_tinyByteAt_eq hlt
+        rw [← hbytes]
+        exact h45
+    · have hsig := tinyNumberSignIdx_eq (bs := bs) (j2 := j2) (k0 := k0)
+        (k := k) (esign := esign) hk0 hesign hk
+      simp only [hsig]
+      have hguard : ¬ (k ≥ bs.length ∨
+          tinyIsDigit (tinyByteAt bs k) = false) := by
+        intro hg
+        rcases hg with hge | hf
+        · omega
+        · have hbyte : tinyByteAt bs k = b := tinyByteAt_eq_of_getElem? hbk
+          rw [hbyte, tinyIsDigit_eq_isDigit, hdig] at hf
+          cases hf
+      rw [if_neg hguard]
+      have hloop := tinyNumberExpLoop_eq_scanExpGo bs (bs.length - k) k 0 false
+        (Nat.le_of_lt hklt) (by omega) (by simp)
+      rw [hloop]
+      rw [hgo]
+      dsimp only
+      rw [hhas]
+      simp only [Bool.or_true]
+      by_cases hbig : big = true
+      · have hexp0 : expI = 0 := by rw [hexpIeq, hbig]; simp
+        rw [hbig, hexp0]
+        exact tinyNumberFinish_expBig_true S E ops ks neg j3 st2.mant st2.nd
+          st2.frac st2.overflow (esign * Int.ofNat eRes) 0 true
+      · have hbf : big = false := by cases big <;> simp_all
+        rw [hbf] at hexpIeq ⊢
+        rw [hexpIeq]
+        simp
+  · rw [if_neg hcond]
+    rcases tinyExpScan_some hexp with
+      ⟨hno, hj3, hexpI, hbig, hhas⟩ |
+      ⟨e, b, k0, k, eRes, esign, hj2lt, hbj, he, hk0, hesign, hk, hklt,
+        hbk, hdig, hgo, hhas, hexpIeq⟩
+    · rw [hj3, hexpI, hbig, hhas]
+      simp
+    · exfalso
+      apply hcond
+      refine ⟨?_, ?_⟩
+      · rw [hn]; exact hj2lt
+      · rw [hbytes]
+        have hbyte : tinyByteAt bs j2 = e := tinyByteAt_eq_of_getElem? hbj
+        rw [hbyte]
+        exact he
+
 end Zjson.ParserProof.FusedRefinement
