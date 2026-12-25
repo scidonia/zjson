@@ -654,7 +654,7 @@ def shippedTinyConstructorOps (S : Singletons) (E : Env) :
       inv := ks.st.inv.releaseOne o } }
     clearError := fun ks => tinyKeyClearErrorState ks }
 
-private theorem tinyFoldlMaxAcc_le (l : List Nat) (acc : Nat) :
+theorem tinyFoldlMaxAcc_le (l : List Nat) (acc : Nat) :
     acc ≤ l.foldl (fun a b => Nat.max a b) acc := by
   induction l generalizing acc with
   | nil => exact Nat.le_refl acc
@@ -662,7 +662,7 @@ private theorem tinyFoldlMaxAcc_le (l : List Nat) (acc : Nat) :
       rw [List.foldl_cons]
       exact Nat.le_trans (Nat.le_max_left acc a) (ih (Nat.max acc a))
 
-private theorem tinyFoldlMaxMono (l : List Nat) {acc₁ acc₂ : Nat}
+theorem tinyFoldlMaxMono (l : List Nat) {acc₁ acc₂ : Nat}
     (h : acc₁ ≤ acc₂) :
     l.foldl (fun a b => Nat.max a b) acc₁ ≤
       l.foldl (fun a b => Nat.max a b) acc₂ := by
@@ -673,7 +673,7 @@ private theorem tinyFoldlMaxMono (l : List Nat) {acc₁ acc₂ : Nat}
       exact ih (Nat.max_le.mpr
         ⟨Nat.le_trans h (Nat.le_max_left acc₂ a), Nat.le_max_right acc₂ a⟩)
 
-private theorem tinyFoldlMaxMem (l : List Nat) (x : Nat) (hx : x ∈ l) :
+theorem tinyFoldlMaxMem (l : List Nat) (x : Nat) (hx : x ∈ l) :
     x ≤ l.foldl (fun a b => Nat.max a b) 0 := by
   induction l with
   | nil => cases hx
@@ -694,7 +694,7 @@ private theorem tinyHeapLiveMemObjects {h : Heap} {o : ObjId}
   | some e =>
       exact List.mem_map_of_mem (f := fun c => c.1) (Heap.mem_of_lookup hl)
 
-private theorem tinyFreshObjId_gt {s : Invocation} {x : ObjId}
+theorem tinyFreshObjId_gt {s : Invocation} {x : ObjId}
     (hx : x ∈ s.heap.objects) : x < freshObjId s := by
   unfold freshObjId
   exact Nat.lt_succ_of_le (tinyFoldlMaxMem s.heap.objects x hx)
