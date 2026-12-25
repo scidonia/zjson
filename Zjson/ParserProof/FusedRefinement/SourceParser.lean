@@ -57,7 +57,10 @@ declaration.  No `RefinesSource` claim is made for the shipped parser entry.
 The strongest proved source-level carrier slice is
 `ShippedParserCarrier.lean`: the concrete full source `Parser.run` over
 `sourceFullInvOps` on a byte document agrees with the pure parser entry on
-accepted/refused BOM-free strict-UTF8 documents and is never out of fuel.  The
+accepted/refused BOM-free strict-UTF8 documents and is never out of fuel; the
+accepted-path and total entry agreements (`shippedParserSourceRun_acceptedAgreement`,
+`shippedParserSourceRun_entryAgreement_total`) remove the strict-UTF-8 premise
+and resolve non-UTF-8 refusals to the whole-document `badUtf8` verdict.  The
 remaining obligation is a concrete Z0 `Program` translation of the full parser
 path together with its `RefinesSource`/`FuelAdequate` instance; the generic
 entry-argument obstruction is `Completion.w_refinesSource_wall`.

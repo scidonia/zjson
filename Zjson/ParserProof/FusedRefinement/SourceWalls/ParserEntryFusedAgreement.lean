@@ -22900,6 +22900,284 @@ theorem parserRun_fusedModel_agreement_aux {S : Singletons} {A : AllocOp}
   exact parserRun_composition_of_valueStep (S := S) (A := A) (E := E)
     hA hL hU hinv0 hsize hpos hnoBOM hutf r h hval hnoExh
 
+/-- Accepted-path agreement without a strict-UTF-8 premise: a successful source
+`Parser.run` produces a model value under `ModelFused.fusedParseWith` that the
+pushed DOM root/stack slot denotes (or is a deferred-failure placeholder).  The
+refusal/depth branches of `parserRun_fusedModel_agreement` are the only ones
+that consult `ModelFused.strictUtf8`, so the accepted branch is unconditional. -/
+theorem parserRun_fusedModel_agreement_ok {S : Singletons} {A : AllocOp}
+    {E : Env} (hA : A.Admissible) (hL : E.layout.sequence.Assumptions)
+    (hU : E.layout.unicode.Assumptions)
+    {s0 : ParserState} (hinv0 : ParserInv S s0)
+    (hcacheContent : ParserKeyCacheContent s0)
+    (hsize : s0.n = s0.doc.size) (hpos : s0.i = 0)
+    (hnoBOM : ¬ HasBOMB s0.doc)
+    {t : ParserState}
+    (h : parserRunSourceInv (sourceFullInvOps S A E hA hL hU) s0 = .ok t) :
+    ∃ p : ModelFused.Parsed 0,
+      ModelFused.fusedParseWith s0.doc (ModelFused.docFuel s0.doc) =
+        .ok p.value ∧
+      ∃ slot, ParserRootSlot t.snk slot ∧
+        (ParserValueDenotes S t.mem t.snk slot p.value ∨
+          ParserNullPlaceholder t.snk slot) := by
+  let H := sourceFullInvOps S A E hA hL hU
+  let s3 := parserRunInitInv s0
+  obtain ⟨hinv3, hdoc3, hn3, _, _, _, _, _, _, _⟩ :=
+    parserRunInitInv_parserInv (S := S) hinv0
+  have hcache3 : ParserKeyCacheContent s3 :=
+    parserRunInitInv_keyCacheContent hcacheContent
+  have hval3 := parseValueHereSource_step (S := S) (A := A) (E := E)
+    hA hL hU (s := s3) (depth := 0) hinv3 hcache3
+  have hval : ParseValueStepDenotes S s3
+      (parseValueHereSourceInv H 0 s3)
+      (ModelFused.parseValue s0.doc (parserRunInitInv s0).i 0
+        (ModelFused.docFuel s0.doc)) := by
+    simpa [s3, hdoc3] using hval3
+  have hskip3 : s3.i = skipFrom s0.doc 0 := by
+    have hsk := parserRunInitInv_i_eq_skipFrom (S := S) hinv0
+    simpa [s3, hpos] using hsk
+  have hlenDoc : s0.doc.length = s0.doc.size := ByteString.length_eq_size s0.doc
+  have hrun : (match parseValueHereSourceInv H 0 s3 with
+      | .error s4 e => .error s4 e
+      | .outOfFuel s4 => .outOfFuel s4
+      | .ok s4 =>
+          let s5 := parserSkipWs s4
+          if s5.i < s5.n then
+            returnErrorOutcome (parserFailSource s5 sinkReasonTrailingData s5.i)
+          else .ok s5) = (ScanOutcome.ok t : ScanOutcome ParserState) := by
+    have h' := h
+    unfold parserRunSourceInv at h'
+    dsimp only at h'
+    dsimp only [H, s3]
+    exact h'
+  change ParseValueStepDenotes S s3 (parseValueHereSourceInv H 0 s3)
+    (ModelFused.parseValue s0.doc s3.i 0 (ModelFused.docFuel s0.doc)) at hval
+  cases hr : parseValueHereSourceInv H 0 s3 with
+  | error t e =>
+      rw [hr] at hrun
+      dsimp only at hrun
+      cases hrun
+  | outOfFuel t =>
+      rw [hr] at hrun
+      dsimp only at hrun
+      cases hrun
+  | ok s4 =>
+      rw [hr] at hrun
+      dsimp only at hrun
+      rw [hr] at hval
+      cases hstep : ModelFused.parseValue s0.doc s3.i 0
+          (ModelFused.docFuel s0.doc) with
+      | bad rr =>
+          exfalso
+          simpa [ParseValueStepDenotes, hstep] using hval
+      | depth o =>
+          exfalso
+          simpa [ParseValueStepDenotes, hstep] using hval
+      | exhausted =>
+          exfalso
+          simpa [ParseValueStepDenotes, hstep] using hval
+      | done p =>
+          simp only [ParseValueStepDenotes, hstep] at hval
+          rcases hval with ⟨hnext, hdocT, hnT, hinvT, slot, hroot, hvalden⟩
+          let s5 := parserSkipWs s4
+          have hdocT0 : s4.doc = s0.doc := hdocT.trans hdoc3
+          have hnT0 : s4.n = s0.n := hnT.trans hn3
+          have hsnk5 : s5.snk = s4.snk := by
+            simpa [s5] using (parserSkipWs_frame s4).2.2.1
+          have hmem5 : s5.mem = s4.mem := by
+            simpa [s5] using (parserSkipWs_frame s4).2.2.2.1
+          have hn5 : s5.n = s0.n := by
+            have h5n : (parserSkipWs s4).n = s4.n :=
+              (parserSkipWs_frame s4).2.1
+            simpa [s5, h5n, hnT0]
+          have h5i : s5.i = skipFrom s0.doc p.next := by
+            have h5skip := parserSkipWs_i_eq_skipFrom (s := s4)
+              hinvT.cursorBound hinvT.docShape
+            simpa [s5, hdocT0, hnext] using h5skip
+          have hrun5 : (ScanOutcome.ok t : ScanOutcome ParserState) =
+              (let s5 := parserSkipWs s4;
+              if s5.i < s5.n then
+                returnErrorOutcome (parserFailSource s5 sinkReasonTrailingData s5.i)
+              else .ok s5) := by
+            exact hrun.symm
+          have htrailIff : s5.i < s5.n ↔ skipFrom s0.doc p.next < s0.doc.length := by
+            rw [h5i, hn5, hsize, hlenDoc]
+          have hnotTrail : ¬ s5.i < s5.n := by
+            intro ht
+            rw [if_pos ht] at hrun5
+            have hbad : (ScanOutcome.ok t : ScanOutcome ParserState) =
+                ScanOutcome.error
+                  { s5 with
+                    refusal :=
+                      { reason := sinkReasonTrailingData, offset := s5.i,
+                        depth := false } }
+                  .refused := by
+              simpa [returnErrorOutcome, parserFailSource] using hrun5
+            cases hbad
+          have htEq : t = s5 := by
+            have hok := hrun5
+            simp [hnotTrail, s5] at hok
+            simpa [s5] using hok
+          have htr : ¬ skipFrom s0.doc p.next < s0.doc.length :=
+            fun hlt => hnotTrail (htrailIff.mpr hlt)
+          have hfused : ModelFused.fusedParseWith s0.doc
+              (ModelFused.docFuel s0.doc) = .ok p.value := by
+            unfold ModelFused.fusedParseWith
+            dsimp only
+            rw [← hskip3]
+            rw [hstep]
+            dsimp only
+            rw [if_neg htr]
+          refine ⟨⟨p.value, p.next + 1, Nat.succ_pos _⟩, ?_, slot, ?_, ?_⟩
+          · simpa using hfused
+          · rw [htEq, hsnk5]; exact hroot
+          · rcases hvalden with hv | hp
+            · left; rw [htEq, hmem5, hsnk5]; exact hv
+            · right; rw [htEq, hsnk5]; exact hp
+
+/-- Non-UTF-8 refusal agreement: when the document is not strict UTF-8, any
+refused source `Parser.run` outcome resolves in the fused model to the whole-
+document `badUtf8` verdict at the document end, independently of the source
+parser's structural refusal reason and depth.  This closes the strict-UTF-8
+premise on the refusal branch. -/
+theorem parserRun_refused_nonUtf8 {S : Singletons} {A : AllocOp}
+    {E : Env} (hA : A.Admissible) (hL : E.layout.sequence.Assumptions)
+    (hU : E.layout.unicode.Assumptions)
+    {s0 : ParserState} (hinv0 : ParserInv S s0)
+    (hcacheContent : ParserKeyCacheContent s0)
+    (hsize : s0.n = s0.doc.size) (hpos : s0.i = 0)
+    (hnoBOM : ¬ HasBOMB s0.doc)
+    (hnonutf : ModelFused.strictUtf8 s0.doc = false)
+    {t : ParserState}
+    (h : parserRunSourceInv (sourceFullInvOps S A E hA hL hU) s0 =
+      .error t .refused) :
+    ModelFused.fusedParseWith s0.doc (ModelFused.docFuel s0.doc) =
+      .invalid ⟨.badUtf8, s0.doc.length⟩ := by
+  let H := sourceFullInvOps S A E hA hL hU
+  let s3 := parserRunInitInv s0
+  obtain ⟨hinv3, hdoc3, hn3, _, _, _, _, _, _, _⟩ :=
+    parserRunInitInv_parserInv (S := S) hinv0
+  have hcache3 : ParserKeyCacheContent s3 :=
+    parserRunInitInv_keyCacheContent hcacheContent
+  have hval3 := parseValueHereSource_step (S := S) (A := A) (E := E)
+    hA hL hU (s := s3) (depth := 0) hinv3 hcache3
+  have hval : ParseValueStepDenotes S s3
+      (parseValueHereSourceInv H 0 s3)
+      (ModelFused.parseValue s0.doc (parserRunInitInv s0).i 0
+        (ModelFused.docFuel s0.doc)) := by
+    simpa [s3, hdoc3] using hval3
+  have hskip3 : s3.i = skipFrom s0.doc 0 := by
+    have hsk := parserRunInitInv_i_eq_skipFrom (S := S) hinv0
+    simpa [s3, hpos] using hsk
+  have hlenDoc : s0.doc.length = s0.doc.size := ByteString.length_eq_size s0.doc
+  have hnoExh : ModelFused.parseValue s0.doc (parserRunInitInv s0).i 0
+      (ModelFused.docFuel s0.doc) ≠ .exhausted := by
+    refine ModelFused.parseValue_ne_exhausted s0.doc
+      (parserRunInitInv s0).i 0 (ModelFused.docFuel s0.doc) ?_
+    unfold ModelFused.docFuel
+    have hleDoc3 : s3.i ≤ s3.doc.length := by
+      rw [ByteString.length_eq_size, ← hinv3.docShape]
+      exact hinv3.cursorBound
+    have hleDoc : (parserRunInitInv s0).i ≤ s0.doc.length := by
+      simpa [s3, hdoc3] using hleDoc3
+    omega
+  have hrun : (match parseValueHereSourceInv H 0 s3 with
+      | .error s4 e => .error s4 e
+      | .outOfFuel s4 => .outOfFuel s4
+      | .ok s4 =>
+          let s5 := parserSkipWs s4
+          if s5.i < s5.n then
+            returnErrorOutcome (parserFailSource s5 sinkReasonTrailingData s5.i)
+          else .ok s5) = (ScanOutcome.error t .refused : ScanOutcome ParserState) := by
+    have h' := h
+    unfold parserRunSourceInv at h'
+    dsimp only at h'
+    dsimp only [H, s3]
+    exact h'
+  change ParseValueStepDenotes S s3 (parseValueHereSourceInv H 0 s3)
+    (ModelFused.parseValue s0.doc s3.i 0 (ModelFused.docFuel s0.doc)) at hval
+  cases hr : parseValueHereSourceInv H 0 s3 with
+  | error s4 e =>
+      rw [hr] at hrun
+      dsimp only at hrun
+      have hEq := hrun
+      injection hEq with htEq heEq
+      subst htEq
+      subst heEq
+      rw [hr] at hval
+      cases hstep : ModelFused.parseValue s0.doc s3.i 0
+          (ModelFused.docFuel s0.doc) with
+      | done p =>
+          exfalso
+          simpa [ParseValueStepDenotes, hstep] using hval
+      | exhausted =>
+          exact False.elim (hnoExh hstep)
+      | bad rr =>
+          simp only [ParseValueStepDenotes, hstep] at hval
+          unfold ModelFused.fusedParseWith
+          dsimp only
+          rw [← hskip3]
+          rw [hstep]
+          dsimp only
+          simp [ModelFused.resolveRefusal, hnonutf]
+      | depth o =>
+          simp only [ParseValueStepDenotes, hstep] at hval
+          unfold ModelFused.fusedParseWith
+          dsimp only
+          rw [← hskip3]
+          rw [hstep]
+          dsimp only
+          simp [ModelFused.resolveDepth, hnonutf]
+  | outOfFuel s4 =>
+      rw [hr] at hrun
+      dsimp only at hrun
+      cases hrun
+  | ok s4 =>
+      rw [hr] at hrun
+      dsimp only at hrun
+      rw [hr] at hval
+      cases hstep : ModelFused.parseValue s0.doc s3.i 0
+          (ModelFused.docFuel s0.doc) with
+      | bad rr =>
+          exfalso
+          simpa [ParseValueStepDenotes, hstep] using hval
+      | depth o =>
+          exfalso
+          simpa [ParseValueStepDenotes, hstep] using hval
+      | exhausted =>
+          exfalso
+          simpa [ParseValueStepDenotes, hstep] using hval
+      | done p =>
+          simp only [ParseValueStepDenotes, hstep] at hval
+          rcases hval with ⟨hnext, hdocT, hnT, hinvT, slot, hroot, hvalden⟩
+          have hdocT0 : s4.doc = s0.doc := hdocT.trans hdoc3
+          have hnT0 : s4.n = s0.n := hnT.trans hn3
+          have hn5 : (parserSkipWs s4).n = s0.n := by
+            have h5n : (parserSkipWs s4).n = s4.n :=
+              (parserSkipWs_frame s4).2.1
+            simpa [h5n, hnT0]
+          have h5i : (parserSkipWs s4).i = skipFrom s0.doc p.next := by
+            have h5skip := parserSkipWs_i_eq_skipFrom (s := s4)
+              hinvT.cursorBound hinvT.docShape
+            simpa [hdocT0, hnext] using h5skip
+          have ht : (parserSkipWs s4).i < (parserSkipWs s4).n := by
+            by_cases hnt : (parserSkipWs s4).i < (parserSkipWs s4).n
+            · exact hnt
+            · rw [if_neg hnt] at hrun
+              cases hrun
+          have htr : skipFrom s0.doc p.next < s0.doc.length := by
+            have ht' := ht
+            rw [h5i, hn5, hsize] at ht'
+            rw [hlenDoc]
+            exact ht'
+          unfold ModelFused.fusedParseWith
+          dsimp only
+          rw [← hskip3]
+          rw [hstep]
+          dsimp only
+          rw [if_pos htr]
+          simp [ModelFused.resolveRefusal, hnonutf]
+
 /-- Array-entry agreement at the source cursor: a successful
 `parseArraySourceInv` over a `[` opening produces the model array step and a
 root/stack slot carrying the corresponding DOM denotation or deferred-failure

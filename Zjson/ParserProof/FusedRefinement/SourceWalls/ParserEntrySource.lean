@@ -310,6 +310,101 @@ theorem parserRun_fusedModel_agreement {S : Singletons} {A : AllocOp}
   exact parserRun_fusedModel_agreement_aux (S := S) (A := A) (E := E)
     hA hL hU hinv0 hcacheContent hsize hpos hnoBOM hutf r h
 
+/-- Total C17 agreement without a strict-UTF-8 premise: accepted runs give the
+model value and DOM denotation; refused runs either resolve to the structural
+refusal/depth mapping under strict UTF-8 or to the whole-document `badUtf8`
+verdict otherwise; and the run is never out of fuel.  Non-refused error
+outcomes are left untouched here; their propagation is handled at the catch
+switch by `ParserFrameCoverage.materializeInnerParserExit_nonRefused_error`. -/
+theorem parserRun_fusedModel_agreement_total {S : Singletons} {A : AllocOp}
+    {E : Env} (hA : A.Admissible) (hL : E.layout.sequence.Assumptions)
+    (hU : E.layout.unicode.Assumptions)
+    {s0 : ParserState} (hinv0 : ParserInv S s0)
+    (hcacheContent : ParserKeyCacheContent s0)
+    (hsize : s0.n = s0.doc.size) (hpos : s0.i = 0)
+    (hnoBOM : ¬ HasBOMB s0.doc)
+    (r : ScanOutcome ParserState)
+    (h : parserRunSourceInv (sourceFullInvOps S A E hA hL hU) s0 = r) :
+    (∀ t, r = .ok t →
+        ∃ p : ModelFused.Parsed 0,
+          ModelFused.fusedParseWith s0.doc (ModelFused.docFuel s0.doc) =
+            .ok p.value ∧
+          ∃ slot, ParserRootSlot t.snk slot ∧
+            (ParserValueDenotes S t.mem t.snk slot p.value ∨
+             ParserNullPlaceholder t.snk slot)) ∧
+    (∀ t, r = .error t .refused →
+        ∃ out, ModelFused.fusedParseWith s0.doc (ModelFused.docFuel s0.doc) =
+            out ∧
+          ((ModelFused.strictUtf8 s0.doc = true ∧
+              ((t.refusal.depth = true ∧
+                  out = .depthExceeded t.refusal.offset) ∨
+                (t.refusal.depth = false ∧
+                  ∃ rr, out = .invalid rr ∧
+                    rr.offset = t.refusal.offset ∧
+                    sinkReasonOfModel rr.reason = t.refusal.reason))) ∨
+            (ModelFused.strictUtf8 s0.doc = false ∧
+              out = .invalid ⟨.badUtf8, s0.doc.length⟩))) ∧
+    (∀ t, r = .outOfFuel t → False) := by
+  let H := sourceFullInvOps S A E hA hL hU
+  cases r with
+  | ok t =>
+      refine ⟨?_, ?_, ?_⟩
+      · intro t' hEq
+        injection hEq with ht
+        subst ht
+        exact parserRun_fusedModel_agreement_ok (S := S) (A := A) (E := E)
+          hA hL hU hinv0 hcacheContent hsize hpos hnoBOM h
+      · intro _ hEq
+        cases hEq
+      · intro _ hEq
+        cases hEq
+  | error t e =>
+      by_cases he : e = .refused
+      · subst he
+        refine ⟨?_, ?_, ?_⟩
+        · intro _ hEq
+          cases hEq
+        · intro t' hEq
+          injection hEq with htEq
+          subst htEq
+          by_cases hutf : ModelFused.strictUtf8 s0.doc = true
+          · have hbase := parserRun_fusedModel_agreement (S := S) (A := A)
+              (E := E) hA hL hU hinv0 hcacheContent hsize hpos hnoBOM hutf
+              (.error t .refused) h
+            simp only at hbase
+            obtain ⟨out, hf, hm⟩ := hbase
+            exact ⟨out, hf, Or.inl ⟨hutf, hm⟩⟩
+          · have hfalse : ModelFused.strictUtf8 s0.doc = false := by
+              cases hst : ModelFused.strictUtf8 s0.doc with
+              | false => rfl
+              | true => exact absurd hst hutf
+            have hf := parserRun_refused_nonUtf8 (S := S) (A := A) (E := E)
+              hA hL hU hinv0 hcacheContent hsize hpos hnoBOM hfalse h
+            exact ⟨.invalid ⟨.badUtf8, s0.doc.length⟩, hf,
+              Or.inr ⟨hfalse, rfl⟩⟩
+        · intro _ hEq
+          cases hEq
+      · refine ⟨?_, ?_, ?_⟩
+        · intro _ hEq
+          cases hEq
+        · intro _ hEq
+          injection hEq with _ heq
+          exact absurd heq he
+        · intro _ hEq
+          cases hEq
+  | outOfFuel t =>
+      refine ⟨?_, ?_, ?_⟩
+      · intro _ hEq
+        cases hEq
+      · intro _ hEq
+        cases hEq
+      · intro _ _
+        exfalso
+        have hno := (parserRunSourceInv_contract (S := S) H hA hinv0).2.2.2
+        unfold ParserOutcomeNotOutOfFuel at hno
+        rw [h] at hno
+        exact hno
+
 /-! ## C18: concrete non-vacuity witnesses -/
 
 private theorem witness_array_struct :

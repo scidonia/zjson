@@ -143,6 +143,8 @@ set_option autoImplicit false
 #print axioms Zjson.ParserProof.FusedRefinement.shippedParserSourceRun_fusedModel_agreement
 #print axioms Zjson.ParserProof.FusedRefinement.shippedParserSourceRun_entryAgreement
 #print axioms Zjson.ParserProof.FusedRefinement.shippedParserSourceRun_entryAgreement_witnesses
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSourceRun_acceptedAgreement
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSourceRun_entryAgreement_total
 
 #print axioms Zjson.ParserProof.FusedRefinement.entry_call_not_complete
 #print axioms Zjson.ParserProof.FusedRefinement.w_fuelAdequate_wall
@@ -178,6 +180,10 @@ set_option autoImplicit false
 #print axioms Zjson.ParserProof.FusedRefinement.tailCloseSourceRefinement
 #print axioms Zjson.ParserProof.FusedRefinement.tinySkipWsSourceRefinement
 #print axioms Zjson.ParserProof.FusedRefinement.walkLeafSourceRefinement
+
+#print axioms Zjson.ParserProof.FusedRefinement.parserRun_fusedModel_agreement_ok
+#print axioms Zjson.ParserProof.FusedRefinement.parserRun_refused_nonUtf8
+#print axioms Zjson.ParserProof.FusedRefinement.parserRun_fusedModel_agreement_total
 
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.parseLiteralSource_contract
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.parseLiteralRunSource_contract
