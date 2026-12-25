@@ -21,6 +21,11 @@ string, number, array and object branches (`TinyStringBranch`,
 `TinyNumberBranch`, `TinyArrayBranch`, `TinyObjectBranch`), including their
 CPython heap content and frame preservation.  The model grammar derivation,
 the grammar span bounds, and the source run/skip composition are proved here.
+The shipped number digit, fraction and exponent loops are bridged to the
+model scans (`tinyNumberDigitLoop_scanMantGo`,
+`tinyNumberDigitLoop_scanFracGo`, `tinyNumberExpLoop_scanExpGo`), together
+with the decimal digit-value fold and `takeWhile` scan normalizations, as
+partial progress toward `TinyNumberBranch`.
 -/
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyRunClosure
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyAcceptGrammar
@@ -533,6 +538,428 @@ theorem shippedTinyValue_witnesses :
   ⟨witness_TinyValueAt_empty, witness_TinyValueDenotes_null,
     witness_TinyValueDenotes_true, witness_TinyValueDenotes_false⟩
 
+
+/-! ## Number scan bridges to the model scans -/
+
+private theorem tinyIsDigit_eq_isDigit (c : UInt8) :
+    tinyIsDigit c = isDigit c := by
+  unfold tinyIsDigit isDigit
+  by_cases h1 : (0x30 : UInt8) ≤ c <;> by_cases h2 : c ≤ (0x39 : UInt8) <;>
+    simp [h1, h2]
+
+private theorem tinyNumberDigitAccum_eq_stepMant (mant nd dg : Nat) (ov : Bool) :
+    let a := tinyNumberDigitAccum mant nd dg ov
+    let m := stepMant { mant := mant, nd := nd, overflow := ov, frac := 0 } dg
+    a.1 = m.mant ∧ a.2 = m.overflow ∧ m.nd = nd + 1 ∧ m.frac = 0 := by
+  unfold tinyNumberDigitAccum stepMant tinyU64Max
+  by_cases h19 : nd < 19
+  · simp [h19]
+  · simp only [h19, ↓reduceIte]
+    cases ov
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      by_cases h : (2 ^ 64 - 1 - dg) / 10 < mant
+      · simp [h]
+      · simp [h]
+    · simp
+
+private theorem stepMant_frac_set (st : NumState) (f : Nat) (dg : Nat) :
+    stepMant { st with frac := f } dg = { stepMant st dg with frac := f } := by
+  unfold stepMant
+  by_cases h19 : st.nd < 19
+  · simp [h19]
+  · simp only [h19, ↓reduceIte]
+    cases hv : st.overflow
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      by_cases h : st.mant > (18446744073709551615 - dg) / 10
+      · simp [h]
+      · simp [h]
+    · simp
+
+private theorem toList_drop_length_eq (bs : Bytes) (i : Nat) (hi : i ≤ bs.length) :
+    (bs.drop i).toList.length = bs.length - i := by
+  rw [ByteString.toList_drop, List.length_drop, ByteString.toList_length,
+    ← ByteString.length_eq_size]
+
+private theorem tinyByteAt_eq_head {bs : Bytes} {i : Nat} {b : UInt8} {rest : List UInt8}
+    (h : (bs.drop i).toList = b :: rest) :
+    i < bs.length ∧ tinyByteAt bs i = b := by
+  have hb : bs[i]? = some b := by
+    rw [← ByteString.head?_drop, ByteString.head?_toList, h]
+    rfl
+  exact ⟨(ByteString.getElem?_eq_some_iff.mp hb).1, by simp [tinyByteAt, hb]⟩
+
+private theorem tinyNumberDigitLoop_scanMantGo (bs : Bytes) :
+    ∀ (fuel i mant nd : Nat) (ov : Bool) (rest : List UInt8),
+      i ≤ bs.length → bs.length ≤ fuel + i →
+      rest = (bs.drop i).toList →
+      let out := tinyNumberDigitLoop (tinyByteAt bs) bs.length fuel i mant nd ov
+      let ms := scanMantGo i { mant := mant, nd := nd, overflow := ov, frac := 0 } rest
+      out.1 = ms.2 ∧ out.1 = i + out.2.2.2.2 ∧
+      out.2.1 = ms.1.mant ∧ out.2.2.1 = ms.1.nd ∧ out.2.2.2.1 = ms.1.overflow := by
+  intro fuel
+  induction fuel with
+  | zero =>
+      intro i mant nd ov rest hi hfuel hrest
+      have hlen : rest.length ≤ 0 := by
+        rw [hrest, toList_drop_length_eq bs i hi]
+        omega
+      have hrestNil : rest = [] := List.length_eq_zero_iff.mp (Nat.le_zero.mp hlen)
+      subst hrestNil
+      have hdrop : (bs.drop i).toList = [] := hrest.symm
+      rw [ByteString.toList_drop, List.drop_eq_nil_iff, ByteString.toList_length,
+        ← ByteString.length_eq_size] at hdrop
+      have hiEq : i = bs.length := by omega
+      have hinlt : ¬ i < bs.length := by omega
+      dsimp only
+      simp [tinyNumberDigitLoop, scanMantGo, hinlt, ByteString.length_eq_size, hiEq]
+  | succ f ih =>
+      intro i mant nd ov rest hi hfuel hrest
+      dsimp only
+      by_cases hnil : rest = []
+      · subst hnil
+        have hdrop : (bs.drop i).toList = [] := hrest.symm
+        rw [ByteString.toList_drop, List.drop_eq_nil_iff, ByteString.toList_length,
+          ← ByteString.length_eq_size] at hdrop
+        have hiEq : i = bs.length := by omega
+        have hinlt : ¬ i < bs.length := by omega
+        simp [tinyNumberDigitLoop, scanMantGo, hinlt, ByteString.length_eq_size, hiEq]
+      · obtain ⟨b, rest1, hcons⟩ : ∃ b rest1, rest = b :: rest1 := by
+          cases rest with
+          | nil => contradiction
+          | cons b rest1 => exact ⟨b, rest1, rfl⟩
+        rw [hcons] at hrest ⊢
+        have hlist : (bs.drop i).toList = b :: rest1 := by rw [← hrest]
+        have hb := tinyByteAt_eq_head hlist
+        obtain ⟨hilt, hbyte⟩ := hb
+        have htail : rest1 = (bs.drop (i + 1)).toList := toList_drop_inv hlist
+        have hi1le : i + 1 ≤ bs.length := Nat.succ_le_of_lt hilt
+        have hfuel1 : bs.length ≤ f + (i + 1) := by omega
+        by_cases hdig : isDigit b = true
+        · have hdigSrc : tinyIsDigit b = true := by
+            rw [tinyIsDigit_eq_isDigit, hdig]
+          have hcondStd : i < bs.length ∧ tinyIsDigit b = true := ⟨hilt, hdigSrc⟩
+          have hSrc : tinyNumberDigitLoop (tinyByteAt bs) bs.length (f + 1) i mant nd ov =
+              (let r := tinyNumberDigitLoop (tinyByteAt bs) bs.length f (i + 1)
+                  (tinyNumberDigitAccum mant nd (b.toNat - 0x30) ov).1 (nd + 1)
+                  (tinyNumberDigitAccum mant nd (b.toNat - 0x30) ov).2;
+               (r.1, r.2.1, r.2.2.1, r.2.2.2.1, r.2.2.2.2 + 1)) := by
+            simp only [tinyNumberDigitLoop, hbyte]
+            rw [if_pos hcondStd]
+          have hMdl : scanMantGo i { mant := mant, nd := nd, overflow := ov, frac := 0 }
+                (b :: rest1) =
+              (let st1 := stepMant { mant := mant, nd := nd, overflow := ov, frac := 0 }
+                  (b.toNat - 0x30);
+               scanMantGo (i + 1) st1 rest1) := by
+            simp only [scanMantGo]
+            rw [if_pos hdig]
+          rw [hSrc, hMdl]
+          dsimp only
+          generalize hm1 : stepMant { mant := mant, nd := nd, overflow := ov, frac := 0 }
+            (b.toNat - 0x30) = m1
+          rcases m1 with ⟨mm, mnd, mov, mfr⟩
+          have hstep := tinyNumberDigitAccum_eq_stepMant mant nd (b.toNat - 0x30) ov
+          dsimp only at hstep
+          rw [hm1] at hstep
+          dsimp only at hstep
+          obtain ⟨hsm, hsov, hnd, hfr⟩ := hstep
+          subst mfr
+          have hrec := ih (i + 1) mm mnd mov rest1
+            hi1le hfuel1 htail
+          dsimp only at hrec
+          rw [hsm, ← hnd, hsov]
+          exact ⟨hrec.1, by rw [hrec.2.1]; omega,
+            hrec.2.2.1, hrec.2.2.2.1, hrec.2.2.2.2⟩
+        · have hdigFalse : isDigit b = false := by
+            cases h : isDigit b <;> simp_all
+          have hdigSrcB : tinyIsDigit b = false := by
+            rw [tinyIsDigit_eq_isDigit]; exact hdigFalse
+          have hcondStd : ¬ (i < bs.length ∧ tinyIsDigit b = true) := by
+            intro hh; rw [hdigSrcB] at hh; simp at hh
+          have hSrc : tinyNumberDigitLoop (tinyByteAt bs) bs.length (f + 1) i mant nd ov =
+              (i, mant, nd, ov, 0) := by
+            simp only [tinyNumberDigitLoop, hbyte]
+            rw [if_neg hcondStd]
+          have hMdl : scanMantGo i { mant := mant, nd := nd, overflow := ov, frac := 0 }
+                (b :: rest1) =
+              ({ mant := mant, nd := nd, overflow := ov, frac := 0 }, i) := by
+            simp only [scanMantGo]
+            rw [if_neg (by simp [hdigFalse])]
+          rw [hSrc, hMdl]
+          simp
+
+private theorem tinyNumberDigitLoop_scanFracGo (bs : Bytes) :
+    ∀ (fuel i mant nd : Nat) (ov : Bool) (frac : Nat) (rest : List UInt8),
+      i ≤ bs.length → bs.length ≤ fuel + i →
+      rest = (bs.drop i).toList →
+      let out := tinyNumberDigitLoop (tinyByteAt bs) bs.length fuel i mant nd ov
+      let ms := scanFracGo i { mant := mant, nd := nd, overflow := ov, frac := frac } rest
+      out.1 = ms.2 ∧ out.1 = i + out.2.2.2.2 ∧
+      out.2.1 = ms.1.mant ∧ out.2.2.1 = ms.1.nd ∧
+      out.2.2.2.1 = ms.1.overflow ∧ ms.1.frac = frac + out.2.2.2.2 := by
+  intro fuel
+  induction fuel with
+  | zero =>
+      intro i mant nd ov frac rest hi hfuel hrest
+      have hlen : rest.length ≤ 0 := by
+        rw [hrest, toList_drop_length_eq bs i hi]
+        omega
+      have hrestNil : rest = [] := List.length_eq_zero_iff.mp (Nat.le_zero.mp hlen)
+      subst hrestNil
+      have hdrop : (bs.drop i).toList = [] := hrest.symm
+      rw [ByteString.toList_drop, List.drop_eq_nil_iff, ByteString.toList_length,
+        ← ByteString.length_eq_size] at hdrop
+      have hiEq : i = bs.length := by omega
+      have hinlt : ¬ i < bs.length := by omega
+      dsimp only
+      simp [tinyNumberDigitLoop, scanFracGo, hinlt, ByteString.length_eq_size, hiEq]
+  | succ f ih =>
+      intro i mant nd ov frac rest hi hfuel hrest
+      dsimp only
+      by_cases hnil : rest = []
+      · subst hnil
+        have hdrop : (bs.drop i).toList = [] := hrest.symm
+        rw [ByteString.toList_drop, List.drop_eq_nil_iff, ByteString.toList_length,
+          ← ByteString.length_eq_size] at hdrop
+        have hiEq : i = bs.length := by omega
+        have hinlt : ¬ i < bs.length := by omega
+        simp [tinyNumberDigitLoop, scanFracGo, hinlt, ByteString.length_eq_size, hiEq]
+      · obtain ⟨b, rest1, hcons⟩ : ∃ b rest1, rest = b :: rest1 := by
+          cases rest with
+          | nil => contradiction
+          | cons b rest1 => exact ⟨b, rest1, rfl⟩
+        rw [hcons] at hrest ⊢
+        have hlist : (bs.drop i).toList = b :: rest1 := by rw [← hrest]
+        have hb := tinyByteAt_eq_head hlist
+        obtain ⟨hilt, hbyte⟩ := hb
+        have htail : rest1 = (bs.drop (i + 1)).toList := toList_drop_inv hlist
+        have hi1le : i + 1 ≤ bs.length := Nat.succ_le_of_lt hilt
+        have hfuel1 : bs.length ≤ f + (i + 1) := by omega
+        by_cases hdig : isDigit b = true
+        · have hdigSrc : tinyIsDigit b = true := by
+            rw [tinyIsDigit_eq_isDigit, hdig]
+          have hcondStd : i < bs.length ∧ tinyIsDigit b = true := ⟨hilt, hdigSrc⟩
+          have hSrc : tinyNumberDigitLoop (tinyByteAt bs) bs.length (f + 1) i mant nd ov =
+              (let r := tinyNumberDigitLoop (tinyByteAt bs) bs.length f (i + 1)
+                  (tinyNumberDigitAccum mant nd (b.toNat - 0x30) ov).1 (nd + 1)
+                  (tinyNumberDigitAccum mant nd (b.toNat - 0x30) ov).2;
+               (r.1, r.2.1, r.2.2.1, r.2.2.2.1, r.2.2.2.2 + 1)) := by
+            simp only [tinyNumberDigitLoop, hbyte]
+            rw [if_pos hcondStd]
+          have hMdl : scanFracGo i { mant := mant, nd := nd, overflow := ov, frac := frac }
+                (b :: rest1) =
+              (let st1 := stepFrac { mant := mant, nd := nd, overflow := ov, frac := frac }
+                  (b.toNat - 0x30);
+               scanFracGo (i + 1) st1 rest1) := by
+            simp only [scanFracGo]
+            rw [if_pos hdig]
+          rw [hSrc, hMdl]
+          dsimp only
+          generalize hm1 : stepMant { mant := mant, nd := nd, overflow := ov, frac := 0 }
+            (b.toNat - 0x30) = m1
+          rcases m1 with ⟨mm, mnd, mov, mfr⟩
+          generalize hsf : stepFrac { mant := mant, nd := nd, overflow := ov, frac := frac }
+            (b.toNat - 0x30) = sf
+          have hstep := tinyNumberDigitAccum_eq_stepMant mant nd (b.toNat - 0x30) ov
+          dsimp only at hstep
+          rw [hm1] at hstep
+          dsimp only at hstep
+          obtain ⟨hsm, hsov, hnd, hfr⟩ := hstep
+          subst mfr
+          have hsfEq : sf = { mant := mm, nd := mnd, overflow := mov, frac := frac + 1 } := by
+            rw [← hsf]
+            unfold stepFrac
+            rw [show ({ mant := mant, nd := nd, overflow := ov, frac := frac } : NumState) =
+                { ({ mant := mant, nd := nd, overflow := ov, frac := 0 } : NumState)
+                  with frac := frac } by rfl]
+            rw [stepMant_frac_set, hm1]
+          subst hsfEq
+          have hrec := ih (i + 1) mm mnd mov (frac + 1) rest1
+            hi1le hfuel1 htail
+          dsimp only at hrec
+          rw [hsm, ← hnd, hsov]
+          refine ⟨hrec.1, ?_, hrec.2.2.1, hrec.2.2.2.1,
+            hrec.2.2.2.2.1, ?_⟩
+          · rw [hrec.2.1]; omega
+          · rw [hrec.2.2.2.2.2]; omega
+        · have hdigFalse : isDigit b = false := by
+            cases h : isDigit b <;> simp_all
+          have hdigSrcB : tinyIsDigit b = false := by
+            rw [tinyIsDigit_eq_isDigit]; exact hdigFalse
+          have hcondStd : ¬ (i < bs.length ∧ tinyIsDigit b = true) := by
+            intro hh; rw [hdigSrcB] at hh; simp at hh
+          have hSrc : tinyNumberDigitLoop (tinyByteAt bs) bs.length (f + 1) i mant nd ov =
+              (i, mant, nd, ov, 0) := by
+            simp only [tinyNumberDigitLoop, hbyte]
+            rw [if_neg hcondStd]
+          have hMdl : scanFracGo i { mant := mant, nd := nd, overflow := ov, frac := frac }
+                (b :: rest1) =
+              ({ mant := mant, nd := nd, overflow := ov, frac := frac }, i) := by
+            simp only [scanFracGo]
+            rw [if_neg (by simp [hdigFalse])]
+          rw [hSrc, hMdl]
+          simp
+
+private theorem tinyNumberExpLoop_scanExpGo (bs : Bytes) :
+    ∀ (fuel i e : Nat) (big : Bool) (rest : List UInt8),
+      i ≤ bs.length → bs.length ≤ fuel + i →
+      (big = true → 100000 ≤ e) →
+      rest = (bs.drop i).toList →
+      let out := tinyNumberExpLoop (tinyByteAt bs) bs.length fuel i e big
+      let ms := scanExpGo i e big rest
+      out.1 = ms.2.2 ∧ out.2.1 = ms.1 ∧ out.2.2 = ms.2.1 := by
+  intro fuel
+  induction fuel with
+  | zero =>
+      intro i e big rest hi hfuel hinv hrest
+      have hlen : rest.length ≤ 0 := by
+        rw [hrest, toList_drop_length_eq bs i hi]
+        omega
+      have hrestNil : rest = [] := List.length_eq_zero_iff.mp (Nat.le_zero.mp hlen)
+      subst hrestNil
+      have hdrop : (bs.drop i).toList = [] := hrest.symm
+      rw [ByteString.toList_drop, List.drop_eq_nil_iff, ByteString.toList_length,
+        ← ByteString.length_eq_size] at hdrop
+      have hiEq : i = bs.length := by omega
+      dsimp only
+      simp [tinyNumberExpLoop, scanExpGo, ByteString.length_eq_size, hiEq]
+  | succ f ih =>
+      intro i e big rest hi hfuel hinv hrest
+      dsimp only
+      by_cases hnil : rest = []
+      · subst hnil
+        have hdrop : (bs.drop i).toList = [] := hrest.symm
+        rw [ByteString.toList_drop, List.drop_eq_nil_iff, ByteString.toList_length,
+          ← ByteString.length_eq_size] at hdrop
+        have hiEq : i = bs.length := by omega
+        simp [tinyNumberExpLoop, scanExpGo, ByteString.length_eq_size, hiEq]
+      · obtain ⟨b, rest1, hcons⟩ : ∃ b rest1, rest = b :: rest1 := by
+          cases rest with
+          | nil => contradiction
+          | cons b rest1 => exact ⟨b, rest1, rfl⟩
+        rw [hcons] at hrest ⊢
+        have hlist : (bs.drop i).toList = b :: rest1 := by rw [← hrest]
+        have hb := tinyByteAt_eq_head hlist
+        obtain ⟨hilt, hbyte⟩ := hb
+        have htail : rest1 = (bs.drop (i + 1)).toList := toList_drop_inv hlist
+        have hi1le : i + 1 ≤ bs.length := Nat.succ_le_of_lt hilt
+        have hfuel1 : bs.length ≤ f + (i + 1) := by omega
+        by_cases hdig : isDigit b = true
+        · have hdigSrc : tinyIsDigit b = true := by
+            rw [tinyIsDigit_eq_isDigit, hdig]
+          have hcondStd : i < bs.length ∧ tinyIsDigit b = true := ⟨hilt, hdigSrc⟩
+          by_cases hbig : big = true
+          · have hege : 100000 ≤ e := hinv hbig
+            have hSrc : tinyNumberExpLoop (tinyByteAt bs) bs.length (f + 1) i e big =
+                tinyNumberExpLoop (tinyByteAt bs) bs.length f (i + 1) e true := by
+              simp only [tinyNumberExpLoop, hbyte]
+              rw [if_pos hcondStd]
+              rw [if_neg (show ¬ e < 100000 by omega)]
+            have hMdl : scanExpGo i e big (b :: rest1) =
+                scanExpGo (i + 1) e true rest1 := by
+              simp only [scanExpGo]
+              rw [if_pos hdig, if_pos hbig]
+            rw [hSrc, hMdl]
+            exact ih (i + 1) e true rest1 hi1le hfuel1 (by intro _; exact hege) htail
+          · have hbigFalse : big = false := by cases big <;> simp_all
+            by_cases hlt : e < 100000
+            · have hSrc : tinyNumberExpLoop (tinyByteAt bs) bs.length (f + 1) i e big =
+                  tinyNumberExpLoop (tinyByteAt bs) bs.length f (i + 1)
+                    (e * 10 + (b.toNat - 0x30)) big := by
+                simp only [tinyNumberExpLoop, hbyte]
+                rw [if_pos hcondStd, if_pos hlt]
+              have hMdl : scanExpGo i e big (b :: rest1) =
+                  scanExpGo (i + 1) (e * 10 + (b.toNat - 0x30)) false rest1 := by
+                simp only [scanExpGo]
+                rw [if_pos hdig, if_neg (by simp [hbigFalse]), if_pos hlt]
+              rw [hSrc, hMdl, hbigFalse]
+              exact ih (i + 1) (e * 10 + (b.toNat - 0x30)) false rest1
+                hi1le hfuel1 (by intro hh; cases hh) htail
+            · have hSrc : tinyNumberExpLoop (tinyByteAt bs) bs.length (f + 1) i e big =
+                  tinyNumberExpLoop (tinyByteAt bs) bs.length f (i + 1) e true := by
+                simp only [tinyNumberExpLoop, hbyte]
+                rw [if_pos hcondStd, if_neg (show ¬ e < 100000 from hlt)]
+              have hMdl : scanExpGo i e big (b :: rest1) =
+                  scanExpGo (i + 1) e true rest1 := by
+                simp only [scanExpGo]
+                rw [if_pos hdig, if_neg (by simp [hbigFalse]),
+                  if_neg (show ¬ e < 100000 from hlt)]
+              rw [hSrc, hMdl]
+              exact ih (i + 1) e true rest1 hi1le hfuel1
+                (by intro _; omega) htail
+        · have hdigFalse : isDigit b = false := by
+            cases h : isDigit b <;> simp_all
+          have hdigSrcB : tinyIsDigit b = false := by
+            rw [tinyIsDigit_eq_isDigit]; exact hdigFalse
+          have hcondStd : ¬ (i < bs.length ∧ tinyIsDigit b = true) := by
+            intro hh; rw [hdigSrcB] at hh; simp at hh
+          have hSrc : tinyNumberExpLoop (tinyByteAt bs) bs.length (f + 1) i e big =
+              (i, e, big) := by
+            simp only [tinyNumberExpLoop, hbyte]
+            rw [if_neg hcondStd]
+          have hMdl : scanExpGo i e big (b :: rest1) = (e, big, i) := by
+            simp only [scanExpGo]
+            rw [if_neg (by simp [hdigFalse])]
+          rw [hSrc, hMdl]
+          simp
+
+private theorem decimalDigitsValueAux_eq_foldl (acc : Nat) (ds : List UInt8) :
+    decimalDigitsValueAux acc ds =
+      ds.foldl (fun a b => a * 10 + (b.toNat - 0x30)) acc := by
+  induction ds generalizing acc with
+  | nil => rfl
+  | cons b rest ih =>
+      change decimalDigitsValueAux (acc * 10 + (b.toNat - 0x30)) rest =
+        List.foldl (fun a b => a * 10 + (b.toNat - 0x30))
+          (acc * 10 + (b.toNat - 0x30)) rest
+      exact ih (acc * 10 + (b.toNat - 0x30))
+
+private theorem decimalDigitsValue_eq_foldl (ds : List UInt8) :
+    decimalDigitsValue ds =
+      ds.foldl (fun a b => a * 10 + (b.toNat - 0x30)) 0 := by
+  simpa [decimalDigitsValue] using decimalDigitsValueAux_eq_foldl 0 ds
+
+private theorem scanMantGo_eq_takeWhile (rest : List UInt8) (i : Nat) (st : NumState) :
+    scanMantGo i st rest =
+      ((rest.takeWhile isDigit).foldl
+        (fun st b => stepMant st (b.toNat - 0x30)) st,
+       i + (rest.takeWhile isDigit).length) := by
+  induction rest generalizing i st with
+  | nil => simp [scanMantGo]
+  | cons b t ih =>
+      by_cases hd : isDigit b = true
+      · simp only [scanMantGo, hd, List.takeWhile_cons, ↓reduceIte, List.length_cons]
+        rw [ih (i + 1) (stepMant st (b.toNat - 0x30))]
+        ac_rfl
+      · have hd' : isDigit b = false := by cases h : isDigit b <;> simp_all
+        simp [scanMantGo, hd', List.takeWhile_cons, hd']
+
+private theorem scanFracGo_eq_takeWhile (rest : List UInt8) (i : Nat) (st : NumState) :
+    scanFracGo i st rest =
+      ((rest.takeWhile isDigit).foldl
+        (fun st b => stepFrac st (b.toNat - 0x30)) st,
+       i + (rest.takeWhile isDigit).length) := by
+  induction rest generalizing i st with
+  | nil => simp [scanFracGo]
+  | cons b t ih =>
+      by_cases hd : isDigit b = true
+      · simp only [scanFracGo, hd, List.takeWhile_cons, ↓reduceIte, List.length_cons]
+        rw [ih (i + 1) (stepFrac st (b.toNat - 0x30))]
+        ac_rfl
+      · have hd' : isDigit b = false := by cases h : isDigit b <;> simp_all
+        simp [scanFracGo, hd', List.takeWhile_cons, hd']
+
+private theorem scanExpGo_big_mono (rest : List UInt8) (i e : Nat) :
+    (scanExpGo i e true rest).2.1 = true := by
+  induction rest generalizing i e with
+  | nil => rfl
+  | cons b t ih =>
+      by_cases hd : isDigit b = true
+      · simp only [scanExpGo]
+        rw [if_pos hd]
+        exact ih (i + 1) e
+      · have hdn : ¬ (isDigit b = true) := hd
+        simp only [scanExpGo]
+        rw [if_neg hdn]
 
 /-! ## Per-method value obligations and literal discharge -/
 
@@ -2032,5 +2459,13 @@ theorem witness_tinyValueFuel_empty_object :
 #print axioms tinyValueFuel_object_empty_branch
 #print axioms witness_tinyValueFuel_empty_array
 #print axioms witness_tinyValueFuel_empty_object
+#print axioms Zjson.ParserProof.FusedRefinement.tinyNumberDigitLoop_scanMantGo
+#print axioms Zjson.ParserProof.FusedRefinement.tinyNumberDigitLoop_scanFracGo
+#print axioms Zjson.ParserProof.FusedRefinement.tinyNumberExpLoop_scanExpGo
+#print axioms Zjson.ParserProof.FusedRefinement.scanMantGo_eq_takeWhile
+#print axioms Zjson.ParserProof.FusedRefinement.scanFracGo_eq_takeWhile
+#print axioms Zjson.ParserProof.FusedRefinement.scanExpGo_big_mono
+#print axioms Zjson.ParserProof.FusedRefinement.decimalDigitsValueAux_eq_foldl
+#print axioms Zjson.ParserProof.FusedRefinement.decimalDigitsValue_eq_foldl
 
 end Zjson.ParserProof.FusedRefinement

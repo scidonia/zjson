@@ -33,24 +33,24 @@ open Zjson.Theory.ZigSubset.MemoryModel
 /-! ## Shared scalar helpers -/
 
 /-- Largest unsigned 64-bit value (`std.math.maxInt(u64)`). -/
-private def tinyU64Max : Nat := 2 ^ 64 - 1
+def tinyU64Max : Nat := 2 ^ 64 - 1
 
 /-- Largest signed 64-bit value (`std.math.maxInt(i64)`). -/
-private def tinyI64Max : Nat := 2 ^ 63 - 1
+def tinyI64Max : Nat := 2 ^ 63 - 1
 
 /-- Magnitude of the smallest signed 64-bit value, `1 << 63`. -/
-private def tinyI64Limit : Nat := 2 ^ 63
+def tinyI64Limit : Nat := 2 ^ 63
 
 /-- Smallest signed 64-bit value (`std.math.minInt(i64)`). -/
-private def tinyMinI64 : Int := -(Int.ofNat (2 ^ 63))
+def tinyMinI64 : Int := -(Int.ofNat (2 ^ 63))
 
 /-- Binary64 bit pattern of a float as an `Int`, matching the
 `PyFloat_FromDouble` argument vocabulary. -/
-private def tinyFloatBitsInt (f : Float) : Int := ((Float.toBits f).toNat : Int)
+def tinyFloatBitsInt (f : Float) : Int := ((Float.toBits f).toNat : Int)
 
 /-- Lift a constructor's `Except Fail` result into the source `TinyResult`
 vocabulary, preserving the paired client state. -/
-private def tinyKeyLiftFail (r : Except Fail ObjId × TinyKeyClientState) :
+def tinyKeyLiftFail (r : Except Fail ObjId × TinyKeyClientState) :
     TinyResult ObjId × TinyKeyClientState :=
   match r with
   | (.ok o, ks') => (.ok o, ks')
@@ -90,7 +90,7 @@ def tinyLiteralStepKey (S : Singletons) (E : Env) (ops : TinyConstructorOps S E)
 /-- The source mantissa accumulator update for one decimal digit: the first
 19 digits accumulate directly; afterwards the `u64` bound turns on the
 `overflow` flag. -/
-private def tinyNumberDigitAccum (mant nd dg : Nat) (overflow : Bool) :
+def tinyNumberDigitAccum (mant nd dg : Nat) (overflow : Bool) :
     Nat × Bool :=
   if nd < 19 then
     (mant * 10 + dg, overflow)
@@ -106,7 +106,7 @@ private def tinyNumberDigitAccum (mant nd dg : Nat) (overflow : Bool) :
 the source `u64` mantissa accumulation and `nd` counter).  Returns the final
 cursor index, mantissa, digit count, overflow flag, and the number of digits
 consumed. -/
-private def tinyNumberDigitLoop (bytes : Nat → UInt8) (n : Nat) :
+def tinyNumberDigitLoop (bytes : Nat → UInt8) (n : Nat) :
     Nat → Nat → Nat → Nat → Bool → Nat × Nat × Nat × Bool × Nat
   | 0, i, mant, nd, overflow => (i, mant, nd, overflow, 0)
   | fuel + 1, i, mant, nd, overflow =>
@@ -121,7 +121,7 @@ private def tinyNumberDigitLoop (bytes : Nat → UInt8) (n : Nat) :
 
 /-- Exponent-digit loop (`zigolean_tiny_ext.zig:481-492`): exponent accumulates
 while below `100000`, and later digits set `exp_big` without changing `e`. -/
-private def tinyNumberExpLoop (bytes : Nat → UInt8) (n : Nat) :
+def tinyNumberExpLoop (bytes : Nat → UInt8) (n : Nat) :
     Nat → Nat → Nat → Bool → Nat × Nat × Bool
   | 0, i, e, big => (i, e, big)
   | fuel + 1, i, e, big =>
@@ -136,7 +136,7 @@ private def tinyNumberExpLoop (bytes : Nat → UInt8) (n : Nat) :
 
 /-- Final number phase: run-end check, cursor advance, and constructor choice
 (`zigolean_tiny_ext.zig:494-519`). -/
-private def tinyNumberFinish
+def tinyNumberFinish
     (S : Singletons) (E : Env) (ops : TinyConstructorOps S E)
     (ks : TinyKeyClientState) (neg : Bool) (i mant nd frac : Nat)
     (overflow : Bool) (exp : Int) (expBig isFloat : Bool) :
@@ -182,7 +182,7 @@ private def tinyNumberFinish
       tinyKeyLiftFail (ops.newUnsigned ksPos mant)
 
 /-- Exponent phase (`zigolean_tiny_ext.zig:477-493`). -/
-private def tinyNumberExpPhase
+def tinyNumberExpPhase
     (S : Singletons) (E : Env) (ops : TinyConstructorOps S E)
     (ks : TinyKeyClientState) (neg : Bool) (i mant nd frac : Nat)
     (overflow isFloat : Bool) :
@@ -209,7 +209,7 @@ private def tinyNumberExpPhase
     tinyNumberFinish S E ops ks neg i mant nd frac overflow 0 false isFloat
 
 /-- Fraction phase (`zigolean_tiny_ext.zig:454-475`). -/
-private def tinyNumberFracPhase
+def tinyNumberFracPhase
     (S : Singletons) (E : Env) (ops : TinyConstructorOps S E)
     (ks : TinyKeyClientState) (neg : Bool) (i mant nd : Nat)
     (overflow : Bool) (frac : Nat) :
@@ -229,7 +229,7 @@ private def tinyNumberFracPhase
     tinyNumberExpPhase S E ops ks neg i mant nd frac overflow false
 
 /-- Integer part phase (`zigolean_tiny_ext.zig:433-452`). -/
-private def tinyNumberIntPhase
+def tinyNumberIntPhase
     (S : Singletons) (E : Env) (ops : TinyConstructorOps S E)
     (ks : TinyKeyClientState) (neg : Bool) (i : Nat) :
     TinyResult ObjId × TinyKeyClientState :=
@@ -756,7 +756,7 @@ private theorem tinyNumberFloatChoice_contract {S : Singletons} {E : Env}
       exact tinyFloatLift_contract hspec hkey hpos hadv hi_le hitems0
         hkeyPos herrPos (tinyFloatBitsInt (if neg then -v else v))
 
-private theorem tinyNumberDigitLoop_le (bytes : Nat → UInt8) (n : Nat) :
+theorem tinyNumberDigitLoop_le (bytes : Nat → UInt8) (n : Nat) :
     ∀ fuel i mant nd ov, i ≤ n →
       let r := tinyNumberDigitLoop bytes n fuel i mant nd ov
       i ≤ r.1 ∧ r.1 ≤ n := by
@@ -782,7 +782,7 @@ private theorem tinyNumberDigitLoop_le (bytes : Nat → UInt8) (n : Nat) :
       · simp [tinyNumberDigitLoop, h]
         exact hi
 
-private theorem tinyNumberDigitLoop_advance (bytes : Nat → UInt8) (n : Nat) :
+theorem tinyNumberDigitLoop_advance (bytes : Nat → UInt8) (n : Nat) :
     ∀ fuel i mant nd ov, 0 < fuel → i < n → tinyIsDigit (bytes i) = true →
       i + 1 ≤ (tinyNumberDigitLoop bytes n fuel i mant nd ov).1 := by
   intro fuel
@@ -803,7 +803,7 @@ private theorem tinyNumberDigitLoop_advance (bytes : Nat → UInt8) (n : Nat) :
       simp only [tinyNumberDigitLoop, hcond, reduceIte]
       exact hbounds.1
 
-private theorem tinyNumberExpLoop_le (bytes : Nat → UInt8) (n : Nat) :
+theorem tinyNumberExpLoop_le (bytes : Nat → UInt8) (n : Nat) :
     ∀ fuel i e big, i ≤ n →
       let r := tinyNumberExpLoop bytes n fuel i e big
       i ≤ r.1 ∧ r.1 ≤ n := by
@@ -832,7 +832,7 @@ private theorem tinyNumberExpLoop_le (bytes : Nat → UInt8) (n : Nat) :
       · simp [tinyNumberExpLoop, h]
         exact hi
 
-private theorem tinyIsDigit_of_bounds {c : UInt8}
+theorem tinyIsDigit_of_bounds {c : UInt8}
     (hlo : (0x30 : UInt8) ≤ c) (hhi : c ≤ (0x39 : UInt8)) :
     tinyIsDigit c = true := by
   unfold tinyIsDigit
