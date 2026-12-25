@@ -30,6 +30,7 @@ partial progress toward `TinyNumberBranch`.
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyRunClosure
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyAcceptGrammar
 import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserValueDenotation
+import Zjson.ParserProof.ModelFused.StringLaws
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -3165,7 +3166,7 @@ private theorem tinyByteAt_eq_of_getElem? {bs : Bytes} {i : Nat} {b : UInt8}
 accepted model scans: it closes at the predecessor of the model's next index,
 tracks the final code-point count and high-byte flag, and leaves a maximum
 code point bounding every scanned code point. -/
-private theorem tinyStringScanAux_go (bs : Bytes) :
+theorem tinyStringScanAux_go (bs : Bytes) :
     ∀ (rest : List UInt8) (pos : Nat) (acc : List Nat) (fuel : Nat)
       (high : Bool) (nchars maxchar : Nat) (cs : List Nat) (e : Nat),
       rest = (bs.drop pos).toList →
@@ -3498,8 +3499,923 @@ private theorem tinyStringScanAux_go (bs : Bytes) :
   intro rest pos acc fuel high nchars maxchar cs e
   exact main rest.length rest rfl pos acc fuel high nchars maxchar cs e
 
+/-- The accepted model scan of a quote-free body yields the strict UTF-8
+reading of the body slice. -/
+private theorem tinyStringGo_utf8Reads (bs : Bytes) :
+    ∀ (rest : List UInt8) (pos : Nat) (acc : List Nat) (cs : List Nat) (e : Nat),
+      rest = (bs.drop pos).toList →
+      tinyStringGo bs pos acc rest = some (cs, e) →
+      ∃ body : List Nat,
+        Utf8Reads ((bs.drop pos).take (e - 1 - pos)) body ∧
+        cs = acc.reverse ++ body ∧ pos < e := by
+  have main : ∀ n : Nat, ∀ (rest : List UInt8), rest.length = n →
+      ∀ (pos : Nat) (acc : List Nat) (cs : List Nat) (e : Nat),
+        rest = (bs.drop pos).toList →
+        tinyStringGo bs pos acc rest = some (cs, e) →
+        ∃ body : List Nat,
+          Utf8Reads ((bs.drop pos).take (e - 1 - pos)) body ∧
+          cs = acc.reverse ++ body ∧ pos < e := by
+    intro n
+    induction n using Nat.strongRecOn with
+    | ind n ih =>
+        intro rest hlen pos acc cs e hrest hgo
+        cases rest with
+        | nil => simp [tinyStringGo] at hgo
+        | cons b t =>
+            have hrest' : (bs.drop pos).toList = b :: t := hrest.symm
+            have ht1 : t = (bs.drop (pos + 1)).toList := toList_drop_inv hrest'
+            have hb : bs[pos]? = some b := by
+              rw [← ByteString.head?_drop, ByteString.head?_toList, hrest']
+              rfl
+            have hipos : pos < bs.length :=
+              (ByteString.getElem?_eq_some_iff.mp hb).1
+            have hlen_rest : (b :: t).length = bs.length - pos := by
+              rw [← hrest']
+              simpa [ByteString.toList_length] using ByteString.length_drop bs pos
+            have hn_eq : n = bs.length - pos := hlen.symm.trans hlen_rest
+            have htail_len : ∀ w : Nat,
+                (bs.drop (pos + w)).toList.length = bs.length - (pos + w) := by
+              intro w
+              simpa [ByteString.toList_length] using ByteString.length_drop bs (pos + w)
+            simp only [tinyStringGo] at hgo
+            by_cases hq : b = 0x22
+            · rw [if_pos hq] at hgo
+              simp only [Option.some.injEq, Prod.mk.injEq] at hgo
+              obtain ⟨hcs, he⟩ := hgo
+              subst hcs
+              subst he
+              refine ⟨[], ?_, by simp, by omega⟩
+              rw [show pos + 1 - 1 - pos = 0 by omega, ByteString.take_zero]
+              exact Utf8Reads.nil
+            · rw [if_neg hq] at hgo
+              by_cases hbs : (b == 0x5C || decide (b < 0x20)) = true
+              · rw [if_pos hbs] at hgo
+                simp at hgo
+              · rw [if_neg hbs] at hgo
+                by_cases hlt : b < 0x80
+                · rw [if_pos hlt] at hgo
+                  have hltn : t.length < n := by
+                    rw [List.length_cons] at hlen; omega
+                  obtain ⟨body, hreads, hcs, hgt⟩ :=
+                    ih t.length hltn t rfl (pos + 1) (b.toNat :: acc) cs e ht1 hgo
+                  refine ⟨b.toNat :: body, ?_, ?_, by omega⟩
+                  · have hslice : (bs.drop pos).take (e - 1 - pos) =
+                        b +: ((bs.drop (pos + 1)).take (e - 1 - (pos + 1))) := by
+                      have hlen' : e - 1 - pos =
+                          (e - 1 - (pos + 1)) + 1 := by omega
+                      rw [hlen', take_succ_drop hb]
+                    rw [hslice]
+                    exact Utf8Reads.cons (Utf8Char.one hlt) hreads
+                  · rw [hcs, List.reverse_cons, List.append_assoc]
+                    rfl
+                · rw [if_neg hlt] at hgo
+                  cases hu : utf8Step bs pos bs.length with
+                  | none =>
+                      rw [hu] at hgo
+                      simp at hgo
+                  | some p =>
+                      obtain ⟨cp, k⟩ := p
+                      simp only [hu] at hgo
+                      by_cases hncT : IsNoncharacter cp = true
+                      · rw [if_pos hncT] at hgo
+                        simp at hgo
+                      · rw [if_neg hncT] at hgo
+                        obtain ⟨hchar, hbound, hk1, hk4⟩ := utf8Step_char hu
+                        have hk : k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by omega
+                        rcases hk with rfl | rfl | rfl | rfl
+                        · simp at hgo
+                        · obtain ⟨x, y, hxy⟩ := exists_two_of_length
+                            (by
+                              have h2le : 2 ≤ (bs.drop pos).length := by
+                                rw [ByteString.length_drop]
+                                have hbnd : pos + 2 ≤ bs.length := by simpa using hbound
+                                omega
+                              rw [ByteString.toList_length]
+                              exact take_length_of_le h2le)
+                          have hdec : b :: t =
+                              ((bs.drop pos).take 2).toList ++
+                                (bs.drop (pos + 2)).toList := by
+                            rw [← hrest', ← toList_drop_split]
+                          rw [hxy] at hdec
+                          simp only [List.cons_append, List.nil_append] at hdec
+                          injection hdec with _ ht2
+                          rw [ht2] at hgo
+                          simp only at hgo
+                          have hltn : (bs.drop (pos + 2)).toList.length < n := by
+                            have hbnd : pos + 2 ≤ bs.length := by simpa using hbound
+                            rw [htail_len 2]
+                            omega
+                          obtain ⟨body, hreads, hcs, hgt⟩ :=
+                            ih (bs.drop (pos + 2)).toList.length hltn
+                              (bs.drop (pos + 2)).toList rfl (pos + 2)
+                              (cp :: acc) cs e rfl hgo
+                          have hchar' : Utf8Char (bs.drop pos) cp (bs.drop (pos + 2)) := by
+                            rw [ByteString.drop_drop] at hchar
+                            exact hchar
+                          obtain ⟨cb, hcb, hall⟩ := string_utf8Char_append hchar'
+                          have hcblen : cb.length = 2 := by
+                            have h := congrArg ByteString.length hcb
+                            rw [ByteString.length_append, ByteString.length_drop,
+                              ByteString.length_drop] at h
+                            omega
+                          have htake : (bs.drop pos).take 2 = cb := by
+                            rw [← hcblen]
+                            rw [hcb]
+                            exact take_left cb (bs.drop (pos + 2))
+                          refine ⟨cp :: body, ?_, ?_, by omega⟩
+                          · have hsplit := take_drop_split bs (i := pos)
+                              (n := pos + 2) (m := e - 1) (by omega) (by omega)
+                            rw [show pos + 2 - pos = 2 by omega, htake,
+                              show e - 1 - (pos + 2) = e - 1 - (pos + 2) by rfl] at hsplit
+                            rw [hsplit]
+                            exact Utf8Reads.cons (hall _) hreads
+                          · rw [hcs, List.reverse_cons, List.append_assoc]
+                            rfl
+                        · obtain ⟨x, y, z, hxyz⟩ := exists_three_of_length
+                            (by
+                              have h3le : 3 ≤ (bs.drop pos).length := by
+                                rw [ByteString.length_drop]
+                                have hbnd : pos + 3 ≤ bs.length := by simpa using hbound
+                                omega
+                              rw [ByteString.toList_length]
+                              exact take_length_of_le h3le)
+                          have hdec : b :: t =
+                              ((bs.drop pos).take 3).toList ++
+                                (bs.drop (pos + 3)).toList := by
+                            rw [← hrest', ← toList_drop_split]
+                          rw [hxyz] at hdec
+                          simp only [List.cons_append, List.nil_append] at hdec
+                          injection hdec with _ ht3
+                          rw [ht3] at hgo
+                          simp only at hgo
+                          have hltn : (bs.drop (pos + 3)).toList.length < n := by
+                            have hbnd : pos + 3 ≤ bs.length := by simpa using hbound
+                            rw [htail_len 3]
+                            omega
+                          obtain ⟨body, hreads, hcs, hgt⟩ :=
+                            ih (bs.drop (pos + 3)).toList.length hltn
+                              (bs.drop (pos + 3)).toList rfl (pos + 3)
+                              (cp :: acc) cs e rfl hgo
+                          have hchar' : Utf8Char (bs.drop pos) cp (bs.drop (pos + 3)) := by
+                            rw [ByteString.drop_drop] at hchar
+                            exact hchar
+                          obtain ⟨cb, hcb, hall⟩ := string_utf8Char_append hchar'
+                          have hcblen : cb.length = 3 := by
+                            have h := congrArg ByteString.length hcb
+                            rw [ByteString.length_append, ByteString.length_drop,
+                              ByteString.length_drop] at h
+                            omega
+                          have htake : (bs.drop pos).take 3 = cb := by
+                            rw [← hcblen]
+                            rw [hcb]
+                            exact take_left cb (bs.drop (pos + 3))
+                          refine ⟨cp :: body, ?_, ?_, by omega⟩
+                          · have hsplit := take_drop_split bs (i := pos)
+                              (n := pos + 3) (m := e - 1) (by omega) (by omega)
+                            rw [show pos + 3 - pos = 3 by omega, htake] at hsplit
+                            rw [hsplit]
+                            exact Utf8Reads.cons (hall _) hreads
+                          · rw [hcs, List.reverse_cons, List.append_assoc]
+                            rfl
+                        · obtain ⟨x, y, z, w, hxyzw⟩ := exists_four_of_length
+                            (by
+                              have h4le : 4 ≤ (bs.drop pos).length := by
+                                rw [ByteString.length_drop]
+                                have hbnd : pos + 4 ≤ bs.length := by simpa using hbound
+                                omega
+                              rw [ByteString.toList_length]
+                              exact take_length_of_le h4le)
+                          have hdec : b :: t =
+                              ((bs.drop pos).take 4).toList ++
+                                (bs.drop (pos + 4)).toList := by
+                            rw [← hrest', ← toList_drop_split]
+                          rw [hxyzw] at hdec
+                          simp only [List.cons_append, List.nil_append] at hdec
+                          injection hdec with _ ht4
+                          rw [ht4] at hgo
+                          simp only at hgo
+                          have hltn : (bs.drop (pos + 4)).toList.length < n := by
+                            have hbnd : pos + 4 ≤ bs.length := by simpa using hbound
+                            rw [htail_len 4]
+                            omega
+                          obtain ⟨body, hreads, hcs, hgt⟩ :=
+                            ih (bs.drop (pos + 4)).toList.length hltn
+                              (bs.drop (pos + 4)).toList rfl (pos + 4)
+                              (cp :: acc) cs e rfl hgo
+                          have hchar' : Utf8Char (bs.drop pos) cp (bs.drop (pos + 4)) := by
+                            rw [ByteString.drop_drop] at hchar
+                            exact hchar
+                          obtain ⟨cb, hcb, hall⟩ := string_utf8Char_append hchar'
+                          have hcblen : cb.length = 4 := by
+                            have h := congrArg ByteString.length hcb
+                            rw [ByteString.length_append, ByteString.length_drop,
+                              ByteString.length_drop] at h
+                            omega
+                          have htake : (bs.drop pos).take 4 = cb := by
+                            rw [← hcblen]
+                            rw [hcb]
+                            exact take_left cb (bs.drop (pos + 4))
+                          refine ⟨cp :: body, ?_, ?_, by omega⟩
+                          · have hsplit := take_drop_split bs (i := pos)
+                              (n := pos + 4) (m := e - 1) (by omega) (by omega)
+                            rw [show pos + 4 - pos = 4 by omega, htake] at hsplit
+                            rw [hsplit]
+                            exact Utf8Reads.cons (hall _) hreads
+                          · rw [hcs, List.reverse_cons, List.append_assoc]
+                            rfl
+  intro rest pos acc cs e hrest hgo
+  exact main rest.length rest rfl pos acc cs e hrest hgo
+
+private theorem decodeBodyFrom_mono {bs : Bytes} {to fuel i : Nat} {cs : List Nat}
+    (h : decodeBodyFrom bs to fuel i = some cs) :
+    decodeBodyFrom bs to (fuel + 1) i = some cs := by
+  induction fuel generalizing i cs with
+  | zero =>
+      unfold decodeBodyFrom at h ⊢
+      by_cases hi : i ≥ to
+      · rw [if_pos hi] at h ⊢
+        exact h
+      · rw [if_neg hi] at h
+        cases h
+  | succ f ih =>
+      unfold decodeBodyFrom at h ⊢
+      by_cases hi : i ≥ to
+      · rw [if_pos hi] at h ⊢
+        exact h
+      · rw [if_neg hi] at h ⊢
+        cases hu : utf8Step bs i to with
+        | none => rw [hu] at h; simp at h
+        | some p =>
+            obtain ⟨cp, k⟩ := p
+            rw [hu] at h
+            dsimp only at h ⊢
+            cases hrec : decodeBodyFrom bs to f (i + k) with
+            | none => rw [hrec] at h; simp at h
+            | some cs' =>
+                rw [hrec] at h
+                simp only [Option.map_some, Option.some.injEq] at h
+                rw [ih hrec]
+                simpa [Option.map_some, Option.some.injEq] using h
+
+private theorem utf8TraceFuel_decodeBody {bs : Bytes} {i len fuel : Nat}
+    {cs : List Nat}
+    (h : decodeBodyFrom bs len fuel i = some cs) :
+    (utf8TraceFuel (tinyByteAt bs) i len fuel).1.map (fun r => r.cp) = cs := by
+  induction fuel generalizing i cs with
+  | zero =>
+      unfold decodeBodyFrom at h
+      by_cases hi : i ≥ len
+      · rw [if_pos hi] at h
+        simp only [Option.some.injEq] at h
+        subst h
+        simp [utf8TraceFuel]
+      · rw [if_neg hi] at h
+        cases h
+  | succ f ih =>
+      unfold decodeBodyFrom at h
+      by_cases hi : i ≥ len
+      · rw [if_pos hi] at h
+        simp only [Option.some.injEq] at h
+        subst h
+        have hnot : ¬ i < len := by omega
+        simp [utf8TraceFuel, hnot]
+      · rw [if_neg hi] at h
+        cases hu : utf8Step bs i len with
+        | none => rw [hu] at h; simp at h
+        | some p =>
+            obtain ⟨cp, k⟩ := p
+            rw [hu] at h
+            dsimp only at h
+            cases hrec : decodeBodyFrom bs len f (i + k) with
+            | none => rw [hrec] at h; simp at h
+            | some cs' =>
+                rw [hrec] at h
+                simp only [Option.map_some, Option.some.injEq] at h
+                subst h
+                have hden := (tiny_utf8Denote_of_utf8Step hu).1
+                have hilt : i < len := by omega
+                have htail := ih hrec
+                rw [utf8TraceFuel]
+                simp only [if_pos hilt, hden, List.map_cons]
+                rw [htail]
+
+private theorem utf8Reads_cp_le_max {B : Bytes} {cs : List Nat}
+    (h : Utf8Reads B cs) : ∀ c ∈ cs, c ≤ 0x10FFFF := by
+  induction h with
+  | nil => intro c hc; cases hc
+  | cons hchar hrest ih =>
+      intro c hc
+      rcases List.mem_cons.mp hc with rfl | hc'
+      · have hsc := utf8Char_scalar hchar
+        exact hsc.1
+      · exact ih c hc'
+
+private theorem utf8TraceFuel_body_eq_decodeBody (body : List UInt8)
+    {cs : List Nat}
+    (h : decodeBody (ByteString.literal body) 0 body.length = some cs) :
+    (utf8TraceFuel (tinyByteAt (ByteString.literal body)) 0 body.length
+        (body.length + 1)).1.map (fun r => r.cp) = cs := by
+  unfold decodeBody at h
+  have hmono := decodeBodyFrom_mono h
+  have h' : decodeBodyFrom (ByteString.literal body) body.length
+      (body.length + 1) 0 = some cs := by
+    simpa using hmono
+  exact utf8TraceFuel_decodeBody h'
+
+private theorem tinyDocArena_asciiSourceByte (bytes : List UInt8) (k : Nat) :
+    asciiSourceByte (tinyDocArena bytes).2 (tinyDocArena bytes).1 k =
+      bytes.getD k 0 := by
+  unfold asciiSourceByte memByte
+  exact tinyDocArena_utf8MemByte bytes k
+
+private theorem tinyStringBytesFrom_tinyByteAt_eq (bs : Bytes) (pos len : Nat)
+    (hlen : pos + len ≤ bs.length) :
+    tinyStringBytesFrom (tinyByteAt bs) pos len =
+      ((bs.drop pos).take len).toList := by
+  unfold tinyStringBytesFrom
+  have hlenR : (((bs.drop pos).take len).toList).length = len := by
+    rw [ByteString.toList_length]
+    have h1 := ByteString.length_take (bs.drop pos) len
+    have h2 := ByteString.length_drop bs pos
+    have hmin : min len (bs.drop pos).length = len := by
+      rw [Nat.min_eq_left]
+      omega
+    exact h1.trans hmin
+  apply List.ext_getElem?
+  intro k
+  by_cases hk : k < len
+  · have hkR : k < (((bs.drop pos).take len).toList).length := by rw [hlenR]; exact hk
+    rw [List.getElem?_map, List.getElem?_range hk]
+    simp only [Option.map_some]
+    have hRq : (((bs.drop pos).take len).toList)[k]? =
+        some (tinyByteAt bs (pos + k)) := by
+      rw [ByteString.toList_getElem?_eq_getElem?, ByteString.getElem?_take, if_pos hk]
+      rw [← ByteString.toList_getElem?_eq_getElem? (bs.drop pos) k]
+      rw [ByteString.toList_drop, List.getElem?_drop]
+      have hkList : pos + k < bs.toList.length := by
+        have hlen' : pos + len ≤ bs.toList.length := by
+          rw [ByteString.toList_length]; exact hlen
+        omega
+      have hsome : bs[pos + k]? = some (bs.toList[pos + k]'hkList) := by
+        have h := ByteString.toList_getElem?_eq_getElem? bs (pos + k)
+        rw [List.getElem?_eq_getElem hkList] at h
+        exact h.symm
+      rw [ByteString.toList_getElem?_eq_getElem? bs (pos + k), hsome]
+      simp [tinyByteAt, hsome]
+    rw [hRq]
+  · have hkR : ¬ k < (((bs.drop pos).take len).toList).length := by
+      rw [hlenR]; omega
+    rw [List.getElem?_map]
+    rw [List.getElem?_eq_none (show (List.range len).length ≤ k by simp; omega)]
+    rw [List.getElem?_eq_none (Nat.le_of_not_lt hkR)]
+    simp
+
+private theorem land_unicodeKnownMask_eq_self {mf c : Nat}
+    (hcm : c ≤ mf) (hcMax : c ≤ 0x10FFFF) :
+    Nat.land c (unicodeKnownMask (unicodeWidthC mf)) = c := by
+  unfold unicodeWidthC unicodeKnownMask
+  by_cases hbig : mf > 0x10FFFF
+  · simp only [hbig, ↓reduceIte]
+    have hlt : c < 2 ^ 32 := by omega
+    have hmask : (0xFFFFFFFF : Nat) = 2 ^ 32 - 1 := by decide
+    rw [hmask]
+    simpa [Nat.land_eq] using Nat.and_two_pow_sub_one_of_lt_two_pow hlt
+  · simp only [hbig, ↓reduceIte]
+    by_cases h100 : mf < 0x100
+    · simp only [h100, ↓reduceIte]
+      have hlt : c < 2 ^ 8 := by omega
+      have hmask : (0xFF : Nat) = 2 ^ 8 - 1 := by decide
+      rw [hmask]
+      simpa [Nat.land_eq] using Nat.and_two_pow_sub_one_of_lt_two_pow hlt
+    · simp only [h100, ↓reduceIte]
+      by_cases h10000 : mf < 0x10000
+      · simp only [h10000, ↓reduceIte]
+        have hlt : c < 2 ^ 16 := by omega
+        have hmask : (0xFFFF : Nat) = 2 ^ 16 - 1 := by decide
+        rw [hmask]
+        simpa [Nat.land_eq] using Nat.and_two_pow_sub_one_of_lt_two_pow hlt
+      · simp only [h10000, ↓reduceIte]
+        have hlt : c < 2 ^ 32 := by omega
+        have hmask : (0xFFFFFFFF : Nat) = 2 ^ 32 - 1 := by decide
+        rw [hmask]
+        simpa [Nat.land_eq] using Nat.and_two_pow_sub_one_of_lt_two_pow hlt
+
+private theorem tinyByteAt_literal (l : List UInt8) (k : Nat) :
+    tinyByteAt (ByteString.literal l) k = l.getD k 0 := by
+  unfold tinyByteAt
+  simp [ByteString.getElem?_literal, List.getD_eq_getElem?_getD]
+
+private theorem bytestring_take_length (bs : Bytes) : bs.take bs.length = bs := by
+  apply ByteString.eq_of_toList_eq
+  rw [ByteString.toList_take]
+  exact List.take_of_length_le (by simp [ByteString.toList_length])
+
+private theorem list_any_false_iff_nat (p : Nat → Bool) (l : List Nat) :
+    l.any p = false ↔ ∀ a ∈ l, p a = false := by
+  constructor
+  · intro h a ha
+    cases hp : p a with
+    | false => rfl
+    | true =>
+        have htrue : l.any p = true := List.any_eq_true.mpr ⟨a, ha, hp⟩
+        rw [htrue] at h
+        cases h
+  · intro h
+    cases hany : l.any p with
+    | false => rfl
+    | true =>
+        obtain ⟨a, ha, hp⟩ := List.any_eq_true.mp hany
+        have hfa := h a ha
+        rw [hp] at hfa
+        cases hfa
+
+private theorem utf8Reads_ascii_eq {B : Bytes} {cs : List Nat}
+    (h : Utf8Reads B cs) (hlt : ∀ c ∈ cs, c < 0x80) :
+    cs = B.toList.map UInt8.toNat := by
+  induction h with
+  | nil => simp
+  | @cons b rest c cs hchar hrest ih =>
+      have hc : c < 0x80 := hlt c (by simp)
+      have hrestlt : ∀ c' ∈ cs, c' < 0x80 := by
+        intro c' hc'; exact hlt c' (by simp [hc'])
+      cases hchar with
+      | one hb =>
+          rw [ByteString.toList_cons, List.map_cons, ih hrestlt]
+      | two h0 h0' h1 h1' =>
+          exfalso
+          simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h0 h0' h1 h1'
+          omega
+      | three₀ h1 h1' h2 h2' =>
+          exfalso
+          simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h1 h1' h2 h2'
+          omega
+      | three₁ h0 h0' h1 h1' h2 h2' =>
+          exfalso
+          simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h0 h0' h1 h1' h2 h2'
+          omega
+      | three₂ h1 h1' h2 h2' =>
+          exfalso
+          simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h1 h1' h2 h2'
+          omega
+      | three₃ h0 h0' h1 h1' h2 h2' =>
+          exfalso
+          simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h0 h0' h1 h1' h2 h2'
+          omega
+      | four₀ h1 h1' h2 h2' h3 h3' =>
+          exfalso
+          simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h1 h1' h2 h2' h3 h3'
+          omega
+      | four₁ h0 h0' h1 h1' h2 h2' h3 h3' =>
+          exfalso
+          simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h0 h0' h1 h1' h2 h2' h3 h3'
+          omega
+      | four₂ h1 h1' h2 h2' h3 h3' =>
+          exfalso
+          simp only [UInt8.le_iff_toNat_le, UInt8.toNat_ofNat] at h1 h1' h2 h2' h3 h3'
+          omega
+
+private theorem unicodeWidthC_le_of_le {c mf : Nat} (hcm : c ≤ mf)
+    (hcMax : c ≤ 0x10FFFF) :
+    c ≤ unicodeWidthC mf := by
+  unfold unicodeWidthC
+  by_cases hbig : mf > 0x10FFFF
+  · simp [hbig]; exact hcMax
+  · simp [hbig]; exact hcm
+
+private theorem unicodeWidthC_gt_7F_of_ge {mf : Nat} (hmf : 0x80 ≤ mf) :
+    ¬ unicodeWidthC mf ≤ 0x7F := by
+  unfold unicodeWidthC
+  by_cases hbig : mf > 0x10FFFF
+  · simp [hbig]
+  · simp [hbig]; omega
+
+private theorem list_map_knownMask_id {cs : List Nat} {mf : Nat}
+    (hle : ∀ c ∈ cs, c ≤ mf) (hmax : ∀ c ∈ cs, c ≤ 0x10FFFF) :
+    cs.map (fun c => Nat.land c (unicodeKnownMask (unicodeWidthC mf))) = cs := by
+  induction cs with
+  | nil => rfl
+  | cons a t ih =>
+      simp only [List.map_cons]
+      have ha := land_unicodeKnownMask_eq_self (hle a (by simp)) (hmax a (by simp))
+      rw [ha]
+      congr 1
+      exact ih (fun c hc => hle c (by simp [hc]))
+        (fun c hc => hmax c (by simp [hc]))
+
+private theorem tinyKnownCodePoints_of_utf8Reads
+    {B : Bytes} {cs : List Nat} {mf : Nat}
+    (hreads : Utf8Reads B cs)
+    (hbound : ∀ c ∈ cs, c < 0x80 ∨ c ≤ mf)
+    (hany : cs.any (fun c => decide (0x80 ≤ c)) = true)
+    (hmax : ∀ c ∈ cs, c ≤ 0x10FFFF) :
+    tinyKnownCodePoints B.toList B.length mf = cs := by
+  have hmf80 : 0x80 ≤ mf := by
+    obtain ⟨c, hc, hdec⟩ := List.any_eq_true.mp hany
+    have h80 : 0x80 ≤ c := of_decide_eq_true hdec
+    rcases hbound c hc with h | h <;> omega
+  have hle : ∀ c ∈ cs, c ≤ mf := by
+    intro c hc; rcases hbound c hc with h | h <;> omega
+  have hreadsL : Utf8Reads (ByteString.literal B.toList) cs := by
+    rw [ByteString.literal_toList]
+    exact hreads
+  have hdec : decodeBody (ByteString.literal B.toList) 0 B.toList.length = some cs := by
+    rw [decodeBody_spec_fixed (ByteString.literal B.toList) 0 B.toList.length cs
+      (by rw [literal_length]; exact Nat.le_refl _)]
+    have hslice : ((ByteString.literal B.toList).drop 0).take
+        (B.toList.length - 0) = ByteString.literal B.toList := by
+      rw [Nat.sub_zero, ByteString.drop_zero]
+      rw [← literal_length]
+      exact bytestring_take_length _
+    rw [hslice]
+    exact hreadsL
+  have htrace := utf8TraceFuel_body_eq_decodeBody B.toList hdec
+  have hfn : (fun k => asciiSourceByte (tinyDocArena B.toList).2
+      (tinyDocArena B.toList).1 k) =
+      tinyByteAt (ByteString.literal B.toList) := by
+    funext k
+    rw [tinyDocArena_asciiSourceByte]
+    exact (tinyByteAt_literal B.toList k).symm
+  unfold tinyKnownCodePoints tinyBytesArena
+  rw [unicodeKnownValues_eq_trace]
+  rw [hfn]
+  have hlen : B.length = B.toList.length := (ByteString.toList_length B).symm
+  rw [hlen]
+  rw [show (utf8TraceFuel (tinyByteAt (ByteString.literal B.toList)) 0 B.toList.length
+        (B.toList.length + 1)).1.map
+          (fun r => Nat.land r.cp (unicodeKnownMask (unicodeWidthC mf))) =
+      ((utf8TraceFuel (tinyByteAt (ByteString.literal B.toList)) 0 B.toList.length
+        (B.toList.length + 1)).1.map (fun r => r.cp)).map
+          (fun c => Nat.land c (unicodeKnownMask (unicodeWidthC mf))) by
+    rw [List.map_map]; rfl]
+  rw [htrace]
+  exact list_map_knownMask_id hle hmax
+
+private theorem tinyKnownCodePointsOkB_of_eq {B : Bytes} {cs : List Nat} {mf : Nat}
+    (hknown : tinyKnownCodePoints B.toList B.length mf = cs)
+    (hle : ∀ c ∈ cs, c ≤ unicodeWidthC mf) :
+    tinyKnownCodePointsOkB B.toList B.length cs.length mf = true := by
+  unfold tinyKnownCodePointsOkB
+  dsimp only
+  rw [Bool.and_eq_true_iff]
+  constructor
+  · rw [hknown]
+    simp
+  · rw [hknown, List.all_eq_true]
+    intro c hc
+    exact decide_eq_true (hle c hc)
+
+private theorem tinyValueFuel_string_dispatch
+    {S : Singletons} {E : Env} {ops : TinyConstructorOps S E}
+    {fuel : Nat} {ks : TinyKeyClientState}
+    (hguard : ¬ ks.st.cur.i ≥ ks.st.cur.n)
+    (hbyte : ks.st.cur.bytes ks.st.cur.i = 0x22) :
+    tinyValueFuel S E ops (fuel + 1) ks =
+      tinyStringStep S E ops false ks := by
+  unfold tinyValueFuel
+  rw [if_neg hguard]
+  rw [hbyte]
+  simp
+
+theorem tinyValueFuel_string_branch (fuel : Nat) :
+    TinyStringBranch fuel := by
+  intro m0 ks bs i v j hinv hitems herr hn hbytes hi hbound hquote hstrbm
+  have hilt : i < bs.length := (ByteString.getElem?_eq_some_iff.mp hquote).1
+  have hguard : ¬ ks.st.cur.i ≥ ks.st.cur.n := by
+    rw [hi, hn]; omega
+  have hbyte : ks.st.cur.bytes ks.st.cur.i = 0x22 := by
+    rw [hbytes, hi]
+    exact tinyByteAt_eq_of_getElem? hquote
+  unfold tinyString at hstrbm
+  cases hgo : tinyStringGo bs (i + 1) [] (bs.drop (i + 1)).toList with
+  | none => rw [hgo] at hstrbm; simp at hstrbm
+  | some p =>
+      obtain ⟨cs, j0⟩ := p
+      rw [hgo] at hstrbm
+      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hstrbm
+      obtain ⟨hv, hj⟩ := hstrbm
+      subst hv
+      subst hj
+      obtain ⟨body, hreads_body, hcs_body, hposlt⟩ :=
+        tinyStringGo_utf8Reads bs (bs.drop (i + 1)).toList (i + 1) [] cs j0 rfl hgo
+      have hcsEq : cs = body := by simpa using hcs_body
+      rw [← hcsEq] at hreads_body
+      have hfuel : ((bs.drop (i + 1)).toList).length + 1 ≤
+          bs.length - (i + 1) + 1 := by
+        rw [toList_drop_length_eq bs (i + 1) (by omega)]
+        omega
+      obtain ⟨mf, hscan, -, hmfbound⟩ :=
+        tinyStringScanAux_go bs (bs.drop (i + 1)).toList (i + 1) []
+          (bs.length - (i + 1) + 1) false 0 0 cs j0 rfl hfuel rfl rfl
+          (by intro c hc; cases hc) hgo
+      have hclose := tinyStringScanAux_close_bounds (tinyByteAt bs) bs.length
+        (bs.length - (i + 1) + 1) (i + 1) false 0 0 (j0 - 1)
+        (cs.any (fun c => decide (0x80 ≤ c))) cs.length mf hscan
+      obtain ⟨hlen_ge, hclose_lt⟩ := hclose
+      let len := j0 - 1 - (i + 1)
+      let bodyRaw := tinyStringBytesFrom (tinyByteAt bs) (i + 1) len
+      have hbodyEq : bodyRaw = ((bs.drop (i + 1)).take len).toList := by
+        unfold bodyRaw len
+        exact tinyStringBytesFrom_tinyByteAt_eq bs (i + 1)
+          (j0 - 1 - (i + 1)) (by omega)
+      have hbodyLen : bodyRaw.length = len := by
+        unfold bodyRaw
+        exact tinyStringBytesFrom_length _ _ _
+      have hreads : Utf8Reads ((bs.drop (i + 1)).take len) cs := hreads_body
+      have hcpMax : ∀ c ∈ cs, c ≤ 0x10FFFF := utf8Reads_cp_le_max hreads
+      let ksPos : TinyKeyClientState :=
+        { ks with st := { ks.st with
+            cur := { ks.st.cur with i := j0 - 1 + 1 } } }
+      have hz : j0 - 1 + 1 = j0 := by omega
+      have hstepVal : tinyStringStep tinySingletons dictEnv shippedTinyValueOps false ks =
+          (if !(cs.any (fun c => decide (0x80 ≤ c))) then
+            tinyStringKeyedAsciiStep shippedTinyValueOps.newAscii false bodyRaw len ksPos
+          else
+            match shippedTinyValueOps.newUnicodeKnown ksPos bodyRaw len cs.length mf with
+            | (.ok o, ks'') => (.ok o, ks'')
+            | (.error f, ks'') => (.error (.fail f), ks'')) := by
+        unfold tinyStringStep tinyStringStepDef
+        dsimp only
+        rw [hbytes, hn, hi]
+        simp only [hscan]
+        dsimp only [ksPos, bodyRaw, len]
+        simp only [hbytes, hn, hi]
+        rfl
+      by_cases hany : (cs.any (fun c => decide (0x80 ≤ c))) = true
+      · -- non-ASCII branch: newUnicodeKnown
+        obtain ⟨c0, hc0, hc0dec⟩ := List.any_eq_true.mp hany
+        have hc080 : 0x80 ≤ c0 := of_decide_eq_true hc0dec
+        have hmf80 : 0x80 ≤ mf := by
+          rcases hmfbound c0 hc0 with h | h <;> omega
+        have hle : ∀ c ∈ cs, c ≤ mf := by
+          intro c hc; rcases hmfbound c hc with h | h <;> omega
+        have hleW : ∀ c ∈ cs, c ≤ unicodeWidthC mf :=
+          fun c hc => unicodeWidthC_le_of_le (hle c hc) (hcpMax c hc)
+        have hknown := tinyKnownCodePoints_of_utf8Reads hreads hmfbound hany hcpMax
+        have hsliceLen2 : ((bs.drop (i + 1)).take len).length = len := by
+          rw [ByteString.length_take]
+          have hdropLen : (bs.drop (i + 1)).length = bs.length - (i + 1) :=
+            ByteString.length_drop bs (i + 1)
+          omega
+        have hknownB : tinyKnownCodePoints bodyRaw len mf = cs := by
+          have hknown' := hknown
+          rw [hsliceLen2] at hknown'
+          rw [hbodyEq]
+          exact hknown'
+        have hwidth := unicodeWidthC_gt_7F_of_ge hmf80
+        have hokB : tinyKnownCodePointsOkB bodyRaw len cs.length mf = true := by
+          unfold tinyKnownCodePointsOkB
+          dsimp only
+          rw [Bool.and_eq_true_iff]
+          constructor
+          · rw [hknownB]
+            simp
+          · rw [hknownB, List.all_eq_true]
+            intro c hc
+            exact decide_eq_true (hleW c hc)
+        have hna : shippedTinyValueOps.newUnicodeKnown ksPos bodyRaw len cs.length mf =
+            (.ok (freshObjId ksPos.st.inv),
+             { ksPos with st := { ksPos.st with inv :=
+                (ksPos.st.inv.alloc (freshObjId ksPos.st.inv)
+                  (.str { kind := StrKind.ofMaxChar (unicodeWidthC mf),
+                          codePoints := tinyKnownCodePoints bodyRaw len mf })) } }) := by
+          unfold shippedTinyValueOps shippedTinyConstructorOps shippedNewUnicodeKnown
+          dsimp only
+          rw [if_neg hwidth]
+          rw [if_pos hokB]
+        let st : PyStr :=
+          { kind := StrKind.ofMaxChar (unicodeWidthC mf), codePoints := cs }
+        let ksOut : TinyKeyClientState :=
+          { ks with st := { ks.st with
+              cur := { ks.st.cur with i := j0 },
+              inv := (ks.st.inv.alloc (freshObjId ks.st.inv) (.str st)) } }
+        have hna' : shippedTinyValueOps.newUnicodeKnown ksPos bodyRaw len cs.length mf =
+            (.ok (freshObjId ks.st.inv), ksOut) := by
+          have hna2 := hna
+          rw [hknownB] at hna2
+          simpa [ksOut, ksPos, st, hz] using hna2
+        have hstep : tinyStringStep tinySingletons dictEnv shippedTinyValueOps false ks =
+            (.ok (freshObjId ks.st.inv), ksOut) := by
+          rw [hstepVal]
+          simp only [hany, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+          rw [hna']
+        have hfull := tinyStringStep_contract (S := tinySingletons) (E := dictEnv)
+          (ops := shippedTinyValueOps) shippedTinyValueOps_spec false m0
+        have hstepFst : (tinyStringStep tinySingletons dictEnv shippedTinyValueOps
+            false ks).1 = .ok (freshObjId ks.st.inv) := by rw [hstep]
+        have hpost := (hfull ks hinv hitems herr
+          (by rw [hi, hn]; exact hilt) (by rw [hn]; exact hbound)).1
+          (freshObjId ks.st.inv) hstepFst
+        rw [hstep] at hpost
+        obtain ⟨-, -, -, hnOut, hbytesOut, -, -, -, -, -, -, -, -⟩ := hpost
+        refine ⟨freshObjId ks.st.inv, ksOut, ?_, ?_, ?_, ?_, ?_⟩
+        · rw [tinyValueFuel_string_dispatch hguard hbyte]
+          exact hstep
+        · rfl
+        · show ksOut.st.cur.n = bs.length
+          rw [show ksOut.st.cur.n = ks.st.cur.n from hnOut, hn]
+        · show ksOut.st.cur.bytes = tinyByteAt bs
+          rw [show ksOut.st.cur.bytes = ks.st.cur.bytes from hbytesOut, hbytes]
+        · unfold TinyValueDenotes
+          refine ParserValueDenotes.string (S := tinySingletons) (m := Mem.empty)
+            (st := tinyInvState ksOut.st.inv) (o := freshObjId ks.st.inv)
+            (ps := st) (cs := cs) ?_ rfl
+          unfold CellIs
+          refine ⟨{ obj := .str st, refcnt := 1, immortal := false }, ?_, rfl⟩
+          simpa [ksOut, st, tinyInvState] using heap_lookup_fresh_alloc ks.st.inv (.str st)
+      · have hanyF : (cs.any (fun c => decide (0x80 ≤ c))) = false := by
+          cases hb : (cs.any (fun c => decide (0x80 ≤ c))) with
+          | false => rfl
+          | true => exact absurd hb hany
+        have hall : ∀ c ∈ cs, c < 0x80 := by
+          intro c hc
+          have hf := (list_any_false_iff_nat _ cs).mp hanyF c hc
+          have hnot : ¬ (0x80 ≤ c) := of_decide_eq_false hf
+          omega
+        have hascii : cs = ((bs.drop (i + 1)).take len).toList.map UInt8.toNat :=
+          utf8Reads_ascii_eq hreads hall
+        have hbodyMap : bodyRaw.map UInt8.toNat = cs := by
+          rw [hbodyEq, ← hascii]
+        have htakeLen : bodyRaw.take len = bodyRaw := by
+          apply List.take_of_length_le
+          omega
+        have hasciiCps : tinyAsciiCodePoints bodyRaw len = cs := by
+          unfold tinyAsciiCodePoints
+          rw [htakeLen]
+          exact hbodyMap
+        have hokAscii : tinyAsciiCodePointsOkB bodyRaw len = true := by
+          unfold tinyAsciiCodePointsOkB
+          rw [Bool.and_eq_true_iff]
+          constructor
+          · rw [decide_eq_true_eq]
+            unfold tinyAsciiCodePoints
+            simp [htakeLen, hbodyLen]
+          · rw [List.all_eq_true]
+            intro b hb
+            rw [decide_eq_true_eq]
+            rw [htakeLen] at hb
+            have hmem : b.toNat ∈ cs := by
+              rw [← hbodyMap]
+              exact List.mem_map.mpr ⟨b, hb, rfl⟩
+            have := hall b.toNat hmem
+            omega
+        have hna : shippedTinyValueOps.newAscii ksPos bodyRaw len =
+            (.ok (freshObjId ksPos.st.inv),
+             { ksPos with st := { ksPos.st with inv :=
+                (ksPos.st.inv.alloc (freshObjId ksPos.st.inv)
+                  (.str { kind := StrKind.ascii,
+                          codePoints := tinyAsciiCodePoints bodyRaw len })) } }) := by
+          unfold shippedTinyValueOps shippedTinyConstructorOps shippedNewAscii
+          dsimp only
+          rw [if_pos hokAscii]
+        let st : PyStr := { kind := StrKind.ascii, codePoints := cs }
+        let ksOut : TinyKeyClientState :=
+          { ks with st := { ks.st with
+              cur := { ks.st.cur with i := j0 },
+              inv := (ks.st.inv.alloc (freshObjId ks.st.inv) (.str st)) } }
+        have hna' : shippedTinyValueOps.newAscii ksPos bodyRaw len =
+            (.ok (freshObjId ks.st.inv), ksOut) := by
+          have hna2 := hna
+          rw [hasciiCps] at hna2
+          simpa [ksOut, ksPos, st, hz] using hna2
+        have hstep : tinyStringStep tinySingletons dictEnv shippedTinyValueOps false ks =
+            (.ok (freshObjId ks.st.inv), ksOut) := by
+          rw [hstepVal]
+          simp only [hanyF, Bool.not_false, ↓reduceIte]
+          unfold tinyStringKeyedAsciiStep
+          simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+          rw [hna']
+        have hfull := tinyStringStep_contract (S := tinySingletons) (E := dictEnv)
+          (ops := shippedTinyValueOps) shippedTinyValueOps_spec false m0
+        have hstepFst : (tinyStringStep tinySingletons dictEnv shippedTinyValueOps
+            false ks).1 = .ok (freshObjId ks.st.inv) := by rw [hstep]
+        have hpost := (hfull ks hinv hitems herr
+          (by rw [hi, hn]; exact hilt) (by rw [hn]; exact hbound)).1
+          (freshObjId ks.st.inv) hstepFst
+        rw [hstep] at hpost
+        obtain ⟨-, -, -, hnOut, hbytesOut, -, -, -, -, -, -, -, -⟩ := hpost
+        refine ⟨freshObjId ks.st.inv, ksOut, ?_, ?_, ?_, ?_, ?_⟩
+        · rw [tinyValueFuel_string_dispatch hguard hbyte]
+          exact hstep
+        · rfl
+        · show ksOut.st.cur.n = bs.length
+          rw [show ksOut.st.cur.n = ks.st.cur.n from hnOut, hn]
+        · show ksOut.st.cur.bytes = tinyByteAt bs
+          rw [show ksOut.st.cur.bytes = ks.st.cur.bytes from hbytesOut, hbytes]
+        · unfold TinyValueDenotes
+          refine ParserValueDenotes.string (S := tinySingletons) (m := Mem.empty)
+            (st := tinyInvState ksOut.st.inv) (o := freshObjId ks.st.inv)
+            (ps := st) (cs := cs) ?_ rfl
+          unfold CellIs
+          refine ⟨{ obj := .str st, refcnt := 1, immortal := false }, ?_, rfl⟩
+          simpa [ksOut, st, tinyInvState] using heap_lookup_fresh_alloc ks.st.inv (.str st)
+
+/-- Concrete source witness for the discharged ASCII string branch: the
+shipped `Tiny.value` on `"a"` returns the constructed string cell at cursor 3
+with its `.string [0x61]` denotation. -/
+theorem witness_tinyValueFuel_string_ascii :
+    let bytes : List UInt8 := [0x22, 0x61, 0x22]
+    let b : Bytes := ByteString.literal bytes
+    let a := tinyDocArena bytes
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyValueFuel tinySingletons dictEnv shippedTinyValueOps 3 ks = (.ok o, ks') ∧
+      ks'.st.cur.i = 3 ∧ ks'.st.cur.n = 3 ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.string [0x61]) := by
+  dsimp only
+  let bytes : List UInt8 := [0x22, 0x61, 0x22]
+  let b : Bytes := ByteString.literal bytes
+  let a := tinyDocArena bytes
+  let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+  have hlen : bytes.length = 3 := by decide
+  have hwf : a.2.WF := tinyDocArena_wf bytes
+  have hread : ∀ k, k < bytes.length → a.1.Readable a.2 k := by
+    intro k hk
+    exact tinyDocArena_readable bytes k hk
+  have hstart := tinyFullStart_invariant (S := tinySingletons)
+    (inv0 := tinyInitialInvocation) tinyInitialInvocation_multiSafe rfl hwf hread
+    (by rw [hlen]; decide : bytes.length ≤ 64)
+  dsimp only at hstart
+  obtain ⟨hkey, -, -, hitems, herr, -⟩ := hstart
+  have hbytes : ks.st.cur.bytes = tinyByteAt b := by
+    funext k
+    change utf8MemByte a.1 a.2 k = tinyByteAt b k
+    rw [tinyDocArena_utf8MemByte bytes k]
+    unfold tinyByteAt
+    simp [b, ByteString.getElem?_literal, List.getD_eq_getElem?_getD]
+  have hksn : ks.st.cur.n = b.length := by
+    change bytes.length = (ByteString.literal bytes).length
+    rw [literal_length]
+  have hksi : ks.st.cur.i = 0 := rfl
+  have hblen : b.length = 3 := by rw [literal_length, hlen]
+  have hbound : b.length ≤ tinyBoundBytes := by
+    rw [hblen]
+    simp [tinyBoundBytes_eq]
+  have hquote : b[0]? = some 0x22 := by decide +kernel
+  have hstr : tinyString b 0 = some (.string [0x61], 3) := by
+    decide +kernel
+  obtain ⟨o, ks', hrun, hci, hcn, -, hden⟩ :=
+    tinyValueFuel_string_branch 2 (m0 := a.2) (ks := ks) (bs := b)
+      (i := 0) (v := .string [0x61]) (j := 3)
+      hkey hitems herr hksn hbytes hksi hbound hquote hstr
+  refine ⟨o, ks', hrun, hci, ?_, hden⟩
+  rw [hcn, hblen]
+
+/-- Concrete source witness for the discharged Unicode string branch: the
+shipped `Tiny.value` on `"é"` selects the compact Unicode path and returns its
+`.string [0xE9]` denotation at cursor 4. -/
+theorem witness_tinyValueFuel_string_unicode :
+    let bytes : List UInt8 := [0x22, 0xC3, 0xA9, 0x22]
+    let b : Bytes := ByteString.literal bytes
+    let a := tinyDocArena bytes
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyValueFuel tinySingletons dictEnv shippedTinyValueOps 3 ks = (.ok o, ks') ∧
+      ks'.st.cur.i = 4 ∧ ks'.st.cur.n = 4 ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.string [0xE9]) := by
+  dsimp only
+  let bytes : List UInt8 := [0x22, 0xC3, 0xA9, 0x22]
+  let b : Bytes := ByteString.literal bytes
+  let a := tinyDocArena bytes
+  let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+  have hlen : bytes.length = 4 := by decide
+  have hwf : a.2.WF := tinyDocArena_wf bytes
+  have hread : ∀ k, k < bytes.length → a.1.Readable a.2 k := by
+    intro k hk
+    exact tinyDocArena_readable bytes k hk
+  have hstart := tinyFullStart_invariant (S := tinySingletons)
+    (inv0 := tinyInitialInvocation) tinyInitialInvocation_multiSafe rfl hwf hread
+    (by rw [hlen]; decide : bytes.length ≤ 64)
+  dsimp only at hstart
+  obtain ⟨hkey, -, -, hitems, herr, -⟩ := hstart
+  have hbytes : ks.st.cur.bytes = tinyByteAt b := by
+    funext k
+    change utf8MemByte a.1 a.2 k = tinyByteAt b k
+    rw [tinyDocArena_utf8MemByte bytes k]
+    unfold tinyByteAt
+    simp [b, ByteString.getElem?_literal, List.getD_eq_getElem?_getD]
+  have hksn : ks.st.cur.n = b.length := by
+    change bytes.length = (ByteString.literal bytes).length
+    rw [literal_length]
+  have hksi : ks.st.cur.i = 0 := rfl
+  have hblen : b.length = 4 := by rw [literal_length, hlen]
+  have hbound : b.length ≤ tinyBoundBytes := by
+    rw [hblen]
+    simp [tinyBoundBytes_eq]
+  have hquote : b[0]? = some 0x22 := by decide +kernel
+  have hstr : tinyString b 0 = some (.string [0xE9], 4) := by
+    decide +kernel
+  obtain ⟨o, ks', hrun, hci, hcn, -, hden⟩ :=
+    tinyValueFuel_string_branch 2 (m0 := a.2) (ks := ks) (bs := b)
+      (i := 0) (v := .string [0xE9]) (j := 4)
+      hkey hitems herr hksn hbytes hksi hbound hquote hstr
+  refine ⟨o, ks', hrun, hci, ?_, hden⟩
+  rw [hcn, hblen]
+
 #print axioms shippedTinyValueOps_spec
 #print axioms tinyValueFuel_literal_branch
+#print axioms tinyValueFuel_string_branch
+#print axioms witness_tinyValueFuel_string_ascii
+#print axioms witness_tinyValueFuel_string_unicode
 #print axioms TinyValueFuelValueSpec_of_branches
 #print axioms TinyValueFuelValueSpec_of_remainingBranches
 #print axioms witness_tinyValueFuel_literal_true
