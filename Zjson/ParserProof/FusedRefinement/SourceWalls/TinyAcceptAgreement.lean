@@ -30,6 +30,7 @@ partial progress toward `TinyNumberBranch`.
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyRunClosure
 import Zjson.MemoryBridge.BuilderSourceWalls.TinyAcceptGrammar
 import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserValueDenotation
+import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserNumberSource
 import Zjson.ParserProof.ModelFused.StringLaws
 
 set_option autoImplicit false
@@ -4431,5 +4432,1205 @@ theorem witness_tinyValueFuel_string_unicode :
 #print axioms Zjson.ParserProof.FusedRefinement.scanExpGo_big_mono
 #print axioms Zjson.ParserProof.FusedRefinement.decimalDigitsValueAux_eq_foldl
 #print axioms Zjson.ParserProof.FusedRefinement.decimalDigitsValue_eq_foldl
+
+/-! ## Number branch: decimal conversion and scan helpers -/
+
+set_option maxHeartbeats 4000000
+
+private theorem decimalDigitsValueAux_eq_foldl' (acc : Nat) (ds : List UInt8) :
+    decimalDigitsValueAux acc ds =
+      ds.foldl (fun a b => a * 10 + (b.toNat - 0x30)) acc := by
+  induction ds generalizing acc with
+  | nil => rfl
+  | cons b rest ih =>
+      change decimalDigitsValueAux (acc * 10 + (b.toNat - 0x30)) rest =
+        rest.foldl (fun a c => a * 10 + (c.toNat - 0x30))
+          (acc * 10 + (b.toNat - 0x30))
+      exact ih (acc * 10 + (b.toNat - 0x30))
+
+private theorem decimalDigitsValue_eq_foldl' (ds : List UInt8) :
+    decimalDigitsValue ds =
+      ds.foldl (fun a b => a * 10 + (b.toNat - 0x30)) 0 :=
+  decimalDigitsValueAux_eq_foldl' 0 ds
+
+private theorem decimalDigitsValue_nil : decimalDigitsValue ([] : List UInt8) = 0 := rfl
+
+private theorem digit_bounds_nat {b : UInt8} (h : 0x30 ≤ b ∧ b ≤ 0x39) :
+    48 ≤ b.toNat ∧ b.toNat ≤ 57 := by
+  have h1 : (48 : Nat) ≤ b.toNat := UInt8.le_iff_toNat_le.mp h.1
+  have h2 : b.toNat ≤ (57 : Nat) := UInt8.le_iff_toNat_le.mp h.2
+  exact ⟨h1, h2⟩
+
+private theorem digit_ne_zero {b : UInt8} (hb : 0x30 ≤ b ∧ b ≤ 0x39) : b ≠ 0 := by
+  intro h
+  have hb' := digit_bounds_nat hb
+  rw [h] at hb'
+  simp at hb'
+
+private theorem digit_ne_2D {b : UInt8} (hb : 0x30 ≤ b ∧ b ≤ 0x39) : b ≠ 0x2D := by
+  intro h
+  have hb' := digit_bounds_nat hb
+  rw [h] at hb'
+  simp at hb'
+
+private theorem digit_ne_2B {b : UInt8} (hb : 0x30 ≤ b ∧ b ≤ 0x39) : b ≠ 0x2B := by
+  intro h
+  have hb' := digit_bounds_nat hb
+  rw [h] at hb'
+  simp at hb'
+
+private theorem takeWhile_true_of_all {α : Type} (p : α → Bool) (l : List α)
+    (h : ∀ a ∈ l, p a = true) : l.takeWhile p = l := by
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+      have ha : p a = true := h a (by simp)
+      have ht : ∀ b ∈ t, p b = true := by
+        intro b hb; exact h b (by simp [hb])
+      simp [ha, ih ht]
+
+private theorem takeWhile_isDigit_bounds (l : List UInt8) :
+    ∀ b ∈ l.takeWhile isDigit, 0x30 ≤ b ∧ b ≤ 0x39 := by
+  induction l with
+  | nil => simp
+  | cons a t ih =>
+      by_cases ha : isDigit a = true
+      · have hb := ha
+        unfold isDigit at hb
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hb
+        simp only [List.takeWhile_cons, ha, ↓reduceIte]
+        intro b hmem
+        simp only [List.mem_cons] at hmem
+        rcases hmem with rfl | hmem
+        · exact hb
+        · exact ih b hmem
+      · have haf : isDigit a = false := by
+          cases hp : isDigit a with
+          | false => rfl
+          | true => exact absurd hp ha
+        simp [List.takeWhile_cons, haf]
+
+private theorem foldl_stepMant_overflow_true (ds : List UInt8) (st : NumState)
+    (h : st.overflow = true) :
+    (ds.foldl (fun s b => stepMant s (b.toNat - 0x30)) st).overflow = true := by
+  induction ds generalizing st with
+  | nil => exact h
+  | cons b rest ih =>
+      rw [List.foldl_cons]
+      apply ih
+      unfold stepMant
+      by_cases h19 : st.nd < 19
+      · simp [h19, h]
+      · simp only [h19, ↓reduceIte, h]
+
+private theorem stepMant_mant_of_overflow_false (st : NumState) (dg : Nat)
+    (hov : (stepMant st dg).overflow = false) :
+    (stepMant st dg).mant = st.mant * 10 + dg := by
+  unfold stepMant at hov ⊢
+  by_cases h19 : st.nd < 19
+  · rw [if_pos h19]
+  · rw [if_neg h19] at hov ⊢
+    by_cases ho : st.overflow = true
+    · rw [if_pos ho] at hov ⊢
+      rw [ho] at hov
+      cases hov
+    · rw [if_neg ho] at hov ⊢
+      by_cases hb : st.mant > (18446744073709551615 - dg) / 10
+      · rw [if_pos hb] at hov ⊢
+        cases hov
+      · rw [if_neg hb] at hov ⊢
+
+private theorem foldl_stepMant_mant_eq (ds : List UInt8) (st : NumState)
+    (h : (ds.foldl (fun s b => stepMant s (b.toNat - 0x30)) st).overflow = false) :
+    (ds.foldl (fun s b => stepMant s (b.toNat - 0x30)) st).mant =
+      ds.foldl (fun a b => a * 10 + (b.toNat - 0x30)) st.mant := by
+  induction ds generalizing st with
+  | nil => rfl
+  | cons b rest ih =>
+      rw [List.foldl_cons] at h
+      rw [List.foldl_cons, List.foldl_cons]
+      let st1 := stepMant st (b.toNat - 0x30)
+      have hst1 : st1.overflow = false := by
+        cases hov : st1.overflow with
+        | false => rfl
+        | true =>
+            have := foldl_stepMant_overflow_true rest st1 hov
+            rw [h] at this
+            cases this
+      have hrec := ih st1 h
+      rw [hrec]
+      rw [stepMant_mant_of_overflow_false st (b.toNat - 0x30) (by simpa [st1] using hst1)]
+
+private theorem stepFrac_mant_eq (st : NumState) (dg : Nat) :
+    (stepFrac st dg).mant = (stepMant st dg).mant := rfl
+
+private theorem stepFrac_overflow_eq (st : NumState) (dg : Nat) :
+    (stepFrac st dg).overflow = (stepMant st dg).overflow := rfl
+
+private theorem foldl_stepFrac_overflow_true (ds : List UInt8) (st : NumState)
+    (h : st.overflow = true) :
+    (ds.foldl (fun s b => stepFrac s (b.toNat - 0x30)) st).overflow = true := by
+  induction ds generalizing st with
+  | nil => exact h
+  | cons b rest ih =>
+      rw [List.foldl_cons]
+      apply ih
+      change (stepMant st (b.toNat - 0x30)).overflow = true
+      exact foldl_stepMant_overflow_true [b] st h
+
+private theorem foldl_stepFrac_mant_eq (ds : List UInt8) (st : NumState)
+    (h : (ds.foldl (fun s b => stepFrac s (b.toNat - 0x30)) st).overflow = false) :
+    (ds.foldl (fun s b => stepFrac s (b.toNat - 0x30)) st).mant =
+      ds.foldl (fun a b => a * 10 + (b.toNat - 0x30)) st.mant := by
+  induction ds generalizing st with
+  | nil => rfl
+  | cons b rest ih =>
+      rw [List.foldl_cons] at h
+      rw [List.foldl_cons, List.foldl_cons]
+      let st1 := stepFrac st (b.toNat - 0x30)
+      have hst1 : st1.overflow = false := by
+        cases hov : st1.overflow with
+        | false => rfl
+        | true =>
+            have := foldl_stepFrac_overflow_true rest st1 hov
+            rw [h] at this
+            cases this
+      have hrec := ih st1 h
+      rw [hrec]
+      rw [stepFrac_mant_eq]
+      have hov : (stepMant st (b.toNat - 0x30)).overflow = false := by
+        simpa [st1, stepFrac_overflow_eq] using hst1
+      rw [stepMant_mant_of_overflow_false st (b.toNat - 0x30) hov]
+
+private theorem stepMant_nd (st : NumState) (dg : Nat) :
+    (stepMant st dg).nd = st.nd + 1 := by
+  unfold stepMant
+  by_cases h19 : st.nd < 19
+  · rw [if_pos h19]
+  · rw [if_neg h19]
+    by_cases ho : st.overflow = true
+    · rw [if_pos ho]
+    · rw [if_neg ho]
+      by_cases hb : st.mant > (18446744073709551615 - dg) / 10
+      · rw [if_pos hb]
+      · rw [if_neg hb]
+
+private theorem stepMant_frac (st : NumState) (dg : Nat) :
+    (stepMant st dg).frac = st.frac := by
+  unfold stepMant
+  by_cases h19 : st.nd < 19
+  · rw [if_pos h19]
+  · rw [if_neg h19]
+    by_cases ho : st.overflow = true
+    · rw [if_pos ho]
+    · rw [if_neg ho]
+      by_cases hb : st.mant > (18446744073709551615 - dg) / 10
+      · rw [if_pos hb]
+      · rw [if_neg hb]
+
+private theorem fold_stepMant_nd (ds : List UInt8) (st : NumState) :
+    (ds.foldl (fun s b => stepMant s (b.toNat - 0x30)) st).nd =
+      st.nd + ds.length := by
+  induction ds generalizing st with
+  | nil => simp
+  | cons b rest ih =>
+      rw [List.foldl_cons, ih, List.length_cons, stepMant_nd]
+      omega
+
+private theorem fold_stepMant_frac (ds : List UInt8) (st : NumState) :
+    (ds.foldl (fun s b => stepMant s (b.toNat - 0x30)) st).frac = st.frac := by
+  induction ds generalizing st with
+  | nil => rfl
+  | cons b rest ih =>
+      rw [List.foldl_cons, ih, stepMant_frac]
+
+private theorem stepFrac_nd (st : NumState) (dg : Nat) :
+    (stepFrac st dg).nd = st.nd + 1 := stepMant_nd st dg
+
+private theorem stepFrac_frac (st : NumState) (dg : Nat) :
+    (stepFrac st dg).frac = st.frac + 1 := rfl
+
+private theorem fold_stepFrac_nd (ds : List UInt8) (st : NumState) :
+    (ds.foldl (fun s b => stepFrac s (b.toNat - 0x30)) st).nd =
+      st.nd + ds.length := by
+  induction ds generalizing st with
+  | nil => simp
+  | cons b rest ih =>
+      rw [List.foldl_cons, ih, List.length_cons, stepFrac_nd]
+      omega
+
+private theorem fold_stepFrac_frac (ds : List UInt8) (st : NumState) :
+    (ds.foldl (fun s b => stepFrac s (b.toNat - 0x30)) st).frac =
+      st.frac + ds.length := by
+  induction ds generalizing st with
+  | nil => simp
+  | cons b rest ih =>
+      rw [List.foldl_cons, ih, List.length_cons, stepFrac_frac]
+      omega
+
+private theorem scanMantGo_eq_takeWhile' (rest : List UInt8) (i : Nat) (st : NumState) :
+    scanMantGo i st rest =
+      ((rest.takeWhile isDigit).foldl
+        (fun st b => stepMant st (b.toNat - 0x30)) st,
+       i + (rest.takeWhile isDigit).length) := by
+  induction rest generalizing i st with
+  | nil => simp [scanMantGo]
+  | cons b t ih =>
+      by_cases hd : isDigit b = true
+      · simp only [scanMantGo, hd, List.takeWhile_cons, ↓reduceIte, List.length_cons]
+        rw [ih (i + 1) (stepMant st (b.toNat - 0x30))]
+        ac_rfl
+      · have hd' : isDigit b = false := by cases h : isDigit b <;> simp_all
+        simp [scanMantGo, hd', List.takeWhile_cons, hd']
+
+private theorem scanFracGo_eq_takeWhile' (rest : List UInt8) (i : Nat) (st : NumState) :
+    scanFracGo i st rest =
+      ((rest.takeWhile isDigit).foldl
+        (fun st b => stepFrac st (b.toNat - 0x30)) st,
+       i + (rest.takeWhile isDigit).length) := by
+  induction rest generalizing i st with
+  | nil => simp [scanFracGo]
+  | cons b t ih =>
+      by_cases hd : isDigit b = true
+      · simp only [scanFracGo, hd, List.takeWhile_cons, ↓reduceIte, List.length_cons]
+        rw [ih (i + 1) (stepFrac st (b.toNat - 0x30))]
+        ac_rfl
+      · have hd' : isDigit b = false := by cases h : isDigit b <;> simp_all
+        simp [scanFracGo, hd', List.takeWhile_cons, hd']
+
+private theorem scanExpGo_big_true' (rest : List UInt8) (i e : Nat) :
+    (scanExpGo i e true rest).2.1 = true := by
+  induction rest generalizing i e with
+  | nil => rfl
+  | cons b t ih =>
+      by_cases hd : isDigit b = true
+      · simp only [scanExpGo]
+        rw [if_pos hd]
+        exact ih (i + 1) e
+      · have hdn : ¬ (isDigit b = true) := hd
+        simp only [scanExpGo]
+        rw [if_neg hdn]
+
+private theorem scanMantGo_props (rest : List UInt8) (i : Nat) (st : NumState) :
+    let ds := rest.takeWhile isDigit
+    let r := scanMantGo i st rest
+    r.2 = i + ds.length ∧
+    (∀ b ∈ ds, 0x30 ≤ b ∧ b ≤ 0x39) ∧
+    (r.1.overflow = false →
+      r.1.mant = ds.foldl (fun a b => a * 10 + (b.toNat - 0x30)) st.mant ∧
+      r.1.nd = st.nd + ds.length ∧ r.1.frac = st.frac) := by
+  dsimp only
+  rw [scanMantGo_eq_takeWhile']
+  refine ⟨rfl, takeWhile_isDigit_bounds rest, ?_⟩
+  intro hov
+  refine ⟨foldl_stepMant_mant_eq _ _ hov, fold_stepMant_nd _ _, fold_stepMant_frac _ _⟩
+
+private theorem scanFracGo_props (rest : List UInt8) (i : Nat) (st : NumState) :
+    let ds := rest.takeWhile isDigit
+    let r := scanFracGo i st rest
+    r.2 = i + ds.length ∧
+    (∀ b ∈ ds, 0x30 ≤ b ∧ b ≤ 0x39) ∧
+    (r.1.overflow = false →
+      r.1.mant = ds.foldl (fun a b => a * 10 + (b.toNat - 0x30)) st.mant ∧
+      r.1.nd = st.nd + ds.length ∧ r.1.frac = st.frac + ds.length) := by
+  dsimp only
+  rw [scanFracGo_eq_takeWhile']
+  refine ⟨rfl, takeWhile_isDigit_bounds rest, ?_⟩
+  intro hov
+  refine ⟨foldl_stepFrac_mant_eq _ _ hov, fold_stepFrac_nd _ _, fold_stepFrac_frac _ _⟩
+
+private theorem scanExpGo_cursor (rest : List UInt8) (i e : Nat) (big : Bool) :
+    (scanExpGo i e big rest).2.2 = i + (rest.takeWhile isDigit).length := by
+  induction rest generalizing i e big with
+  | nil => simp [scanExpGo]
+  | cons b t ih =>
+      by_cases hd : isDigit b = true
+      · rw [List.takeWhile_cons, if_pos hd, List.length_cons]
+        unfold scanExpGo
+        rw [if_pos hd]
+        dsimp only
+        cases big with
+        | true =>
+            change (scanExpGo (i + 1) e true t).2.2 =
+              i + ((t.takeWhile isDigit).length + 1)
+            rw [ih (i + 1) e true]
+            omega
+        | false =>
+            change (if e < 100000 then
+                scanExpGo (i + 1) (e * 10 + (b.toNat - 0x30)) false t
+              else scanExpGo (i + 1) e true t).2.2 =
+              i + ((t.takeWhile isDigit).length + 1)
+            by_cases he : e < 100000
+            · rw [if_pos he, ih (i + 1) (e * 10 + (b.toNat - 0x30)) false]
+              omega
+            · rw [if_neg he, ih (i + 1) e true]
+              omega
+      · have hdf : isDigit b = false := by
+          cases h : isDigit b with
+          | false => rfl
+          | true => exact absurd h hd
+        rw [List.takeWhile_cons, if_neg (by simp [hdf]), List.length_nil, Nat.add_zero]
+        unfold scanExpGo
+        rw [if_neg hd]
+
+private theorem scanExpGo_value_false (rest : List UInt8) (i e : Nat) :
+    (scanExpGo i e false rest).2.1 = false →
+    (scanExpGo i e false rest).1 =
+      (rest.takeWhile isDigit).foldl
+        (fun a b => a * 10 + (b.toNat - 0x30)) e := by
+  induction rest generalizing i e with
+  | nil =>
+      simp [scanExpGo]
+  | cons b t ih =>
+      intro h
+      by_cases hd : isDigit b = true
+      · unfold scanExpGo at h ⊢
+        rw [if_pos hd] at h ⊢
+        dsimp only at h ⊢
+        simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
+        by_cases he : e < 100000
+        · simp only [he, ↓reduceIte] at h ⊢
+          have h' := ih (i + 1) (e * 10 + (b.toNat - 0x30)) h
+          rw [List.takeWhile_cons, if_pos hd, List.foldl_cons]
+          exact h'
+        · simp only [he, ↓reduceIte] at h ⊢
+          have htrue := scanExpGo_big_true' t (i + 1) e
+          rw [htrue] at h
+          cases h
+      · have hdf : isDigit b = false := by
+          cases h : isDigit b with
+          | false => rfl
+          | true => exact absurd h hd
+        simp [scanExpGo, List.takeWhile_cons, hdf]
+
+private theorem scanExpGo_bounds (rest : List UInt8) :
+    ∀ b ∈ rest.takeWhile isDigit, 0x30 ≤ b ∧ b ≤ 0x39 :=
+  takeWhile_isDigit_bounds rest
+
+private theorem digitFold_append (a b : List UInt8) (x : Nat) :
+    (a ++ b).foldl (fun acc c => acc * 10 + (c.toNat - 0x30)) x =
+      b.foldl (fun acc c => acc * 10 + (c.toNat - 0x30))
+        (a.foldl (fun acc c => acc * 10 + (c.toNat - 0x30)) x) := by
+  exact List.foldl_append
+
+private theorem digitFold_shift (ds : List UInt8) (x : Nat) :
+    ds.foldl (fun acc c => acc * 10 + (c.toNat - 0x30)) x =
+      ds.foldl (fun acc c => acc * 10 + (c.toNat - 0x30)) 0 +
+        x * 10 ^ ds.length := by
+  induction ds generalizing x with
+  | nil => simp
+  | cons b rest ih =>
+      rw [List.foldl_cons, List.foldl_cons]
+      rw [ih (x * 10 + (b.toNat - 0x30))]
+      rw [show (0 * 10 + (b.toNat - 0x30)) = (b.toNat - 0x30) by simp]
+      rw [ih (b.toNat - 0x30)]
+      simp only [List.length_cons, Nat.pow_succ]
+      rw [Nat.add_mul]
+      rw [show (x * 10) * 10 ^ rest.length = x * (10 ^ rest.length * 10) by
+        rw [Nat.mul_assoc, Nat.mul_comm 10 (10 ^ rest.length)]]
+      ac_rfl
+
+private theorem digitFold_lt_pow10 (ds : List UInt8) (x k : Nat)
+    (hx : x < 10 ^ k) (hdig : ∀ b ∈ ds, b.toNat - 0x30 < 10) :
+    ds.foldl (fun acc c => acc * 10 + (c.toNat - 0x30)) x < 10 ^ (k + ds.length) := by
+  induction ds generalizing x k with
+  | nil => simpa using hx
+  | cons b rest ih =>
+      rw [List.foldl_cons]
+      have hb := hdig b (by simp)
+      have hx' : x * 10 + (b.toNat - 0x30) < 10 ^ (k + 1) := by
+        rw [Nat.pow_succ, Nat.mul_comm]
+        have : x * 10 < 10 ^ k * 10 := Nat.mul_lt_mul_of_pos_right hx (by decide)
+        omega
+      have h := ih (x * 10 + (b.toNat - 0x30)) (k + 1) hx'
+        (by intro c hc; exact hdig c (by simp [hc]))
+      simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using h
+
+private theorem decimalDigitsValue_lt_pow10 (ds : List UInt8)
+    (hdig : ∀ b ∈ ds, 0x30 ≤ b ∧ b ≤ 0x39) :
+    decimalDigitsValue ds < 10 ^ ds.length := by
+  rw [decimalDigitsValue_eq_foldl']
+  have h := digitFold_lt_pow10 ds 0 0 (by decide)
+    (by intro b hb; have hb' := digit_bounds_nat (hdig b hb); omega)
+  simpa using h
+
+private theorem decimalDigitsValue_append_shift (a b : List UInt8) :
+    decimalDigitsValue (a ++ b) =
+      decimalDigitsValue a * 10 ^ b.length + decimalDigitsValue b := by
+  rw [decimalDigitsValue_eq_foldl', decimalDigitsValue_eq_foldl',
+    decimalDigitsValue_eq_foldl', digitFold_append]
+  rw [digitFold_shift b (List.foldl (fun a b => a * 10 + (b.toNat - 0x30)) 0 a)]
+  simp [Nat.add_comm]
+
+private theorem takeDigitsAux_append_digits (ds rest : List UInt8) (acc cnt : Nat)
+    (hdig : ∀ b ∈ ds, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hnd : rest = [] ∨ ∃ b r, rest = b :: r ∧ ¬ (0x30 ≤ b ∧ b ≤ 0x39)) :
+    takeDigitsAux acc cnt (ds ++ rest) =
+      (decimalDigitsValueAux acc ds, cnt + ds.length, rest) := by
+  revert rest acc cnt
+  induction ds with
+  | nil =>
+      intro rest acc cnt hnd
+      rcases hnd with rfl | ⟨b, r, rfl, hb⟩
+      · rfl
+      · have hnot : ¬ (0x30 ≤ b ∧ b ≤ 0x39) := hb
+        rw [List.nil_append]
+        dsimp only [takeDigitsAux, decimalDigitsValueAux]
+        rw [if_neg hnot]
+        simp
+  | cons b t ih =>
+      intro rest acc cnt hnd
+      have hb := hdig b (by simp)
+      have hdt : ∀ c ∈ t, 0x30 ≤ c ∧ c ≤ 0x39 := by
+        intro c hc; exact hdig c (by simp [hc])
+      change takeDigitsAux acc cnt (b :: (t ++ rest)) =
+        (decimalDigitsValueAux acc (b :: t), cnt + (b :: t).length, rest)
+      dsimp only [takeDigitsAux]
+      rw [if_pos hb]
+      rw [ih hdt rest (acc * 10 + (b.toNat - 0x30)) (cnt + 1) hnd]
+      refine Prod.ext rfl (Prod.ext ?_ rfl)
+      simp only [List.length_cons]
+      omega
+
+private theorem takeDigits_append_digits (ds rest : List UInt8)
+    (hdig : ∀ b ∈ ds, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hnd : rest = [] ∨ ∃ b r, rest = b :: r ∧ ¬ (0x30 ≤ b ∧ b ≤ 0x39)) :
+    takeDigits (ds ++ rest) = (decimalDigitsValue ds, ds.length, rest) := by
+  simpa [takeDigits, decimalDigitsValue] using
+    takeDigitsAux_append_digits ds rest 0 0 hdig hnd
+
+private theorem cStringBytes_append_zero (l : List UInt8)
+    (h : ∀ b ∈ l, b ≠ 0) : cStringBytes (l ++ [0]) = l := by
+  unfold cStringBytes
+  rw [List.takeWhile_append]
+  have htake : l.takeWhile (fun b => b != 0) = l :=
+    takeWhile_true_of_all _ l (by
+      intro b hb
+      have hb0 : b ≠ 0 := h b hb
+      simp [hb0])
+  have hlen : (l.takeWhile (fun b => b != 0)).length = l.length := by rw [htake]
+  rw [htake, if_pos (by simp), List.takeWhile_cons]
+  simp
+
+private def tinyExpSignBytes (esign : Option UInt8) : List UInt8 :=
+  match esign with
+  | none => []
+  | some b => if b = 0x2D then [0x2D] else if b = 0x2B then [0x2B] else []
+
+private def tinyExpSignValue (esign : Option UInt8) (v : Nat) : Int :=
+  match esign with
+  | none => Int.ofNat v
+  | some b => if b = 0x2D then -Int.ofNat v else Int.ofNat v
+
+private theorem parseDecimalExponent_digits (esign : Option UInt8) (ds : List UInt8)
+    (hne : ds ≠ [])
+    (hdig : ∀ b ∈ ds, 0x30 ≤ b ∧ b ≤ 0x39) :
+    parseDecimalExponent (tinyExpSignBytes esign ++ ds) =
+      some (tinyExpSignValue esign (decimalDigitsValue ds)) := by
+  cases ds with
+  | nil => exact absurd rfl hne
+  | cons b rest =>
+      have hb := hdig b (by simp)
+      have hbne2d : b ≠ 0x2D := by
+        intro h; rw [h] at hb; exact absurd hb (by decide)
+      have hbne2b : b ≠ 0x2B := by
+        intro h; rw [h] at hb; exact absurd hb (by decide)
+      have htd : takeDigits (b :: rest) =
+          (decimalDigitsValue (b :: rest), (b :: rest).length, []) := by
+        simpa using takeDigits_append_digits (b :: rest) [] hdig (Or.inl rfl)
+      cases esign with
+      | none =>
+          simp only [tinyExpSignBytes, List.nil_append, tinyExpSignValue]
+          unfold parseDecimalExponent
+          simp [hbne2d, hbne2b, htd]
+      | some s =>
+          by_cases hs2d : s = 0x2D
+          · subst s
+            simp only [tinyExpSignBytes, tinyExpSignValue, if_true]
+            rw [List.singleton_append]
+            unfold parseDecimalExponent
+            simp [htd]
+          · by_cases hs2b : s = 0x2B
+            · subst s
+              simp only [tinyExpSignBytes, tinyExpSignValue, hs2d, if_false, if_true]
+              rw [List.singleton_append]
+              unfold parseDecimalExponent
+              simp [htd]
+            · simp only [tinyExpSignBytes, tinyExpSignValue, hs2d, hs2b, if_false]
+              unfold parseDecimalExponent
+              simp [hbne2d, hbne2b, htd]
+
+private theorem allDecimalDigits_eq_true (ds : List UInt8)
+    (hdig : ∀ b ∈ ds, 0x30 ≤ b ∧ b ≤ 0x39) : allDecimalDigits ds = true := by
+  unfold allDecimalDigits
+  rw [List.all_eq_true]
+  intro b hb
+  unfold isDecimalDigit
+  exact decide_eq_true (hdig b hb)
+
+private theorem parseDecimalLong_digits (neg : Bool) (ds : List UInt8)
+    (hne : ds ≠ [])
+    (hdig : ∀ b ∈ ds, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hlen : ds.length ≤ maxDecimalDigits) :
+    parseDecimalLong ((if neg then [0x2D] else []) ++ ds ++ [0]) =
+      .ok (if neg then -Int.ofNat (decimalDigitsValue ds)
+        else Int.ofNat (decimalDigitsValue ds)) := by
+  let pref := (if neg then [0x2D] else []) ++ ds
+  have hno0 : ∀ b ∈ pref, b ≠ 0 := by
+    intro b hb
+    simp only [pref, List.mem_append] at hb
+    rcases hb with hs | hd
+    · cases neg with
+      | false => simp at hs
+      | true =>
+          simp at hs
+          subst b
+          decide
+    · exact digit_ne_zero (hdig b hd)
+  have hprefEq : ((if neg then [0x2D] else []) ++ ds ++ [0]) = pref ++ [0] := by
+    simp [pref, List.append_assoc]
+  have hcstr : cStringBytes (pref ++ [0]) = pref := cStringBytes_append_zero pref hno0
+  rw [hprefEq]
+  unfold parseDecimalLong
+  rw [hcstr]
+  dsimp only
+  cases neg with
+  | true =>
+      cases ds with
+      | nil => exact absurd rfl hne
+      | cons b rest =>
+          have hall : allDecimalDigits (b :: rest) = true :=
+            allDecimalDigits_eq_true (b :: rest) (by
+              intro c hc; exact hdig c (by simp [hc]))
+          simp only [pref, if_true, List.cons_append, List.nil_append]
+          simp [hall]
+          simpa using hlen
+  | false =>
+      cases ds with
+      | nil => exact absurd rfl hne
+      | cons b rest =>
+          have hbnd := hdig b (by simp)
+          have hb2d : b ≠ 0x2D := digit_ne_2D hbnd
+          have hb2b : b ≠ 0x2B := digit_ne_2B hbnd
+          have hall : allDecimalDigits (b :: rest) = true :=
+            allDecimalDigits_eq_true (b :: rest) (by
+              intro c hc; exact hdig c (by simp [hc]))
+          simp only [pref, Bool.false_eq_true, if_false, List.nil_append]
+          simp [hb2d, hb2b, hall]
+          simpa using hlen
+
+private def parseDecimalFloatListBody (neg : Bool) (rest0 : List UInt8) : Option Float :=
+  let (iv, ic, rest1) := takeDigits rest0
+  if ic = 0 then none
+  else
+    let frac? :=
+      match rest1 with
+      | 0x2E :: r =>
+          let (fv, fc, rest) := takeDigits r
+          if fc = 0 then none else some (fv, fc, rest)
+      | _ => some (0, 0, rest1)
+    match frac? with
+    | none => none
+    | some (fv, fc, rest2) =>
+        let exp? :=
+          match rest2 with
+          | [] => some 0
+          | 0x65 :: r => parseDecimalExponent r
+          | 0x45 :: r => parseDecimalExponent r
+          | _ => none
+        match exp? with
+        | none => none
+        | some e =>
+            let m := iv * 10 ^ fc + fv
+            let e10 := e - Int.ofNat fc
+            let fl := Float.ofModel (Float.Model.ofScientific m e10)
+            some (if neg then -fl else fl)
+
+private theorem parseDecimalFloatList_of_sign (neg : Bool) (rest0 : List UInt8)
+    (hno0 : ∀ c ∈ (if neg then (0x2D :: rest0) else rest0), c ≠ 0)
+    (hhead : neg = false → rest0 = [] ∨ ∃ b r, rest0 = b :: r ∧ b ≠ 0x2D) :
+    parseDecimalFloatList ((if neg then (0x2D :: rest0) else rest0) ++ [0]) =
+      parseDecimalFloatListBody neg rest0 := by
+  cases neg with
+  | true =>
+      simp only [if_true] at hno0 ⊢
+      have hcstr : cStringBytes ((0x2D :: rest0) ++ [0]) = 0x2D :: rest0 := by
+        apply cStringBytes_append_zero
+        intro c hc
+        exact hno0 c hc
+      unfold parseDecimalFloatList parseDecimalFloatListBody
+      rw [hcstr]
+      dsimp only
+      rfl
+  | false =>
+      simp only [Bool.false_eq_true, if_false] at hno0 ⊢
+      have hcstr : cStringBytes (rest0 ++ [0]) = rest0 := by
+        apply cStringBytes_append_zero
+        intro c hc
+        exact hno0 c hc
+      unfold parseDecimalFloatList parseDecimalFloatListBody
+      rw [hcstr]
+      dsimp only
+      rcases hhead rfl with hnil | ⟨b, r, hr, hb2d⟩
+      · subst hnil
+        simp [takeDigits, takeDigitsAux]
+      · subst hr
+        simp [hb2d]
+        rfl
+
+private def tinyNumLexList (neg hasDot hasExp : Bool) (eChar : UInt8)
+    (esign : Option UInt8) (intD fracD expD : List UInt8) : List UInt8 :=
+  (if neg then [0x2D] else []) ++ intD ++
+    (if hasDot then (0x2E :: fracD) else []) ++
+    (if hasExp then (eChar :: (tinyExpSignBytes esign ++ expD)) else [])
+
+private def tinyNumE10 (hasExp : Bool) (esign : Option UInt8)
+    (expD fracD : List UInt8) : Int :=
+  (if hasExp then tinyExpSignValue esign (decimalDigitsValue expD) else 0) -
+    Int.ofNat fracD.length
+
+private def tinyNumMant (intD fracD : List UInt8) : Nat :=
+  decimalDigitsValue intD * 10 ^ fracD.length + decimalDigitsValue fracD
+
+private theorem tinyNumLexList_no_zero (neg hasDot hasExp : Bool) (eChar : UInt8)
+    (esign : Option UInt8) (intD fracD expD : List UInt8)
+    (hint_dig : ∀ b ∈ intD, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hfrac_dig : ∀ b ∈ fracD, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hexp_dig : ∀ b ∈ expD, 0x30 ≤ b ∧ b ≤ 0x39)
+    (heChar : hasExp = true → eChar = 0x65 ∨ eChar = 0x45) :
+    ∀ b ∈ tinyNumLexList neg hasDot hasExp eChar esign intD fracD expD, b ≠ 0 := by
+  intro b hb
+  unfold tinyNumLexList at hb
+  simp only [List.mem_append] at hb
+  rcases hb with ((hs | hi) | hd) | he
+  · cases neg with
+    | false => simp at hs
+    | true =>
+        simp at hs
+        subst b
+        decide
+  · exact digit_ne_zero (hint_dig b hi)
+  · cases hasDot with
+    | false => simp at hd
+    | true =>
+        simp only [if_true, List.mem_cons] at hd
+        rcases hd with rfl | hd
+        · decide
+        · exact digit_ne_zero (hfrac_dig b hd)
+  · cases hasExp with
+    | false => simp at he
+    | true =>
+        simp only [if_true, List.mem_cons] at he
+        rcases he with rfl | hrest
+        · rcases heChar rfl with h65 | h45
+          · rw [h65]; decide
+          · rw [h45]; decide
+        · simp only [List.mem_append] at hrest
+          rcases hrest with hsg | hexp
+          · unfold tinyExpSignBytes at hsg
+            cases esign with
+            | none => simp at hsg
+            | some s =>
+                by_cases hs2d : s = 0x2D
+                · simp [hs2d] at hsg
+                  subst b
+                  decide
+                · by_cases hs2b : s = 0x2B
+                  · simp [hs2d, hs2b] at hsg
+                    subst b
+                    decide
+                  · simp [hs2d, hs2b] at hsg
+          · exact digit_ne_zero (hexp_dig b hexp)
+
+private theorem parseDecimalFloatList_tiny
+    (neg hasDot hasExp : Bool) (eChar : UInt8) (esign : Option UInt8)
+    (intD fracD expD : List UInt8)
+    (hint_ne : intD ≠ [])
+    (hint_dig : ∀ b ∈ intD, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hfrac_dig : ∀ b ∈ fracD, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hexp_dig : ∀ b ∈ expD, 0x30 ≤ b ∧ b ≤ 0x39)
+    (hfrac_nil : hasDot = false → fracD = [])
+    (hfrac_ne : hasDot = true → fracD ≠ [])
+    (heChar : hasExp = true → eChar = 0x65 ∨ eChar = 0x45)
+    (hexp_ne : hasExp = true → expD ≠ [])
+    : parseDecimalFloatList
+        (tinyNumLexList neg hasDot hasExp eChar esign intD fracD expD ++ [0]) =
+      some (if neg then
+        -Float.ofModel (Float.Model.ofScientific
+          (tinyNumMant intD fracD) (tinyNumE10 hasExp esign expD fracD))
+       else
+        Float.ofModel (Float.Model.ofScientific
+          (tinyNumMant intD fracD) (tinyNumE10 hasExp esign expD fracD))) := by
+  have hno0_lex := tinyNumLexList_no_zero neg hasDot hasExp eChar esign
+    intD fracD expD hint_dig hfrac_dig hexp_dig heChar
+  rcases intD with _ | ⟨ib, irest⟩
+  · exact absurd rfl hint_ne
+  let expPart : List UInt8 :=
+    if hasExp then eChar :: (tinyExpSignBytes esign ++ expD) else []
+  let suffix : List UInt8 :=
+    (if hasDot then (0x2E :: fracD) else []) ++ expPart
+  let rest0 : List UInt8 := (ib :: irest) ++ suffix
+  have hExpNondigit : expPart = [] ∨
+      ∃ c r, expPart = c :: r ∧ ¬ (0x30 ≤ c ∧ c ≤ 0x39) := by
+    cases hasExp with
+    | false => left; simp [expPart]
+    | true =>
+        rcases heChar rfl with h65 | h45
+        · right
+          refine ⟨0x65, tinyExpSignBytes esign ++ expD, ?_, by decide⟩
+          simp [expPart, h65]
+        · right
+          refine ⟨0x45, tinyExpSignBytes esign ++ expD, ?_, by decide⟩
+          simp [expPart, h45]
+  have hSuffixNondigit : suffix = [] ∨
+      ∃ c r, suffix = c :: r ∧ ¬ (0x30 ≤ c ∧ c ≤ 0x39) := by
+    cases hasDot with
+    | true =>
+        right
+        refine ⟨0x2E, fracD ++ expPart, ?_, by decide⟩
+        simp [suffix, List.cons_append]
+    | false =>
+        have hf := hfrac_nil rfl
+        subst hf
+        simpa [suffix] using hExpNondigit
+  have htakeInt : takeDigits rest0 =
+      (decimalDigitsValue (ib :: irest), (ib :: irest).length, suffix) := by
+    apply takeDigits_append_digits
+    · intro c hc; exact hint_dig c (by simp [hc])
+    · exact hSuffixNondigit
+  have hlen_ne : (ib :: irest).length ≠ 0 := by simp
+  have hbody : parseDecimalFloatListBody neg rest0 =
+      some (if neg then
+        -Float.ofModel (Float.Model.ofScientific
+          (tinyNumMant (ib :: irest) fracD) (tinyNumE10 hasExp esign expD fracD))
+       else
+        Float.ofModel (Float.Model.ofScientific
+          (tinyNumMant (ib :: irest) fracD) (tinyNumE10 hasExp esign expD fracD))) := by
+    unfold parseDecimalFloatListBody
+    dsimp only
+    rw [htakeInt]
+    dsimp only
+    rw [if_neg hlen_ne]
+    have hfracStep :
+        (match suffix with
+          | 0x2E :: r =>
+              let (fv, fc, rest) := takeDigits r
+              if fc = 0 then none else some (fv, fc, rest)
+          | _ => some (0, 0, suffix)) =
+        (match hasDot with
+          | true => some (decimalDigitsValue fracD, fracD.length, expPart)
+          | false => some (0, 0, expPart)) := by
+      cases hasDot with
+      | true =>
+          have hsuffix : suffix = 0x2E :: (fracD ++ expPart) := by
+            simp [suffix, List.cons_append]
+          have htakeFrac : takeDigits (fracD ++ expPart) =
+              (decimalDigitsValue fracD, fracD.length, expPart) := by
+            apply takeDigits_append_digits
+            · intro c hc; exact hfrac_dig c hc
+            · exact hExpNondigit
+          have hfc_ne : fracD.length ≠ 0 := by
+            cases hf : fracD with
+            | nil => exact absurd hf (hfrac_ne rfl)
+            | cons _ _ => simp
+          rw [hsuffix]
+          simp only [htakeFrac]
+          rw [if_neg hfc_ne]
+      | false =>
+          have hf := hfrac_nil rfl
+          subst hf
+          have hsuffix : suffix = expPart := by simp [suffix]
+          rw [hsuffix]
+          cases hasExp with
+          | false =>
+              have hep : expPart = [] := by simp [expPart]
+              rw [hep]
+          | true =>
+              rcases heChar rfl with h65 | h45
+              · have hep : expPart = 0x65 :: (tinyExpSignBytes esign ++ expD) := by
+                  simp [expPart, h65]
+                rw [hep]
+                simp
+              · have hep : expPart = 0x45 :: (tinyExpSignBytes esign ++ expD) := by
+                  simp [expPart, h45]
+                rw [hep]
+                simp
+    rw [hfracStep]
+    cases hasDot with
+    | true =>
+        simp only [if_true]
+        cases hasExp with
+        | false =>
+            have hep : expPart = [] := by simp [expPart]
+            rw [hep]
+            simp [tinyNumMant, tinyNumE10]
+        | true =>
+            have hep : expPart = eChar :: (tinyExpSignBytes esign ++ expD) := by
+              simp [expPart]
+            rw [hep]
+            rcases heChar rfl with h65 | h45
+            · rw [h65]
+              simp only [List.cons_append]
+              have hpexp := parseDecimalExponent_digits esign expD
+                (hexp_ne rfl) hexp_dig
+              rw [hpexp]
+              simp only [tinyNumMant, tinyNumE10, List.length_cons, if_true, Nat.add_assoc,
+                List.length_append]
+            · rw [h45]
+              simp only [List.cons_append]
+              have hpexp := parseDecimalExponent_digits esign expD
+                (hexp_ne rfl) hexp_dig
+              rw [hpexp]
+              simp only [tinyNumMant, tinyNumE10, List.length_cons, if_true, Nat.add_assoc,
+                List.length_append]
+    | false =>
+        simp only [Bool.false_eq_true, if_false]
+        have hf := hfrac_nil rfl
+        subst hf
+        cases hasExp with
+        | false =>
+            have hep : expPart = [] := by simp [expPart]
+            rw [hep]
+            simp [tinyNumMant, tinyNumE10, decimalDigitsValue_nil]
+        | true =>
+            have hep : expPart = eChar :: (tinyExpSignBytes esign ++ expD) := by
+              simp [expPart]
+            rw [hep]
+            rcases heChar rfl with h65 | h45
+            · rw [h65]
+              simp only [List.cons_append]
+              have hpexp := parseDecimalExponent_digits esign expD
+                (hexp_ne rfl) hexp_dig
+              rw [hpexp]
+              simp [tinyNumMant, tinyNumE10, decimalDigitsValue_nil]
+            · rw [h45]
+              simp only [List.cons_append]
+              have hpexp := parseDecimalExponent_digits esign expD
+                (hexp_ne rfl) hexp_dig
+              rw [hpexp]
+              simp [tinyNumMant, tinyNumE10, decimalDigitsValue_nil]
+  have hlit : tinyNumLexList neg hasDot hasExp eChar esign (ib :: irest) fracD expD =
+      (if neg then 0x2D :: rest0 else rest0) := by
+    cases neg with
+    | false => simp [tinyNumLexList, rest0, suffix, expPart, List.append_assoc]
+    | true => simp [tinyNumLexList, rest0, suffix, expPart, List.append_assoc]
+  have hhead : neg = false → rest0 = [] ∨ ∃ b r, rest0 = b :: r ∧ b ≠ 0x2D := by
+    intro _
+    right
+    refine ⟨ib, irest ++ suffix, rfl, ?_⟩
+    exact digit_ne_2D (hint_dig ib (by simp))
+  have hno0_rest : ∀ c ∈ (if neg then 0x2D :: rest0 else rest0), c ≠ 0 := by
+    intro c hc
+    apply hno0_lex c
+    rwa [hlit]
+  have hofsign := parseDecimalFloatList_of_sign neg rest0 hno0_rest hhead
+  have hstart : tinyNumLexList neg hasDot hasExp eChar esign (ib :: irest) fracD expD ++ [0] =
+      (if neg then 0x2D :: rest0 else rest0) ++ [0] := by rw [hlit]
+  rw [hstart, hofsign]
+  simpa [tinyNumMant, tinyNumE10] using hbody
+
+/-! ## Number phase alignment between the model scans and source loops -/
+
+private theorem tinyNumberDigitLoop_eq_scanMantGo (bs : Bytes) :
+    ∀ (fuel i mant nd : Nat) (ov : Bool),
+      i ≤ bs.length → bs.length ≤ fuel + i →
+      let out := tinyNumberDigitLoop (tinyByteAt bs) bs.length fuel i mant nd ov
+      let ms := scanMantGo i
+        ({ mant := mant, nd := nd, overflow := ov, frac := 0 } : NumState)
+        (bs.drop i).toList
+      out = (ms.2, ms.1.mant, ms.1.nd, ms.1.overflow, ms.2 - i) := by
+  intro fuel i mant nd ov hi hfuel
+  have h := tinyNumberDigitLoop_scanMantGo bs fuel i mant nd ov (bs.drop i).toList
+    hi hfuel rfl
+  dsimp only at h ⊢
+  obtain ⟨h1, h2, h3, h4, h5⟩ := h
+  rcases out : tinyNumberDigitLoop (tinyByteAt bs) bs.length fuel i mant nd ov with
+    ⟨a, b, c, d, e⟩
+  simp only [out] at h1 h2 h3 h4 h5 ⊢
+  let ms := scanMantGo i
+    ({ mant := mant, nd := nd, overflow := ov, frac := 0 } : NumState)
+    (bs.drop i).toList
+  have hms : ms.2 = i + e := by rw [← h1, h2]
+  have he : e = ms.2 - i := by omega
+  simp only [h1, h3, h4, h5, he]
+  rfl
+
+private theorem tinyNumberDigitLoop_eq_scanFracGo (bs : Bytes) :
+    ∀ (fuel i mant nd : Nat) (ov : Bool) (frac : Nat),
+      i ≤ bs.length → bs.length ≤ fuel + i →
+      let out := tinyNumberDigitLoop (tinyByteAt bs) bs.length fuel i mant nd ov
+      let ms := scanFracGo i
+        ({ mant := mant, nd := nd, overflow := ov, frac := frac } : NumState)
+        (bs.drop i).toList
+      out = (ms.2, ms.1.mant, ms.1.nd, ms.1.overflow, ms.2 - i) := by
+  intro fuel i mant nd ov frac hi hfuel
+  have h := tinyNumberDigitLoop_scanFracGo bs fuel i mant nd ov frac
+    (bs.drop i).toList hi hfuel rfl
+  dsimp only at h ⊢
+  obtain ⟨h1, h2, h3, h4, h5, _⟩ := h
+  rcases out : tinyNumberDigitLoop (tinyByteAt bs) bs.length fuel i mant nd ov with
+    ⟨a, b, c, d, e⟩
+  simp only [out] at h1 h2 h3 h4 h5 ⊢
+  let ms := scanFracGo i
+    ({ mant := mant, nd := nd, overflow := ov, frac := frac } : NumState)
+    (bs.drop i).toList
+  have hms : ms.2 = i + e := by rw [← h1, h2]
+  have he : e = ms.2 - i := by omega
+  simp only [h1, h3, h4, h5, he]
+  rfl
+
+private theorem tinyNumberExpLoop_eq_scanExpGo (bs : Bytes) :
+    ∀ (fuel i e : Nat) (big : Bool),
+      i ≤ bs.length → bs.length ≤ fuel + i →
+      (big = true → 100000 ≤ e) →
+      let out := tinyNumberExpLoop (tinyByteAt bs) bs.length fuel i e big
+      let ms := scanExpGo i e big (bs.drop i).toList
+      out = (ms.2.2, ms.1, ms.2.1) := by
+  intro fuel i e big hi hfuel hinv
+  have h := tinyNumberExpLoop_scanExpGo bs fuel i e big (bs.drop i).toList
+    hi hfuel hinv rfl
+  dsimp only at h ⊢
+  obtain ⟨h1, h2, h3⟩ := h
+  rcases out : tinyNumberExpLoop (tinyByteAt bs) bs.length fuel i e big with
+    ⟨a, b, c⟩
+  simp only [out] at h1 h2 h3 ⊢
+  subst h1; subst h2; subst h3
+  rfl
+
+private theorem tinyIntScan_some {bs : Bytes} {j0 : Nat} {c0 : UInt8}
+    {st1 : NumState} {j1 : Nat}
+    (h : tinyIntScan bs j0 c0 = some (st1, j1)) :
+    (c0 = 0x30 ∧ st1 = { mant := 0, nd := 1, overflow := false, frac := 0 } ∧
+        j1 = j0 + 1) ∨
+      ((0x31 : UInt8) ≤ c0 ∧ c0 ≤ 0x39 ∧
+        scanMant bs j0
+          ({ mant := 0, nd := 0, overflow := false, frac := 0 } : NumState) =
+          (st1, j1)) := by
+  unfold tinyIntScan at h
+  by_cases h0 : c0 = 0x30
+  · rw [if_pos h0] at h
+    simp only [Option.some.injEq] at h
+    injection h with hst hj1
+    exact Or.inl ⟨h0, hst.symm, hj1.symm⟩
+  · rw [if_neg h0] at h
+    by_cases hd : (0x31 : UInt8) ≤ c0 ∧ c0 ≤ 0x39
+    · rw [if_pos hd] at h
+      simp only [Option.some.injEq] at h
+      exact Or.inr ⟨hd.1, hd.2, h⟩
+    · rw [if_neg hd] at h
+      simp at h
+
+private theorem scanMantGo_frac (rest : List UInt8) (i : Nat) (st : NumState) :
+    (scanMantGo i st rest).1.frac = st.frac := by
+  rw [scanMantGo_eq_takeWhile']
+  exact fold_stepMant_frac _ _
+
+private theorem tinyNumberIntPhase_source
+    {S : Singletons} {E : Env} {ops : TinyConstructorOps S E}
+    {ks : TinyKeyClientState} {bs : Bytes} {neg : Bool}
+    {j0 : Nat} {c0 : UInt8} {st1 : NumState} {j1 : Nat}
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hn : ks.st.cur.n = bs.length)
+    (hj0 : j0 < ks.st.cur.n)
+    (hc0 : bs[j0]? = some c0)
+    (hint : tinyIntScan bs j0 c0 = some (st1, j1)) :
+    tinyNumberIntPhase S E ops ks neg j0 =
+      tinyNumberFracPhase S E ops ks neg j1 st1.mant st1.nd st1.overflow st1.frac := by
+  unfold tinyNumberIntPhase
+  dsimp only
+  have hge : ¬ j0 ≥ ks.st.cur.n := by omega
+  rw [if_neg hge]
+  have hc0cur : ks.st.cur.bytes j0 = c0 := by
+    rw [hbytes]
+    exact tinyByteAt_eq_of_getElem? hc0
+  rw [hc0cur]
+  rcases tinyIntScan_some hint with ⟨h0, hst, hj1⟩ | ⟨hlo, hhi, hscan⟩
+  · subst h0; subst hst; subst hj1
+    rw [if_pos rfl]
+  · have h0 : c0 ≠ 0x30 := by
+      intro h
+      subst h
+      have : (0x31 : UInt8) ≤ 0x30 := hlo
+      exact absurd this (by decide)
+    rw [if_neg h0, if_pos (show (0x31 : UInt8) ≤ c0 ∧ c0 ≤ 0x39 from ⟨hlo, hhi⟩)]
+    rw [hbytes, hn]
+    have hj0le : j0 ≤ bs.length := by
+      have := hj0
+      rw [hn] at this
+      omega
+    have hloop := tinyNumberDigitLoop_eq_scanMantGo bs (bs.length - j0) j0 0 0 false
+      hj0le (by omega)
+    dsimp only at hloop
+    have hscanGo : scanMantGo j0
+        ({ mant := 0, nd := 0, overflow := false, frac := 0 } : NumState)
+        (bs.drop j0).toList = (st1, j1) := by
+      simpa [scanMant] using hscan
+    rw [hscanGo] at hloop
+    dsimp only at hloop
+    have hst1frac : st1.frac = 0 := by
+      have hf := congrArg (fun p : NumState × Nat => p.1.frac) hscanGo
+      dsimp only at hf
+      rw [scanMantGo_frac] at hf
+      exact hf.symm
+    rw [hloop, hst1frac]
+
+private theorem scanFracGo_frac_len (rest : List UInt8) (i : Nat) (st : NumState) :
+    (scanFracGo i st rest).1.frac = st.frac + (rest.takeWhile isDigit).length := by
+  rw [scanFracGo_eq_takeWhile']
+  exact fold_stepFrac_frac _ _
+
+private theorem drop_toList_head? {bs : Bytes} {i : Nat} {b : UInt8}
+    (h : bs[i]? = some b) : (bs.drop i).toList.head? = some b := by
+  rw [← ByteString.head?_toList]
+  rw [ByteString.head?_drop, h]
+
+private theorem takeWhile_length_pos_of_head {α : Type} {p : α → Bool} {l : List α}
+    {b : α} (h : l.head? = some b) (hb : p b = true) :
+    0 < (l.takeWhile p).length := by
+  cases l with
+  | nil => simp at h
+  | cons a t =>
+      simp only [List.head?_cons, Option.some.injEq] at h
+      subst a
+      simp [List.takeWhile_cons, hb]
+
+private theorem tinyFracScan_some {bs : Bytes} {j1 : Nat} {st1 st2 : NumState}
+    {j2 : Nat}
+    (h : tinyFracScan bs st1 j1 = some (st2, j2)) :
+    (¬ (j1 < bs.length ∧ bs[j1]? = some 0x2E) ∧ st1 = st2 ∧ j1 = j2) ∨
+    (∃ b : UInt8,
+      j1 < bs.length ∧ bs[j1]? = some 0x2E ∧
+      j1 + 1 < bs.length ∧ bs[j1 + 1]? = some b ∧ isDigit b = true ∧
+      scanFrac bs (j1 + 1) st1 = (st2, j2)) := by
+  unfold tinyFracScan at h
+  cases hdot : bs[j1]? with
+  | none =>
+      rw [hdot] at h
+      simp only [Option.some.injEq] at h
+      have hst : st1 = st2 := congrArg Prod.fst h
+      have hj : j1 = j2 := congrArg Prod.snd h
+      exact Or.inl ⟨by simp [hdot], hst, hj⟩
+  | some c =>
+      rw [hdot] at h
+      by_cases hc : c = 0x2E
+      · subst c
+        change (match bs[j1 + 1]? with
+            | some b =>
+                if isDigit b = true then some (scanFrac bs (j1 + 1) st1) else none
+            | none => none) = some (st2, j2) at h
+        cases hnext : bs[j1 + 1]? with
+        | none =>
+            rw [hnext] at h
+            dsimp only at h
+            simp at h
+        | some b =>
+            rw [hnext] at h
+            dsimp only at h
+            by_cases hd : isDigit b = true
+            · rw [if_pos hd] at h
+              simp only [Option.some.injEq] at h
+              refine Or.inr ⟨b, ?_⟩
+              refine ⟨(ByteString.getElem?_eq_some_iff.mp hdot).1, ?_⟩
+              refine ⟨rfl, ?_⟩
+              refine ⟨(ByteString.getElem?_eq_some_iff.mp hnext).1, ?_⟩
+              refine ⟨rfl, ?_⟩
+              exact ⟨hd, h⟩
+            · have hd' : isDigit b = false := by cases isDigit b <;> simp_all
+              simp [hd'] at h
+      · simp [hc] at h
+        exact Or.inl ⟨by simp [hdot, hc], h.1, h.2⟩
+
+private theorem tinyNumberFracPhase_source
+    {S : Singletons} {E : Env} {ops : TinyConstructorOps S E}
+    {ks : TinyKeyClientState} {bs : Bytes} {neg : Bool}
+    {j1 : Nat} {st1 st2 : NumState} {j2 : Nat}
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hn : ks.st.cur.n = bs.length)
+    (hst1frac : st1.frac = 0)
+    (hfrac : tinyFracScan bs st1 j1 = some (st2, j2)) :
+    tinyNumberFracPhase S E ops ks neg j1 st1.mant st1.nd st1.overflow st1.frac =
+      tinyNumberExpPhase S E ops ks neg j2 st2.mant st2.nd st2.frac st2.overflow
+        (decide (st2.frac > 0)) := by
+  unfold tinyNumberFracPhase
+  dsimp only
+  rcases tinyFracScan_some hfrac with ⟨hndot, hst, hj⟩ |
+    ⟨b, hj1lt, hdot, hi1lt, hnext, hdigit, hscan⟩
+  · subst st2; subst j2
+    have hcond : ¬ (j1 < ks.st.cur.n ∧ ks.st.cur.bytes j1 = 0x2E) := by
+      intro hc
+      apply hndot
+      have hltB : j1 < bs.length := by
+        have := hc.1
+        rw [hn] at this
+        exact this
+      have hbyteB : tinyByteAt bs j1 = 0x2E := by
+        have := hc.2
+        rw [hbytes] at this
+        exact this
+      refine ⟨hltB, ?_⟩
+      have hget := ByteString.getElem?_eq_getElem (bs := bs) hltB
+      have hval : bs[j1] = 0x2E := by
+        have hbe : bs[j1] = tinyByteAt bs j1 := by simp [tinyByteAt, hget]
+        rw [hbe, hbyteB]
+      rw [hget, hval]
+    rw [if_neg hcond]
+    simp [hst1frac]
+  · have hcond : (j1 < ks.st.cur.n ∧ ks.st.cur.bytes j1 = 0x2E) := by
+      refine ⟨?_, ?_⟩
+      · rw [hn]; exact hj1lt
+      · rw [hbytes]; exact tinyByteAt_eq_of_getElem? hdot
+    rw [if_pos hcond]
+    have hbad : ¬ (j1 + 1 ≥ ks.st.cur.n ∨
+        tinyIsDigit (ks.st.cur.bytes (j1 + 1)) = false) := by
+      intro hb
+      rcases hb with hge | hnd
+      · have := hge
+        rw [hn] at this
+        omega
+      · have hbEq : ks.st.cur.bytes (j1 + 1) = b := by
+          rw [hbytes]
+          exact tinyByteAt_eq_of_getElem? hnext
+        rw [hbEq, tinyIsDigit_eq_isDigit, hdigit] at hnd
+        simp at hnd
+    rw [if_neg hbad]
+    have hi1 : j1 + 1 ≤ bs.length := by
+      rw [← hn]; omega
+    have hbytes' : ks.st.cur.bytes = tinyByteAt bs := hbytes
+    have hn' : ks.st.cur.n = bs.length := hn
+    rw [hbytes', hn']
+    let i1 := j1 + 1
+    let ds := ((bs.drop i1).toList).takeWhile isDigit
+    have hscanGo : scanFracGo i1 st1 (bs.drop i1).toList = (st2, j2) := by
+      simpa [scanFrac, i1] using hscan
+    have hloop := tinyNumberDigitLoop_eq_scanFracGo bs (bs.length - i1) i1
+      st1.mant st1.nd st1.overflow st1.frac
+      (by rw [show j1 + 1 = i1 from rfl] at hi1; exact hi1) (by omega)
+    dsimp only at hloop
+    rw [hscanGo] at hloop
+    dsimp only at hloop
+    have hcur : j2 = i1 + ds.length := by
+      have h := scanFracGo_eq_takeWhile' (bs.drop i1).toList i1 st1
+      rw [hscanGo] at h
+      have h2 := congrArg (fun p : NumState × Nat => p.2) h
+      simpa [ds, i1] using h2
+    have hst2frac : st2.frac = st1.frac + ds.length := by
+      have h := scanFracGo_frac_len (bs.drop i1).toList i1 st1
+      rw [hscanGo] at h
+      simpa [ds] using h
+    have hhead : ((bs.drop i1).toList).head? = some b := by
+      exact drop_toList_head? (by simpa [i1] using hnext)
+    have hlenpos : 0 < ds.length :=
+      takeWhile_length_pos_of_head (p := isDigit) hhead (by simpa [i1] using hdigit)
+    have hposprop : st2.frac > 0 := by
+      rw [hst2frac, hst1frac]
+      omega
+    have hpos : decide (st2.frac > 0) = true := decide_eq_true hposprop
+    have hcnt : j2 - i1 = ds.length := by omega
+    rw [hloop]
+    dsimp only
+    have harg : st1.frac + (j2 - i1) = st2.frac := by
+      rw [hcnt]
+      exact hst2frac.symm
+    rw [harg, hpos]
 
 end Zjson.ParserProof.FusedRefinement
