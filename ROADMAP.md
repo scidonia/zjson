@@ -445,10 +445,39 @@ before advancing dependent items.
       "commit": "proof: discharge remaining tiny value branches"
     },
     {
+      "id": "P11",
+      "title": "Discharge general tiny value branches",
+      "outcome": "The general `TinyStringBranch`, `TinyNumberBranch`, `TinyArrayBranch` and `TinyObjectBranch` obligations are proved for the shipped Tiny source methods, yielding unconditional `TinyValueFuelValueSpec`, unconditional `shippedTiny_tinyAccept_agreement` over `ModelFused.tinyAccept`'s accepting domain, and the matching source-carrier exposure on `ShippedParserCarrier`; no Z0 Program is claimed.",
+      "dependsOn": ["P10"],
+      "consumes": ["TINY_ACCEPT_AGREEMENT"],
+      "ownedPaths": [
+        "Zjson/ParserProof/FusedRefinement/SourceWalls/TinyAcceptAgreement.lean",
+        "Zjson/ParserProof/FusedRefinement/ShippedParserCarrier.lean",
+        "Zjson/ParserProof/FusedRefinement/Axioms.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyScalarMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyStringMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyContainerMethods.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyHelperDenotations.lean",
+        "Zjson/MemoryBridge/BuilderSourceWalls/TinyRunClosure.lean"
+      ],
+      "overlap": "advisory",
+      "overlapNote": "extends P9/P10 branch contracts and empty-container cases; P9/P10 carriers stay intact",
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "branch": "wi/p11-tiny-value-general",
+      "evidence": [
+        "focused module build and whole-project `nix develop --offline -c lake build`",
+        "`scripts/check-lean.sh` on the item branch",
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "unconditional `shippedTiny_tinyAccept_agreement` and concrete accepting witnesses"
+      ],
+      "commit": "proof: discharge general tiny value branches"
+    },
+    {
       "id": "Z4",
-      "title": "Discharge shipped refinement and end-to-end correctness assembly",
-      "outcome": "The shipped parser/builder/encoder carriers from P7/M6/M7/E5 and the tinyAccept source agreement from P8 are assembled into `ShippedRefinementInterface` and `EndToEnd` correctness theorems (`loads_dumps`, `dumps_loads`, canonical round-trips) with no open remaining-wall or carrier premise; `ShippedRefinement`, `EndToEnd`, `Walls`, `Checks` and integration counts record the exact result, and `EndToEnd` is decoupled from `performanceGateStatus`.",
-      "dependsOn": ["P6", "P7", "P8", "P9", "P10", "M6", "M7", "E5"],
+      "title": "Assemble source-semantics shipped refinement and end-to-end correctness",
+      "outcome": "The user-authorized source-semantics boundary replaces the unimplemented Z0 `Program`/`RefinesSource` premise with direct shipped source carriers from P5/P6/P7/P8/P9/P10/P11, M7 and E5; `ShippedRefinementInterface` and `EndToEnd` correctness theorems (`loads_dumps`, `dumps_loads`, canonical round-trips) are assembled with no open remaining-wall, carrier, or Z0-program premise; `ShippedRefinement`, `EndToEnd`, `Walls`, `Checks` and integration counts record the exact source-boundary result, and `EndToEnd` is decoupled from `performanceGateStatus`.",
+      "dependsOn": ["P6", "P7", "P8", "P9", "P10", "P11", "M6", "M7", "E5"],
       "consumes": ["FULL_PARSER_REFINEMENT", "TINY_ACCEPT_AGREEMENT", "CPYTHON_CONTRACT", "MEMORY_BRIDGE_COMPONENTS", "ENCODER_CARRIER"],
       "ownedPaths": [
         "Zjson/Integration/EndToEnd.lean",
@@ -456,13 +485,14 @@ before advancing dependent items.
         "Zjson/Integration/Walls.lean",
         "Zjson/Integration/Checks.lean",
         "Zjson/Integration/PyJsonConstruction.lean",
-        "Zjson/Integration/ModelEndToEnd.lean"
+        "Zjson/Integration/ModelEndToEnd.lean",
+        "Zjson/Integration/SourceCarrier.lean"
       ],
       "overlap": "advisory",
-      "overlapNote": "inherits landed P4/E4/M5 integration reconciliation; Z4 replaces placeholder carrier witnesses with P7/M6/M7/E5 interfaces and decouples correctness from performance status",
+      "overlapNote": "inherits landed P4/E4/M5 integration reconciliation; Z4 now uses the user-authorized source-semantics carrier boundary instead of a Z0 Program/RefinesSource instance",
       "profile": "Assurance",
       "workflow": "lean-proof",
-      "branch": "wi/z4-assembly",
+      "branch": "wi/z4-source-assembly",
       "evidence": [
         "focused module build and whole-project `nix develop --offline -c lake build`",
         "`scripts/check-lean.sh` on the item branch",
