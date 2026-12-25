@@ -572,6 +572,144 @@ theorem ParserObjectEntriesDenote.transport_heap_some {S : Singletons}
         (ParserObjectEntriesDenote.transport_heap_some hlook hrest)
 end
 
+/-! ## Predicate-restricted heap transport -/
+
+private theorem cellIs_of_heap_obj_pres_on {st st' : FusedDomState}
+    {x : ObjId} {k : PyObject} (P : ObjId → Prop)
+    (hlook : ∀ (x : ObjId) (c : HeapObject),
+      st.base.refs.inv.heap.lookup x = some c → P x →
+      ∃ c' : HeapObject,
+        st'.base.refs.inv.heap.lookup x = some c' ∧ c'.obj = c.obj)
+    (hp : P x) (h : CellIs st.base.refs.inv x k) :
+    CellIs st'.base.refs.inv x k := by
+  rcases h with ⟨c, hlc, hobjc⟩
+  rcases hlook x c hlc hp with ⟨c', hlc', hobj'⟩
+  exact ⟨c', hlc', by rw [hobj']; exact hobjc⟩
+
+/- Heap-payload preservation restricted to a predicate on cell ids, together
+with closure of that predicate under heap child edges.  The recursive
+transport lemmas are written as match-style mutual recursion over the
+denotation derivations so Lean computes their structural termination. -/
+mutual
+theorem ParserValueDenotes.transport_heap_on {S : Singletons} {m m' : Mem}
+    {st st' : FusedDomState} {slot : Option ObjId}
+    {v : LeanLLVM.JSON.Value} (P : ObjId → Prop)
+    (hlook : ∀ (x : ObjId) (c : HeapObject),
+      st.base.refs.inv.heap.lookup x = some c → P x →
+      ∃ c' : HeapObject,
+        st'.base.refs.inv.heap.lookup x = some c' ∧ c'.obj = c.obj)
+    (hclos : ∀ (x : ObjId) (c : HeapObject) (y : ObjId),
+      st.base.refs.inv.heap.lookup x = some c → P x →
+      y ∈ c.obj.children → P y)
+    (hpend : st'.base.pending = st.base.pending)
+    (hroot : ∀ o : ObjId, slot = some o → P o)
+    (h : ParserValueDenotes S m st slot v) :
+    ParserValueDenotes S m' st' slot v :=
+  match h with
+  | .null hp =>
+      ParserValueDenotes.null (S := S) (m := m') (st := st')
+        ⟨hp.1, by rw [hpend]; exact hp.2⟩
+  | .nullObject o ho hcell =>
+      ParserValueDenotes.nullObject o ho
+        (cellIs_of_heap_obj_pres_on P hlook (hroot o rfl) hcell)
+  | .string o ps cs hcell hcp =>
+      ParserValueDenotes.string o ps cs
+        (cellIs_of_heap_obj_pres_on P hlook (hroot o rfl) hcell) hcp
+  | .number o lex py hcell hnum =>
+      ParserValueDenotes.number o lex py
+        (cellIs_of_heap_obj_pres_on P hlook (hroot o rfl) hcell) hnum
+  | .bool o b ho hcell =>
+      ParserValueDenotes.bool o b ho
+        (cellIs_of_heap_obj_pres_on P hlook (hroot o rfl) hcell)
+  | .array o ids vs hcell hvals =>
+      ParserValueDenotes.array o ids vs
+        (cellIs_of_heap_obj_pres_on P hlook (hroot o rfl) hcell)
+        (ParserValuesDenote.transport_heap_on P hlook hclos hpend
+          (by
+            intro id hid
+            rcases hcell with ⟨c, hlookc, hobjc⟩
+            apply hclos o c id hlookc (hroot o rfl)
+            rw [hobjc]
+            simpa [PyObject.children] using hid)
+          hvals)
+  | .object o entries ms hcell hent =>
+      ParserValueDenotes.object o entries ms
+        (cellIs_of_heap_obj_pres_on P hlook (hroot o rfl) hcell)
+        (ParserObjectEntriesDenote.transport_heap_on P hlook hclos hpend
+          (by
+            intro p hp
+            rcases hcell with ⟨c, hlookc, hobjc⟩
+            constructor
+            · apply hclos o c p.1 hlookc (hroot o rfl)
+              rw [hobjc]
+              exact List.mem_flatMap.mpr ⟨p, hp, by simp⟩
+            · apply hclos o c p.2 hlookc (hroot o rfl)
+              rw [hobjc]
+              exact List.mem_flatMap.mpr ⟨p, hp, by simp⟩)
+          hent)
+
+theorem ParserValuesDenote.transport_heap_on {S : Singletons} {m m' : Mem}
+    {st st' : FusedDomState} {ids : List ObjId}
+    {vs : List LeanLLVM.JSON.Value} (P : ObjId → Prop)
+    (hlook : ∀ (x : ObjId) (c : HeapObject),
+      st.base.refs.inv.heap.lookup x = some c → P x →
+      ∃ c' : HeapObject,
+        st'.base.refs.inv.heap.lookup x = some c' ∧ c'.obj = c.obj)
+    (hclos : ∀ (x : ObjId) (c : HeapObject) (y : ObjId),
+      st.base.refs.inv.heap.lookup x = some c → P x →
+      y ∈ c.obj.children → P y)
+    (hpend : st'.base.pending = st.base.pending)
+    (hprot : ∀ id ∈ ids, P id)
+    (h : ParserValuesDenote S m st ids vs) :
+    ParserValuesDenote S m' st' ids vs :=
+  match h with
+  | .nil => ParserValuesDenote.nil
+  | .cons (id := id) hv hrest =>
+      ParserValuesDenote.cons
+        (ParserValueDenotes.transport_heap_on P hlook hclos hpend
+          (fun o ho => by
+            injection ho with hio
+            subst hio
+            exact hprot id (by simp))
+          hv)
+        (ParserValuesDenote.transport_heap_on P hlook hclos hpend
+          (fun id' hid' => hprot id' (by simp [hid']))
+          hrest)
+
+theorem ParserObjectEntriesDenote.transport_heap_on {S : Singletons}
+    {m m' : Mem} {st st' : FusedDomState}
+    {entries : List (ObjId × ObjId)}
+    {members : List (List Nat × LeanLLVM.JSON.Value)} (P : ObjId → Prop)
+    (hlook : ∀ (x : ObjId) (c : HeapObject),
+      st.base.refs.inv.heap.lookup x = some c → P x →
+      ∃ c' : HeapObject,
+        st'.base.refs.inv.heap.lookup x = some c' ∧ c'.obj = c.obj)
+    (hclos : ∀ (x : ObjId) (c : HeapObject) (y : ObjId),
+      st.base.refs.inv.heap.lookup x = some c → P x →
+      y ∈ c.obj.children → P y)
+    (hpend : st'.base.pending = st.base.pending)
+    (hprot : ∀ p ∈ entries, P p.1 ∧ P p.2)
+    (h : ParserObjectEntriesDenote S m st entries members) :
+    ParserObjectEntriesDenote S m' st' entries members :=
+  match h with
+  | .nil => ParserObjectEntriesDenote.nil
+  | .cons (k := k) (v := v) hk hv hrest =>
+      ParserObjectEntriesDenote.cons
+        (by
+          rcases hk with ⟨kps, hcell, hcp⟩
+          exact ⟨kps, cellIs_of_heap_obj_pres_on P hlook
+            (hprot (k, v) (by simp)).1 hcell, hcp⟩)
+        (ParserValueDenotes.transport_heap_on P hlook hclos hpend
+          (fun o ho => by
+            injection ho with hio
+            subst hio
+            exact (hprot (k, v) (by simp)).2)
+          hv)
+        (ParserObjectEntriesDenote.transport_heap_on P hlook hclos hpend
+          (fun p hp => hprot p (by simp [hp]))
+          hrest)
+end
+
 /-! ## Basic laws -/
 
 theorem ParserRootSlot.root {st : FusedDomState} {slot : Option ObjId}
