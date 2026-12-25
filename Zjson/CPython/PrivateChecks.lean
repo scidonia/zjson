@@ -340,5 +340,11 @@ theorem witness_boundary_status_reconciled :
 #print axioms witness_reducedHashContract
 #print axioms witness_externalBoundary_status
 #print axioms witness_boundary_status_reconciled
+#print axioms Heap.keyFree_modify_bytes
+#print axioms Invocation.KeyFree.modify_bytes
+#print axioms Invocation.keyFree_alloc
+#print axioms PrivateBytesPre.of_fresh_alloc
+#print axioms PrivateBytesPre.preserve_ok
+#print axioms reducedHashContract_nonempty
 
 end Zjson.CPython

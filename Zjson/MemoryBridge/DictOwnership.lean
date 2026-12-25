@@ -1026,8 +1026,9 @@ theorem newDictFromRefs_contract {S : Singletons} {E : Env}
 
 /-- The source-level carrier of the `newDictFromRefs` contract: a
 multiplicity-safe invocation, owned occurrences covering the slot ids, and the
-source denotation.  This is the single carrier from which the N4-DO1–DO5 and
-N4-EX2 consequences are read. -/
+source denotation.  It packages the full contract wrapper used for the
+`newDictFromRefs` branch results; the individual pair/loop lemmas remain in
+`DictRefs` and `DictMultiplicity`. -/
 structure DictSourceCarrier (S : Singletons) (E : Env) (s t : Invocation)
     (slots outSlots : List (Option ObjId)) (r : ApiResult) : Prop where
   multiSafe : Invocation.MultiSafe S s
@@ -1673,5 +1674,9 @@ theorem witness_dictLoopTrace_set_fail :
 #print axioms Zjson.MemoryBridge.witness_dictLoopTrace_set_fail
 #print axioms Zjson.MemoryBridge.witness_newDictFromRefs_one_pair
 #print axioms Zjson.MemoryBridge.witness_dictLoopTrace_duplicate_replace
+#print axioms Zjson.MemoryBridge.DictSourceCarrier
+#print axioms Zjson.MemoryBridge.dictSourceCarrier_contract
+#print axioms Zjson.MemoryBridge.DictSourceCarrier.post_multiSafe
+#print axioms Zjson.MemoryBridge.witness_dictSourceCarrier_empty
 
 end Zjson.MemoryBridge

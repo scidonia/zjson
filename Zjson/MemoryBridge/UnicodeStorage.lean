@@ -422,7 +422,7 @@ theorem newUnicodeKnown_ascii_carrier (L : PyUnicodeLayout) (maxchar byte_len : 
       (newUnicodeKnownPlan L maxchar).delegatedAscii = true ∧
       ∀ k, k < byte_len →
         BytesWritable m p (L.asciiHeaderSize + k) 1 := by
-  obtain ⟨m, p, hc, hstores⟩ := newAsciiString_carrier L byte_len hL
+  obtain ⟨m, p, hc, -⟩ := newAsciiString_carrier L byte_len hL
   refine ⟨m, p, hc, ?_, ?_⟩
   · unfold newUnicodeKnownPlan
     exact decide_eq_true hwidth
