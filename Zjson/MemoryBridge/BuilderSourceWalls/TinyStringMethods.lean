@@ -452,7 +452,7 @@ private theorem tinyNewUnicodeKnown_err_facts {S : Singletons} {E : Env}
   exact ⟨hfpy, hInv', hmem, hdoc, hcur, hitemsEq, hcodes, hkc,
     hpost.1, hpost.2⟩
 
-private theorem tinyStringBytesFrom_length (bytes : Nat → UInt8)
+theorem tinyStringBytesFrom_length (bytes : Nat → UInt8)
     (start len : Nat) :
     (tinyStringBytesFrom bytes start len).length = len := by
   unfold tinyStringBytesFrom
@@ -655,7 +655,7 @@ private theorem tinyEscapedBodyAux_close_bounds (bytes : Nat → UInt8)
       · rw [if_neg hi] at h
         cases h
 
-private theorem tinyStringScanAux_close_bounds (bytes : Nat → UInt8)
+theorem tinyStringScanAux_close_bounds (bytes : Nat → UInt8)
     (n : Nat) :
     ∀ (fuel i : Nat) (high : Bool) (nchars maxchar : Nat)
       (j : Nat) (high' : Bool) (nchars' maxchar' : Nat),

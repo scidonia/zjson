@@ -485,16 +485,16 @@ structure TinyFullRunContract (S : Singletons) (m0 : Mem)
 def freshObjId (s : Invocation) : ObjId :=
   s.heap.objects.foldl (fun a b => Nat.max a b) 0 + 1
 
-private def tinyAsciiCodePointsOkB (bytes : List UInt8) (len : Nat) : Bool :=
+def tinyAsciiCodePointsOkB (bytes : List UInt8) (len : Nat) : Bool :=
   decide ((tinyAsciiCodePoints bytes len).length = len) &&
     (bytes.take len).all (fun b => decide (b.toNat ≤ 0x7F))
 
-private def tinyKnownCodePointsOkB (bytes : List UInt8) (len nchars maxchar : Nat) : Bool :=
+def tinyKnownCodePointsOkB (bytes : List UInt8) (len nchars maxchar : Nat) : Bool :=
   let cps := tinyKnownCodePoints bytes len maxchar
   decide (cps.length = nchars) &&
     cps.all (fun c => decide (c ≤ unicodeWidthC maxchar))
 
-private def tinyFromCodesCodePointsOkB (codes : List Nat) (nchars maxchar : Nat) : Bool :=
+def tinyFromCodesCodePointsOkB (codes : List Nat) (nchars maxchar : Nat) : Bool :=
   let cps := tinyFromCodesCodePoints codes nchars maxchar
   decide (cps.length = nchars) &&
     cps.all (fun c => decide (c ≤ unicodeCallMaxchar maxchar))
@@ -558,7 +558,7 @@ private def shippedNewDict (ks : TinyKeyClientState) (slots : List (Option ObjId
     (.error .pyError, { ks with st := { ks.st with
       inv := inv.raise e, items := slots } })
 
-private def shippedNewAscii (ks : TinyKeyClientState) (bytes : List UInt8)
+def shippedNewAscii (ks : TinyKeyClientState) (bytes : List UInt8)
     (len : Nat) : Except Fail ObjId × TinyKeyClientState :=
   let inv := ks.st.inv
   if tinyAsciiCodePointsOkB bytes len then
@@ -569,7 +569,7 @@ private def shippedNewAscii (ks : TinyKeyClientState) (bytes : List UInt8)
   else
     (.error .pyError, { ks with st := { ks.st with inv := inv.raise tinyUnicodeAllocError } })
 
-private def shippedNewUnicodeKnown (ks : TinyKeyClientState) (bytes : List UInt8)
+def shippedNewUnicodeKnown (ks : TinyKeyClientState) (bytes : List UInt8)
     (len nchars maxchar : Nat) : Except Fail ObjId × TinyKeyClientState :=
   let inv := ks.st.inv
   let width := unicodeWidthC maxchar
@@ -592,7 +592,7 @@ private def shippedNewUnicodeKnown (ks : TinyKeyClientState) (bytes : List UInt8
     else
       (.error .pyError, { ks with st := { ks.st with inv := inv.raise tinyUnicodeAllocError } })
 
-private def shippedNewUnicodeFromCodes (ks : TinyKeyClientState) (codes : List Nat)
+def shippedNewUnicodeFromCodes (ks : TinyKeyClientState) (codes : List Nat)
     (nchars maxchar : Nat) : Except Fail ObjId × TinyKeyClientState :=
   let inv := ks.st.inv
   if tinyFromCodesCodePointsOkB codes nchars maxchar then
@@ -605,21 +605,21 @@ private def shippedNewUnicodeFromCodes (ks : TinyKeyClientState) (codes : List N
   else
     (.error .pyError, { ks with st := { ks.st with inv := inv.raise tinyUnicodeAllocError } })
 
-private def shippedNewSigned (ks : TinyKeyClientState) (v : Int) :
+def shippedNewSigned (ks : TinyKeyClientState) (v : Int) :
     Except Fail ObjId × TinyKeyClientState :=
   let inv := ks.st.inv
   let k := freshObjId inv
   let inv' := inv.alloc k (.int (PyLong.ofInt v))
   (.ok k, { ks with st := { ks.st with inv := inv' } })
 
-private def shippedNewUnsigned (ks : TinyKeyClientState) (v : Nat) :
+def shippedNewUnsigned (ks : TinyKeyClientState) (v : Nat) :
     Except Fail ObjId × TinyKeyClientState :=
   let inv := ks.st.inv
   let k := freshObjId inv
   let inv' := inv.alloc k (.int (PyLong.ofNat v))
   (.ok k, { ks with st := { ks.st with inv := inv' } })
 
-private def shippedNewFloat (ks : TinyKeyClientState) (bits : Int) :
+def shippedNewFloat (ks : TinyKeyClientState) (bits : Int) :
     Except Fail ObjId × TinyKeyClientState :=
   let inv := ks.st.inv
   let k := freshObjId inv
