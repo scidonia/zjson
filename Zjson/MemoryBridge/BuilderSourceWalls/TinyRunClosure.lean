@@ -175,7 +175,7 @@ private theorem tinyKeyInvariant_fallback_err {S : Singletons} {m0 : Mem}
   intro x
   rfl
 
-private theorem tinyKeySkipWsStep_invariant {S : Singletons} {m0 : Mem}
+theorem tinyKeySkipWsStep_invariant {S : Singletons} {m0 : Mem}
     {ks : TinyKeyClientState} (hinv : TinyKeyInvariant S m0 ks) :
     TinyKeyInvariant S m0 (tinyKeySkipWsStep ks) := by
   refine ⟨tinySkipWsStep_invariant hinv.tiny, ?_, ?_⟩

@@ -63,9 +63,13 @@ allocates its outcome cell internally.  The C19 value denotation in
 accepted-path agreement is unconditional on strict UTF-8/BOM (it retains the
 ordinary parser-state hypotheses; `parserRun_fusedModel_agreement_ok`), and
 non-UTF-8 refusals resolve to `badUtf8` at the model level
-(`parserRun_refused_nonUtf8`).  Universal agreement of the source tiny
-builder's constructed value with `ModelFused.tinyAccept` remains an open
-source-level obligation.
+(`parserRun_refused_nonUtf8`).  The tiny builder's accepted model grammar
+(`TinyAcceptGrammar.lean`) and CPython value denotation (`TinyValueDenotes`,
+typed through `ParserValueDenotes`) are exposed here together with the
+proof that the shipped source run accepts every document in
+`ModelFused.tinyAccept`'s accepted domain once the per-value source contract
+`TinyValueFuelValueSpec` is discharged; discharging that contract for the five
+shipped `Tiny` method bodies remains the open source-level obligation.
 
 The remaining obligation for a full `ShippedSourceClosure` is the Z0 carrier
 itself: no Z0 `Program` translation of the full parser exists (`Inventory.lean`
@@ -86,6 +90,7 @@ import Zjson.ParserProof.FusedRefinement.ParserInvWitnesses
 import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserC18WitnessLemmas
 import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserC18RunTrace
 import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserFrameCoverage
+import Zjson.ParserProof.FusedRefinement.SourceWalls.TinyAcceptAgreement
 import Zjson.ParserProof.ModelFused.Laws
 import Zjson.ParserProof.ModelFused.Witnesses
 
@@ -411,6 +416,46 @@ theorem shippedParserSourceRun_entryAgreement_total (bs : Bytes)
   · intro t ht
     exact htot.2.2 t ht
 
+/-! ## Tiny-builder accepted grammar and value-denotation surface -/
+
+/-- The model tiny builder's accepting domain is covered by an accepted-value
+derivation from its starting cursor to the document end. -/
+theorem shippedParserSource_tinyAcceptGrammar {bs : Bytes} {v : Value}
+    (h : ModelFused.tinyAccept bs = some v) :
+    ∃ i j : Nat, skipFrom bs 0 = i ∧
+      ModelFused.TinyValueAt bs i v j ∧ skipFrom bs j = bs.length :=
+  ModelFused.tinyAccept_accepted h
+
+/-- Conditional reduction of universal tiny value agreement to the per-value
+source contract `TinyValueFuelValueSpec`: under that contract the shipped
+source tiny builder returns a CPython object denoting the `ModelFused.tinyAccept`
+value on its whole accepting domain.  This is not yet an unconditional Z4
+loads interface; the remaining obligation is to prove the five shipped `Tiny`
+method bodies satisfy `TinyValueFuelValueSpec`. -/
+theorem shippedParserSource_tinyAcceptValue_of_valueFuel
+    (hfuel : ∀ fuel : Nat, TinyValueFuelValueSpec fuel)
+    (bs : List UInt8) (v : Value)
+    (hacc : ModelFused.tinyAccept (ByteString.literal bs) = some v) :
+    let b : Bytes := ByteString.literal bs
+    let a := tinyDocArena bs
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bs.length
+    let out := tinyFullRunStep tinySingletons dictEnv shippedTinyValueOps ks
+    ∃ o : ObjId, out.1 = .ok o ∧
+      TinyValueDenotes tinySingletons out.2.st.inv o v :=
+  shippedTiny_tinyAccept_agreement_of_valueFuel hfuel bs v hacc
+
+/-- Non-vacuity of the tiny accepted grammar and value denotation witnesses. -/
+theorem shippedParserSource_tinyValue_witnesses :
+    (∃ i j : Nat,
+      ModelFused.TinyValueAt (ByteString.literal [0x5B, 0x5D]) i (.array []) j) ∧
+      TinyValueDenotes tinySingletons tinyInitialInvocation
+        tinySingletons.none .null ∧
+      TinyValueDenotes tinySingletons tinyInitialInvocation
+        tinySingletons.true (.bool true) ∧
+      TinyValueDenotes tinySingletons tinyInitialInvocation
+        tinySingletons.false (.bool false) :=
+  shippedTinyValue_witnesses
+
 /-! ## Non-vacuity witnesses -/
 
 /-- Concrete source-carrier witnesses on accepted and refused documents: the
@@ -491,5 +536,10 @@ theorem shippedParserCarrier_witnessMaterializeFrame (u : Utf8CheckOp) :
 #print axioms shippedParserSourceRun_entryAgreement
 #print axioms shippedParserSourceRun_entryAgreement_witnesses
 #print axioms shippedParserCarrier_witnessMaterializeFrame
+#print axioms shippedParserSource_tinyAcceptGrammar
+#print axioms shippedParserSource_tinyAcceptValue_of_valueFuel
+#print axioms shippedParserSource_tinyValue_witnesses
+#print axioms ModelFused.TinyValueAt.lt_length
+#print axioms ModelFused.tinyAccept_accepted
 
 end Zjson.ParserProof.FusedRefinement

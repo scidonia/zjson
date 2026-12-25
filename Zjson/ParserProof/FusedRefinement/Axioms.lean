@@ -184,6 +184,11 @@ set_option autoImplicit false
 #print axioms Zjson.ParserProof.FusedRefinement.parserRun_fusedModel_agreement_ok
 #print axioms Zjson.ParserProof.FusedRefinement.parserRun_refused_nonUtf8
 #print axioms Zjson.ParserProof.FusedRefinement.parserRun_fusedModel_agreement_total
+#print axioms Zjson.ParserProof.ModelFused.tinyAccept_accepted
+#print axioms Zjson.ParserProof.ModelFused.TinyValueAt.lt_length
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyAcceptGrammar
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyAcceptValue_of_valueFuel
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyValue_witnesses
 
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.parseLiteralSource_contract
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.parseLiteralRunSource_contract
