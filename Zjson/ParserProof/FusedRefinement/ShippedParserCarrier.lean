@@ -30,6 +30,13 @@ content facts, and exposes:
   document, the source run's accepted and refused outcomes agree with the
   shipped pure entry `ModelFused.entry`, and the source run is never out of
   fuel (C15);
+* `shippedParserSourceRun_acceptedAgreement`: on every BOM-free document
+  (without a strict-UTF-8 premise), an accepted source run carries the exact
+  pure entry value and DOM root-slot denotation;
+* `shippedParserSourceRun_entryAgreement_total`: on every BOM-free document
+  (without a strict-UTF-8 premise), accepted outcomes agree with the pure
+  entry, refusals resolve to the structural mapping under strict UTF-8 or the
+  whole-document `badUtf8` verdict otherwise, and the run never exhausts fuel;
 * `shippedParserSourceRun_entryAgreement_witnesses`: concrete non-vacuity
   witnesses for accepted `[]`/`[1]` and refused `[]`/`[0x5D]`.
 
@@ -52,9 +59,13 @@ shipped ABI caller-supplied outcome-cell transition: writing a pre-existing
 outcome cell necessarily changes that cell, so the generic frame theorem is
 stated with the exact `id ≠ outDesc.alloc` exclusion and the witness run
 allocates its outcome cell internally.  The C19 value denotation in
-`SourceWalls/MaterializeInnerSource.lean` still carries its own `strictUtf8`
-premise, and universal agreement of the source tiny builder's constructed value
-with `ModelFused.tinyAccept` remains an open source-level obligation.
+`SourceWalls/MaterializeInnerSource.lean` carries no `strictUtf8` premise:
+accepted-path agreement is unconditional on strict UTF-8/BOM (it retains the
+ordinary parser-state hypotheses; `parserRun_fusedModel_agreement_ok`), and
+non-UTF-8 refusals resolve to `badUtf8` at the model level
+(`parserRun_refused_nonUtf8`).  Universal agreement of the source tiny
+builder's constructed value with `ModelFused.tinyAccept` remains an open
+source-level obligation.
 
 The remaining obligation for a full `ShippedSourceClosure` is the Z0 carrier
 itself: no Z0 `Program` translation of the full parser exists (`Inventory.lean`
@@ -308,6 +319,97 @@ theorem shippedParserSourceRun_entryAgreement (bs : Bytes)
     obtain ⟨out, hfused, hmap⟩ := hag.2.1 t ht
     exact ⟨out, hentryFused.trans hfused, hmap⟩
   · exact hag.2.2
+
+/-- Accepted-path entry agreement without a strict-UTF-8 premise: on every
+BOM-free document, a successful shipped source `Parser.run` carries the exact
+pure entry value and its DOM root-slot denotation.  The refused/depth mapping
+is the only part that consults `ModelFused.strictUtf8`. -/
+theorem shippedParserSourceRun_acceptedAgreement (bs : Bytes)
+    (hnoBOM : ¬ HasBOMB bs) :
+    ∀ t, shippedParserSourceRun bs = .ok t →
+      ∃ p : ModelFused.Parsed 0,
+        ModelFused.entry bs = .ok p.value ∧
+          ∃ slot : Option ObjId,
+            ParserRootSlot t.snk slot ∧
+            (ParserValueDenotes sampleSingletons t.mem t.snk slot p.value ∨
+              ParserNullPlaceholder t.snk slot) := by
+  have hben : HasBOMB bs = false := by
+    cases h : HasBOMB bs with
+    | false => rfl
+    | true => exact absurd h hnoBOM
+  have hentry : ModelFused.entry bs = ModelFused.fusedParse bs :=
+    ModelFused.entry_eq_fused_holds bs hben
+  have hentryFused : ModelFused.entry bs =
+      ModelFused.fusedParseWith bs (ModelFused.docFuel bs) := by
+    simpa [ModelFused.fusedParse] using hentry
+  intro t ht
+  have hr : parserRunSourceInv shippedParserSourceOps
+      (shippedParserSourceInitialState bs) = .ok t := ht
+  obtain ⟨p, hf, slot, hroot, hval⟩ :=
+    parserRun_fusedModel_agreement_ok (S := sampleSingletons) (A := m1Alloc)
+      (E := dictEnv) m1Alloc_admissible
+      (by decide : dictEnv.layout.sequence.Assumptions)
+      (by decide : dictEnv.layout.unicode.Assumptions)
+      (s0 := shippedParserSourceInitialState bs)
+      (shippedParserSourceInitial_inv bs)
+      (shippedParserSourceInitial_keyCacheContent bs)
+      rfl rfl hnoBOM hr
+  exact ⟨p, hentryFused.trans hf, slot, hroot, hval⟩
+
+/-- Total shipped source entry agreement without a strict-UTF-8 premise: on
+every BOM-free document, accepted runs carry the exact pure entry value;
+refused runs map to the structural refusal/depth verdict under strict UTF-8 or
+to the whole-document `badUtf8` verdict otherwise; and the run is never out of
+fuel. -/
+theorem shippedParserSourceRun_entryAgreement_total (bs : Bytes)
+    (hnoBOM : ¬ HasBOMB bs) :
+    (∀ t, shippedParserSourceRun bs = .ok t →
+      ∃ p : ModelFused.Parsed 0,
+        ModelFused.entry bs = .ok p.value ∧
+          ∃ slot : Option ObjId,
+            ParserRootSlot t.snk slot ∧
+            (ParserValueDenotes sampleSingletons t.mem t.snk slot p.value ∨
+              ParserNullPlaceholder t.snk slot)) ∧
+    (∀ t, shippedParserSourceRun bs = .error t .refused →
+      (ModelFused.strictUtf8 bs = true ∧
+        ∃ out, ModelFused.entry bs = out ∧
+          ((t.refusal.depth = true ∧
+              out = .depthExceeded t.refusal.offset) ∨
+            (t.refusal.depth = false ∧
+              ∃ rr, out = .invalid rr ∧
+                rr.offset = t.refusal.offset ∧
+                sinkReasonOfModel rr.reason = t.refusal.reason))) ∨
+      (ModelFused.strictUtf8 bs = false ∧
+        ModelFused.entry bs = .invalid ⟨.badUtf8, bs.length⟩)) ∧
+    (∀ t, shippedParserSourceRun bs ≠ .outOfFuel t) := by
+  have hben : HasBOMB bs = false := by
+    cases h : HasBOMB bs with
+    | false => rfl
+    | true => exact absurd h hnoBOM
+  have hentry : ModelFused.entry bs = ModelFused.fusedParse bs :=
+    ModelFused.entry_eq_fused_holds bs hben
+  have hentryFused : ModelFused.entry bs =
+      ModelFused.fusedParseWith bs (ModelFused.docFuel bs) := by
+    simpa [ModelFused.fusedParse] using hentry
+  have htot := parserRun_fusedModel_agreement_total (S := sampleSingletons)
+    (A := m1Alloc) (E := dictEnv) m1Alloc_admissible
+    (by decide : dictEnv.layout.sequence.Assumptions)
+    (by decide : dictEnv.layout.unicode.Assumptions)
+    (s0 := shippedParserSourceInitialState bs)
+    (shippedParserSourceInitial_inv bs)
+    (shippedParserSourceInitial_keyCacheContent bs)
+    rfl rfl hnoBOM (r := shippedParserSourceRun bs) rfl
+  refine ⟨?_, ?_, ?_⟩
+  · intro t ht
+    obtain ⟨p, hf, slot, hroot, hval⟩ := htot.1 t ht
+    exact ⟨p, hentryFused.trans hf, slot, hroot, hval⟩
+  · intro t ht
+    obtain ⟨out, hf, hm⟩ := htot.2.1 t ht
+    rcases hm with ⟨hutf, hm⟩ | ⟨hnon, hout⟩
+    · exact Or.inl ⟨hutf, out, hentryFused.trans hf, hm⟩
+    · exact Or.inr ⟨hnon, hentryFused.trans (hf.trans hout)⟩
+  · intro t ht
+    exact htot.2.2 t ht
 
 /-! ## Non-vacuity witnesses -/
 

@@ -28,8 +28,12 @@ The module supplies:
   `NoMemory` and `BadTape` propagation, and a deferred-deinit release witness
   with a pre-existing tracked reference.
 
-The helper lemmas are proved; the main source-denotation theorem and witness
-conjunction remain open proof obligations.
+The helper lemmas, the main source-denotation theorem and witness conjunction
+are proved.  `materializeInner_source_denotation` carries no BOM or strict-UTF-8
+premise: accepted-path value denotation uses the unconditional accepted-path
+C17 agreement (`parserRun_fusedModel_agreement_ok`), and refusals use the
+source UTF-8 recheck.  Universal agreement of the tiny builder's constructed
+value with `ModelFused.tinyAccept` remains open outside this module.
 -/
 import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserEntrySource
 import Zjson.ParserProof.FusedRefinement.SourceWalls.ParserSourceAdapters
@@ -3359,7 +3363,6 @@ private theorem materializeInnerParserExit_denotes
     (hzero8 : materializeInnerOutcomeField m outDesc 8 = 0)
     (hzero16 : materializeInnerOutcomeField m outDesc 16 = 0)
     (hbom : ¬ HasBOMB (materializeInnerDocBytes doc m n))
-    (hutf : ModelFused.strictUtf8 (materializeInnerDocBytes doc m n) = true)
     (hr : r = materializeInnerParserExit
       (materializeInnerEnvOf S A E (sourceFullInvOps S A E hA hL hU) tiny u)
       m doc n outDesc) :
@@ -3605,8 +3608,8 @@ private theorem materializeInnerParserExit_denotes
         have hsz : s0.n = s0.doc.size := hinv0.docShape
         have hpos : s0.i = 0 := rfl
         obtain ⟨p, hfp, slot, hrootSlot, hvalOrNull⟩ :=
-          parserRun_fusedModel_agreement (S := S) (A := A) (E := E)
-            hA hL hU (s0 := s0) hinv0 hcache0 hsz hpos hbom hutf (.ok t) hrunH
+          parserRun_fusedModel_agreement_ok (S := S) (A := A) (E := E)
+            hA hL hU (s0 := s0) hinv0 hcache0 hsz hpos hbom hrunH
         constructor
         · intro root stF mF hfinEq
           obtain ⟨rr, hframes, hpending, hrootT, hrootEq, hmF, hstEq⟩ :=
@@ -3703,7 +3706,6 @@ private theorem materializeInnerParserExit_accepted
       (materializeInnerEnvOf S A E (sourceFullInvOps S A E hA hL hU) tiny u)
       m doc n))
     (hbom : ¬ HasBOMB (materializeInnerDocBytes doc m n))
-    (hutf : ModelFused.strictUtf8 (materializeInnerDocBytes doc m n) = true)
     (hr : r = materializeInnerParserExit
       (materializeInnerEnvOf S A E (sourceFullInvOps S A E hA hL hU) tiny u)
       m doc n outDesc) :
@@ -3858,9 +3860,9 @@ private theorem materializeInnerParserExit_accepted
                               have hrunH : parserRunSourceInv H s0 = .ok t := by
                                 simpa only [hEnvOps] using hrun
                               obtain ⟨p, hfp, slot, hrootSlot, hvalOrNull⟩ :=
-                                parserRun_fusedModel_agreement (S := S)
+                                parserRun_fusedModel_agreement_ok (S := S)
                                   (A := A) (E := E) hA hL hU (s0 := s0)
-                                  hinv0 hcache0 hsz hpos hbom hutf (.ok t) hrunH
+                                  hinv0 hcache0 hsz hpos hbom hrunH
                               have hvalSome :
                                   (ModelFused.fusedParseWith bytes
                                     (ModelFused.docFuel bytes)).value? =
@@ -3959,8 +3961,8 @@ private theorem materializeInnerParserExit_accepted
                     simpa only [ScanOutcome.state] using h
                   have htWF : t.mem.WF := hinvT.dom.wf
                   obtain ⟨p, hfp, slot, hrootSlot, hvalOrNull⟩ :=
-                    parserRun_fusedModel_agreement (S := S) (A := A) (E := E)
-                      hA hL hU (s0 := s0) hinv0 hcache0 hsz hpos hbom hutf (.ok t)
+                    parserRun_fusedModel_agreement_ok (S := S) (A := A) (E := E)
+                      hA hL hU (s0 := s0) hinv0 hcache0 hsz hpos hbom
                       hrunH
                   have hvalSome :
                       (ModelFused.fusedParseWith bytes
@@ -4948,7 +4950,6 @@ theorem materializeInner_source_denotation {S : Singletons} {A : AllocOp}
     (hwf : m.WF) (hdoc : ∀ i, i < n → doc.Readable m i)
     (hout : MaterializeInnerOutcomeWritable m outDesc)
     (hdisjoint : outDesc.alloc ≠ doc.prov.id)
-    (hutf : ModelFused.strictUtf8 (materializeInnerDocBytes doc m n) = true)
     {r : MaterializeInnerResult}
     (h : materializeInnerSource S A E (sourceFullInvOps S A E hA hL hU)
       tiny u m doc n outDesc = r) :
@@ -5231,9 +5232,6 @@ theorem materializeInner_source_denotation {S : Singletons} {A : AllocOp}
             simp only [materializeInnerDocBytes, hdocFnT]
           have hbomT : ¬ HasBOMB (materializeInnerDocBytes doc mT n) := by
             simpa only [hdocBytesT] using hbomM
-          have hutfT : ModelFused.strictUtf8
-              (materializeInnerDocBytes doc mT n) = true := by
-            simpa only [hdocBytesT] using hutf
           have hcellOutT : mT.cells outDesc.alloc =
               m0.cells outDesc.alloc := by
             have h := htiniNoneFrameM0 m0 doc n hm0wf hdoc0
@@ -5277,7 +5275,7 @@ theorem materializeInner_source_denotation {S : Singletons} {A : AllocOp}
               H tiny u hInit hmTwf' doc n
           exact materializeInnerParserExit_denotes (S := S) (A := A) (E := E)
             hA hL hU tiny u mT doc n outDesc r hmTwf' hn hvalidInit
-            hinvT hprotT hzeroT0 hzeroT8 hzeroT16 hbomT hutfT hrexT
+            hinvT hprotT hzeroT0 hzeroT8 hzeroT16 hbomT hrexT
         · intro hng
           have hres0 : tinyRes = (none, m0) := by
             have hgDoc : ¬ (n > 0 ∧ n ≤ tinyDocumentBytes) := by
@@ -5296,13 +5294,10 @@ theorem materializeInner_source_denotation {S : Singletons} {A : AllocOp}
             simpa only [hmT0] using hrexT
           have hbomM0 : ¬ HasBOMB (materializeInnerDocBytes doc m0 n) := by
             simpa only [hdocBytesM0] using hbomM
-          have hutfM0 : ModelFused.strictUtf8
-              (materializeInnerDocBytes doc m0 n) = true := by
-            simpa only [hdocBytesM0] using hutf
           have hpd0 : MaterializeInnerParserDenotes env m0 doc n outDesc r :=
             materializeInnerParserExit_denotes (S := S) (A := A) (E := E)
               hA hL hU tiny u m0 doc n outDesc r hm0wf hn hvalidInit
-              hinv0 hprot0 hm0f0 hm0f8 hm0f16 hbomM0 hutfM0 hrex0
+              hinv0 hprot0 hm0f0 hm0f8 hm0f16 hbomM0 hrex0
           exact ⟨hres0, hpd0⟩
       · intro v hv
         by_cases hg : n > 0 ∧ n ≤ materializeInnerTinyBound
@@ -5392,9 +5387,6 @@ theorem materializeInner_source_denotation {S : Singletons} {A : AllocOp}
                 simp only [materializeInnerDocBytes, hdocFnT]
               have hbomT : ¬ HasBOMB (materializeInnerDocBytes doc mT n) := by
                 simpa only [hdocBytesT] using hbomM
-              have hutfT : ModelFused.strictUtf8
-                  (materializeInnerDocBytes doc mT n) = true := by
-                simpa only [hdocBytesT] using hutf
               have hcellOutT : mT.cells outDesc.alloc =
                   m0.cells outDesc.alloc := by
                 have h := htiniNoneFrameM0 m0 doc n hm0wf hdoc0
@@ -5449,7 +5441,7 @@ theorem materializeInner_source_denotation {S : Singletons} {A : AllocOp}
                 rw [hcallNoneW]
               exact materializeInnerParserExit_denotes (S := S) (A := A)
                 (E := E) hA hL hU tiny u mT doc n outDesc r hmTwf' hn
-                hvalidInit hinvT hprotT hzeroT0 hzeroT8 hzeroT16 hbomT hutfT
+                hvalidInit hinvT hprotT hzeroT0 hzeroT8 hzeroT16 hbomT
                 hrexT
             · have hgDoc : ¬ (n > 0 ∧ n ≤ tinyDocumentBytes) := by
                 intro hc
@@ -5481,13 +5473,10 @@ theorem materializeInner_source_denotation {S : Singletons} {A : AllocOp}
                       using hres0]
               have hbomM0 : ¬ HasBOMB (materializeInnerDocBytes doc m0 n) := by
                 simpa only [hdocBytesM0] using hbomM
-              have hutfM0 : ModelFused.strictUtf8
-                  (materializeInnerDocBytes doc m0 n) = true := by
-                simpa only [hdocBytesM0] using hutf
               have hpd0 : MaterializeInnerParserDenotes env m0 doc n outDesc r :=
                 materializeInnerParserExit_denotes (S := S) (A := A) (E := E)
                   hA hL hU tiny u m0 doc n outDesc r hm0wf hn hvalidInit
-                  hinv0 hprot0 hm0f0 hm0f8 hm0f16 hbomM0 hutfM0 hrex0
+                  hinv0 hprot0 hm0f0 hm0f8 hm0f16 hbomM0 hrex0
               simpa only [hmT0, env, materializeInnerEnvOf] using hpd0
   have hacc : MaterializeInnerAcceptedDenotes S A E H tiny u m doc n outDesc r := by
     have hBomFull : (n ≥ 3 ∧ pbytes 0 = 0xEF ∧ pbytes 1 = 0xBB ∧
@@ -5693,16 +5682,13 @@ theorem materializeInner_source_denotation {S : Singletons} {A : AllocOp}
                   simp only [materializeInnerDocBytes, hdocFnT]
                 have hbomT : ¬ HasBOMB (materializeInnerDocBytes doc mT n) := by
                   simpa only [hdocBytesT] using hbomM
-                have hutfT : ModelFused.strictUtf8
-                    (materializeInnerDocBytes doc mT n) = true := by
-                  simpa only [hdocBytesT] using hutf
                 have hinvT : ParserInv S
                     (materializeInnerBaseState env mT doc n) :=
                   materializeInnerBaseState_parserInv (S := S) (A := A)
                     (E := E) H tiny u hInit hmTwf' doc n
                 exact materializeInnerParserExit_accepted (S := S) (A := A)
                   (E := E) hA hL hU tiny u mT doc n outDesc r hinvT hbomT
-                  hutfT hrP
+                  hrP
               · have hgDoc : ¬ (n > 0 ∧ n ≤ tinyDocumentBytes) := by
                   intro hc
                   exact hg (by
@@ -5721,12 +5707,9 @@ theorem materializeInner_source_denotation {S : Singletons} {A : AllocOp}
                   simpa only [hmT0] using hrP
                 have hbomM0 : ¬ HasBOMB (materializeInnerDocBytes doc m0 n) := by
                   simpa only [hdocBytesM0] using hbomM
-                have hutfM0 : ModelFused.strictUtf8
-                    (materializeInnerDocBytes doc m0 n) = true := by
-                  simpa only [hdocBytesM0] using hutf
                 exact materializeInnerParserExit_accepted (S := S) (A := A)
                   (E := E) hA hL hU tiny u m0 doc n outDesc r hinv0 hbomM0
-                  hutfM0 hrP0
+                  hrP0
   exact ⟨hden, hacc, materializeInnerDeinitOwnership_holds S⟩
 
 /-! ## C20: concrete non-vacuity witnesses -/

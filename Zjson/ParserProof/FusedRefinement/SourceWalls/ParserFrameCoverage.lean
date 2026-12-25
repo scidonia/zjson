@@ -33,10 +33,12 @@ Writing an outcome cell that already existed necessarily changes that cell, so
 exact all-cell preservation over arbitrary pre-existing cells is only possible
 when the outcome cell is a fresh call-local cell; the general theorem states
 the exact `id ≠ outDesc.alloc` form and the witness run allocates its outcome
-cell internally and fresh.  The universal agreement of the source tiny
-builder's constructed value with `ModelFused.tinyAccept` and the strict-UTF-8
-premise on value denotation remain separate obligations (see the module
-report).
+cell internally and fresh.  The accepted-path C17 agreement no longer carries a
+strict-UTF-8 premise (and non-UTF-8 refusals resolve to `badUtf8`), so the C19
+value denotation carries no strict-UTF-8 premise (its ordinary mem/tiny/oracle
+hypotheses remain).  The universal agreement of the source tiny
+builder's constructed value with `ModelFused.tinyAccept` remains a separate
+obligation (see the module report).
 -/
 import Zjson.ParserProof.FusedRefinement.SourceWalls.MaterializeInnerSource
 import Zjson.ParserProof.FusedRefinement.SourceWalls.MaterializeFrameLemmas
