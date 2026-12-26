@@ -67,10 +67,13 @@ non-UTF-8 refusals resolve to `badUtf8` at the model level
 (`TinyAcceptGrammar.lean`) and CPython value denotation (`TinyValueDenotes`,
 typed through `ParserValueDenotes`) are exposed here together with the
 proof that the shipped source run accepts every document in
-`ModelFused.tinyAccept`'s accepted domain once the per-value source contract
-`TinyValueFuelValueSpec` is discharged; the literal, string, number and array
-branches are discharged here (`TinyValueFuelValueSpec_of_containerBranches`),
-while the general object branch remains the open source-level obligation.
+`ModelFused.tinyAccept`'s accepted domain: all five shipped `Tiny` method
+branches are discharged (`TinyValueFuelValueSpec_of_containerBranches`,
+`tinyValueFuelValueSpec`), so the per-value source contract and the
+unconditional agreement `shippedTiny_tinyAccept_agreement` are exposed here
+together with the source entry agreement
+`shippedParserSource_tinyAcceptValue` and concrete nonempty object accepting
+witnesses.  No Z0 `Program` is claimed.
 
 The remaining obligation for a full `ShippedSourceClosure` is the Z0 carrier
 itself: no Z0 `Program` translation of the full parser exists (`Inventory.lean`
@@ -427,12 +430,33 @@ theorem shippedParserSource_tinyAcceptGrammar {bs : Bytes} {v : Value}
       ModelFused.TinyValueAt bs i v j ∧ skipFrom bs j = bs.length :=
   ModelFused.tinyAccept_accepted h
 
+/-- The per-value source contract `TinyValueFuelValueSpec` is discharged at
+every fuel: all five shipped `Tiny` method bodies (literal, string, number,
+array and object) satisfy their branch obligations. -/
+theorem shippedTiny_tinyValueFuelValueSpec :
+    ∀ fuel : Nat, TinyValueFuelValueSpec fuel :=
+  tinyValueFuelValueSpec
+
+/-- Unconditional source entry agreement for the tiny builder: on every
+document in `ModelFused.tinyAccept`'s accepting domain, the shipped source
+`Tiny.run` entry constructs a CPython object denoting the model value. -/
+theorem shippedParserSource_tinyAcceptValue
+    (bs : List UInt8) (v : Value)
+    (hacc : ModelFused.tinyAccept (ByteString.literal bs) = some v) :
+    let b : Bytes := ByteString.literal bs
+    let a := tinyDocArena bs
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bs.length
+    let out := tinyFullRunStep tinySingletons dictEnv shippedTinyValueOps ks
+    ∃ o : ObjId, out.1 = .ok o ∧
+      TinyValueDenotes tinySingletons out.2.st.inv o v :=
+  shippedTiny_tinyAccept_agreement bs v hacc
+
 /-- Conditional reduction of universal tiny value agreement to the per-value
 source contract `TinyValueFuelValueSpec`: under that contract the shipped
 source tiny builder returns a CPython object denoting the `ModelFused.tinyAccept`
-value on its whole accepting domain.  This is not yet an unconditional Z4
-loads interface; the remaining obligation is to prove the general object
-`Tiny` method body satisfies its branch contract. -/
+value on its whole accepting domain.  Since
+`shippedTiny_tinyValueFuelValueSpec` discharges the contract, the unconditional
+source entry agreement is `shippedParserSource_tinyAcceptValue`. -/
 theorem shippedParserSource_tinyAcceptValue_of_valueFuel
     (hfuel : ∀ fuel : Nat, TinyValueFuelValueSpec fuel)
     (bs : List UInt8) (v : Value)
@@ -445,15 +469,13 @@ theorem shippedParserSource_tinyAcceptValue_of_valueFuel
       TinyValueDenotes tinySingletons out.2.st.inv o v :=
   shippedTiny_tinyAccept_agreement_of_valueFuel hfuel bs v hacc
 
-/-- The same tiny-value agreement reduced to the string, number and object
-method branches: the shipped `Tiny.literal`, `Tiny.string`, `Tiny.number` and
-`Tiny.array` branches are discharged, while `Tiny.object` remains the explicit
-branch obligation.  This is still conditional, not the unconditional P9 carrier
-theorem. -/
+/-- The same tiny-value agreement reduced to the string and number method
+branches: the shipped `Tiny.literal`, `Tiny.array` and `Tiny.object` branches
+are discharged, while `Tiny.string` and `Tiny.number` remain explicit branch
+obligations. -/
 theorem shippedParserSource_tinyAcceptValue_of_remainingBranches
     (hstr : ∀ fuel : Nat, TinyStringBranch fuel)
     (hnum : ∀ fuel : Nat, TinyNumberBranch fuel)
-    (hobj : ∀ fuel : Nat, TinyValueFuelValueSpec fuel → TinyObjectBranch fuel)
     (bs : List UInt8) (v : Value)
     (hacc : ModelFused.tinyAccept (ByteString.literal bs) = some v) :
     let b : Bytes := ByteString.literal bs
@@ -463,15 +485,12 @@ theorem shippedParserSource_tinyAcceptValue_of_remainingBranches
     ∃ o : ObjId, out.1 = .ok o ∧
       TinyValueDenotes tinySingletons out.2.st.inv o v :=
   shippedParserSource_tinyAcceptValue_of_valueFuel
-    (TinyValueFuelValueSpec_of_remainingBranches hstr hnum hobj) bs v hacc
+    (TinyValueFuelValueSpec_of_remainingBranches hstr hnum) bs v hacc
 
-/-- The same tiny-value agreement reduced to the single remaining container
-branch: the shipped `Tiny.literal`, `Tiny.string`, `Tiny.number` and
-`Tiny.array` branches are discharged, while `Tiny.object` remains the explicit
-branch obligation.  This is still conditional, not the unconditional P9 carrier
-theorem. -/
+/-- The container-branch reduction is unconditional: all five shipped `Tiny`
+branches (literal, string, number, array and object) are discharged, so the
+source entry agreement holds on the whole accepting domain. -/
 theorem shippedParserSource_tinyAcceptValue_of_containerBranches
-    (hobj : ∀ fuel : Nat, TinyValueFuelValueSpec fuel → TinyObjectBranch fuel)
     (bs : List UInt8) (v : Value)
     (hacc : ModelFused.tinyAccept (ByteString.literal bs) = some v) :
     let b : Bytes := ByteString.literal bs
@@ -480,8 +499,7 @@ theorem shippedParserSource_tinyAcceptValue_of_containerBranches
     let out := tinyFullRunStep tinySingletons dictEnv shippedTinyValueOps ks
     ∃ o : ObjId, out.1 = .ok o ∧
       TinyValueDenotes tinySingletons out.2.st.inv o v :=
-  shippedParserSource_tinyAcceptValue_of_valueFuel
-    (TinyValueFuelValueSpec_of_containerBranches hobj) bs v hacc
+  shippedParserSource_tinyAcceptValue bs v hacc
 
 /-- Non-vacuity of the tiny accepted grammar and value denotation witnesses. -/
 theorem shippedParserSource_tinyValue_witnesses :
@@ -494,6 +512,45 @@ theorem shippedParserSource_tinyValue_witnesses :
       TinyValueDenotes tinySingletons tinyInitialInvocation
         tinySingletons.false (.bool false) :=
   shippedTinyValue_witnesses
+
+/-- Concrete nonempty object accepting witnesses on the source carrier:
+`{"a":true}` and `{"a":true,"b":false}` are accepted by `ModelFused.tinyAccept`
+and the shipped source tiny entry returns objects denoting the model objects. -/
+theorem shippedParserSource_tinyAcceptObject_witnesses :
+    (let bytes : List UInt8 :=
+       [0x7B, 0x22, 0x61, 0x22, 0x3A, 0x74, 0x72, 0x75, 0x65, 0x7D]
+     let b : Bytes := ByteString.literal bytes
+     let a := tinyDocArena bytes
+     let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+     let out := tinyFullRunStep tinySingletons dictEnv shippedTinyValueOps ks
+     ModelFused.tinyAccept b = some (.object [([0x61], .bool true)]) ∧
+     ∃ o : ObjId, out.1 = .ok o ∧
+       TinyValueDenotes tinySingletons out.2.st.inv o
+         (.object [([0x61], .bool true)])) ∧
+    (let bytes : List UInt8 :=
+       [0x7B, 0x22, 0x61, 0x22, 0x3A, 0x74, 0x72, 0x75, 0x65, 0x2C,
+         0x22, 0x62, 0x22, 0x3A, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x7D]
+     let b : Bytes := ByteString.literal bytes
+     let a := tinyDocArena bytes
+     let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+     let out := tinyFullRunStep tinySingletons dictEnv shippedTinyValueOps ks
+     ModelFused.tinyAccept b =
+       some (.object [([0x61], .bool true), ([0x62], .bool false)]) ∧
+     ∃ o : ObjId, out.1 = .ok o ∧
+       TinyValueDenotes tinySingletons out.2.st.inv o
+         (.object [([0x61], .bool true), ([0x62], .bool false)])) := by
+  refine ⟨?_, ?_⟩
+  · dsimp only
+    refine ⟨by decide +kernel, ?_⟩
+    exact shippedParserSource_tinyAcceptValue
+      [0x7B, 0x22, 0x61, 0x22, 0x3A, 0x74, 0x72, 0x75, 0x65, 0x7D]
+      (.object [([0x61], .bool true)]) (by decide +kernel)
+  · dsimp only
+    refine ⟨by decide +kernel, ?_⟩
+    exact shippedParserSource_tinyAcceptValue
+      [0x7B, 0x22, 0x61, 0x22, 0x3A, 0x74, 0x72, 0x75, 0x65, 0x2C,
+        0x22, 0x62, 0x22, 0x3A, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x7D]
+      (.object [([0x61], .bool true), ([0x62], .bool false)]) (by decide +kernel)
 
 /-! ## Non-vacuity witnesses -/
 
@@ -576,10 +633,16 @@ theorem shippedParserCarrier_witnessMaterializeFrame (u : Utf8CheckOp) :
 #print axioms shippedParserSourceRun_entryAgreement_witnesses
 #print axioms shippedParserCarrier_witnessMaterializeFrame
 #print axioms shippedParserSource_tinyAcceptGrammar
+#print axioms shippedTiny_tinyValueFuelValueSpec
+#print axioms shippedParserSource_tinyAcceptValue
 #print axioms shippedParserSource_tinyAcceptValue_of_valueFuel
 #print axioms shippedParserSource_tinyAcceptValue_of_remainingBranches
 #print axioms shippedParserSource_tinyAcceptValue_of_containerBranches
+#print axioms shippedTiny_tinyAccept_agreement
+#print axioms tinyValueFuelValueSpec
+#print axioms tinyValueFuel_object_branch
 #print axioms shippedParserSource_tinyValue_witnesses
+#print axioms shippedParserSource_tinyAcceptObject_witnesses
 #print axioms ModelFused.TinyValueAt.lt_length
 #print axioms ModelFused.tinyAccept_accepted
 
