@@ -10,9 +10,14 @@ only `propext`, `Classical.choice` and `Quot.sound`; no `sorryAx` and no
 
 The witnesses instantiate the C4/C5 construction relation with the existing
 closed C5 graph `jsonSamplePyJson` and the lifted `Python.PyValue` tree, and
-exercise the parser round-trip and canonicalisation consequences.
+exercise the shipped model round-trip and canonicalisation consequences.  The
+direct shipped source-semantics boundary is recorded by
+`sourceBoundaryCounts` and `endToEnd_source_boundary_counts`; the C6 performance
+gate is checked here in `Checks` and is intentionally decoupled from
+`Zjson.Integration.EndToEnd` (Z6 remains open).
 -/
 import Zjson.Integration.EndToEnd
+import Zjson.Integration.ShippedRefinement
 import Zjson.Integration.Performance
 import Zjson.CPython.PyJsonChecks
 import Zjson.CPython.BufferProtocolChecks
@@ -52,6 +57,15 @@ theorem witness_loads_dumps_value :
       .ok Zjson.CPython.jsonSampleValue :=
   loads_dumps_value witness_pyJsonConstruction (by decide)
 
+/-- The shipped model end-to-end `loads_dumps` correctness theorem at the
+closed sample graph, with no remaining-wall, carrier or Z0-program premise. -/
+theorem witness_endToEnd_loads_dumps_value :
+    shippedModelLoads
+        (Zjson.Python.Dumps.encodeShipped
+          Zjson.CPython.jsonSampleValue) =
+      .ok Zjson.CPython.jsonSampleValue :=
+  endToEnd_loads_dumps_value witness_pyJsonConstruction (by decide)
+
 theorem witness_pyValue_roundTrips_parses_back :
     Zjson.ParserProof.ModelFused.entry
         (Zjson.Python.Dumps.encodeShipped
@@ -88,11 +102,65 @@ theorem witness_canonical_roundtrip_bool :
     rw [hdec]
   · exact hdec
 
+/-- The shipped model `dumps`/`loads` canonicalisation consequence at a concrete
+boolean tree, unconditional over the shipped model carriers. -/
+theorem witness_endToEnd_dumps_loads_canonical_bool :
+    let ft := Zjson.CPython.jsonSampleFloatText
+    let pv := Zjson.Python.PyValue.bool true
+    let v := pyValueValue ft pv
+    let bs := Zjson.Python.Dumps.encodeShipped v
+    shippedModelDumps ft pv = .ok bs ∧
+      Zjson.JsonCodec.decode bs = some v →
+      bs = Zjson.Python.Dumps.canonicalShipped bs := by
+  intro ft pv v bs hok
+  refine endToEnd_dumps_loads_canonical (ft := Zjson.CPython.jsonSampleFloatText)
+    (pv := Zjson.Python.PyValue.bool true) ?_ bs bs ?_ hok.2
+  · unfold Zjson.Python.Dumps.RoundTrips
+    rw [Zjson.Python.Dumps.TreeOk.eq_2]
+    trivial
+  · simpa [shippedModelDumps, pyValueValue, floatRenderersOfText] using hok.1
+
 theorem witness_wall_counts :
     wallCounts =
       { parserSource := 0, z0Source := 0, builderInput := 0,
         encoderSource := 0, rawPayload := 0, floatGaps := 0 } :=
   wallCounts_exact
+
+/-- The exact source-boundary counts: zero Z0 Program/RefinesSource claims and
+zero open Z4 source-carrier obligations. -/
+theorem witness_sourceBoundaryCounts :
+    sourceBoundaryCounts =
+      { z0ProgramClaims := 0, refinesSourceClaims := 0,
+        sourceParserCarriers := 1, tinyAcceptAgreements := 1,
+        materializeFrames := 1, memoryBridgeComponents := 1,
+        encoderCarriers := 1, openSourceCarrierObligations := 0 } :=
+  sourceBoundaryCounts_exact
+
+/-- The C6 performance gate status remains explicitly open; this check lives in
+`Checks` rather than `EndToEnd` so Z4 correctness is decoupled from Z6. -/
+theorem witness_performance_gate_open :
+    performanceGateStatus = .open ∧
+    runtimeSourcePins.all (fun p => decide (p.sha256.length = 64)) = true ∧
+    c6cMeasuredRuntimeDigests.all (fun d =>
+      runtimeSourcePins.any
+        (fun p => decide (p.path = d.1 ∧ p.sha256 = d.2))) = true :=
+  ⟨rfl, runtimeSourcePins_sha_shape, runtimeSourcePins_match_c6c⟩
+
+/-! ## Direct source-boundary assertions -/
+
+#check @Zjson.Integration.ShippedRefinementInterface
+#check @Zjson.Integration.ShippedRefinementCarriers
+#check @Zjson.Integration.shippedRefinementInterface_witness
+#check @Zjson.Integration.endToEnd_source_boundary
+#check @Zjson.Integration.endToEnd_loads_dumps_value
+#check @Zjson.Integration.endToEnd_loads_dumps_roundtrip
+#check @Zjson.Integration.endToEnd_dumps_loads_canonical
+#check @Zjson.Integration.endToEnd_correctness
+#check @Zjson.Integration.endToEnd_source_boundary_counts
+#check @Zjson.Integration.sourceBoundaryCounts_result
+#check @Zjson.Integration.endToEnd_source_parser_entry_agreement
+#check @Zjson.Integration.endToEnd_source_tiny_accept_agreement
+#check @Zjson.Integration.endToEnd_source_materialize_frame
 
 /-! ## Axiom census -/
 
@@ -120,6 +188,9 @@ theorem witness_wall_counts :
 #print axioms wallCounts
 #print axioms wallCounts_exact
 #print axioms wallCounts_closed
+#print axioms sourceBoundaryCounts
+#print axioms sourceBoundaryCounts_exact
+#print axioms sourceBoundaryCounts_result
 #print axioms memoryBridge_has_unproved_obligation
 #print axioms memoryBridge_northStar_incomplete
 #print axioms cpython_externalBoundary_open_and_refuted
@@ -165,16 +236,77 @@ theorem witness_wall_counts :
 #print axioms implemented_dumps_loads_canonical
 #print axioms loadsModelImplementation_entry
 #print axioms dumpsModelImplementation_compact
+#print axioms shippedModelLoads
+#print axioms shippedModelDumps
+#print axioms shippedModelLoads_implementation
+#print axioms shippedModelDumps_implementation
+#print axioms endToEnd_model_assembly_of_carriers
+#print axioms endToEnd_loads_dumps_value
+#print axioms endToEnd_loads_dumps_roundtrip
+#print axioms endToEnd_dumps_loads_canonical
+#print axioms endToEnd_correctness
 #print axioms endToEnd_model_assembly
-#print axioms runtimeSourcePins_sha_shape
-#print axioms runtimeSourcePins_count
-#print axioms runtimeSourcePins_match_c6c
-#print axioms performanceGateStatus_open
+#print axioms endToEnd_source_boundary
+#print axioms endToEnd_source_parser_entry_agreement
+#print axioms endToEnd_source_tiny_accept_agreement
+#print axioms endToEnd_source_materialize_frame
 #print axioms endToEnd_walls_nonempty
-#print axioms endToEnd_performance_boundary
+#print axioms endToEnd_source_boundary_counts
 #print axioms endToEnd_pyJson_codec_subcomponent
+#print axioms ShippedSourceParserCarrier
+#print axioms shippedSourceParserCarrier_holds
+#print axioms ShippedMaterializeCarrier
+#print axioms shippedTinyOps_admissible
+#print axioms shippedSourceMaterializeCarrier_holds
+#print axioms ShippedMemoryBridgeCarrier
+#print axioms shippedSourceMemoryBridgeCarrier_holds
+#print axioms ShippedBuilderCarrier
+#print axioms shippedBuilderCarrier_holds
+#print axioms ShippedSourceCarriers
+#print axioms shippedSourceCarriers_holds
+#print axioms CurrentWallPackage
+#print axioms currentWallPackage
+#print axioms currentWallPackage_counts
+#print axioms raw_c3_residual_empty
+#print axioms ExternalX3X5Package
+#print axioms externalX3X5Package
+#print axioms externalX3X5_x3_x4_x5
+#print axioms ShippedFloatSourceContract
+#print axioms shippedFloatSourceFunctions
+#print axioms shippedFloatRenderers
+#print axioms ShippedEncoderRefinement
+#print axioms ShippedEncoderRefinement.float_primitives
+#print axioms ShippedEncoderRefinement.float_policies
+#print axioms ShippedEncoderCarrier
+#print axioms shippedEncoderCarrier_holds
+#print axioms shippedFloatSourceContract_witness
+#print axioms shippedEncoderRefinement_witness
+#print axioms ShippedRefinementCarriers
+#print axioms ShippedRefinementInterface
+#print axioms shippedRefinementCarriers_holds
+#print axioms shippedRefinementInterface_witness
+#print axioms shippedRefinementCarriers_witness
+#print axioms ShippedRefinementInterface.toCarriers
+#print axioms ShippedRefinementCarriers.toInterface
+#print axioms shippedRefinementInterface_iff_carriers
+#print axioms ShippedRefinementInterface.loads_dumps_value
+#print axioms ShippedRefinementInterface.loads_dumps_roundtrip
+#print axioms ShippedRefinementInterface.dumps_loads_canonical
+#print axioms ShippedRefinementInterface.source_parser_entry_agreement_total
+#print axioms ShippedRefinementInterface.source_tiny_accept_agreement
+#print axioms ShippedRefinementInterface.source_materialize_frame
+#print axioms ShippedRefinementInterface.memory_bridge_components
+#print axioms ShippedRefinementInterface.materialize_boundary_fault_free
+#print axioms ShippedRefinementInterface.tiny_materialize_contract
+#print axioms shippedRefinementCarriers_conditional
+#print axioms shipped_tiny_materialize_contract
+#print axioms shippedRefinement_source_boundary
 #print axioms witness_pyJsonConstruction
 #print axioms witness_loads_dumps_value
+#print axioms witness_endToEnd_loads_dumps_value
 #print axioms witness_pyValue_roundTrips_parses_back
 #print axioms witness_canonical_roundtrip_bool
+#print axioms witness_endToEnd_dumps_loads_canonical_bool
 #print axioms witness_wall_counts
+#print axioms witness_sourceBoundaryCounts
+#print axioms witness_performance_gate_open
