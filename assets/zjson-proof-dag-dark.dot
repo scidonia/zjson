@@ -4,29 +4,29 @@ digraph ZjsonTasks {
  edge [color="#64748b", arrowsize=0.7];
 
  subgraph cluster_done { label="Complete / landed"; fontcolor="#4ade80"; color="#1f3d33"; style="rounded"; margin=14;
-  D0 [label="Proof corpus + Lean tooling", fillcolor="#173d2b", color="#4ade80"];
-  D1 [label="Parser source closures\n0 parser walls remain\n(all closed with witnesses)", fillcolor="#173d2b", color="#4ade80"];
-  D2 [label="Z0 closures\n0 Z0 walls remain\n(3 retired; 4 external rows discharged)", fillcolor="#173d2b", color="#4ade80"];
-  D3 [label="Memory closures\nbuilder/input 0 (tiny wall closed)\nraw/C3 0", fillcolor="#173d2b", color="#4ade80"];
-  D4 [label="Encoder closures\n0 encoder walls and\n0 float gaps remain", fillcolor="#173d2b", color="#4ade80"];
-  D5 [label="Conditional north-star assembly\nFinalNorthStar / ShippedRefinement", fillcolor="#173d2b", color="#4ade80"];
-  D6 [label="Release verification\n+ legacy check-path repairs", fillcolor="#173d2b", color="#4ade80"];
+  D0 [label="Proof corpus + Lean tooling\n(Zjson/ + pinned zigolean 0092d21)", fillcolor="#173d2b", color="#4ade80"];
+  D1 [label="Parser source closures\n0 parser walls / 0 Z0 feature walls", fillcolor="#173d2b", color="#4ade80"];
+  D2 [label="Memory closures\nbuilder/input 0 / raw/C3 0\n(tiny wall closed)", fillcolor="#173d2b", color="#4ade80"];
+  D3 [label="Encoder closures\nX3 lowering discharged\n0 encoder walls + 0 float gaps", fillcolor="#173d2b", color="#4ade80"];
+  D4 [label="Shipped source carriers\nP5-P25, M5-M7, E5\ndirect source semantics (no Z0 Program)", fillcolor="#173d2b", color="#4ade80"];
+  D5 [label="Z4 correctness + Z5 memory safety\nshipped refinement / end-to-end\nunconditional terminal (X3-X5 only)", fillcolor="#173d2b", color="#4ade80"];
+  Z6 [label="Z6 / C6: performance gate closed\n29 rows recorded; wheel c194247c… byte-identical to baseline", fillcolor="#173d2b", color="#4ade80"];
+  Z7 [label="Z7: release verification\nwheel SHA c194247c… (Nix + scripts/build-wheel.sh); smoke PASS\ncheck-lean 407 jobs; whole build 789 jobs; runtime pins unchanged\nrelease record/public-claim checks pass; no external publication", fillcolor="#173d2b", color="#4ade80"];
  }
 
- subgraph cluster_blocked { label="Blocked on residual walls / external"; fontcolor="#94a3b8"; color="#26262e"; style="rounded"; margin=14;
-  U [label="Unconditional shipped correctness\n+ memory-safety theorem (Z4-Z5)", fillcolor="#26262e", color="#64748b"];
-  R [label="Final release sign-off\n(C6 performance gate open)", fillcolor="#26262e", color="#64748b"];
+ subgraph cluster_blocked { label="Residual historical release blockers"; fontcolor="#94a3b8"; color="#33354a"; style="rounded"; margin=14;
+  R [label="Legacy ReleaseFast checks blocked\nsource-verification/, perf/, Export/ and pinned 89250da tree absent\nno artifact fabricated (see docs/RELEASE-VERIFICATION.md)", fillcolor="#26262e", color="#64748b"];
  }
 
- subgraph cluster_external { label="External assumptions"; fontcolor="#c084fc"; color="#2b1d3d"; style="rounded"; margin=14;
+ subgraph cluster_external { label="External assumptions (explicit; not proved)"; fontcolor="#c084fc"; color="#3b2a52"; style="rounded"; margin=14;
   X1 [label="Zig compiler / LLVM (X3)", fillcolor="#2b1d3d", color="#c084fc"];
   X2 [label="CPython interpreter / ABI (X4)", fillcolor="#2b1d3d", color="#c084fc"];
   X3 [label="libc / allocator / machine (X5)", fillcolor="#2b1d3d", color="#c084fc"];
  }
 
  D0 -> D1; D0 -> D2; D0 -> D3; D0 -> D4; D0 -> D5;
- D1 -> U; D2 -> U; D3 -> U; D4 -> U; D5 -> U;
- D6 -> R;
- X1 -> U [style=dashed]; X2 -> U [style=dashed]; X3 -> U [style=dashed];
- U -> R;
+ D1 -> Z6; D2 -> Z6; D3 -> Z6; D4 -> Z6; D5 -> Z6;
+ Z6 -> Z7;
+ Z7 -> R [style=dashed];
+ X1 -> D5 [style=dashed]; X2 -> D5 [style=dashed]; X3 -> D5 [style=dashed];
 }

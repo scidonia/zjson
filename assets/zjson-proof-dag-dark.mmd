@@ -1,20 +1,20 @@
 flowchart TD
  subgraph done["Complete / landed"]
-  D0["Proof corpus + Lean tooling"]:::done
-  D1["Parser source closures: 0 parser walls remain (all closed with witnesses)"]:::done
-  D2["Z0 closures: 0 Z0 walls remain (3 retired; 4 external rows discharged)"]:::done
-  D3["Memory closures: builder/input 0 (tiny wall closed); raw/C3 0"]:::done
-  D4["Encoder closures: 0 encoder walls and 0 float gaps remain"]:::done
-  D5["Conditional north-star assembly: FinalNorthStar / ShippedRefinement"]:::done
-  D6["Release verification + legacy check repairs"]:::done
+  D0["Proof corpus + Lean tooling (Zjson/ + pinned zigolean 0092d21)"]:::done
+  D1["Parser source closures: 0 parser walls / 0 Z0 feature walls"]:::done
+  D2["Memory closures: builder/input 0 / raw/C3 0 (tiny wall closed)"]:::done
+  D3["Encoder closures: X3 lowering discharged / 0 encoder walls + 0 float gaps"]:::done
+  D4["Shipped source carriers: P5-P25, M5-M7, E5 (direct source semantics; no Z0 Program)"]:::done
+  D5["Z4 correctness + Z5 memory safety: shipped refinement / end-to-end / unconditional terminal (X3-X5 only)"]:::done
+  Z6["Z6 / C6: performance gate closed; 29 rows recorded; wheel c194247c… byte-identical to baseline"]:::done
+  Z7["Z7: release verification: wheel SHA c194247c…; smoke PASS; check-lean 407 jobs; whole build 789 jobs; pins unchanged; no publication"]:::done
  end
 
- subgraph blocked["Blocked on residual walls / external"]
-  U["Unconditional shipped correctness + memory-safety theorem (Z4-Z5)"]:::blocked
-  R["Final release sign-off (C6 performance gate open)"]:::blocked
+ subgraph blocked["Residual historical release blockers"]
+  R["Legacy ReleaseFast checks blocked: source-verification/, perf/, Export/ and pinned 89250da tree absent; no artifact fabricated (see docs/RELEASE-VERIFICATION.md)"]:::blocked
  end
 
- subgraph external["External assumptions"]
+ subgraph external["External assumptions (explicit; not proved)"]
   X1["Zig compiler / LLVM (X3)"]:::external
   X2["CPython interpreter / ABI (X4)"]:::external
   X3["libc / allocator / machine (X5)"]:::external
@@ -25,16 +25,16 @@ flowchart TD
  D0 --> D3
  D0 --> D4
  D0 --> D5
- D1 --> U
- D2 --> U
- D3 --> U
- D4 --> U
- D5 --> U
- D6 --> R
- X1 --> U
- X2 --> U
- X3 --> U
- U --> R
+ D1 --> Z6
+ D2 --> Z6
+ D3 --> Z6
+ D4 --> Z6
+ D5 --> Z6
+ Z6 --> Z7
+ Z7 -.-> R
+ X1 -.-> D5
+ X2 -.-> D5
+ X3 -.-> D5
 
  classDef done fill:#173d2b,stroke:#4ade80,color:#e6edf5
  classDef blocked fill:#26262e,stroke:#64748b,color:#e6edf5
