@@ -1,9 +1,26 @@
 # zjson benchmarks
 
 `benchmarks/bench.py` measures zjson against orjson and the Python standard
-library with paired, same-process timings. The recorded baseline is in
-[`docs/PERFORMANCE.md`](../docs/PERFORMANCE.md), with raw data in
-[`benchmarks/results/zjson-perf-2026-12-16.json`](results/zjson-perf-2026-12-16.json).
+library with paired, same-process timings. The recorded 2026-12-16 baseline
+summary is in [`docs/PERFORMANCE.md`](../docs/PERFORMANCE.md); its raw
+`benchmarks/results/zjson-perf-2026-12-16.json` path is not tracked in this
+checkout.
+
+The fresh 2026-12-26 C6 remeasurement on the pinned shipped wheel is tracked in
+[`results/zjson-perf-2026-12-26.json`](results/zjson-perf-2026-12-26.json) with
+two replicate runs (`results/zjson-perf-2026-12-26-run2.json`,
+`results/zjson-perf-2026-12-26-run3.json`). The C6 performance-preservation
+gate is closed on those recorded rows and their dispositions: 19 of 26 synthetic
+rows are freshly measured at or below parity, the 7 above-parity rows are
+explicitly resolved as baseline-identical preserved residuals (the wheel
+SHA-256 `c194247c186387fe022d80d4a45f9f6a4d3e406dadd98b714176eccd1502d121`
+matches the baseline wheel), and the 3 real-document rows are resolved on their
+at-or-below-parity baseline ratios and the byte-identical wheel because the
+external real-document corpus was absent on the worker. Exact per-row
+dispositions are in
+[`docs/planning/north-star-performance-gate.md`](../docs/planning/north-star-performance-gate.md)
+and `Zjson/Integration/Performance.lean`. No universal orjson parity claim is
+made.
 
 ## Run remotely
 
