@@ -5,7 +5,7 @@ This module is the integration layer for the north-star terminal claim.  It
 assembles the proved codec (`E1-E4`), parser model (`L1-L2`), encoder model
 (`D1-D2`, `N1`) and C5 `PyJson` relation into the strongest kernel-checked
 theorems available at the current base, and it separates that proved core from
-the still-open source/memory walls.
+the explicitly tracked external and legacy compatibility boundaries.
 
 Two levels are stated:
 
@@ -31,7 +31,7 @@ conditional Z0-model memory-boundary interface consumed by
 `ShippedMemorySafety`; it is not a premise of the Z4 shipped correctness
 assembly and no new shipped Z0 instance is claimed here.  The C6 performance
 gate lives in `Zjson.Integration.Performance` and is deliberately not imported
-or referenced by this module (Z6 remains open).
+or referenced by this module (Z6 is closed on the recorded benchmark dispositions).
 
 The external boundary X3-X5 is recorded separately in
 `terminalExternalBoundary`, using the existing `MemoryBridge.externalAssumptions`

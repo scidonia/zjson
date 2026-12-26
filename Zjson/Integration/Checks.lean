@@ -14,7 +14,7 @@ exercise the shipped model round-trip and canonicalisation consequences.  The
 direct shipped source-semantics boundary is recorded by
 `sourceBoundaryCounts` and `endToEnd_source_boundary_counts`; the C6 performance
 gate is checked here in `Checks` and is intentionally decoupled from
-`Zjson.Integration.EndToEnd` (Z6 remains open).
+`Zjson.Integration.EndToEnd` (Z6 is closed on the recorded benchmark dispositions).
 -/
 import Zjson.Integration.EndToEnd
 import Zjson.Integration.ShippedRefinement

@@ -284,7 +284,7 @@ theorem finalNorthStarBlockers : FinalNorthStarBlockers where
   external_boundary_hash_refuted := Zjson.CPython.boundary_hash_refuted
 
 /-- One documented remaining boundary observation, honest about the external
-X3-X5 trust and the Z6/Z7 gates. -/
+X3-X5 trust and the Z6/Z7 closure records. -/
 structure FinalBlockerRow where
   id : String
   status : String
@@ -292,8 +292,8 @@ structure FinalBlockerRow where
 deriving Repr, DecidableEq
 
 /-- Documented residual observations at this base.  The kernel-checked parts
-live in `FinalNorthStarBlockers`; the Z6 performance gate is recorded only as
-prose and is not imported or referenced by the terminal theorem. -/
+live in `FinalNorthStarBlockers`; the Z6 performance and Z7 release closures are
+recorded only as prose and are not imported or referenced by the terminal theorem. -/
 def finalBlockerRows : List FinalBlockerRow :=
   [ ⟨"memory-bridge-register", "closed except named external M4 X3-X5 boundary",
       "obligations.filter (status == external) = [N4-CB1]; northStarStatus M2=allClosed, M3=allClosed, M4=external; no open/conditional/wall memory-bridge rows remain; parser frame closed at the P6 generic id ≠ outDesc.alloc / fresh internal outcome cell scope"⟩,
@@ -307,8 +307,8 @@ def finalBlockerRows : List FinalBlockerRow :=
       "nine runtimeSourcePins have length-64 sha256 fields only; eight pins match repository python/src copies, while python/src/zigolean_walk_matched.zig is absent from the zjson worktree and matches only in pinned ZIGOLEAN_ROOT (sha256 3d2f542f...); anchors.sh verified 66 slices"⟩,
     ⟨"performance-c6-gate", "closed (Z6)",
       "C6 performance preservation was closed by Z6 on the recorded benchmark dispositions; the terminal correctness/memory-safety theorem in this module remains decoupled from the performance gate and does not import the Performance module"⟩,
-    ⟨"release-z7-closure", "blocked on release evidence",
-      "Release verification belongs to Z7 and waits on wheel/Lean/audit/pin evidence; the Z6 performance gate is closed and no release claim is made here"⟩ ]
+    ⟨"release-z7-closure", "closed (Z7); historical ReleaseFast artifact checks explicitly blocked",
+      "Z7 release verification is closed with fresh wheel/Lean/smoke/audit evidence and documented historical missing-artifact blockers; no external publication is performed and no release claim is made here"⟩ ]
 
 theorem finalBlockerRows_length : finalBlockerRows.length = 7 := by decide
 

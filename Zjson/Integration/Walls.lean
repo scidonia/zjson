@@ -40,7 +40,8 @@ assembly in `Zjson.Integration.ShippedRefinement`/`EndToEnd` consumes the
 user-authorized direct shipped source carriers (P5/P6/P7/P25/M7/E5) and the
 `sourceBoundaryCounts` result records zero Z0 Program/RefinesSource claims and
 zero open source-carrier obligations; Z5 terminal memory safety, the X3-X5
-external trust record and the open Z6 performance gate remain separate.  The
+external trust record and the Z6 performance gate (closed on recorded
+benchmark dispositions) remain separate.  The
 `wallLines` list keeps the exact 13 kernel-checked coordinates (memory/input,
 memory-safety, legacy parser-source, memory-register and external anchors).
 -/
@@ -171,9 +172,9 @@ shipped interface claims zero Z0 `Program` and zero `RefinesSource` instances,
 and instantiates one direct carrier bundle each for the P5/P7/P25 parser source
 run, unconditional tinyAccept/source entry agreement, P6 materialize frame, M7
 memory/CPython bridge components and E5 encoder carrier, with zero open
-source-carrier obligations in the Z4 refinement interface.  Z5 memory safety,
-X3-X5 externals and the Z6 performance gate are recorded separately and remain
-open/trusted as documented. -/
+source-carrier obligations in the Z4 refinement interface.  Z5 memory safety
+and X3-X5 externals are recorded separately; Z6 performance gate is closed on
+recorded benchmark dispositions, while X3-X5 remain external as documented. -/
 structure SourceBoundaryCounts where
   z0ProgramClaims : Nat
   refinesSourceClaims : Nat
