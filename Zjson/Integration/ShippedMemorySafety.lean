@@ -1,61 +1,46 @@
 /-
-# Conditional shipped memory-safety theorem at the current wall package
+# Unconditional shipped memory-safety theorem
 
-This module assembles the already proved input-buffer, local-allocator,
-buffer-growth, CPython reference/buffer-protocol, and parser-source memory
-laws into one conditional shipped memory-safety statement.  It does not close
-any wall row and does not change the wall manifests or their counts.
+This module assembles the direct shipped source-semantics carrier from
+`Zjson.Integration.ShippedRefinement` (P5/P7/P25 parser source run agreement
+and unconditional tiny acceptance, P6 materialize frame, M7 memory/CPython
+bridge components, builder/input carriers and the E5 encoder carrier) with the
+M6/M7 memory carriers and the explicit X3-X5 external boundary into the
+unconditional shipped memory-safety theorem for shipped `loads`/`dumps`.
 
-## Exact remaining wall predicate
+The terminal theorem `unconditional_shipped_memory_safety` takes only
+`ExternalX3X5Assumptions`; no Z0 `Program`/`RefinesSource`, no legacy
+`ShippedLoadsRefinement` and no wall or carrier premise remains.  Its
+consequence bundle records:
 
-`RemainingWallPredicate` names the exact current package: parser source 0,
-Z0 source 0, builder/input 0, encoder 0, raw-payload/C3 0, float gaps 0.  Its
-proof `remainingWallPredicate_holds` records the existing manifest cardinality
-theorems, `remainingWallPredicate_iff_wallCounts` identifies it with
-`Zjson.Integration.wallCounts`, and `WallPredicateInterface` adds the closed
-builder/input named row (`closedBuilderTinyMaterializeWalls` contains
-`zigolean_tiny_materialize`, closed by
-`BuilderSourceWalls/TinyRunClosure.lean`), the empty raw/C3 residual list, the
-wall-line package, and the open/refuted external entries.  No manifest is
-edited here.
+* allocator/buffer-growth safety over an admissible local allocator and owner
+  grow oracle (X5);
+* CPython allocation, refcount, private-resize, buffer-protocol, unique-token
+  release and leak-free return laws (X4);
+* the four shipped memory hazard families: no use-after-free, no double-free,
+  no out-of-bounds read/write, and no invalid/foreign free (including the
+  concrete M1 fault results);
+* the direct shipped parser source run contract, memory/ownership invariants,
+  entry agreement and P25 tiny acceptance;
+* the P6 all-cell materialize frame (exact `id ≠ outDesc.alloc` exclusion),
+  the witness-qualified parser transition/ParserAdmissible surface and the
+  shipped tiny-builder contract;
+* the shipped `fusedLoads` boundary over the descriptor-aware payload image
+  and witness-qualified materialize step: well-formed post-memory, preserved
+  input and static cells, non-freeability, readable parser spans, single
+  release of an acquired borrow, and docView fail-path preservation;
+* M6/M7 component carriers (bytes-sink create/resize/release, Unicode write
+  carriers, dict source carrier and error-slot discharge, reconciled CPython
+  boundary) and the E5 shipped encoder carrier/refinement;
+* the exact closed wall/external records for honesty.
 
-## External X3-X5 boundary
-
-`NamedExternalX3X5Predicate` records the five `MemoryBridge.externalAssumptions`
-entries and the CPython private trust list (including the open X4/X5 entries
-and the refuted raw-hash claim).  `ExternalX3X5Assumptions` carries the
-semantic assumptions at the modeled boundary: the allocator and owner-grow
-contracts (X5), the CPython private/layout/probe hypotheses and boundary
-FFI/allocator admissibility (X4/X5), and the pinned CPython ABI.
-
-## Modeled memory boundary
-
-The capstone `shipped_memory_safety_conditional` takes the wall-predicate
-interface, the existing `ShippedLoadsRefinement` interface (parser source
-refinement, `InputOps.Admissible`, `ParserAdmissible`), the tiny-materialize
-contract, and the external X3-X5 assumptions.  It returns a
-`ShippedMemorySafetyCertificate` containing:
-
-* the exact wall and external boundary interfaces;
-* the allocator and buffer-growth safety laws over `AllocOp`/`OwnerGrow`;
-* the CPython allocation/refcount/private-resize/buffer-protocol safety laws;
-* the full `fusedBoundary` fault-free theorem, including input/static cell
-  preservation, non-freeability, readable parser spans, and single-release
-  buffer-borrow discharge;
-* the concrete `imageOps` C3 clause bridge;
-* the run-level `MemorySafety` record and document agreement from the parser
-  refinement interface.
-
-The certificate is non-vacuous: `witness_shipped_memory_safety_certificate`
-instantiates it with the concrete completion model, `sampleOps`, the identity
-parser, `m1Alloc`, the fallback owner-grow oracle, the fallback tiny builder,
-and the pinned CPython layout/probe environment.  The witness exercises the
-conditional interface, not the shipped source refinement, which remains the
-named wall package.
+A concrete non-vacuity witness instantiates the external X3-X5 bundle and the
+whole certificate at the local M1 allocator, fallback owner grow, pinned
+CPython environment and empty boundary assumptions.
 -/
 import Zjson.Integration.Memory
 import Zjson.Integration.Walls
-import Zjson.Integration.EndToEnd
+import Zjson.Integration.ShippedRefinement
 import Zjson.MemoryBridge.Register
 import Zjson.MemoryBridge.ShippedFaultFreedom
 import Zjson.MemoryBridge.LocalAlloc
@@ -79,10 +64,12 @@ set_option synthInstance.maxSize 4096
 namespace Zjson.Integration
 
 open LeanLLVM.JSON
+open ByteString
 open Zjson.Theory.ZigSubset.MemoryModel
 open Zjson.MemoryBridge
 open Zjson.CPython
 open Zjson.ParserProof.FusedRefinement
+open Zjson.ParserProof.ModelFused
 open Zjson.Core (AllocId)
 
 /-! ## Exact remaining wall predicate -/
@@ -700,106 +687,451 @@ theorem shipped_bytesSink_cleanup_release_once
         sinkRelease s sink :=
   Zjson.MemoryBridge.sinkRelease_safe hs hrel
 
-/-! ## Parser refinement memory safety -/
+/-! ## Shipped parser source-run safety -/
 
-/-- The existing source-refinement interface transports a completed parser
-run to the run-level `MemorySafety` record. -/
-theorem shipped_parser_memory_safety
-    {p : Zjson.Theory.ZigSubset.Program}
-    {oracle : Zjson.Theory.ZigSubset.ExternOracle}
-    {model : FusedSourceModel} {ops : InputOps}
-    {run : Mem → Zjson.MemoryBridge.Span →
-      Zjson.MemoryBridge.ParseResult × Mem}
-    (h : ShippedLoadsRefinement p oracle model ops run)
-    {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat}
-    {args : List Zjson.Theory.ZigSubset.Val}
-    {r : Zjson.Theory.ZigSubset.RunRes} {obs : SourceObservation}
-    (hadm : model.admits d m bs args)
-    (hdone : Z0RunFrom p oracle m fuel args model d bs (obs := obs) =
-      .done r obs) :
-    MemorySafety model.boundary d m obs.finalMem bs obs.events
-      obs.verdict.kind obs.initialError obs.finalError :=
-  ShippedLoadsRefinement.source_memory_safety h hadm hdone
+/-- Every accepted outcome of the concrete shipped parser source run preserves
+the parser invariant: well-formed M1 memory, the fused DOM invariant, and
+multiplicity-safe CPython ownership. -/
+theorem shippedParserSourceRun_ok_invariant (bs : Bytes) {t : ParserState}
+    (h : shippedParserSourceRun bs = .ok t) :
+    t.mem.WF ∧ FusedDomInv sampleSingletons t.mem t.snk ∧
+      Invocation.MultiSafe sampleSingletons t.snk.base.refs.inv := by
+  have hc := (shippedParserSourceRun_contract bs).1
+  rw [h] at hc
+  have hinv : ParserInv sampleSingletons t := by
+    simpa [ScanOutcome.state] using hc.inv
+  exact ⟨hinv.dom.wf, hinv.dom, hinv.dom.valid.1.1⟩
 
-/-- The same completed run's document verdict agrees with the pure parser
-entry. -/
-theorem shipped_parser_document_agreement
-    {p : Zjson.Theory.ZigSubset.Program}
-    {oracle : Zjson.Theory.ZigSubset.ExternOracle}
-    {model : FusedSourceModel} {ops : InputOps}
-    {run : Mem → Zjson.MemoryBridge.Span →
-      Zjson.MemoryBridge.ParseResult × Mem}
-    (h : ShippedLoadsRefinement p oracle model ops run)
-    {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat}
-    {args : List Zjson.Theory.ZigSubset.Val}
-    {r : Zjson.Theory.ZigSubset.RunRes} {obs : SourceObservation}
-    {out : Zjson.ParserProof.ModelFused.Outcome}
-    (hadm : model.admits d m bs args)
-    (hdone : Z0RunFrom p oracle m fuel args model d bs (obs := obs) =
-      .done r obs)
-    (hout : obs.verdict.toDocument? = some out) :
-    out = Zjson.ParserProof.ModelFused.entry bs :=
-  ShippedLoadsRefinement.source_document_agreement h hadm hdone hout
+/-- Every error outcome of the concrete shipped parser source run preserves the
+same parser, memory and ownership invariant. -/
+theorem shippedParserSourceRun_error_invariant (bs : Bytes) {t : ParserState}
+    {e : Zjson.ParserProof.FusedRefinement.ScanError}
+    (h : shippedParserSourceRun bs = .error t e) :
+    t.mem.WF ∧ FusedDomInv sampleSingletons t.mem t.snk ∧
+      Invocation.MultiSafe sampleSingletons t.snk.base.refs.inv := by
+  have hc := (shippedParserSourceRun_contract bs).1
+  rw [h] at hc
+  have hinv : ParserInv sampleSingletons t := by
+    simpa [ScanOutcome.state] using hc.inv
+  exact ⟨hinv.dom.wf, hinv.dom, hinv.dom.valid.1.1⟩
 
-/-- Non-vacuity witness for `ShippedLoadsRefinement`: the concrete completion
-program/model satisfies source refinement, the sample input boundary is
-admissible, and the identity parser is admissible. -/
-theorem witness_shippedLoadsRefinement :
-    ShippedLoadsRefinement
-      Zjson.ParserProof.FusedRefinement.completionProgram
-      Zjson.Theory.ZigSubset.ExternOracle.never
-      Zjson.ParserProof.FusedRefinement.completionRefiningModel
-      (sampleOps .bytes) witnessParser where
-  parser_refines := Zjson.ParserProof.FusedRefinement.w_refinesSource_completion
-  input_boundary := sampleOps_admissible .bytes
-  parser_frame := witnessParser_admissible
+/-- Shipped parser source-run consequences: the C15 run contract, fuel
+adequacy, total document/verdict agreement on BOM-free documents, the memory
+and ownership invariant on every outcome, and the P25 unconditional tinyAccept
+agreement.  No Z0 `Program` or `RefinesSource` premise appears. -/
+structure ShippedParserSourceSafety : Prop where
+  run_contract : ∀ bs : Bytes,
+    ParserRunComposedOutcome sampleSingletons
+        (shippedParserSourceInitialState bs) (shippedParserSourceRun bs) ∧
+      (∀ t, shippedParserSourceRun bs = .ok t →
+        t.cacheOn = parserCacheUsable (shippedParserSourceInitialState bs) ∧
+          t.i = (shippedParserSourceInitialState bs).n ∧
+          t.refusal = (shippedParserSourceInitialState bs).refusal) ∧
+      (∀ t e, shippedParserSourceRun bs = .error t e →
+        t.cacheOn = parserCacheUsable (shippedParserSourceInitialState bs) ∧
+          (e ≠ .refused →
+            t.refusal = (shippedParserSourceInitialState bs).refusal)) ∧
+      ParserOutcomeNotOutOfFuel (shippedParserSourceRun bs)
+  fuel_adequate : ∀ bs : Bytes,
+    ∃ r : ScanOutcome ParserState,
+      shippedParserSourceRun bs = r ∧ ParserOutcomeNotOutOfFuel r
+  entry_agreement_total : ∀ bs : Bytes, ¬ HasBOMB bs →
+    (∀ t, shippedParserSourceRun bs = .ok t →
+      ∃ p : Zjson.ParserProof.ModelFused.Parsed 0,
+        Zjson.ParserProof.ModelFused.entry bs = .ok p.value ∧
+          ∃ slot : Option ObjId,
+            ParserRootSlot t.snk slot ∧
+            (ParserValueDenotes sampleSingletons t.mem t.snk slot p.value ∨
+              ParserNullPlaceholder t.snk slot)) ∧
+    (∀ t, shippedParserSourceRun bs = .error t .refused →
+      (Zjson.ParserProof.ModelFused.strictUtf8 bs = true ∧
+        ∃ out, Zjson.ParserProof.ModelFused.entry bs = out ∧
+          ((t.refusal.depth = true ∧
+              out = .depthExceeded t.refusal.offset) ∨
+            (t.refusal.depth = false ∧
+              ∃ rr, out = .invalid rr ∧
+                rr.offset = t.refusal.offset ∧
+                sinkReasonOfModel rr.reason = t.refusal.reason))) ∨
+      (Zjson.ParserProof.ModelFused.strictUtf8 bs = false ∧
+        Zjson.ParserProof.ModelFused.entry bs =
+          .invalid ⟨.badUtf8, bs.length⟩)) ∧
+    (∀ t, shippedParserSourceRun bs ≠ .outOfFuel t)
+  ok_invariant : ∀ (bs : Bytes) {t : ParserState},
+    shippedParserSourceRun bs = .ok t →
+      t.mem.WF ∧ FusedDomInv sampleSingletons t.mem t.snk ∧
+        Invocation.MultiSafe sampleSingletons t.snk.base.refs.inv
+  error_invariant : ∀ (bs : Bytes) {t : ParserState}
+    {e : Zjson.ParserProof.FusedRefinement.ScanError},
+    shippedParserSourceRun bs = .error t e →
+      t.mem.WF ∧ FusedDomInv sampleSingletons t.mem t.snk ∧
+        Invocation.MultiSafe sampleSingletons t.snk.base.refs.inv
+  tiny_accept_agreement : ∀ (bs : List UInt8) (v : Value),
+    Zjson.ParserProof.ModelFused.tinyAccept (ByteString.literal bs) = some v →
+    let b : Bytes := ByteString.literal bs
+    let a := tinyDocArena bs
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bs.length
+    let out := tinyFullRunStep tinySingletons dictEnv shippedTinyValueOps ks
+    ∃ o : ObjId, out.1 = .ok o ∧
+      TinyValueDenotes tinySingletons out.2.st.inv o v
 
-/-! ## Conditional shipped memory-safety certificate -/
+theorem shippedParserSourceSafety : ShippedParserSourceSafety where
+  run_contract := shippedRefinementInterface_witness.source.parser.run_contract
+  fuel_adequate := shippedRefinementInterface_witness.source.parser.fuel_adequate
+  entry_agreement_total :=
+    shippedRefinementInterface_witness.source.parser.entry_agreement_total
+  ok_invariant := by
+    intro bs t h
+    exact shippedParserSourceRun_ok_invariant bs h
+  error_invariant := by
+    intro bs t e h
+    exact shippedParserSourceRun_error_invariant bs h
+  tiny_accept_agreement :=
+    shippedRefinementInterface_witness.source.parser.tiny_accept_agreement
 
-/-- The conditional shipped memory-safety certificate at the current wall
-package.  Every field is derived from the named wall interface, the existing
-source-refinement/input-buffer interfaces, and the modeled allocator/CPython
-boundary contracts; no wall row is closed and no new axiom is introduced. -/
-structure ShippedMemorySafetyCertificate
-    (S : Singletons) (E : Env)
-    (A : AllocOp) (G : OwnerGrow)
-    (p : Zjson.Theory.ZigSubset.Program)
-    (oracle : Zjson.Theory.ZigSubset.ExternOracle)
-    (model : FusedSourceModel)
-    (ops : InputOps)
-    (run : Mem → Zjson.MemoryBridge.Span →
-      Zjson.MemoryBridge.ParseResult × Mem)
-    (tiny : TinyMaterializeOps) : Prop where
-  wall_interface : WallPredicateInterface
-  encoder_wall_count : EncoderWallPredicate
-  float_gap_count : FloatGapPredicate
-  float_primitive_wall :
-    Zjson.Theory.ZigSubset.Encoder.FloatPrimitiveWall
-      Zjson.Theory.ZigSubset.Encoder.leanFloatOps
-  external_assumptions :
-    ExternalX3X5Assumptions A G E model.boundary
-  named_external_boundary : NamedExternalX3X5Predicate
-  private_hypotheses : PrivateHypotheses E
-  allocator_safety : ShippedAllocatorBoundarySafety A G
-  cpython_safety : ShippedCPythonBoundarySafety S E
-  tiny_contract : tiny.Admissible
-  raw_c3_closed : RawC3WallPredicate
-  x3_compiler_not_formalized :
-    Zjson.MemoryBridge.northStarStatus .M4 ≠ .allClosed
+/-! ## Memory hazard families -/
+
+/-- No-use-after-free consequences over the M1 model and the CPython reference
+invocation. -/
+structure NoUseAfterFree (S : Singletons) : Prop where
+  m1_freed_load_fault :
+    ∀ {m m' : Mem} {p : Ptr} {i : Nat},
+      m.free? p = .ok m' → p.load? m' i = .error .deadAllocation
+  m1_freed_store_fault :
+    ∀ {m m' : Mem} {p : Ptr} {i v : Nat},
+      p.isConst = false → m.free? p = .ok m' →
+        p.store? m' i v = .error .deadAllocation
+  cpython_step_safe :
+    ∀ {s s' : Invocation},
+      Invocation.Safe S s → Step s s' → Invocation.Safe S s'
+  cpython_step_references_live :
+    ∀ {s s' : Invocation},
+      Invocation.Safe S s → Step s s' →
+        (∀ o, o ∈ s'.owned → s'.heap.live o = true) ∧
+        (∀ o, o ∈ s'.borrowed → s'.heap.live o = true) ∧
+        (∀ o, o ∈ s'.errRefs → s'.heap.live o = true) ∧
+        (∀ e, e ∈ s'.heap →
+          e.2.obj.children.all (fun c => s'.heap.live c) = true) ∧
+        (∀ e, e ∈ s'.heap →
+          e.2.obj.dictEntries.all (fun p =>
+            s'.heap.live p.1 && s'.heap.live p.2) = true) ∧
+        (∀ e, e ∈ s'.heap →
+          (e.2.obj.dictEntries.map Prod.fst).Nodup) ∧
+        (∀ e, e ∈ s'.heap →
+          s'.heap.keysDistinct e.2.obj.dictEntries = true)
+  cpython_freed_sole_reference :
+    ∀ {s s' : Invocation} {x : ObjId},
+      Invocation.Safe S s → Step s s' →
+        s.heap.live x = true → s'.heap.live x = false →
+          s.heap.edgeCount x = 0 ∧ x ∈ s.owned ∧
+            x ∉ s.borrowed ∧ x ∉ s.errRefs
+  cpython_release_other_live :
+    ∀ {s : Invocation} {o x : ObjId},
+      x ≠ o → (s.release o).heap.live x = s.heap.live x
+  cpython_releaseAll_preserves_live :
+    ∀ {s : Invocation} {x : ObjId},
+      s.heap.live x = true → x ∉ s.owned →
+        s.releaseAll.heap.live x = true
+  cpython_success_return_leak_free :
+    ∀ {s : Invocation} {r : ObjId},
+      Invocation.Safe S s → r ∈ s.owned →
+        (∀ o, o ∈ s.owned → o ≠ r → o ∉ s.errRefs) →
+          Invocation.Safe S (s.releaseAllBut r) ∧
+            (s.releaseAllBut r).owned = [r] ∧
+            (s.releaseAllBut r).heap.live r = true
+  cpython_error_return_leak_free :
+    ∀ {s : Invocation},
+      Invocation.Safe S s →
+        (∀ o, o ∈ s.owned → o ∉ s.errRefs) →
+          Invocation.Safe S s.releaseAll ∧
+            s.releaseAll.owned = [] ∧
+            s.releaseAll.exceptionRefsLive
+
+theorem noUseAfterFree (S : Singletons) : NoUseAfterFree S where
+  m1_freed_load_fault := by
+    intro m m' p i h
+    exact Zjson.Theory.ZigSubset.MemoryModel.Ptr.load_after_free h
+  m1_freed_store_fault := by
+    intro m m' p i v hc h
+    exact Zjson.Theory.ZigSubset.MemoryModel.Ptr.store_after_free hc h
+  cpython_step_safe := by
+    intro s s' hsafe hstep
+    exact Step.wellFormed hsafe hstep
+  cpython_step_references_live := by
+    intro s s' hsafe hstep
+    exact Step.references_live hsafe hstep
+  cpython_freed_sole_reference := by
+    intro s s' x hsafe hstep hlive hnow
+    exact Step.freed_sole_reference hsafe hstep hlive hnow
+  cpython_release_other_live := by
+    intro s o x hne
+    exact release_live_of_ne hne
+  cpython_releaseAll_preserves_live := by
+    intro s x hlive hown
+    exact releaseAll_preserves_live hlive hown
+  cpython_success_return_leak_free := by
+    intro s r hsafe hr herr
+    exact successReturn_leakFree hsafe hr herr
+  cpython_error_return_leak_free := by
+    intro s hsafe herr
+    exact errorReturn_leakFree hsafe herr
+
+/-- No-double-free consequences over the M1 model and the shipped CPython
+release/sink cleanup paths. -/
+structure NoDoubleFree (S : Singletons) : Prop where
+  m1_free_free_doubleFree :
+    ∀ {m m' : Mem} {p : Ptr},
+      m.WF → m.free? p = .ok m' → m'.free? p = .error .doubleFree
+  m1_free_after_realloc_invalid :
+    ∀ {m m' m'' : Mem} {p q : Ptr} {extent : Nat} {owner : Owner},
+      m.WF → m.free? p = .ok m' →
+        m'.alloc extent owner = (q, m'') → q.prov.id = p.prov.id →
+          m''.free? p = .error .invalidFree
+  releaseOneAll_no_double_release :
+    ∀ {s : Invocation} {ids : List ObjId},
+      Invocation.MultiSafe S s →
+      (∀ o, ids.occurs o ≤ s.owned.occurs o) →
+      (∀ o ∈ ids, o ∉ s.errRefs) →
+        Invocation.MultiSafe S (releaseOneAll s ids) ∧
+          (∀ o, (releaseOneAll s ids).owned.occurs o =
+            s.owned.occurs o - ids.occurs o) ∧
+          (∀ o, ids.occurs o = s.owned.occurs o →
+            o ∉ (releaseOneAll s ids).owned)
+  bytesSink_cleanup_release_once :
+    ∀ {s : Invocation} {sink : BytesSink},
+      Invocation.Safe S s → sink.Releaseable s →
+        Invocation.Safe S (sinkRelease s sink).1 ∧
+          (sinkRelease s sink).2.obj = none ∧
+          sinkRelease (sinkRelease s sink).1 (sinkRelease s sink).2 =
+            sinkRelease s sink ∧
+          (∀ o : ObjId, sink.obj = some o →
+            o ∈ s.owned ∧ o ∉ s.errRefs ∧
+              (sinkRelease s sink).1.owned.occurs o = s.owned.occurs o - 1 ∧
+              o ∉ (sinkRelease s sink).1.owned)
+
+theorem noDoubleFree (S : Singletons) : NoDoubleFree S where
+  m1_free_free_doubleFree := by
+    intro m m' p hwf h
+    exact Mem.free_free_doubleFree hwf h
+  m1_free_after_realloc_invalid := by
+    intro m m' m'' p q extent owner hwf h1 ha hid
+    exact Mem.free_after_realloc_invalid hwf h1 ha hid
+  releaseOneAll_no_double_release := by
+    intro s ids hs hcount herr
+    exact Zjson.MemoryBridge.releaseOneAll_no_double_release hs hcount herr
+  bytesSink_cleanup_release_once := by
+    intro s sink hs hrel
+    exact Zjson.MemoryBridge.bytesSink_cleanup_release_once hs hrel
+
+/-- No-out-of-bounds consequences over the M1 pointer model: readable elements
+load, writable elements store, and out-of-bounds access faults. -/
+structure NoOutOfBounds : Prop where
+  readable_load :
+    ∀ {m : Mem} {p : Ptr} {i : Nat},
+      p.Readable m i → ∃ n : Nat, p.load? m i = .ok n
+  writable_store :
+    ∀ {m : Mem} {p : Ptr} {i v : Nat},
+      p.Writable m i → ∃ m' : Mem, p.store? m i v = .ok m'
+  load_oob_fault :
+    ∀ {m : Mem} {p : Ptr} {c : Cell} {i : Nat},
+      m.cells p.prov.id = some c → c.gen = p.prov.gen →
+        c.extent < p.offset + i * p.width + p.width →
+          p.load? m i = .error .outOfBounds
+  store_oob_fault :
+    ∀ {m : Mem} {p : Ptr} {c : Cell} {i v : Nat},
+      m.cells p.prov.id = some c → c.gen = p.prov.gen →
+        p.isConst = false →
+        c.extent < p.offset + i * p.width + p.width →
+          p.store? m i v = .error .outOfBounds
+
+theorem noOutOfBounds : NoOutOfBounds where
+  readable_load := by
+    intro m p i h
+    exact Ptr.readable_load h
+  writable_store := by
+    intro m p i v h
+    exact Ptr.writable_store h
+  load_oob_fault := by
+    intro m p c i hl hgen hb
+    exact Ptr.load_oob hl hgen hb
+  store_oob_fault := by
+    intro m p c i v hl hgen hc hb
+    exact Ptr.store_oob hl hgen hc hb
+
+/-- No-invalid-free consequences over the M1 free operation, the caller input
+and static cells, and the explicit boundary allocator contract. -/
+structure NoInvalidFree (B : BoundaryAssumptions) : Prop where
+  free_ok_shape :
+    ∀ {m m' : Mem} {p : Ptr}, m.free? p = .ok m' →
+      ∃ c : Cell, m.cells p.prov.id = some c ∧
+        c.gen = p.prov.gen ∧ c.owner = .zig ∧ c.refs = 0 ∧
+        c.borrows = 0 ∧ p.offset = 0 ∧ p.borrowed = false ∧
+        m' = { (m.eraseCell p.prov.id) with
+               freeList := p.prov.id :: m.freeList }
+  free_offset_invalid :
+    ∀ {m : Mem} {p : Ptr}, p.offset ≠ 0 →
+      m.free? p = .error .invalidFree
+  free_borrowed_foreign :
+    ∀ {m : Mem} {p : Ptr}, p.offset = 0 → p.borrowed = true →
+      m.free? p = .error .foreignFree
+  free_stale_invalid :
+    ∀ {m : Mem} {p : Ptr} {c : Cell},
+      m.cells p.prov.id = some c → c.gen ≠ p.prov.gen →
+        p.offset = 0 → p.borrowed = false →
+          m.free? p = .error .invalidFree
+  free_foreign :
+    ∀ {m : Mem} {p : Ptr} {c : Cell},
+      m.cells p.prov.id = some c → c.gen = p.prov.gen →
+        c.owner ≠ .zig → p.offset = 0 → p.borrowed = false →
+          m.free? p = .error .foreignFree
+  free_still_owned :
+    ∀ {m : Mem} {p : Ptr} {c : Cell},
+      m.cells p.prov.id = some c → c.gen = p.prov.gen →
+        c.owner = .zig → c.refs ≠ 0 → p.offset = 0 →
+        p.borrowed = false → m.free? p = .error .stillOwned
+  free_still_borrowed :
+    ∀ {m : Mem} {p : Ptr} {c : Cell},
+      m.cells p.prov.id = some c → c.gen = p.prov.gen →
+        c.owner = .zig → c.refs = 0 → c.borrows ≠ 0 →
+        p.offset = 0 → p.borrowed = false →
+          m.free? p = .error .stillBorrowed
+  free_doubleFree :
+    ∀ {m : Mem} {p : Ptr},
+      m.cells p.prov.id = none →
+        m.freeList.contains p.prov.id = true →
+          m.gens p.prov.id = p.prov.gen →
+            p.offset = 0 → p.borrowed = false →
+              m.free? p = .error .doubleFree
+  input_cell_not_freeable :
+    ∀ {m : Mem} {o : Ptr}, InputLive m o →
+      ∀ {c : Cell}, m.cells o.prov.id = some c → c.owner ≠ .zig →
+        ∃ f : Fault, m.free? o = .error f
+  static_empty_not_freeable :
+    ∀ {m : Mem} {empty : Ptr},
+      StaticEmpty m empty → ∃ f : Fault, m.free? empty = .error f
+  allocator_free_sound :
+    ∀ {m : Mem} {p : Ptr} {m' : Mem},
+      m.WF → B.allocator.free m p = some m' → m.free? p = .ok m'
+
+theorem noInvalidFree (B : BoundaryAssumptions) : NoInvalidFree B where
+  free_ok_shape := by
+    intro m m' p h
+    exact Mem.free?_ok_shape h
+  free_offset_invalid := by
+    intro m p h
+    exact Mem.free?_offset h
+  free_borrowed_foreign := by
+    intro m p hoff hbor
+    exact Mem.free?_borrowedPtr hoff hbor
+  free_stale_invalid := by
+    intro m p c hl hgen hoff hbor
+    exact Mem.free?_stale hl hgen hoff hbor
+  free_foreign := by
+    intro m p c hl hgen hown hoff hbor
+    exact Mem.free?_foreign hl hgen hown hoff hbor
+  free_still_owned := by
+    intro m p c hl hgen hown hrefs hoff hbor
+    exact Mem.free?_stillOwned hl hgen hown hrefs hoff hbor
+  free_still_borrowed := by
+    intro m p c hl hgen hown hrefs hbor hoff hborp
+    exact Mem.free?_stillBorrowed hl hgen hown hrefs hbor hoff hborp
+  free_doubleFree := by
+    intro m p hl hmem hgens hoff hbor
+    exact Mem.free?_doubleFree hl hmem hgens hoff hbor
+  input_cell_not_freeable := by
+    intro m o hinput c hc hown
+    exact Zjson.MemoryBridge.inputCell_not_freeable hinput hc hown
+  static_empty_not_freeable := by
+    intro m empty hempty
+    exact Zjson.MemoryBridge.staticEmpty_not_freeable hempty
+  allocator_free_sound := by
+    intro m p m' hwf hfree
+    exact B.allocator_admissible.2 m p m' hwf hfree
+
+/-! ## Shipped loads boundary consequences -/
+
+/-- Memory-side consequences of the shipped loads boundary: the descriptor-
+aware payload image and the witness-qualified materialize parser preserve
+well-formedness and pre-existing cells; the input and static cells remain
+non-freeable; `docView` failure preserves cells and its deferred release
+discharges exactly one borrow; and the Unicode/dict/C3 carriers hold. -/
+structure ShippedLoadsBoundarySafety : Prop where
+  memory_carrier_shipped :
+    ∀ (kindOf : Zjson.CPython.ObjId → InputKind)
+      (descOf : Zjson.CPython.ObjId → Option Zjson.CPython.BufferDescriptor)
+      (u : Utf8CheckOp),
+      MemoryCarrierComponents (imageOpsWith kindOf descOf)
+        (witnessMaterializeRun u)
+  loads_boundary_fault_free :
+    ∀ (kindOf : Zjson.CPython.ObjId → InputKind)
+      (descOf : Zjson.CPython.ObjId → Option Zjson.CPython.BufferDescriptor)
+      (u : Utf8CheckOp) {empty o : Ptr} {m : Mem},
+      m.WF → StaticEmpty m empty → InputLive m o →
+        o.prov.id ≠ empty.prov.id →
+          ∃ res m' view,
+            fusedBoundary (imageOpsWith kindOf descOf)
+                (witnessMaterializeRun u) empty m o =
+              some (res, m', view) ∧
+            m'.WF ∧
+            (∀ c : Cell, m.cells o.prov.id = some c →
+              m'.cells o.prov.id = some c) ∧
+            (∀ c : Cell, m.cells empty.prov.id = some c →
+              m'.cells empty.prov.id = some c) ∧
+            (∀ c : Cell, m.cells o.prov.id = some c → c.owner ≠ .zig →
+              ∃ f : Fault, m'.free? o = .error f) ∧
+            (∃ f : Fault, m'.free? empty = .error f) ∧
+            (view = none ∨ ∃ v : DocView, view = some v ∧
+              ∀ i, i < v.span.len → v.span.ptr.Readable m' i)
+  docview_fail_preserves :
+    ∀ (kindOf : Zjson.CPython.ObjId → InputKind)
+      (descOf : Zjson.CPython.ObjId → Option Zjson.CPython.BufferDescriptor)
+      {empty o : Ptr} {m m' : Mem} {why : DocFail},
+      StaticEmpty m empty → InputLive m o →
+        o.prov.id ≠ empty.prov.id →
+        docView (imageOpsWith kindOf descOf) empty m o = .fail why m' →
+          m' = m ∧ InputLive m' o ∧ StaticEmpty m' empty
+  docview_release_once :
+    ∀ (kindOf : Zjson.CPython.ObjId → InputKind)
+      (descOf : Zjson.CPython.ObjId → Option Zjson.CPython.BufferDescriptor)
+      {empty o : Ptr} {m m1 : Mem} {view : DocView},
+      m.WF → StaticEmpty m empty → InputLive m o →
+        o.prov.id ≠ empty.prov.id →
+        docView (imageOpsWith kindOf descOf) empty m o = .ok view m1 →
+        (∃ tok, view.buffer = some tok) →
+          ∃ (tok : Ptr) (m2 : Mem) (c0 : Cell),
+            view.buffer = some tok ∧ tok = o ∧
+              docViewDeinit (imageOpsWith kindOf descOf) view m1 =
+                some m2 ∧
+              m2.WF ∧
+              m1.cells o.prov.id = some (addBorrow c0) ∧
+              m2.cells o.prov.id = some c0 ∧
+              (c0.borrows = 0 →
+                docViewDeinit (imageOpsWith kindOf descOf) view m2 = none)
+  image_ops_bridge :
+    ∀ kindOf : Zjson.CPython.ObjId → InputKind,
+      (imageOps kindOf).Admissible ∧
+        C3StrengthenedPostClauses (imageOps kindOf)
+  image_ops_with_bridge :
+    ∀ (kindOf : Zjson.CPython.ObjId → InputKind)
+      (descOf : Zjson.CPython.ObjId → Option Zjson.CPython.BufferDescriptor),
+      (imageOpsWith kindOf descOf).Admissible ∧
+        C3StrengthenedPostClauses (imageOpsWith kindOf descOf)
   unicode_write_bounds :
-    ∀ {L : PyUnicodeLayout} {m : Mem} {p : Ptr} {len : Nat},
+    ∀ {L : Zjson.CPython.PyUnicodeLayout} {m : Mem} {p : Ptr} {len : Nat},
       L.Assumptions →
       UnicodeStorageAt L m p L.asciiHeaderSize 1 len →
         ∀ k, k < len → BytesWritable m p (L.asciiHeaderSize + k) 1
   unicode_compact_bounds :
-    ∀ {L : PyUnicodeLayout} {m : Mem} {p : Ptr} {nchars unitSize : Nat},
+    ∀ {L : Zjson.CPython.PyUnicodeLayout} {m : Mem} {p : Ptr}
+      {nchars unitSize : Nat},
       UnicodeStorageAt L m p L.compactHeaderSize unitSize nchars →
         ∀ o, o < nchars → ∀ j, j < unitSize →
           BytesWritable m p (L.compactHeaderSize + o * unitSize + j) 1
   unicode_new_failure_no_write :
-    ∀ {E : Env} {s t : Invocation} {size maxchar : Int}
-      {r : ApiResult} {out : List Arg} {e : PyErr},
-      (unicodeNew E).postErr s [.num size, .num maxchar] r out e t →
+    ∀ {E : Zjson.CPython.Env} {s t : Zjson.CPython.Invocation}
+      {size maxchar : Int} {r : Zjson.CPython.ApiResult}
+      {out : List Zjson.CPython.Arg} {e : Zjson.CPython.PyErr},
+      (Zjson.CPython.unicodeNew E).postErr s
+          [.num size, .num maxchar] r out e t →
         e = ⟨.memory, "PyUnicode_New", none, none⟩ ∧ t = s.raise e
   dict_insert_multiSafe :
     ∀ {S : Singletons} {s : Invocation} {d k v : ObjId}
@@ -811,94 +1143,32 @@ structure ShippedMemorySafetyCertificate
           Invocation.MultiSafe S (s.dictInsert d k v)
   c3_interface_equiv :
     ∀ {q : InputOps}, C3StrengthenedPostClauses q ↔ q.Admissible
-  loads_refinement : ShippedLoadsRefinement p oracle model ops run
-  loads_boundary_fault_free :
-    ∀ {empty o : Ptr} {m : Mem},
-      m.WF → StaticEmpty m empty → InputLive m o →
-        o.prov.id ≠ empty.prov.id →
-          ∃ res m' view,
-            fusedBoundary ops run empty m o = some (res, m', view) ∧
-              m'.WF ∧
-              (∀ c : Cell, m.cells o.prov.id = some c →
-                m'.cells o.prov.id = some c) ∧
-              (∀ c : Cell, m.cells empty.prov.id = some c →
-                m'.cells empty.prov.id = some c) ∧
-              (∀ c : Cell, m.cells o.prov.id = some c → c.owner ≠ .zig →
-                ∃ f : Fault, m'.free? o = .error f) ∧
-              (∃ f : Fault, m'.free? empty = .error f) ∧
-              (view = none ∨ ∃ v : DocView, view = some v ∧
-                ∀ i, i < v.span.len → v.span.ptr.Readable m' i)
-  docview_fail_preserves :
-    ∀ {empty o : Ptr} {m m' : Mem} {why : DocFail},
-      StaticEmpty m empty → InputLive m o →
-        o.prov.id ≠ empty.prov.id →
-        docView ops empty m o = .fail why m' →
-          m' = m ∧ InputLive m' o ∧ StaticEmpty m' empty
-  docview_release_once :
-    ∀ {empty o : Ptr} {m m1 : Mem} {view : DocView},
-      m.WF → StaticEmpty m empty → InputLive m o →
-        o.prov.id ≠ empty.prov.id →
-        docView ops empty m o = .ok view m1 →
-        (∃ tok, view.buffer = some tok) →
-          ∃ (tok : Ptr) (m2 : Mem) (c0 : Cell),
-            view.buffer = some tok ∧ tok = o ∧
-              docViewDeinit ops view m1 = some m2 ∧ m2.WF ∧
-              m1.cells o.prov.id = some (addBorrow c0) ∧
-              m2.cells o.prov.id = some c0 ∧
-              (c0.borrows = 0 → docViewDeinit ops view m2 = none)
-  image_ops_bridge :
-    ∀ kindOf : ObjId → InputKind,
-      (imageOps kindOf).Admissible ∧
-        C3StrengthenedPostClauses (imageOps kindOf)
-  parser_memory_safety :
-    ∀ {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat}
-      {args : List Zjson.Theory.ZigSubset.Val}
-      {r : Zjson.Theory.ZigSubset.RunRes} {obs : SourceObservation},
-      model.admits d m bs args →
-      Z0RunFrom p oracle m fuel args model d bs (obs := obs) = .done r obs →
-        MemorySafety model.boundary d m obs.finalMem bs obs.events
-          obs.verdict.kind obs.initialError obs.finalError
-  parser_document_agreement :
-    ∀ {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat}
-      {args : List Zjson.Theory.ZigSubset.Val}
-      {r : Zjson.Theory.ZigSubset.RunRes} {obs : SourceObservation}
-      {out : Zjson.ParserProof.ModelFused.Outcome},
-      model.admits d m bs args →
-      Z0RunFrom p oracle m fuel args model d bs (obs := obs) = .done r obs →
-      obs.verdict.toDocument? = some out →
-        out = Zjson.ParserProof.ModelFused.entry bs
+  memory_bridge_component_certificates : MemoryBridgeComponentCertificates
+  parser_frame_certificate : ShippedParserFrameCertificate
 
-/-- Conditional shipped memory-safety theorem over the exact current wall
-package and the X3-X5 external boundary. -/
-theorem shipped_memory_safety_conditional
-    {S : Singletons} {E : Env}
-    {A : AllocOp} {G : OwnerGrow}
-    {p : Zjson.Theory.ZigSubset.Program}
-    {oracle : Zjson.Theory.ZigSubset.ExternOracle}
-    {model : FusedSourceModel}
-    {ops : InputOps}
-    {run : Mem → Zjson.MemoryBridge.Span →
-      Zjson.MemoryBridge.ParseResult × Mem}
-    {tiny : TinyMaterializeOps}
-    (hwall : WallPredicateInterface)
-    (hloads : ShippedLoadsRefinement p oracle model ops run)
-    (htiny : tiny.Admissible)
-    (hext : ExternalX3X5Assumptions A G E model.boundary) :
-    ShippedMemorySafetyCertificate S E A G p oracle model ops run tiny where
-  wall_interface := hwall
-  encoder_wall_count := hwall.counts.2.2.2.1
-  float_gap_count := hwall.counts.2.2.2.2.2
-  float_primitive_wall := Zjson.Theory.ZigSubset.Encoder.leanFloatOps_wall
-  external_assumptions := hext
-  named_external_boundary := hext.named
-  private_hypotheses := hext.x4_cpython
-  allocator_safety :=
-    shipped_allocator_boundary_safety hext.x5_allocator hext.x5_owner_grow
-  cpython_safety := shipped_cpython_boundary_safety hext.x4_cpython
-  tiny_contract := htiny
-  raw_c3_closed := hwall.raw_c3_empty
-  x3_compiler_not_formalized :=
-    Zjson.MemoryBridge.northStar_not_complete
+theorem shippedLoadsBoundarySafety : ShippedLoadsBoundarySafety where
+  memory_carrier_shipped := by
+    intro kindOf descOf u
+    exact shippedRefinementInterface_witness.source.memory.shipped_memory_carrier
+      kindOf descOf u
+  loads_boundary_fault_free := by
+    intro kindOf descOf u empty o m hwf hempty hinput hdist
+    exact ShippedRefinementInterface.materialize_boundary_fault_free
+      shippedRefinementInterface_witness kindOf descOf u hwf hempty hinput hdist
+  docview_fail_preserves := by
+    intro kindOf descOf empty o m m' why hempty hinput hdist hres
+    exact imageOpsWith_docView_fail_preserves kindOf descOf
+      hempty hinput hdist hres
+  docview_release_once := by
+    intro kindOf descOf empty o m m1 view hwf hempty hinput hdist hres htok
+    exact imageOpsWith_docView_release_once kindOf descOf
+      hwf hempty hinput hdist hres htok
+  image_ops_bridge := by
+    intro kindOf
+    exact imageOps_c3_bridge kindOf
+  image_ops_with_bridge := by
+    intro kindOf descOf
+    exact imageOpsWith_c3_bridge kindOf descOf
   unicode_write_bounds := by
     intro L m p len hL hs k hk
     exact Zjson.MemoryBridge.newAsciiString_write_bounds hL hs k hk
@@ -914,57 +1184,202 @@ theorem shipped_memory_safety_conditional
       hs hd hc hk hv hkeys hdistinct
   c3_interface_equiv := by
     intro q
-    exact ⟨inputOps_admissible_of_c3_clauses,
-      c3_clauses_of_inputOps_admissible⟩
-  loads_refinement := hloads
-  loads_boundary_fault_free := by
-    intro empty o m hwf hempty hinput hdist
-    exact fusedBoundary_fault_free hloads.input_boundary hloads.parser_frame
-      hwf hempty hinput hdist
-  docview_fail_preserves := by
-    intro empty o m m' why hempty hinput hdist hres
-    exact docView_fail_preserves_input hloads.input_boundary
-      hempty hinput hdist hres
-  docview_release_once := by
-    intro empty o m m1 view hwf hempty hinput hdist hres htok
-    exact docView_release_once hloads.input_boundary
-      hwf hempty hinput hdist hres htok
-  image_ops_bridge := by
-    intro kindOf
-    exact imageOps_c3_bridge kindOf
-  parser_memory_safety := by
-    intro d m bs fuel args r obs hadm hdone
-    exact ShippedLoadsRefinement.source_memory_safety hloads hadm hdone
-  parser_document_agreement := by
-    intro d m bs fuel args r obs out hadm hdone hout
-    exact ShippedLoadsRefinement.source_document_agreement
-      hloads hadm hdone hout
+    exact ⟨Zjson.MemoryBridge.inputOps_admissible_of_c3_clauses,
+      Zjson.MemoryBridge.c3_clauses_of_inputOps_admissible⟩
+  memory_bridge_component_certificates := memoryBridgeComponentCertificates
+  parser_frame_certificate := shippedParserFrame_certificate
+
+/-! ## Unconditional shipped memory-safety claims and certificate -/
+
+/-- The consequence bundle of the unconditional shipped memory-safety theorem:
+allocator/buffer-growth and CPython/refcount safety under the explicit X3-X5
+assumptions, the four hazard families, shipped parser/materialize source
+carriers, shipped loads boundary safety, M6/M7 components and the E5 shipped
+encoder carrier. -/
+structure ShippedMemorySafetyClaims
+    (S : Singletons) (E : Env) (A : AllocOp) (G : OwnerGrow)
+    (B : BoundaryAssumptions) : Prop where
+  allocator_safety : ShippedAllocatorBoundarySafety A G
+  cpython_safety : ShippedCPythonBoundarySafety S E
+  cpython_bytes_resize_payload :
+    ∀ {E : Env} {s t : Invocation} {o : ObjId} {n : Int},
+      ResizeOk E s t o n →
+        ∃ bt bt' : Bytes,
+          CellIs s o (.bytes bt) ∧ CellIs t o (.bytes bt') ∧
+            bt'.size = n.toNat ∧
+            (∀ i, i < Nat.min n.toNat bt.size → bt'[i]? = bt[i]?) ∧
+            t.owned = s.owned ∧ t.borrowed = s.borrowed ∧ t.err = s.err
+  no_use_after_free : NoUseAfterFree S
+  no_double_free : NoDoubleFree S
+  no_out_of_bounds : NoOutOfBounds
+  no_invalid_free : NoInvalidFree B
+  input_buffer_safety :
+    ∀ {d : DocPtr} {m : Mem}, d.InputBuffer m → InputBufferSafety d m
+  source_parser : ShippedParserSourceSafety
+  source_materialize_frame :
+    ∀ (u : Utf8CheckOp),
+      TinyCallCellFrame shippedTinyOps ∧
+        MaterializeTransitionAdmissible
+          (fun m span res m' => witnessMaterializeRun u m span = (res, m')) ∧
+        ParserAdmissible (witnessMaterializeRun u)
+  generic_materialize_all_cell_frame :
+    ∀ (u : Utf8CheckOp) (m : Mem) (doc : Ptr) (n : Nat)
+      (outDesc : Zjson.Core.PtrDesc) (r : MaterializeInnerResult) (m' : Mem),
+      materializeInnerSourcePost
+        Zjson.CPython.sampleSingletons Zjson.MemoryBridge.m1Alloc
+        Zjson.MemoryBridge.dictEnv
+        (sourceFullInvOps
+          Zjson.CPython.sampleSingletons Zjson.MemoryBridge.m1Alloc
+          Zjson.MemoryBridge.dictEnv Zjson.MemoryBridge.m1Alloc_admissible
+          (by decide : Zjson.MemoryBridge.dictEnv.layout.sequence.Assumptions)
+          (by decide : Zjson.MemoryBridge.dictEnv.layout.unicode.Assumptions))
+        shippedTinyOps u m doc n outDesc = (r, m') →
+      m.WF →
+      (∀ i, i < n → doc.Readable
+        (materializeInnerWriteOutcome m outDesc 0 0 0) i) →
+      m'.WF ∧
+        ∀ (id : AllocId) (c : Cell), m.cells id = some c →
+          id ≠ outDesc.alloc → m'.cells id = some c
+  tiny_admissible : TinyMaterializeOps.Admissible shippedTinyOps
+  tiny_materialize_contract :
+    ∀ (m : Mem) (doc : Ptr) (n : Nat),
+      m.WF → (∀ i, i < n → doc.Readable m i) → 0 < n → n ≤ 64 →
+        tinyMaterializeAbiMatch ∧
+        tinyDocumentBytes = 64 ∧
+        materializeInnerTinyCall shippedTinyOps m doc n =
+          shippedTinyOps.call m doc n ∧
+        (shippedTinyOps.call m doc n).2.WF ∧
+        (∀ c : Cell, m.cells doc.prov.id = some c →
+          (shippedTinyOps.call m doc n).2.cells doc.prov.id = some c) ∧
+        (∀ v : Ptr, (shippedTinyOps.call m doc n).1 = some v →
+          v.prov.id ≠ doc.prov.id ∧
+            ∃ c : Cell, (shippedTinyOps.call m doc n).2.cells v.prov.id =
+              some c ∧ c.gen = v.prov.gen)
+  loads : ShippedLoadsBoundarySafety
+  encoder_refinement :
+    ShippedEncoderRefinement shippedCompactDumps
+      shippedFloatSourceFunctions shippedFloatRenderers
+  encoder_carrier : ShippedEncoderCarrier
+
+/-- The unconditional shipped memory-safety theorem conditional only on the
+explicit X3-X5 external assumptions.  No Z0 program/refinement, wall row or
+unproved carrier premise remains; the Z4 shipped refinement and M6/M7 memory
+carriers are closed witnesses. -/
+theorem shippedMemorySafetyClaims_of_external
+    {S : Singletons} {E : Env} {A : AllocOp} {G : OwnerGrow}
+    {B : BoundaryAssumptions}
+    (hext : ExternalX3X5Assumptions A G E B) :
+    ShippedMemorySafetyClaims S E A G B where
+  allocator_safety :=
+    shipped_allocator_boundary_safety hext.x5_allocator hext.x5_owner_grow
+  cpython_safety := shipped_cpython_boundary_safety hext.x4_cpython
+  cpython_bytes_resize_payload := by
+    intro E s t o n h
+    exact Zjson.MemoryBridge.bytesSink_resize_ok_bytes h
+  no_use_after_free := noUseAfterFree S
+  no_double_free := noDoubleFree S
+  no_out_of_bounds := noOutOfBounds
+  no_invalid_free := noInvalidFree B
+  input_buffer_safety := by
+    intro d m h
+    exact inputBufferSafety_holds h
+  source_parser := shippedParserSourceSafety
+  source_materialize_frame := by
+    intro u
+    exact shippedRefinementInterface_witness.source_materialize_frame u
+  generic_materialize_all_cell_frame := by
+    intro u m doc n outDesc r m' h hwf hdoc
+    exact shippedRefinementInterface_witness.source.materialize
+      |>.generic_all_cell_frame u m doc n outDesc r m' h hwf hdoc
+  tiny_admissible :=
+    shippedRefinementInterface_witness.source.materialize.tiny_admissible
+  tiny_materialize_contract := by
+    intro m doc n hwf hread hnpos hnle
+    exact ShippedRefinementInterface.tiny_materialize_contract
+      shippedRefinementInterface_witness m doc n hwf hread hnpos hnle
+  loads := shippedLoadsBoundarySafety
+  encoder_refinement := shippedRefinementInterface_witness.encoder
+  encoder_carrier := shippedRefinementInterface_witness.encoder_carrier
+
+/-- Closed certificate of the unconditional shipped memory-safety theorem:
+the closed Z4 shipped refinement interface, the M6/M7 component certificates,
+the exact wall/external records and the universal hazard/claim bundle. -/
+structure ShippedMemorySafetyCertificate
+    (S : Singletons) (E : Env) (A : AllocOp) (G : OwnerGrow)
+    (B : BoundaryAssumptions) : Prop where
+  wall_interface : WallPredicateInterface
+  encoder_wall_count : EncoderWallPredicate
+  float_gap_count : FloatGapPredicate
+  float_primitive_wall :
+    Zjson.Theory.ZigSubset.Encoder.FloatPrimitiveWall
+      Zjson.Theory.ZigSubset.Encoder.leanFloatOps
+  external_assumptions : ExternalX3X5Assumptions A G E B
+  named_external_boundary : NamedExternalX3X5Predicate
+  private_hypotheses : PrivateHypotheses E
+  raw_c3_closed : RawC3WallPredicate
+  x3_compiler_not_formalized :
+    Zjson.MemoryBridge.northStarStatus .M4 ≠ .allClosed
+  refinement : ShippedRefinementInterface
+  source_carriers : ShippedSourceCarriers
+  memory_bridge_certificates : MemoryBridgeComponentCertificates
+  shipped_parser_frame : ShippedParserFrameCertificate
+  claims : ShippedMemorySafetyClaims S E A G B
+
+/-- The unconditional shipped memory-safety theorem for shipped
+`loads`/`dumps`: conditional only on the explicit X3-X5 external assumptions,
+with the Z4 shipped refinement interface and M6/M7 memory carriers proved. -/
+theorem unconditional_shipped_memory_safety
+    {S : Singletons} {E : Env} {A : AllocOp} {G : OwnerGrow}
+    {B : BoundaryAssumptions}
+    (hext : ExternalX3X5Assumptions A G E B) :
+    ShippedMemorySafetyCertificate S E A G B where
+  wall_interface := wallPredicateInterface_holds
+  encoder_wall_count := wallPredicateInterface_holds.counts.2.2.2.1
+  float_gap_count := wallPredicateInterface_holds.counts.2.2.2.2.2
+  float_primitive_wall :=
+    Zjson.Theory.ZigSubset.Encoder.leanFloatOps_wall
+  external_assumptions := hext
+  named_external_boundary := hext.named
+  private_hypotheses := hext.x4_cpython
+  raw_c3_closed := rawC3WallPredicate_holds
+  x3_compiler_not_formalized := Zjson.MemoryBridge.northStar_not_complete
+  refinement := shippedRefinementInterface_witness
+  source_carriers := shippedRefinementInterface_witness.source
+  memory_bridge_certificates := memoryBridgeComponentCertificates
+  shipped_parser_frame := shippedParserFrame_certificate
+  claims := shippedMemorySafetyClaims_of_external hext
+
+/-- Direct consequence form: the unconditional shipped memory-safety claims
+from only `ExternalX3X5Assumptions`. -/
+theorem unconditional_shipped_memory_safety_claims
+    {S : Singletons} {E : Env} {A : AllocOp} {G : OwnerGrow}
+    {B : BoundaryAssumptions}
+    (hext : ExternalX3X5Assumptions A G E B) :
+    ShippedMemorySafetyClaims S E A G B :=
+  (unconditional_shipped_memory_safety hext).claims
 
 /-- A concrete three-singleton identity assignment for the certificate
 witness. -/
 def shippedSingletons : Singletons :=
   { none := 0, true := 1, false := 2 }
 
-/-- Full non-vacuity witness for the conditional certificate: instantiate the
-wall interface, the concrete completion refinement, the fallback tiny builder,
-and the concrete X3-X5 assumption bundle (M1 allocator, fallback owner-grow,
-pinned CPython environment, empty boundary assumptions). -/
+/-- Non-vacuity witness for the unconditional shipped memory-safety theorem:
+the concrete local M1 allocator, fallback owner-grow oracle, pinned CPython
+environment and empty boundary assumptions satisfy the explicit X3-X5 bundle,
+and instantiate the whole certificate and claims. -/
 theorem witness_shipped_memory_safety_certificate :
     ShippedMemorySafetyCertificate
       shippedSingletons shippedEnv
       Zjson.MemoryBridge.m1Alloc fallbackOwnerGrow
-      Zjson.ParserProof.FusedRefinement.completionProgram
-      Zjson.Theory.ZigSubset.ExternOracle.never
-      Zjson.ParserProof.FusedRefinement.completionRefiningModel
-      (sampleOps .bytes) witnessParser
-      Zjson.MemoryBridge.witnessesFallbackTinyOps :=
-  shipped_memory_safety_conditional
-    wallPredicateInterface_holds
-    witness_shippedLoadsRefinement
-    Zjson.MemoryBridge.witness_fallbackTinyOps_admissible
-    (by
-      simpa [Zjson.ParserProof.FusedRefinement.completionRefiningModel]
-        using witness_externalX3X5Assumptions)
+      Zjson.ParserProof.FusedRefinement.emptyBoundaryAssumptions :=
+  unconditional_shipped_memory_safety witness_externalX3X5Assumptions
+
+theorem witness_shipped_memory_safety_claims :
+    ShippedMemorySafetyClaims
+      shippedSingletons shippedEnv
+      Zjson.MemoryBridge.m1Alloc fallbackOwnerGrow
+      Zjson.ParserProof.FusedRefinement.emptyBoundaryAssumptions :=
+  witness_shipped_memory_safety_certificate.claims
 
 /-! ## Axiom census -/
 
@@ -995,10 +1410,18 @@ theorem witness_shipped_memory_safety_certificate :
 #print axioms witness_shipped_fusedBoundary
 #print axioms shipped_releaseOneAll_no_double_release
 #print axioms shipped_bytesSink_cleanup_release_once
-#print axioms shipped_parser_memory_safety
-#print axioms shipped_parser_document_agreement
-#print axioms witness_shippedLoadsRefinement
-#print axioms shipped_memory_safety_conditional
+#print axioms shippedParserSourceRun_ok_invariant
+#print axioms shippedParserSourceRun_error_invariant
+#print axioms shippedParserSourceSafety
+#print axioms noUseAfterFree
+#print axioms noDoubleFree
+#print axioms noOutOfBounds
+#print axioms noInvalidFree
+#print axioms shippedLoadsBoundarySafety
+#print axioms shippedMemorySafetyClaims_of_external
+#print axioms unconditional_shipped_memory_safety
+#print axioms unconditional_shipped_memory_safety_claims
 #print axioms witness_shipped_memory_safety_certificate
+#print axioms witness_shipped_memory_safety_claims
 
 end Zjson.Integration
