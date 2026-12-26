@@ -10222,6 +10222,376 @@ private theorem slotIds_clearedPairsSlots_local2 :
         slotIds (clearedPairsSlots rest) from rfl]
       exact slotIds_clearedPairsSlots_local2 rest
 
+
+private theorem mem_pairIds_append_p24 {pairs₁ pairs₂ : List (ObjId × ObjId)}
+    {x : ObjId} :
+    x ∈ pairIds (pairs₁ ++ pairs₂) ↔ x ∈ pairIds pairs₁ ∨ x ∈ pairIds pairs₂ := by
+  unfold pairIds
+  rw [List.flatMap_append]
+  exact List.mem_append
+
+private theorem mem_pairIds_snoc_p24 {pairs : List (ObjId × ObjId)} {p : ObjId × ObjId}
+    {x : ObjId} (h : x ∈ pairIds pairs) : x ∈ pairIds (pairs ++ [p]) :=
+  (mem_pairIds_append_p24).mpr (Or.inl h)
+
+private def heapDictEntriesAt (inv : Invocation) (d : ObjId) :
+    List (ObjId × ObjId) :=
+  match inv.heap.lookup d with
+  | some c => c.obj.dictEntries
+  | none => []
+
+private theorem findKeyEqualB_mem_key_p24 {h : Heap} {es : List (ObjId × ObjId)}
+    {k old : ObjId} (hf : h.findKeyEqualB es k = some old) :
+    ∃ p ∈ es, p.1 = old := by
+  induction es with
+  | nil => simp [Heap.findKeyEqualB] at hf
+  | cons q rest ih =>
+      obtain ⟨k', v'⟩ := q
+      simp only [Heap.findKeyEqualB] at hf
+      by_cases hq : h.keyEqualB k' k = true
+      · rw [if_pos hq] at hf
+        injection hf with hEq
+        exact ⟨(k', v'), by simp, hEq⟩
+      · rw [if_neg hq] at hf
+        obtain ⟨p, hp, hpo⟩ := ih hf
+        exact ⟨p, by simp [hp], hpo⟩
+
+private theorem replaceKey_exists_of_mem_key_p24 {es : List (ObjId × ObjId)}
+    {old : ObjId} (hmem : old ∈ es.map Prod.fst) (v : ObjId) :
+    ∃ es' oldVal, List.replaceKey es old v = (es', some oldVal) := by
+  induction es with
+  | nil => cases hmem
+  | cons q rest ih =>
+      obtain ⟨k', v'⟩ := q
+      simp only [List.map_cons, List.mem_cons] at hmem
+      rcases hmem with hk | hrest
+      · have hk' : k' = old := hk.symm
+        refine ⟨(old, v) :: rest, v', ?_⟩
+        simp [List.replaceKey, hk']
+      · by_cases h : k' = old
+        · refine ⟨(old, v) :: rest, v', ?_⟩
+          simp [List.replaceKey, h]
+        · obtain ⟨es', oldVal, hrec⟩ := ih hrest
+          refine ⟨(k', v') :: es', oldVal, ?_⟩
+          simp only [List.replaceKey]
+          rw [if_neg h, hrec]
+
+private theorem dictUpsert_eq_self_of_lookup_none_p24
+    (inv : Invocation) (d k v : ObjId)
+    (hd : inv.heap.lookup d = none) :
+    inv.dictUpsert d k v = inv := by
+  unfold Invocation.dictUpsert
+  rw [hd]
+
+private theorem dictUpsert_eq_self_of_nondict_p24
+    {inv : Invocation} {d k v : ObjId} {c : HeapObject}
+    (hd : inv.heap.lookup d = some c)
+    (hnd : ∀ es : List (ObjId × ObjId), c.obj ≠ .dict es) :
+    inv.dictUpsert d k v = inv := by
+  unfold Invocation.dictUpsert
+  rw [hd]
+  dsimp only
+  cases h : c.obj with
+  | dict es => exact absurd h (hnd es)
+  | none => rfl
+  | bool b => rfl
+  | int n => rfl
+  | float f => rfl
+  | str st => rfl
+  | bytes b => rfl
+  | byteArray ba => rfl
+  | memoryView mv => rfl
+  | list xs => rfl
+  | tuple xs => rfl
+  | other name => rfl
+
+private theorem heapDictEntriesAt_upsert_subset_p24
+    (inv : Invocation) (d k v : ObjId) (pref : List (ObjId × ObjId))
+    (hclosed : ∀ p ∈ heapDictEntriesAt inv d,
+      p.1 ∈ pairIds pref ∧ p.2 ∈ pairIds pref)
+    (hdPref : d ∉ pairIds pref) :
+    ∀ p ∈ heapDictEntriesAt (inv.dictUpsert d k v) d,
+      p.1 ∈ pairIds (pref ++ [(k, v)]) ∧
+        p.2 ∈ pairIds (pref ++ [(k, v)]) := by
+  intro p hp
+  cases hd : inv.heap.lookup d with
+  | none =>
+      have hups := dictUpsert_eq_self_of_lookup_none_p24 inv d k v hd
+      rw [hups] at hp
+      have hcl := hclosed p hp
+      exact ⟨mem_pairIds_snoc_p24 hcl.1, mem_pairIds_snoc_p24 hcl.2⟩
+  | some c =>
+      by_cases hdict : ∃ es : List (ObjId × ObjId), c.obj = .dict es
+      · obtain ⟨es, hc⟩ := hdict
+        cases hf : inv.heap.findKeyEqualB es k with
+        | none =>
+            have hups : inv.dictUpsert d k v = inv.dictInsert d k v := by
+              unfold Invocation.dictUpsert
+              rw [hd]
+              dsimp only
+              rw [hc]
+              dsimp only
+              rw [hf]
+            have hentries : heapDictEntriesAt (inv.dictInsert d k v) d =
+                es ++ [(k, v)] := by
+              unfold heapDictEntriesAt
+              rw [(dictInsert_lookup (s := inv) (d := d) (k := k)
+                (v := v) (es := es) (c := c) hd hc).1]
+              rfl
+            rw [hups, hentries] at hp
+            rw [List.mem_append] at hp
+            rcases hp with hpOld | hpNew
+            · have hmemOld : p ∈ heapDictEntriesAt inv d := by
+                simpa [heapDictEntriesAt, hd, hc, PyObject.dictEntries] using hpOld
+              have hcl := hclosed p hmemOld
+              exact ⟨mem_pairIds_snoc_p24 hcl.1, mem_pairIds_snoc_p24 hcl.2⟩
+            · rw [List.mem_singleton] at hpNew
+              subst hpNew
+              exact ⟨mem_pairIds_fst (pairs := pref ++ [(k, v)])
+                  (p := (k, v)) (by simp),
+                mem_pairIds_snd (pairs := pref ++ [(k, v)])
+                  (p := (k, v)) (by simp)⟩
+        | some old =>
+            obtain ⟨q, hq, hqold⟩ := findKeyEqualB_mem_key_p24 (h := inv.heap) hf
+            have holdMem : old ∈ es.map Prod.fst := by
+              rw [← hqold]
+              exact List.mem_map_of_mem (f := Prod.fst) hq
+            obtain ⟨es', oldVal, hrep⟩ :=
+              replaceKey_exists_of_mem_key_p24 holdMem v
+            obtain ⟨pre, post, hes, hes'⟩ := List.replaceKey_spec_split hrep
+            have holdEntry : (old, oldVal) ∈ heapDictEntriesAt inv d := by
+              simp [heapDictEntriesAt, hd, hc, hes, PyObject.dictEntries]
+            have holdValNeD : oldVal ≠ d := by
+              intro hEq
+              have hcl := hclosed (old, oldVal) holdEntry
+              rw [hEq] at hcl
+              exact hdPref hcl.2
+            have hups : inv.dictUpsert d k v = inv.dictReplace d old v := by
+              unfold Invocation.dictUpsert
+              rw [hd]
+              dsimp only
+              rw [hc]
+              dsimp only
+              rw [hf]
+            obtain ⟨cd, hlookD, hobjD⟩ :=
+              Heap.dictReplace_lookup (s := inv) (d := d) (k := old)
+                (v := v) (es := es) (es' := es') (old := oldVal)
+                (c := c) hd hc hrep holdValNeD
+            have hentries : heapDictEntriesAt (inv.dictReplace d old v) d = es' := by
+              simp [heapDictEntriesAt, hlookD, hobjD, PyObject.dictEntries]
+            rw [hups, hentries, hes'] at hp
+            rw [List.mem_append] at hp
+            rcases hp with hpPre | hpCons
+            · have hpIn : p ∈ pre ++ (old, oldVal) :: post :=
+                List.mem_append.mpr (Or.inl hpPre)
+              have hmemOld : p ∈ heapDictEntriesAt inv d := by
+                simpa [heapDictEntriesAt, hd, hc, hes, PyObject.dictEntries] using hpIn
+              have hcl := hclosed p hmemOld
+              exact ⟨mem_pairIds_snoc_p24 hcl.1, mem_pairIds_snoc_p24 hcl.2⟩
+            · rw [List.mem_cons] at hpCons
+              rcases hpCons with hpEq | hpPost
+              · rw [hpEq]
+                have hcl := hclosed (old, oldVal) holdEntry
+                exact ⟨mem_pairIds_snoc_p24 hcl.1,
+                  mem_pairIds_snd (pairs := pref ++ [(k, v)])
+                    (p := (k, v)) (by simp)⟩
+              · have hpIn : p ∈ pre ++ (old, oldVal) :: post :=
+                  List.mem_append.mpr
+                    (Or.inr (List.mem_cons_of_mem _ hpPost))
+                have hmemOld : p ∈ heapDictEntriesAt inv d := by
+                  simpa [heapDictEntriesAt, hd, hc, hes, PyObject.dictEntries] using hpIn
+                have hcl := hclosed p hmemOld
+                exact ⟨mem_pairIds_snoc_p24 hcl.1, mem_pairIds_snoc_p24 hcl.2⟩
+      · have hups : inv.dictUpsert d k v = inv :=
+          dictUpsert_eq_self_of_nondict_p24 hd
+            (fun es h => hdict ⟨es, h⟩)
+        rw [hups] at hp
+        have hcl := hclosed p hp
+        exact ⟨mem_pairIds_snoc_p24 hcl.1, mem_pairIds_snoc_p24 hcl.2⟩
+
+private theorem dictUpsert_lookup_of_not_mem_p24
+    {s : Invocation} {d k v x : ObjId} {c : HeapObject}
+    {es : List (ObjId × ObjId)}
+    (hd : s.heap.lookup d = some c) (hc : c.obj = .dict es)
+    (hxd : x ≠ d) (hxk : x ≠ k) (hxv : x ≠ v)
+    (hxe : ∀ p ∈ es, p.1 ≠ x ∧ p.2 ≠ x) :
+    (s.dictUpsert d k v).heap.lookup x = s.heap.lookup x := by
+  unfold Invocation.dictUpsert
+  rw [hd]
+  dsimp only
+  rw [hc]
+  dsimp only
+  cases hf : s.heap.findKeyEqualB es k with
+  | none =>
+      simp only [hf]
+      have hins := (dictInsert_lookup (s := s) (d := d) (k := k) (v := v)
+        (es := es) (c := c) hd hc).2 x hxd
+      rw [hins]
+      simp [hxk, hxv]
+  | some old =>
+      simp only [hf]
+      obtain ⟨q, hq, hqold⟩ := findKeyEqualB_mem_key_p24 (h := s.heap) hf
+      have holdMem : old ∈ es.map Prod.fst := by
+        rw [← hqold]
+        exact List.mem_map_of_mem (f := Prod.fst) hq
+      obtain ⟨es', oldVal, hrep⟩ :=
+        replaceKey_exists_of_mem_key_p24 holdMem v
+      obtain ⟨pre, post, hes, hes'⟩ := List.replaceKey_spec_split hrep
+      have holdEntry : (old, oldVal) ∈ es := by
+        rw [hes]
+        exact List.mem_append.mpr (Or.inr (List.mem_cons_self ..))
+      have hxold : oldVal ≠ x := (hxe (old, oldVal) holdEntry).2
+      unfold Invocation.dictReplace Heap.dictReplace
+      rw [hd]
+      dsimp only
+      rw [hc]
+      dsimp only
+      rw [hrep]
+      dsimp only
+      rw [Heap.lookup_dropEdge_of_ne
+        (h := ((s.heap.modify d (fun e =>
+          { e with obj := .dict es' })).incRef v))
+        (o := oldVal) (x := x) (fun h => hxold h.symm)]
+      rw [Heap.lookup_incRef_map]
+      simp [hxv, Heap.lookup_modify_of_ne s.heap d _ hxd]
+
+private theorem releaseOne_lookup_of_ne_p24 (s : Invocation) {o x : ObjId}
+    (hxo : x ≠ o) :
+    (s.releaseOne o).heap.lookup x = s.heap.lookup x := by
+  unfold Invocation.releaseOne
+  exact Heap.lookup_dropEdge_of_ne s.heap hxo
+
+private theorem tinyDictInstall_lookup_aux_p24
+    (d : ObjId) (rest : List (ObjId × ObjId)) :
+    ∀ (pref : List (ObjId × ObjId)) (inv : Invocation),
+      (∀ p ∈ heapDictEntriesAt inv d,
+        p.1 ∈ pairIds pref ∧ p.2 ∈ pairIds pref) →
+      d ∉ pairIds pref → d ∉ pairIds rest →
+      ∀ x : ObjId, x ≠ d → x ∉ pairIds pref → x ∉ pairIds rest →
+      (tinyDictInstall inv d rest).heap.lookup x = inv.heap.lookup x := by
+  induction rest with
+  | nil =>
+      intro pref inv hclosed hdPref hdRest x hxd hxPref hxRest
+      rfl
+  | cons p rest ih =>
+      intro pref inv hclosed hdPref hdRest x hxd hxPref hxRest
+      obtain ⟨k, v⟩ := p
+      have hxk : x ≠ k := by
+        intro hEq
+        apply hxRest
+        rw [hEq, pairIds_cons]
+        exact List.mem_cons_self ..
+      have hxv : x ≠ v := by
+        intro hEq
+        apply hxRest
+        rw [hEq, pairIds_cons]
+        exact List.mem_cons.mpr (Or.inr (List.mem_cons_self ..))
+      have hdK : d ≠ k := by
+        intro hEq
+        apply hdRest
+        rw [hEq, pairIds_cons]
+        exact List.mem_cons_self ..
+      have hdV : d ≠ v := by
+        intro hEq
+        apply hdRest
+        rw [hEq, pairIds_cons]
+        exact List.mem_cons.mpr (Or.inr (List.mem_cons_self ..))
+      have hxRest' : x ∉ pairIds rest := by
+        intro hm
+        apply hxRest
+        rw [pairIds_cons]
+        exact List.mem_cons.mpr (Or.inr (List.mem_cons.mpr (Or.inr hm)))
+      have hdRest' : d ∉ pairIds rest := by
+        intro hm
+        apply hdRest
+        rw [pairIds_cons]
+        exact List.mem_cons.mpr (Or.inr (List.mem_cons.mpr (Or.inr hm)))
+      let invU := inv.dictUpsert d k v
+      have hUpsLook : invU.heap.lookup x = inv.heap.lookup x := by
+        cases hd : inv.heap.lookup d with
+        | none =>
+            have hEq : invU = inv :=
+              dictUpsert_eq_self_of_lookup_none_p24 inv d k v hd
+            rw [hEq]
+        | some c =>
+            by_cases hdict : ∃ es : List (ObjId × ObjId), c.obj = .dict es
+            · obtain ⟨es, hc⟩ := hdict
+              exact dictUpsert_lookup_of_not_mem_p24 hd hc hxd hxk hxv
+                (by
+                  intro q hq
+                  have hmem : q ∈ heapDictEntriesAt inv d := by
+                    simpa [heapDictEntriesAt, hd, hc, PyObject.dictEntries] using hq
+                  have hcl := hclosed q hmem
+                  constructor
+                  · intro hEq
+                    apply hxPref
+                    rw [← hEq]
+                    exact hcl.1
+                  · intro hEq
+                    apply hxPref
+                    rw [← hEq]
+                    exact hcl.2)
+            · have hEq : invU = inv :=
+                dictUpsert_eq_self_of_nondict_p24 hd (fun es h => hdict ⟨es, h⟩)
+              rw [hEq]
+      have hKLook : (invU.releaseOne k).heap.lookup x = invU.heap.lookup x :=
+        releaseOne_lookup_of_ne_p24 invU hxk
+      have hVLook : ((invU.releaseOne k).releaseOne v).heap.lookup x =
+          (invU.releaseOne k).heap.lookup x :=
+        releaseOne_lookup_of_ne_p24 (invU.releaseOne k) hxv
+      have hdKLook : (invU.releaseOne k).heap.lookup d = invU.heap.lookup d :=
+        releaseOne_lookup_of_ne_p24 invU hdK
+      have hdVLook : ((invU.releaseOne k).releaseOne v).heap.lookup d =
+          (invU.releaseOne k).heap.lookup d :=
+        releaseOne_lookup_of_ne_p24 (invU.releaseOne k) hdV
+      let inv1 := (invU.releaseOne k).releaseOne v
+      have hInv1Look : inv1.heap.lookup x = inv.heap.lookup x := by
+        dsimp only [inv1]
+        rw [hVLook, hKLook, hUpsLook]
+      have hdInv1Look : inv1.heap.lookup d = invU.heap.lookup d := by
+        dsimp only [inv1]
+        rw [hdVLook, hdKLook]
+      have hclosedU := heapDictEntriesAt_upsert_subset_p24 inv d k v pref
+        hclosed hdPref
+      have hclosed1 : ∀ q ∈ heapDictEntriesAt inv1 d,
+          q.1 ∈ pairIds (pref ++ [(k, v)]) ∧
+            q.2 ∈ pairIds (pref ++ [(k, v)]) := by
+        intro q hq
+        have hq' : q ∈ heapDictEntriesAt invU d := by
+          simpa [heapDictEntriesAt, hdInv1Look] using hq
+        exact hclosedU q hq'
+      have hdPref' : d ∉ pairIds (pref ++ [(k, v)]) := by
+        intro hm
+        rcases (mem_pairIds_append_p24).mp hm with h1 | h2
+        · exact hdPref h1
+        · have h2' : d = k ∨ d = v := by simpa [pairIds] using h2
+          rcases h2' with rfl | rfl
+          · exact hdK rfl
+          · exact hdV rfl
+      have hxPref' : x ∉ pairIds (pref ++ [(k, v)]) := by
+        intro hm
+        rcases (mem_pairIds_append_p24).mp hm with h1 | h2
+        · exact hxPref h1
+        · have h2' : x = k ∨ x = v := by simpa [pairIds] using h2
+          rcases h2' with rfl | rfl
+          · exact hxk rfl
+          · exact hxv rfl
+      have hRec := ih (pref ++ [(k, v)]) inv1 hclosed1 hdPref' hdRest'
+        x hxd hxPref' hxRest'
+      have hOutEq : tinyDictInstall inv d ((k, v) :: rest) =
+          tinyDictInstall inv1 d rest := rfl
+      rw [hOutEq, hRec, hInv1Look]
+
+private theorem tinyDictInstall_lookup_of_not_mem_pairIds_p24
+    {inv : Invocation} {d : ObjId} {pairs : List (ObjId × ObjId)}
+    {x : ObjId}
+    (hclosed : ∀ p ∈ heapDictEntriesAt inv d,
+      p.1 ∈ pairIds [] ∧ p.2 ∈ pairIds [])
+    (hxd : x ≠ d) (hd : d ∉ pairIds pairs) (hx : x ∉ pairIds pairs) :
+    (tinyDictInstall inv d pairs).heap.lookup x = inv.heap.lookup x :=
+  tinyDictInstall_lookup_aux_p24 d pairs [] inv hclosed (by simp [pairIds])
+    hd x hxd (by simp [pairIds]) hx
+
 private theorem TinyDictPairKeys.of_entriesDenote
     {S : Singletons} {m : Mem} {st : FusedDomState}
     {pairs : List (ObjId × ObjId)}
@@ -10247,15 +10617,133 @@ private theorem TinyDictPairKeys.of_entriesDenote
                 exact ⟨c, hlook, ps, hobj⟩
               · exact ih htail q hq'
 
+private theorem TinyKeyRoot.of_heapPreserved_p24 {base cur : TinyKeyClientState}
+    (hpres : TinyHeapPreserved base cur) {x : ObjId}
+    (hx : TinyKeyRoot cur x) : TinyKeyRoot base x := by
+  rcases hx with hres | hkc
+  · rcases hres with hnone | hNone | hTrue | hFalse
+    · cases hlb : base.st.inv.heap.lookup x with
+      | none => exact Or.inl (Or.inl hlb)
+      | some c =>
+          rcases hpres.cell x c hlb with hnoneCur | ⟨c', hlook', -⟩
+          · exact Or.inr (hpres.del_cache x c hlb hnoneCur).1
+          · rw [hnone] at hlook'
+            cases hlook'
+    · exact Or.inl (Or.inr (Or.inl hNone))
+    · exact Or.inl (Or.inr (Or.inr (Or.inl hTrue)))
+    · exact Or.inl (Or.inr (Or.inr (Or.inr hFalse)))
+  · rcases hpres.cacheFresh x hkc with hbasekc | hnone
+    · exact Or.inr hbasekc
+    · exact Or.inl (Or.inl hnone)
+
+private theorem TinyCellProtected.of_slot_p24 {m0 : Mem} {ks : TinyKeyClientState}
+    {x : ObjId} (hinv : TinyKeyInvariant tinySingletons m0 ks)
+    (hx : x ∈ slotIds ks.st.items) : TinyCellProtected ks x := by
+  by_cases hkc : x ∈ ks.kc.ids
+  · right
+    have hslotPos : 1 ≤ (slotIds ks.st.items).occurs x :=
+      List.occurs_pos_of_mem hx
+    have hkcPos : 1 ≤ ks.kc.ids.occurs x := List.occurs_pos_of_mem hkc
+    have hcomb := hinv.combined x
+    unfold TinyCellRefs
+    omega
+  · exact Or.inl hkc
+
+private theorem Heap.lookup_det_p24 {h : Heap} {x : ObjId} {a b : HeapObject}
+    (ha : h.lookup x = some a) (hb : h.lookup x = some b) : a = b := by
+  induction h with
+  | nil => simp [Heap.lookup] at ha
+  | cons c rest ih =>
+      obtain ⟨i, e⟩ := c
+      simp only [Heap.lookup] at ha hb
+      by_cases hix : i = x
+      · rw [if_pos hix] at ha hb
+        injection ha with ha'
+        injection hb with hb'
+        exact ha'.symm.trans hb'
+      · rw [if_neg hix] at ha hb
+        exact ih ha hb
+
+private theorem Heap.WellFormed.children_nil_of_singleton_p24
+    {S : Singletons} {h : Heap} (hwf : h.WellFormed S)
+    {y : ObjId} {cy : HeapObject} (hlook : h.lookup y = some cy)
+    (hy : y = S.none ∨ y = S.true ∨ y = S.false) :
+    cy.obj.children = [] := by
+  rcases hy with rfl | rfl | rfl
+  · obtain ⟨e, he, hobj, -⟩ := Heap.singletonShape_some (hwf.singleton_none)
+    have hEq := Heap.lookup_det_p24 he hlook
+    subst hEq
+    rw [hobj]
+    rfl
+  · obtain ⟨e, he, hobj, -⟩ := Heap.singletonShape_some (hwf.singleton_true)
+    have hEq := Heap.lookup_det_p24 he hlook
+    subst hEq
+    rw [hobj]
+    rfl
+  · obtain ⟨e, he, hobj, -⟩ := Heap.singletonShape_some (hwf.singleton_false)
+    have hEq := Heap.lookup_det_p24 he hlook
+    subst hEq
+    rw [hobj]
+    rfl
+
+private theorem keyCacheContent_cell_str_p24 {kc : GlobalKeyCache}
+    {inv : Invocation} (hc : TinyKeyCacheContent kc inv)
+    (hlen : kc.single.length = keyCacheSingleLen)
+    {y : ObjId} (hy : y ∈ kc.ids) {cy : HeapObject}
+    (hlook : inv.heap.lookup y = some cy) :
+    ∃ ps : PyStr, cy.obj = .str ps := by
+  unfold GlobalKeyCache.ids at hy
+  rcases List.mem_append.mp hy with htab | hsingle
+  · unfold GlobalKeyCache.tableIds at htab
+    obtain ⟨slot, hslotMem, hslotEq⟩ := List.mem_filterMap.mp htab
+    unfold KeyCacheSlot.objId at hslotEq
+    cases hobj : slot.obj with
+    | none =>
+        rw [hobj] at hslotEq
+        simp at hslotEq
+    | some obj =>
+        rw [hobj] at hslotEq
+        injection hslotEq with hEq
+        subst hEq
+        obtain ⟨ps, hcell, -⟩ := hc.2.1 slot hslotMem obj hobj
+        rcases hcell with ⟨c, hclook, hcobj⟩
+        have hcEq := Heap.lookup_det_p24 hclook hlook
+        subst hcEq
+        exact ⟨ps, hcobj⟩
+  · unfold GlobalKeyCache.singleIds at hsingle
+    obtain ⟨oval, hmem, hval⟩ := List.mem_filterMap.mp hsingle
+    cases oval with
+    | none => simp at hval
+    | some obj =>
+        injection hval with hEq
+        subst hEq
+        obtain ⟨j, hj, hget⟩ := List.mem_iff_getElem.mp hmem
+        have hgetD : kc.single.getD j none = some obj := by
+          simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, hget]
+        have hbj : j < keyCacheSingleLen := by
+          rw [← hlen]
+          exact hj
+        obtain ⟨ps, hcell, -⟩ := hc.1 j obj hbj hgetD
+        rcases hcell with ⟨c, hclook, hcobj⟩
+        have hcEq := Heap.lookup_det_p24 hclook hlook
+        subst hcEq
+        exact ⟨ps, hcobj⟩
+
 /-- The dictionary finish of a fully paired object slot frame: the source
 `newDict` call succeeds on the exact key/value pairs, returns the fresh dict
-object, preserves the method frame/ownership shape, and constructs the
-last-wins deduplicated object denotation.  The heap-preservation content of
-`TinyValuePost` is kept separate for the object-loop induction. -/
+object, preserves the method frame/ownership shape, constructs the last-wins
+deduplicated object denotation, and preserves the outer-loop-base heap under
+duplicate-key value-cell replacement and cache-only duplicate erasure. -/
 private theorem shipped_newDict_post_data
-    {m0 : Mem} {ks : TinyKeyClientState}
+    {m0 : Mem} {base : TinyKeyClientState} {ks : TinyKeyClientState}
     {pairs : List (ObjId × ObjId)}
     {members : List (List Nat × Value)}
+    (hbaseInv : TinyKeyInvariant tinySingletons m0 base)
+    (hbaseCont : TinyKeyCacheContent base.kc base.st.inv)
+    (hpresBase : TinyHeapPreserved base ks)
+    (hrootSlots : ∀ x ∈ pairIds pairs, TinyKeyRoot base x)
+    (hresBase : ∀ x, tinyResidualOwned ks x =
+      tinyResidualOwned base x + (slotIds ks.st.items).occurs x)
     (hinv : TinyKeyInvariant tinySingletons m0 ks)
     (hslots : ks.st.items = livePairSlots pairs)
     (herr : ks.st.inv.err = none)
@@ -10288,7 +10776,8 @@ private theorem shipped_newDict_post_data
       oRoot ∉ ksFin.st.inv.errRefs ∧
       TinyValueDenotes tinySingletons ksFin.st.inv oRoot (.object members) ∧
       (TinyKeyCacheContent ks.kc ks.st.inv →
-        TinyKeyCacheContent ksFin.kc ksFin.st.inv) := by
+        TinyKeyCacheContent ksFin.kc ksFin.st.inv) ∧
+      TinyHeapPreserved base ksFin := by
   intro oRoot invDict ksL ksFin
   have hkeys : TinyDictPairKeys ks.st.inv pairs :=
     TinyDictPairKeys.of_entriesDenote hden
@@ -10570,14 +11059,1447 @@ private theorem shipped_newDict_post_data
       exact ⟨ps, hcellFinal obj ps hcell (hmemTable slot hmem obj hobj), hcp⟩
     · intro x
       simpa [ksFin] using hcont.2.2 x
+  have hxLtRoot : ∀ {x : ObjId} {c : HeapObject},
+      base.st.inv.heap.lookup x = some c → x ≠ oRoot := by
+    intro x c hx
+    have hmem := List.mem_map_of_mem (f := fun p => p.1)
+      (Heap.mem_of_lookup hx)
+    have hlt := tinyFreshObjId_gt_local hmem
+    have hle := hpresBase.freshMono
+    exact Nat.ne_of_lt (Nat.lt_of_lt_of_le hlt hle)
+  have hpayRaw : ∀ (x : ObjId) (c c' : HeapObject),
+      ks.st.inv.heap.lookup x = some c →
+      ksFin.st.inv.heap.lookup x = some c' → c'.obj = c.obj := by
+    intro x c c' hc hc'
+    exact hpay x c c' (by simpa [tinyInvState] using hc)
+      (by simpa [tinyInvState] using hc')
+  have hbackFin : ∀ (x : ObjId), x ≠ oRoot → ∀ c' : HeapObject,
+      ksFin.st.inv.heap.lookup x = some c' →
+      ∃ c : HeapObject, ks.st.inv.heap.lookup x = some c ∧ c'.obj = c.obj := by
+    intro x hxo c' hx'
+    have hxT : t'.heap.lookup x = some c' := by
+      have hEq : ksFin.st.inv = t' := htEq
+      rw [← hEq]
+      exact hx'
+    exact hback x hxo c' hxT
+  have hdNotPair : oRoot ∉ pairIds pairs := by
+    intro hm
+    have hpos := List.occurs_pos_of_mem hm
+    rw [hslots, slotIds_livePairSlots_local2] at hslotFresh
+    omega
+  have hfinLookOutside : ∀ (x : ObjId), x ≠ oRoot → x ∉ pairIds pairs →
+      ksFin.st.inv.heap.lookup x = ks.st.inv.heap.lookup x := by
+    intro x hxo hxPair
+    have hlookFresh : (ks.st.inv.alloc oRoot (.dict [])).heap.lookup oRoot =
+        some { obj := .dict [], refcnt := 1, immortal := false } :=
+      heap_lookup_fresh_alloc ks.st.inv (.dict [])
+    have hclosed0 : ∀ p ∈ heapDictEntriesAt
+        (ks.st.inv.alloc oRoot (.dict [])) oRoot,
+        p.1 ∈ pairIds [] ∧ p.2 ∈ pairIds [] := by
+      intro p hp
+      unfold heapDictEntriesAt at hp
+      simp [hlookFresh, PyObject.dictEntries] at hp
+    have hinst := tinyDictInstall_lookup_of_not_mem_pairIds_p24
+      (inv := ks.st.inv.alloc oRoot (.dict [])) (d := oRoot)
+      (pairs := pairs) (x := x) hclosed0 hxo hdNotPair hxPair
+    have hallocLook : (ks.st.inv.alloc oRoot (.dict [])).heap.lookup x =
+        ks.st.inv.heap.lookup x := by
+      unfold Invocation.alloc
+      cases hl : ks.st.inv.heap.lookup x with
+      | some c => exact Heap.lookup_append_of_some hl _
+      | none =>
+          rw [Heap.lookup_append_of_none hl _]
+          simp [hxo]
+    rw [hallocLook] at hinst
+    simpa [ksFin, ksL, invDict] using hinst
+  have hresBaseFin : ∀ x : ObjId, x ≠ oRoot →
+      tinyResidualOwned ksFin x = tinyResidualOwned base x := by
+    intro x hxo
+    have h1 := hresFin x
+    have h2 := hresBase x
+    rw [h2] at h1
+    have hif : (if x = oRoot then (1 : Nat) else 0) = 0 := if_neg hxo
+    rw [hif, Nat.add_zero, Nat.add_sub_cancel] at h1
+    exact h1
+  have hbaseKcOne : ∀ x : ObjId, x ∈ base.kc.ids →
+      base.kc.ids.occurs x = 1 := by
+    intro x hx
+    have hle := hbaseCont.2.2 x
+    have hpos := List.occurs_pos_of_mem hx
+    omega
+  have hbaseOwnEq : ∀ x : ObjId,
+      base.st.inv.owned.occurs x =
+        tinyResidualOwned base x + base.kc.ids.occurs x := by
+    intro x
+    have hb := hbaseInv.cache.owned_bound x
+    unfold tinyResidualOwned
+    rw [Nat.sub_add_cancel hb]
+  have hfinOwnEq : ∀ x : ObjId, x ≠ oRoot →
+      ksFin.st.inv.owned.occurs x =
+        tinyResidualOwned base x + ksFin.kc.ids.occurs x := by
+    intro x hxo
+    have hres := hresBaseFin x hxo
+    unfold tinyResidualOwned at hres ⊢
+    have hb := hkeyFin.cache.owned_bound x
+    rw [← hres, Nat.sub_add_cancel hb]
+  have hedgeFin : ∀ x : ObjId, 0 < base.st.inv.heap.edgeCount x →
+      0 < ksFin.st.inv.heap.edgeCount x := by
+    intro x hpos
+    obtain ⟨e, heMem, hchild⟩ :=
+      Heap.exists_mem_child_of_edgeCount_pos hpos
+    let y : ObjId := e.1
+    let cy : HeapObject := e.2
+    have heEq : e = (y, cy) := rfl
+    have hlookY : base.st.inv.heap.lookup y = some cy :=
+      Heap.lookup_eq_some_of_mem hbaseInv.tiny.multiSafe.1.objects_nodup
+        (by simpa [heEq] using heMem)
+    have hyNotCache : y ∉ base.kc.ids := by
+      intro hykc
+      obtain ⟨ps, hobjStr⟩ := keyCacheContent_cell_str_p24 hbaseCont
+        hbaseInv.cache.single_len hykc hlookY
+      have hchild' : x ∈ cy.obj.children := hchild
+      rw [hobjStr] at hchild'
+      simp [PyObject.children] at hchild'
+    have hyNotSlot : y ∉ pairIds pairs := by
+      intro hySlot
+      have hrootY := hrootSlots y hySlot
+      rcases hrootY with hresY | hykc
+      · rcases hresY with hnone | hNone | hTrue | hFalse
+        · rw [hlookY] at hnone
+          cases hnone
+        · have hnil := Heap.WellFormed.children_nil_of_singleton_p24
+            hbaseInv.tiny.multiSafe.1 hlookY (Or.inl hNone)
+          rw [hnil] at hchild
+          simp at hchild
+        · have hnil := Heap.WellFormed.children_nil_of_singleton_p24
+            hbaseInv.tiny.multiSafe.1 hlookY (Or.inr (Or.inl hTrue))
+          rw [hnil] at hchild
+          simp at hchild
+        · have hnil := Heap.WellFormed.children_nil_of_singleton_p24
+            hbaseInv.tiny.multiSafe.1 hlookY (Or.inr (Or.inr hFalse))
+          rw [hnil] at hchild
+          simp at hchild
+      · exact hyNotCache hykc
+    have hyoRoot : y ≠ oRoot := hxLtRoot hlookY
+    have hcloseY : ∃ cyK : HeapObject,
+        ks.st.inv.heap.lookup y = some cyK ∧ cyK.obj = cy.obj := by
+      rcases hpresBase.cell y cy hlookY with hnone | hsame
+      · exact absurd (hpresBase.del_cache y cy hlookY hnone).1 hyNotCache
+      · exact hsame
+    obtain ⟨cyK, hcloseY, hobjSame⟩ := hcloseY
+    have hfinY := hfinLookOutside y hyoRoot hyNotSlot
+    rw [hcloseY] at hfinY
+    have hchildFin : x ∈ cyK.obj.children := by
+      rw [hobjSame]
+      exact hchild
+    exact Heap.edgeCount_pos_of_mem_child (Heap.mem_of_lookup hfinY) hchildFin
+  have hdelBase : ∀ (x : ObjId) (c cK : HeapObject),
+      base.st.inv.heap.lookup x = some c →
+      ks.st.inv.heap.lookup x = some cK →
+      ksFin.st.inv.heap.lookup x = none →
+        x ∈ base.kc.ids ∧ TinyCellRefs base x ≤ 1 := by
+    intro x c cK hbase_x hclose_x hfin_x
+    have hxo : x ≠ oRoot := hxLtRoot hbase_x
+    have hxPair : x ∈ pairIds pairs := by
+      by_cases hmem : x ∈ pairIds pairs
+      · exact hmem
+      · exfalso
+        have hlookEq := hfinLookOutside x hxo hmem
+        rw [hclose_x] at hlookEq
+        rw [hlookEq] at hfin_x
+        cases hfin_x
+    have hroot := hrootSlots x hxPair
+    have hxk : x ∈ base.kc.ids := by
+      rcases hroot with hres | hkc
+      · rcases hres with hnone | hNone | hTrue | hFalse
+        · rw [hbase_x] at hnone
+          cases hnone
+        · exfalso
+          obtain ⟨e, he, -⟩ := Heap.singletonShape_some
+            hkeyFin.tiny.multiSafe.1.singleton_none
+          have hlo := hfin_x
+          rw [hNone] at hlo
+          rw [hlo] at he
+          cases he
+        · exfalso
+          obtain ⟨e, he, -⟩ := Heap.singletonShape_some
+            hkeyFin.tiny.multiSafe.1.singleton_true
+          have hlo := hfin_x
+          rw [hTrue] at hlo
+          rw [hlo] at he
+          cases he
+        · exfalso
+          obtain ⟨e, he, -⟩ := Heap.singletonShape_some
+            hkeyFin.tiny.multiSafe.1.singleton_false
+          have hlo := hfin_x
+          rw [hFalse] at hlo
+          rw [hlo] at he
+          cases he
+      · exact hkc
+    refine ⟨hxk, ?_⟩
+    by_cases hle : TinyCellRefs base x ≤ 1
+    · exact hle
+    · exfalso
+      have hge : 2 ≤ TinyCellRefs base x := by omega
+      have hownBase := hbaseOwnEq x
+      have hkcOne := hbaseKcOne x hxk
+      by_cases hresPos : 1 ≤ tinyResidualOwned base x
+      · have hownF := hfinOwnEq x hxo
+        have hownPos : 0 < ksFin.st.inv.owned.occurs x := by omega
+        have hmemOwn := mem_of_occurs_pos_local hownPos
+        have hlive := List.all_eq_true.mp hkeyFin.tiny.multiSafe.2.2.1 x hmemOwn
+        unfold Heap.live at hlive
+        rw [hfin_x] at hlive
+        cases hlive
+      · have hresZero : tinyResidualOwned base x = 0 := by omega
+        have hownedBase : base.st.inv.owned.occurs x = 1 := by omega
+        have hedgePos : 0 < base.st.inv.heap.edgeCount x := by
+          unfold TinyCellRefs at hge
+          omega
+        have hlive := Heap.live_of_edgeCount_pos hkeyFin.tiny.multiSafe.1
+          (hedgeFin x hedgePos)
+        unfold Heap.live at hlive
+        rw [hfin_x] at hlive
+        cases hlive
+  have hpresBaseFin : TinyHeapPreserved base ksFin := by
+    refine
+      { cell := ?_
+        del_cache := ?_
+        cacheFresh := ?_
+        cacheRefs := ?_
+        freshMono := ?_
+        absentBelow := ?_ }
+    · intro x c hbase_x
+      have hxo : x ≠ oRoot := hxLtRoot hbase_x
+      have hfinL := hpresBase.cell x c hbase_x
+      rcases hfinL with hnoneClose | ⟨cK, hclose_x, hobjK⟩
+      · cases hfin_x : ksFin.st.inv.heap.lookup x with
+        | none => exact Or.inl rfl
+        | some cF =>
+            obtain ⟨c0, hclose0, -⟩ := hbackFin x hxo cF hfin_x
+            rw [hnoneClose] at hclose0
+            cases hclose0
+      · cases hfin_x : ksFin.st.inv.heap.lookup x with
+        | none => exact Or.inl rfl
+        | some cF =>
+            exact Or.inr ⟨cF, rfl, by
+              rw [hpayRaw x cK cF hclose_x hfin_x, hobjK]⟩
+    · intro x c hbase_x hnoneFin
+      have hxo : x ≠ oRoot := hxLtRoot hbase_x
+      have hclose := hpresBase.cell x c hbase_x
+      rcases hclose with hnoneClose | ⟨cK, hclose_x, -⟩
+      · exact ⟨(hpresBase.del_cache x c hbase_x hnoneClose).1,
+          (hpresBase.del_cache x c hbase_x hnoneClose).2⟩
+      · exact hdelBase x c cK hbase_x hclose_x hnoneFin
+    · intro x hxF
+      have hkcEq : ksFin.kc.ids = ks.kc.ids := by simp [ksFin, ksL, hkcL]
+      have hxK : x ∈ ks.kc.ids := by rwa [hkcEq] at hxF
+      exact hpresBase.cacheFresh x hxK
+    · intro x hxk hge hxF
+      have hkcEq : ksFin.kc.ids = ks.kc.ids := by simp [ksFin, ksL, hkcL]
+      have hxK : x ∈ ks.kc.ids := by rwa [hkcEq] at hxF
+      rcases hpresBase.cacheRefs x hxk hge hxK with hgeClose
+      have hcloseLive : ks.st.inv.heap.live x = true :=
+        hinv.cache.live x hxK
+      obtain ⟨cK, hclose_x⟩ : ∃ cK : HeapObject,
+          ks.st.inv.heap.lookup x = some cK := by
+        unfold Heap.live at hcloseLive
+        cases hl : ks.st.inv.heap.lookup x with
+        | none => rw [hl] at hcloseLive; cases hcloseLive
+        | some cK => exact ⟨cK, rfl⟩
+      have hxo : x ≠ oRoot := by
+        intro hEq
+        rw [hEq] at hclose_x
+        have hnone : ks.st.inv.heap.lookup oRoot = none :=
+          Heap.lookup_eq_none_of_not_mem_objects
+            (h := ks.st.inv.heap) tinyFreshObjId_notMemObjects_local
+        rw [hnone] at hclose_x
+        cases hclose_x
+      have hownF := hfinOwnEq x hxo
+      have hkcFinPos : 1 ≤ ksFin.kc.ids.occurs x := List.occurs_pos_of_mem hxF
+      have hownBase := hbaseOwnEq x
+      have hkcOne := hbaseKcOne x hxk
+      unfold TinyCellRefs at hge ⊢
+      by_cases hresPos : 1 ≤ tinyResidualOwned base x
+      · omega
+      · have hresZero : tinyResidualOwned base x = 0 := by omega
+        have hownedBase : base.st.inv.owned.occurs x = 1 := by omega
+        have hedgePos : 0 < base.st.inv.heap.edgeCount x := by omega
+        have hfinEdge := hedgeFin x hedgePos
+        omega
+    · have hlookRoot := hlookFinal
+      have hmemRoot : oRoot ∈ ksFin.st.inv.heap.objects :=
+        List.mem_map_of_mem (f := fun p => p.1)
+          (Heap.mem_of_lookup hlookRoot)
+      have hlt := tinyFreshObjId_gt_local hmemRoot
+      have hEqRoot : oRoot = freshObjId ks.st.inv := rfl
+      rw [hEqRoot] at hlt
+      exact Nat.le_trans hpresBase.freshMono (Nat.le_of_lt hlt)
+    · intro x hlt hnoneBase
+      have hnoneClose := hpresBase.absentBelow x hlt hnoneBase
+      have hxo : x ≠ oRoot := by
+        have hle := hpresBase.freshMono
+        have hltRoot : x < oRoot := by
+          have : x < freshObjId base.st.inv := hlt
+          exact Nat.lt_of_lt_of_le this hle
+        exact Nat.ne_of_lt hltRoot
+      cases hfin_x : ksFin.st.inv.heap.lookup x with
+      | none => rfl
+      | some cF =>
+          obtain ⟨c0, hclose0, -⟩ := hbackFin x hxo cF hfin_x
+          rw [hnoneClose] at hclose0
+          cases hclose0
   refine ⟨hcall, hkeyFin, ?_, ?_, ?_, ?_, ?_, herrFin, hownFin, hresFin,
-    hownRootMem, herrRefsFin, hdenObj, hcontFin⟩
+    hownRootMem, herrRefsFin, hdenObj, hcontFin, hpresBaseFin⟩
   · rfl
   · rfl
   · rfl
   · rfl
   · rfl
 
+private theorem livePairSlots_append_local2 (a b : List (ObjId × ObjId)) :
+    livePairSlots (a ++ b) = livePairSlots a ++ livePairSlots b := by
+  unfold livePairSlots
+  rw [List.flatMap_append]
+
+private theorem tinyString_sound_span_p24 {bs : Bytes} {q : Nat} {v : Value}
+    {next : Nat} (hq : bs[q]? = some 0x22)
+    (h : tinyString bs q = some (v, next)) : q + 2 ≤ next := by
+  obtain ⟨cs, hv, hstr, -⟩ := tinyString_sound hq h
+  exact stringAt_span_ge hstr
+
+/-- One object member step: execute the keyed key string call and the child
+value call, restore the two slots, and return every state, cursor, denotation,
+ownership, cache-content, and outer-loop-base heap fact the object loop needs. -/
+private theorem tinyObjectMember_step
+    (fuelOuter : Nat) {m0 : Mem} {bs : Bytes}
+    {base : TinyKeyClientState} {p0 p : Nat}
+    {cur : TinyKeyClientState} {pairs : List (ObjId × ObjId)}
+    {members : List (List Nat × Value)}
+    {cs : List Nat} {nk : Nat} {val : Value} {nv : Nat}
+    (hchild : TinyValueFuelValueSpec fuelOuter)
+    (hbaseInv : TinyKeyInvariant tinySingletons m0 base)
+    (hbaseCont : TinyKeyCacheContent base.kc base.st.inv)
+    (hinv : TinyKeyInvariant tinySingletons m0 cur)
+    (hitems : cur.st.items = livePairSlots pairs)
+    (herr : cur.st.inv.err = none)
+    (hn : cur.st.cur.n = bs.length)
+    (hbytes : cur.st.cur.bytes = tinyByteAt bs)
+    (hi : cur.st.cur.i = p)
+    (hbound : bs.length ≤ tinyBoundBytes)
+    (hfuelOuter : fuelOuter + p ≥ bs.length + 1)
+    (hdelta0 : p0 ≤ cur.st.cur.i)
+    (hdelta : 4 * pairs.length ≤ cur.st.cur.i - p0)
+    (hcont : TinyKeyCacheContent cur.kc cur.st.inv)
+    (hpresBase : TinyHeapPreserved base cur)
+    (hrootSlots : ∀ x ∈ pairIds pairs, TinyKeyRoot base x)
+    (hresBase : ∀ x, tinyResidualOwned cur x =
+      tinyResidualOwned base x + (slotIds cur.st.items).occurs x)
+    (hmemBase : cur.st.mem = base.st.mem)
+    (hdocBase : cur.st.doc = base.st.doc)
+    (hcodesBase : cur.st.codes = base.st.codes)
+    (hden : ParserObjectEntriesDenote tinySingletons Mem.empty
+      (tinyInvState cur.st.inv) pairs members)
+    (hquote : bs[p]? = some 0x22)
+    (hstr : tinyString bs p = some (.string cs, nk))
+    (hcolon : bs[skipFrom bs nk]? = some 0x3A)
+    (hval : TinyValueAt bs (skipFrom bs (skipFrom bs nk + 1)) val nv) :
+    ∃ (keyObj valObj : ObjId)
+      (ksKeyOut ksValOut ksAfterWs : TinyKeyClientState),
+      let ksKey := tinyContainerRestorePush ksKeyOut cur.st.items keyObj
+      let ksColonWs := tinyContainerSkipWs ksKey
+      let ksColon := tinyContainerAdvance ksColonWs 1
+      let ksValueWs := tinyContainerSkipWs ksColon
+      let ksVal := tinyContainerRestorePush ksValOut ksValueWs.st.items valObj
+      tinyStringStep tinySingletons dictEnv shippedTinyValueOps true
+          (tinyContainerSuspendItems cur) = (.ok keyObj, ksKeyOut) ∧
+      tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuelOuter
+          (tinyContainerSuspendItems ksValueWs) = (.ok valObj, ksValOut) ∧
+      ksAfterWs = tinyContainerSkipWs ksVal ∧
+      ksKeyOut.st.cur.i = nk ∧
+      ksKeyOut.st.cur.n = bs.length ∧
+      ksKeyOut.st.cur.bytes = tinyByteAt bs ∧
+      ksColonWs.st.cur.i = skipFrom bs nk ∧
+      ksColonWs.st.cur.n = bs.length ∧
+      ksColonWs.st.cur.bytes = tinyByteAt bs ∧
+      ksColonWs.st.cur.i < ksColonWs.st.cur.n ∧
+      tinyContainerByte ksColonWs = 0x3A ∧
+      ksValueWs.st.cur.i = skipFrom bs (skipFrom bs nk + 1) ∧
+      ksValueWs.st.cur.n = bs.length ∧
+      ksValueWs.st.cur.bytes = tinyByteAt bs ∧
+      ksValueWs.st.cur.i < ksValueWs.st.cur.n ∧
+      ksAfterWs.st.cur.i = skipFrom bs nv ∧
+      ksAfterWs.st.cur.n = bs.length ∧
+      ksAfterWs.st.cur.bytes = tinyByteAt bs ∧
+      TinyKeyInvariant tinySingletons m0 ksAfterWs ∧
+      ksAfterWs.st.items = livePairSlots (pairs ++ [(keyObj, valObj)]) ∧
+      ksAfterWs.st.inv.err = none ∧
+      ksAfterWs.st.mem = base.st.mem ∧
+      ksAfterWs.st.doc = base.st.doc ∧
+      ksAfterWs.st.codes = base.st.codes ∧
+      TinyKeyCacheContent ksAfterWs.kc ksAfterWs.st.inv ∧
+      TinyHeapPreserved base ksAfterWs ∧
+      (∀ x ∈ pairIds (pairs ++ [(keyObj, valObj)]), TinyKeyRoot base x) ∧
+      (∀ x, tinyResidualOwned ksAfterWs x =
+        tinyResidualOwned base x +
+          (slotIds ksAfterWs.st.items).occurs x) ∧
+      ParserObjectEntriesDenote tinySingletons Mem.empty
+        (tinyInvState ksAfterWs.st.inv) (pairs ++ [(keyObj, valObj)])
+        (members ++ [(cs, val)]) ∧
+      freshObjId cur.st.inv ≤ freshObjId ksAfterWs.st.inv := by
+  have hp_lt : p < bs.length := (ByteString.getElem?_eq_some_iff.mp hquote).1
+  have hspan : p + 2 ≤ nk := tinyString_sound_span_p24 hquote hstr
+  have hcolonPos_lt : skipFrom bs nk < bs.length :=
+    (ByteString.getElem?_eq_some_iff.mp hcolon).1
+  have hnkle : nk ≤ bs.length := by
+    have hge := tinySkipFrom_ge bs nk
+    omega
+  have hnklt : nk < bs.length := by
+    have hge := tinySkipFrom_ge bs nk
+    omega
+  let q : Nat := skipFrom bs (skipFrom bs nk + 1)
+  have hq_ge : p + 3 ≤ q := by
+    have h1 := tinySkipFrom_ge bs nk
+    have h2 := tinySkipFrom_ge bs (skipFrom bs nk + 1)
+    dsimp only [q]
+    omega
+  have hq_lt : q < bs.length := by
+    have hvlt := hval.lt_length
+    simpa [q] using hvlt
+  have hqnv : q < nv := by
+    have hvend := TinyValueAt.lt_end hval
+    simpa [q] using hvend
+  have hnvg : p + 4 ≤ nv := by omega
+  have hguardCur : ¬ cur.st.cur.i ≥ cur.st.cur.n := by
+    rw [hi, hn]
+    exact Nat.not_le.mpr hp_lt
+  have hbyteKey : cur.st.cur.bytes cur.st.cur.i = 0x22 := by
+    rw [hbytes, hi]
+    exact tinyByteAt_eq_of_getElem? hquote
+  let ksSuspCur := tinyContainerSuspendItems cur
+  have hSuspInv : TinyKeyInvariant tinySingletons m0 ksSuspCur := by
+    simpa [ksSuspCur] using tinyKey_suspend_invariant hinv
+  have hSuspItems : ksSuspCur.st.items = [] := rfl
+  have hSuspErr : ksSuspCur.st.inv.err = none := by
+    simpa [ksSuspCur, tinyContainerSuspendItems] using herr
+  have hSuspN : ksSuspCur.st.cur.n = bs.length := by
+    simpa [ksSuspCur, tinyContainerSuspendItems] using hn
+  have hSuspB : ksSuspCur.st.cur.bytes = tinyByteAt bs := by
+    simpa [ksSuspCur, tinyContainerSuspendItems] using hbytes
+  have hSuspI : ksSuspCur.st.cur.i = p := by
+    simpa [ksSuspCur, tinyContainerSuspendItems] using hi
+  have hSuspCont : TinyKeyCacheContent ksSuspCur.kc ksSuspCur.st.inv := by
+    simpa [ksSuspCur, tinyContainerSuspendItems] using hcont
+  obtain ⟨keyObj, ksKeyOut, hKeyRun, hKeyOutI, hKeyDen, hKeyPost⟩ :=
+    tinyStringStep_keyed_branch (m0 := m0) (ks := ksSuspCur)
+      (bs := bs) (i := p) (cs := cs) (j := nk)
+      hSuspInv hSuspItems hSuspErr hSuspN hSuspB hSuspI hbound hSuspCont
+      hquote hstr
+  rcases hKeyPost with ⟨hKeyOK, hpresKey, hcontKeyImp, hrootKey⟩
+  rcases hKeyOK with ⟨hKeyInvOut, hKeyMemOut, hKeyDocOut, hKeyNOut,
+    hKeyBOut, hKeyItemsOut, hKeyCodesOut, hKeyErrOut, hKeyOwned,
+    hKeyErrRefs, hKeyILt, hKeyILe, hKeyResRaw⟩
+  have hKeyRes : ∀ x : ObjId, tinyResidualOwned ksKeyOut x =
+      tinyResidualOwned cur x + (if x = keyObj then 1 else 0) := by
+    intro x
+    simpa [tinyResidualOwned, ksSuspCur, tinyContainerSuspendItems]
+      using hKeyResRaw x
+  have hKcOut : ksKeyOut.st.cur.n = bs.length := by
+    simpa [ksSuspCur, tinyContainerSuspendItems, hn] using hKeyNOut
+  have hKBOut : ksKeyOut.st.cur.bytes = tinyByteAt bs := by
+    simpa [ksSuspCur, tinyContainerSuspendItems, hbytes] using hKeyBOut
+  have hKErrOut : ksKeyOut.st.inv.err = none := by
+    simpa [ksSuspCur, tinyContainerSuspendItems] using hKeyErrOut
+  have hcontKey : TinyKeyCacheContent ksKeyOut.kc ksKeyOut.st.inv :=
+    hcontKeyImp hSuspCont
+  have hcurLe : cur.st.cur.i ≤ bs.length := by
+    rw [← hn]
+    exact hinv.tiny.posLe
+  have hb64 : bs.length ≤ 64 := by simpa [tinyBoundBytes_eq] using hbound
+  have hcapSaved : cur.st.items.length < tinyItemCapacity := by
+    have hlen : cur.st.items.length = 2 * pairs.length := by
+      rw [hitems, livePairSlots_length_local2]
+    rw [hlen, tinyItemCapacity_eq]
+    omega
+  let ksKey := tinyContainerRestorePush ksKeyOut cur.st.items keyObj
+  have hinvKey : TinyKeyInvariant tinySingletons m0 ksKey :=
+    tinyKey_restorePush_invariant (cur := cur) (ksChild := ksKeyOut)
+      (saved := cur.st.items) (o := keyObj) hinv rfl hKeyInvOut hKeyRes
+      hcapSaved hKErrOut
+  have hKeyI : ksKey.st.cur.i = nk := by simpa [ksKey, tinyContainerRestorePush] using hKeyOutI
+  have hKeyN : ksKey.st.cur.n = bs.length := by simpa [ksKey, tinyContainerRestorePush] using hKcOut
+  have hKeyB : ksKey.st.cur.bytes = tinyByteAt bs := by
+    simpa [ksKey, tinyContainerRestorePush] using hKBOut
+  have hKeyLe : ksKey.st.cur.i ≤ ksKey.st.cur.n := by rw [hKeyI, hKeyN]; omega
+  have hKeyItems : ksKey.st.items = cur.st.items ++ [some keyObj] := rfl
+  have hKeyErr : ksKey.st.inv.err = none := by
+    simpa [ksKey, tinyContainerRestorePush] using hKErrOut
+  let ksColonWs := tinyContainerSkipWs ksKey
+  have hColonWsI : ksColonWs.st.cur.i = skipFrom bs nk := by
+    have h := tinyContainerSkipWs_cursor (ks := ksKey) hKeyB hKeyN hKeyLe
+    simpa [ksColonWs, hKeyI] using h
+  have hColonWsN : ksColonWs.st.cur.n = bs.length := by
+    simp [ksColonWs, tinyContainerSkipWs, tinySkipWsStep, hKeyN]
+  have hColonWsB : ksColonWs.st.cur.bytes = tinyByteAt bs := by
+    simp [ksColonWs, tinyContainerSkipWs, tinySkipWsStep, hKeyB]
+  have hColonWsLt : ksColonWs.st.cur.i < ksColonWs.st.cur.n := by
+    rw [hColonWsI, hColonWsN]; exact hcolonPos_lt
+  have hColonGuard : ¬ ksColonWs.st.cur.i ≥ ksColonWs.st.cur.n :=
+    Nat.not_le.mpr hColonWsLt
+  have hColonByte : tinyContainerByte ksColonWs = 0x3A := by
+    unfold tinyContainerByte
+    rw [hColonWsB, hColonWsI]
+    exact tinyByteAt_eq_of_getElem? hcolon
+  have hinvColonWs : TinyKeyInvariant tinySingletons m0 ksColonWs :=
+    tinyContainerSkipWs_invariant hinvKey
+  have hColonWsErr : ksColonWs.st.inv.err = none := by
+    simpa [ksColonWs, tinyContainerSkipWs, tinySkipWsStep, ksKey,
+      tinyContainerRestorePush] using hKErrOut
+  have hColonWsInvEq : ksColonWs.st.inv = ksKeyOut.st.inv := rfl
+  have hColonWsItems : ksColonWs.st.items = cur.st.items ++ [some keyObj] := by
+    dsimp only [ksColonWs, tinyContainerSkipWs, tinySkipWsStep, ksKey,
+      tinyContainerRestorePush]
+  have hColonWsKcEq : ksColonWs.kc = ksKeyOut.kc := rfl
+  have hcontColonWs : TinyKeyCacheContent ksColonWs.kc ksColonWs.st.inv := by
+    rw [hColonWsKcEq, hColonWsInvEq]
+    exact hcontKey
+  let ksColon := tinyContainerAdvance ksColonWs 1
+  have hColonI : ksColon.st.cur.i = skipFrom bs nk + 1 := by
+    simp [ksColon, tinyContainerAdvance, hColonWsI]
+  have hColonN : ksColon.st.cur.n = bs.length := by
+    simp [ksColon, tinyContainerAdvance, hColonWsN]
+  have hColonB : ksColon.st.cur.bytes = tinyByteAt bs := by
+    simp [ksColon, tinyContainerAdvance, hColonWsB]
+  have hColonLe : ksColon.st.cur.i ≤ ksColon.st.cur.n := by
+    rw [hColonI, hColonN]; omega
+  have hinvColon : TinyKeyInvariant tinySingletons m0 ksColon := by
+    apply tinyContainerAdvance_invariant hinvColonWs
+    rw [hColonWsI, hColonWsN]
+    omega
+  have hColonErr : ksColon.st.inv.err = none := by
+    simpa [ksColon, tinyContainerAdvance] using hColonWsErr
+  have hColonItems : ksColon.st.items = cur.st.items ++ [some keyObj] := by
+    simpa [ksColon, tinyContainerAdvance] using hColonWsItems
+  have hColonInvEq : ksColon.st.inv = ksKeyOut.st.inv := rfl
+  have hColonKcEq : ksColon.kc = ksKeyOut.kc := rfl
+  have hcontColon : TinyKeyCacheContent ksColon.kc ksColon.st.inv := by
+    rw [hColonKcEq, hColonInvEq]
+    exact hcontKey
+  let ksValueWs := tinyContainerSkipWs ksColon
+  have hValueWsI : ksValueWs.st.cur.i = skipFrom bs (skipFrom bs nk + 1) := by
+    have h := tinyContainerSkipWs_cursor (ks := ksColon) hColonB hColonN hColonLe
+    simpa [ksValueWs, hColonI] using h
+  have hValueWsN : ksValueWs.st.cur.n = bs.length := by
+    simp [ksValueWs, tinyContainerSkipWs, tinySkipWsStep, hColonN]
+  have hValueWsB : ksValueWs.st.cur.bytes = tinyByteAt bs := by
+    simp [ksValueWs, tinyContainerSkipWs, tinySkipWsStep, hColonB]
+  have hValueWsLt : ksValueWs.st.cur.i < ksValueWs.st.cur.n := by
+    rw [hValueWsI, hValueWsN]
+    simpa [q] using hq_lt
+  have hValueWsGuard : ¬ ksValueWs.st.cur.i ≥ ksValueWs.st.cur.n :=
+    Nat.not_le.mpr hValueWsLt
+  have hinvValueWs : TinyKeyInvariant tinySingletons m0 ksValueWs :=
+    tinyContainerSkipWs_invariant hinvColon
+  have hValueWsErr : ksValueWs.st.inv.err = none := by
+    simpa [ksValueWs, tinyContainerSkipWs, tinySkipWsStep, ksColon,
+      tinyContainerAdvance] using hColonErr
+  have hValueWsItems : ksValueWs.st.items = cur.st.items ++ [some keyObj] := by
+    simpa [ksValueWs, tinyContainerSkipWs, tinySkipWsStep, ksColon,
+      tinyContainerAdvance] using hColonItems
+  have hValueWsInvEq : ksValueWs.st.inv = ksKeyOut.st.inv := rfl
+  have hValueWsKcEq : ksValueWs.kc = ksKeyOut.kc := rfl
+  have hcontValueWs : TinyKeyCacheContent ksValueWs.kc ksValueWs.st.inv := by
+    rw [hValueWsKcEq, hValueWsInvEq]
+    exact hcontKey
+  let ksValueSusp := tinyContainerSuspendItems ksValueWs
+  have hValSuspInv : TinyKeyInvariant tinySingletons m0 ksValueSusp := by
+    simpa [ksValueSusp] using tinyKey_suspend_invariant hinvValueWs
+  have hValSuspItems : ksValueSusp.st.items = [] := rfl
+  have hValSuspErr : ksValueSusp.st.inv.err = none := by
+    simpa [ksValueSusp, tinyContainerSuspendItems] using hValueWsErr
+  have hValSuspN : ksValueSusp.st.cur.n = bs.length := by
+    simpa [ksValueSusp, tinyContainerSuspendItems] using hValueWsN
+  have hValSuspB : ksValueSusp.st.cur.bytes = tinyByteAt bs := by
+    simpa [ksValueSusp, tinyContainerSuspendItems] using hValueWsB
+  have hValSuspI : ksValueSusp.st.cur.i = q := by
+    simpa [ksValueSusp, tinyContainerSuspendItems, q] using hValueWsI
+  have hValSuspCont : TinyKeyCacheContent ksValueSusp.kc ksValueSusp.st.inv := by
+    simpa [ksValueSusp, tinyContainerSuspendItems] using hcontValueWs
+  have hfuelVal : fuelOuter + q ≥ bs.length + 1 := by omega
+  obtain ⟨valObj, ksValOut, hValRun, hValOutI, hValOutN, hValOutB,
+    hValDen, hValPost⟩ :=
+    hchild (m0 := m0) (ks := ksValueSusp) (bs := bs) (i := q)
+      (v := val) (j := nv) hValSuspInv hValSuspItems hValSuspErr
+      hValSuspN hValSuspB hValSuspI hbound hValSuspCont hfuelVal
+      (by simpa [q] using hval)
+  rcases hValPost with ⟨hValOK, hpresVal, hcontValImp, hrootVal⟩
+  rcases hValOK with ⟨hValInvOut, hValMemOut, hValDocOut, hValNOut,
+    hValBOut, hValItemsOut, hValCodesOut, hValErrOut, hValOwned,
+    hValErrRefs, hValILt, hValILe, hValResRaw⟩
+  have hValRes : ∀ x : ObjId, tinyResidualOwned ksValOut x =
+      tinyResidualOwned ksValueWs x + (if x = valObj then 1 else 0) := by
+    intro x
+    simpa [tinyResidualOwned, ksValueSusp, tinyContainerSuspendItems]
+      using hValResRaw x
+  have hvalOutN' : ksValOut.st.cur.n = bs.length := by
+    simpa [ksValueSusp, tinyContainerSuspendItems, hValueWsN] using hValNOut
+  have hvalOutB' : ksValOut.st.cur.bytes = tinyByteAt bs := by
+    simpa [ksValueSusp, tinyContainerSuspendItems, hValueWsB] using hValBOut
+  have hvalOutErr : ksValOut.st.inv.err = none := by
+    simpa [ksValueSusp, tinyContainerSuspendItems, hValueWsErr] using hValErrOut
+  have hcontValOut : TinyKeyCacheContent ksValOut.kc ksValOut.st.inv :=
+    hcontValImp hValSuspCont
+  have hcapSavedVal : ksValueWs.st.items.length < tinyItemCapacity := by
+    rw [hValueWsItems, List.length_append]
+    simp only [List.length_singleton, List.length_cons, List.length_nil]
+    have hlen : cur.st.items.length = 2 * pairs.length := by
+      rw [hitems, livePairSlots_length_local2]
+    rw [hlen, tinyItemCapacity_eq]
+    omega
+  let ksVal := tinyContainerRestorePush ksValOut ksValueWs.st.items valObj
+  have hinvVal : TinyKeyInvariant tinySingletons m0 ksVal :=
+    tinyKey_restorePush_invariant (cur := ksValueWs) (ksChild := ksValOut)
+      (saved := ksValueWs.st.items) (o := valObj) hinvValueWs rfl
+      hValInvOut hValRes hcapSavedVal hvalOutErr
+  have hValI : ksVal.st.cur.i = nv := by
+    simpa [ksVal, tinyContainerRestorePush] using hValOutI
+  have hValN : ksVal.st.cur.n = bs.length := by
+    simpa [ksVal, tinyContainerRestorePush] using hvalOutN'
+  have hValB : ksVal.st.cur.bytes = tinyByteAt bs := by
+    simpa [ksVal, tinyContainerRestorePush] using hvalOutB'
+  have hValLe : ksVal.st.cur.i ≤ ksVal.st.cur.n := by
+    rw [hValI, hValN]
+    have hle := hValILe
+    rw [hValOutI, hvalOutN'] at hle
+    exact hle
+  have hValItems : ksVal.st.items = (cur.st.items ++ [some keyObj]) ++ [some valObj] := by
+    dsimp only [ksVal, tinyContainerRestorePush]
+    rw [hValueWsItems]
+  have hValErr : ksVal.st.inv.err = none := by
+    simpa [ksVal, tinyContainerRestorePush] using hvalOutErr
+  let ksAfterWs := tinyContainerSkipWs ksVal
+  have hAfterDef : ksAfterWs = tinyContainerSkipWs ksVal := rfl
+  have hAfterI : ksAfterWs.st.cur.i = skipFrom bs nv := by
+    have h := tinyContainerSkipWs_cursor (ks := ksVal) hValB hValN hValLe
+    simpa [ksAfterWs, hValI] using h
+  have hAfterN : ksAfterWs.st.cur.n = bs.length := by
+    simp [ksAfterWs, tinyContainerSkipWs, tinySkipWsStep, hValN]
+  have hAfterB : ksAfterWs.st.cur.bytes = tinyByteAt bs := by
+    simp [ksAfterWs, tinyContainerSkipWs, tinySkipWsStep, hValB]
+  have hinvAfter : TinyKeyInvariant tinySingletons m0 ksAfterWs :=
+    tinyContainerSkipWs_invariant hinvVal
+  have hAfterItems : ksAfterWs.st.items =
+      livePairSlots (pairs ++ [(keyObj, valObj)]) := by
+    rw [show ksAfterWs.st.items = ksVal.st.items from rfl]
+    rw [hValItems, hitems, List.append_assoc]
+    rw [livePairSlots_append_local2]
+    simp [livePairSlots]
+  have hAfterErr : ksAfterWs.st.inv.err = none := by
+    simpa [ksAfterWs, tinyContainerSkipWs, tinySkipWsStep, ksVal,
+      tinyContainerRestorePush] using hvalOutErr
+  have hKeyMemCur : ksKeyOut.st.mem = cur.st.mem := by
+    simpa [ksSuspCur, tinyContainerSuspendItems] using hKeyMemOut
+  have hKeyDocCur : ksKeyOut.st.doc = cur.st.doc := by
+    simpa [ksSuspCur, tinyContainerSuspendItems] using hKeyDocOut
+  have hKeyCodesCur : ksKeyOut.st.codes = cur.st.codes := by
+    simpa [ksSuspCur, tinyContainerSuspendItems] using hKeyCodesOut
+  have hValMemWs : ksValOut.st.mem = ksValueWs.st.mem := by
+    simpa [ksValueSusp, tinyContainerSuspendItems] using hValMemOut
+  have hValDocWs : ksValOut.st.doc = ksValueWs.st.doc := by
+    simpa [ksValueSusp, tinyContainerSuspendItems] using hValDocOut
+  have hValCodesWs : ksValOut.st.codes = ksValueWs.st.codes := by
+    simpa [ksValueSusp, tinyContainerSuspendItems] using hValCodesOut
+  have hAfterMem : ksAfterWs.st.mem = base.st.mem := by
+    rw [show ksAfterWs.st.mem = ksValOut.st.mem from rfl, hValMemWs]
+    change ksValueWs.st.mem = base.st.mem
+    rw [show ksValueWs.st.mem = ksKeyOut.st.mem from rfl, hKeyMemCur, hmemBase]
+  have hAfterDoc : ksAfterWs.st.doc = base.st.doc := by
+    rw [show ksAfterWs.st.doc = ksValOut.st.doc from rfl, hValDocWs]
+    change ksValueWs.st.doc = base.st.doc
+    rw [show ksValueWs.st.doc = ksKeyOut.st.doc from rfl, hKeyDocCur, hdocBase]
+  have hAfterCodes : ksAfterWs.st.codes = base.st.codes := by
+    rw [show ksAfterWs.st.codes = ksValOut.st.codes from rfl, hValCodesWs]
+    change ksValueWs.st.codes = base.st.codes
+    rw [show ksValueWs.st.codes = ksKeyOut.st.codes from rfl, hKeyCodesCur,
+      hcodesBase]
+  have hAfterInvEq : ksAfterWs.st.inv = ksValOut.st.inv := rfl
+  have hAfterKcEq : ksAfterWs.kc = ksValOut.kc := rfl
+  have hcontAfter : TinyKeyCacheContent ksAfterWs.kc ksAfterWs.st.inv := by
+    rw [hAfterKcEq, hAfterInvEq]
+    exact hcontValOut
+  -- Outer-loop-base heap preservation and protection of the parsed prefix.
+  have hbaseLive : ∀ x : ObjId, x ∈ base.kc.ids →
+      base.st.inv.heap.lookup x ≠ none := by
+    intro x hx
+    exact heap_lookup_ne_none_of_live (hbaseInv.cache.live x hx)
+  have hpCurKeyOut : TinyHeapPreserved cur ksKeyOut :=
+    TinyHeapPreserved.congr_input (by simp [ksSuspCur, tinyContainerSuspendItems])
+      (by simp [ksSuspCur, tinyContainerSuspendItems]) hpresKey
+  have hpresBaseKeyOut : TinyHeapPreserved base ksKeyOut :=
+    TinyHeapPreserved.trans hpresBase hpCurKeyOut hbaseLive
+  have hKeyOutValueWsInv : ksKeyOut.st.inv = ksValueWs.st.inv := rfl
+  have hKeyOutValueWsKc : ksKeyOut.kc.ids = ksValueWs.kc.ids := rfl
+  have hpresBaseValueWs : TinyHeapPreserved base ksValueWs :=
+    TinyHeapPreserved.congr_output hKeyOutValueWsInv hKeyOutValueWsKc
+      hpresBaseKeyOut
+  have hValueWsValOut : TinyHeapPreserved ksValueWs ksValOut :=
+    TinyHeapPreserved.congr_input (by simp [ksValueSusp, tinyContainerSuspendItems])
+      (by simp [ksValueSusp, tinyContainerSuspendItems]) hpresVal
+  have hpresBaseValOut : TinyHeapPreserved base ksValOut :=
+    TinyHeapPreserved.trans hpresBaseValueWs hValueWsValOut hbaseLive
+  have hValOutAfterInv : ksValOut.st.inv = ksAfterWs.st.inv :=
+    hAfterInvEq.symm
+  have hValOutAfterKc : ksValOut.kc.ids = ksAfterWs.kc.ids := by
+    rw [← hAfterKcEq]
+  have hpresBaseAfter : TinyHeapPreserved base ksAfterWs :=
+    TinyHeapPreserved.congr_output hValOutAfterInv hValOutAfterKc
+      hpresBaseValOut
+  have hpresCurValueWs : TinyHeapPreserved cur ksValueWs := by
+    have h1 := TinyHeapPreserved.trans
+      (TinyHeapPreserved.refl cur) hpCurKeyOut
+      (fun x hx => heap_lookup_ne_none_of_live (hinv.cache.live x hx))
+    -- cur → keyOut → value Ws via congr_output
+    have hkeyOutValueKcIds : ksKeyOut.kc.ids = ksValueWs.kc.ids :=
+      hKeyOutValueWsKc
+    exact TinyHeapPreserved.congr_output hKeyOutValueWsInv
+      hkeyOutValueKcIds h1
+  have hpresCurValOut : TinyHeapPreserved cur ksValOut :=
+    TinyHeapPreserved.trans hpresCurValueWs hValueWsValOut
+      (fun x hx => heap_lookup_ne_none_of_live (hinv.cache.live x hx))
+  -- Protect all previously processed pair cells in cur.
+  have hprotCur : ∀ p ∈ pairs,
+      TinyCellProtected cur p.1 ∧ TinyCellProtected cur p.2 := by
+    intro pp hp
+    constructor
+    · apply TinyCellProtected.of_slot_p24 hinv
+      rw [hitems, slotIds_livePairSlots_local2]
+      exact mem_pairIds_fst hp
+    · apply TinyCellProtected.of_slot_p24 hinv
+      rw [hitems, slotIds_livePairSlots_local2]
+      exact mem_pairIds_snd hp
+  have hdenValOut : ParserObjectEntriesDenote tinySingletons Mem.empty
+      (tinyInvState ksValOut.st.inv) pairs members :=
+    ParserObjectEntriesDenote.transport_tinyHeap (S := tinySingletons)
+      (m0 := m0) (m := Mem.empty) (ks := cur) (ks' := ksValOut)
+      hinv hpresCurValOut hprotCur hden
+  have hdenAfter : ParserObjectEntriesDenote tinySingletons Mem.empty
+      (tinyInvState ksAfterWs.st.inv) pairs members := by
+    simpa [hValOutAfterInv] using hdenValOut
+  -- Key denotation, its cell, and its protection through the value call.
+  unfold TinyValueDenotes at hKeyDen
+  cases hKeyDen with
+  | string o ps _ hcellKeyOut hcpKey =>
+      have hKeyInvOutValue : ksKeyOut.st.inv = ksValueWs.st.inv :=
+        hKeyOutValueWsInv
+      have hcellKeyWs : CellIs ksValueWs.st.inv keyObj (.str ps) := by
+        rw [← hKeyInvOutValue]
+        exact hcellKeyOut
+      have hcellKeySusp : CellIs ksValueSusp.st.inv keyObj (.str ps) := by
+        simpa [ksValueSusp, tinyContainerSuspendItems] using hcellKeyWs
+      have hprotKeyWs : TinyCellProtected ksValueWs keyObj := by
+        apply TinyCellProtected.of_slot_p24 hinvValueWs
+        rw [hValueWsItems, slotIds_append, slotIds_singleton]
+        simp
+      have hprotKeySusp : TinyCellProtected ksValueSusp keyObj := by
+        simpa [TinyCellProtected, TinyCellRefs, ksValueSusp,
+          tinyContainerSuspendItems] using hprotKeyWs
+      rcases hcellKeySusp with ⟨ckKey, hlookKeySusp, hobjKeySusp⟩
+      rcases TinyHeapPreserved.cell_preserved hpresVal hlookKeySusp
+          hprotKeySusp with ⟨ckVal, hlookKeyVal, hobjKeyVal⟩
+      have hcellKeyAfter : CellIs ksAfterWs.st.inv keyObj (.str ps) := by
+        refine ⟨ckVal, ?_, ?_⟩
+        · rw [← hValOutAfterInv]
+          exact hlookKeyVal
+        · rw [hobjKeyVal, hobjKeySusp]
+      have hvalDenAfter : ParserValueDenotes tinySingletons Mem.empty
+          (tinyInvState ksAfterWs.st.inv) (some valObj) val := by
+        unfold TinyValueDenotes at hValDen
+        simpa [hValOutAfterInv] using hValDen
+      have hdenNew := ParserObjectEntriesDenote.snocPair
+        (S := tinySingletons) (m := Mem.empty)
+        (st := tinyInvState ksAfterWs.st.inv) hdenAfter
+        ⟨ps, hcellKeyAfter, hcpKey⟩ hvalDenAfter
+      -- Slot provenance for the new pair.
+      have hPresBaseSusp : TinyHeapPreserved base ksSuspCur :=
+        TinyHeapPreserved.congr_output
+          (by simp [ksSuspCur, tinyContainerSuspendItems])
+          (by simp [ksSuspCur, tinyContainerSuspendItems]) hpresBase
+      have hrootKeyBase : TinyKeyRoot base keyObj :=
+        TinyKeyRoot.of_heapPreserved_p24 hPresBaseSusp hrootKey
+      have hPresBaseValueSusp : TinyHeapPreserved base ksValueSusp :=
+        TinyHeapPreserved.congr_output
+          (by simp [ksValueSusp, tinyContainerSuspendItems])
+          (by simp [ksValueSusp, tinyContainerSuspendItems]) hpresBaseValueWs
+      have hrootValBase : TinyKeyRoot base valObj :=
+        TinyKeyRoot.of_heapPreserved_p24 hPresBaseValueSusp (Or.inl hrootVal)
+      have hrootSlotsNew : ∀ x ∈ pairIds (pairs ++ [(keyObj, valObj)]),
+          TinyKeyRoot base x := by
+        intro x hx
+        rcases (mem_pairIds_append_p24).mp hx with hxOld | hxNew
+        · exact hrootSlots x hxOld
+        · have hx' : x = keyObj ∨ x = valObj := by simpa [pairIds] using hxNew
+          rcases hx' with rfl | rfl
+          · exact hrootKeyBase
+          · exact hrootValBase
+      -- Residual ownership counts.
+      have hResValOut : ∀ x, tinyResidualOwned ksValOut x =
+          tinyResidualOwned base x + (slotIds cur.st.items).occurs x +
+            (if x = keyObj then 1 else 0) + (if x = valObj then 1 else 0) := by
+        intro x
+        have hkey := hKeyRes x
+        have hvalRes := hValRes x
+        have hresCur := hresBase x
+        have hKeyWsEq : tinyResidualOwned ksValueWs x =
+            tinyResidualOwned ksKeyOut x := by
+          simp [tinyResidualOwned, ksValueWs, ksColon, ksColonWs, ksKey,
+            tinyContainerRestorePush, tinyContainerSkipWs, tinyContainerAdvance,
+            tinySkipWsStep]
+        rw [hvalRes, hKeyWsEq, hkey, hresCur]
+      have hResAfter : ∀ x, tinyResidualOwned ksAfterWs x =
+          tinyResidualOwned base x + (slotIds cur.st.items).occurs x +
+            (if x = keyObj then 1 else 0) + (if x = valObj then 1 else 0) := by
+        intro x
+        have h1 : tinyResidualOwned ksAfterWs x = tinyResidualOwned ksValOut x := by
+          simp [tinyResidualOwned, ksAfterWs, ksVal, ksValueWs, ksColon,
+            ksColonWs, ksKey, tinyContainerRestorePush, tinyContainerSkipWs,
+            tinyContainerAdvance, tinySkipWsStep]
+        rw [h1, hResValOut x]
+      have hOccAdd : ∀ x, (slotIds ksAfterWs.st.items).occurs x =
+          (slotIds cur.st.items).occurs x +
+            (if x = keyObj then 1 else 0) + (if x = valObj then 1 else 0) := by
+        intro x
+        have hform : ksAfterWs.st.items =
+            (cur.st.items ++ [some keyObj]) ++ [some valObj] := by
+          rw [show ksAfterWs.st.items = ksVal.st.items from by
+            simp [ksAfterWs, tinyContainerSkipWs, tinySkipWsStep]]
+          exact hValItems
+        rw [hform, slotIds_append, slotIds_append, slotIds_singleton,
+          slotIds_singleton, occurs_append_local, occurs_append_local,
+          occurs_singleton_local, occurs_singleton_local]
+        by_cases hk : x = keyObj <;> by_cases hv : x = valObj
+        · rw [if_pos hk, if_pos hv, if_pos hk.symm, if_pos hv.symm]
+        · have hv' : ¬ x = valObj := hv
+          have hv'' : ¬ valObj = x := fun h => hv h.symm
+          rw [if_pos hk, if_neg hv', if_pos hk.symm, if_neg hv'']
+        · have hk' : ¬ x = keyObj := hk
+          have hk'' : ¬ keyObj = x := fun h => hk h.symm
+          rw [if_neg hk', if_pos hv, if_neg hk'', if_pos hv.symm]
+        · have hk' : ¬ x = keyObj := hk
+          have hk'' : ¬ keyObj = x := fun h => hk h.symm
+          have hv' : ¬ x = valObj := hv
+          have hv'' : ¬ valObj = x := fun h => hv h.symm
+          rw [if_neg hk', if_neg hv', if_neg hk'', if_neg hv'']
+      have hResFinal : ∀ x, tinyResidualOwned ksAfterWs x =
+          tinyResidualOwned base x + (slotIds ksAfterWs.st.items).occurs x := by
+        intro x
+        rw [hResAfter x, hOccAdd x]
+        omega
+      -- Fresh-object frontier monotonicity.
+      have hfreshLe : freshObjId cur.st.inv ≤ freshObjId ksAfterWs.st.inv := by
+        have h1 : freshObjId cur.st.inv ≤ freshObjId ksKeyOut.st.inv := by
+          simpa [ksSuspCur, tinyContainerSuspendItems] using hpresKey.freshMono
+        have h2 : freshObjId ksKeyOut.st.inv = freshObjId ksValueSusp.st.inv := rfl
+        have h5 : freshObjId ksValOut.st.inv = freshObjId ksAfterWs.st.inv := rfl
+        calc
+          freshObjId cur.st.inv ≤ freshObjId ksKeyOut.st.inv := h1
+          _ = freshObjId ksValueSusp.st.inv := h2
+          _ ≤ freshObjId ksValOut.st.inv := hpresVal.freshMono
+          _ = freshObjId ksAfterWs.st.inv := h5
+      refine ⟨keyObj, valObj, ksKeyOut, ksValOut, ksAfterWs, ?_⟩
+      refine ⟨hKeyRun, hValRun, hAfterDef, hKeyOutI, hKcOut, hKBOut,
+        hColonWsI, hColonWsN, hColonWsB, hColonWsLt, hColonByte,
+        hValueWsI, hValueWsN, hValueWsB, hValueWsLt, hAfterI, hAfterN,
+        hAfterB, hinvAfter, hAfterItems, hAfterErr, hAfterMem, hAfterDoc,
+        hAfterCodes, hcontAfter, hpresBaseAfter, hrootSlotsNew, hResFinal,
+        hdenNew, hfreshLe⟩
+
+private def TinyObjectLoopClaim (fuelOuter : Nat) (m0 : Mem) (bs : Bytes)
+    (base : TinyKeyClientState) (p0 : Nat) (p : Nat)
+    (pairs : List (ObjId × ObjId)) (members : List (List Nat × Value))
+    (ms : List (List Nat × Value)) (k : Nat) : Prop :=
+  ∀ (hchild : TinyValueFuelValueSpec fuelOuter)
+    (hbaseInv : TinyKeyInvariant tinySingletons m0 base)
+    (hbaseCont : TinyKeyCacheContent base.kc base.st.inv)
+    (loopFuel : Nat) (cur : TinyKeyClientState),
+    TinyKeyInvariant tinySingletons m0 cur →
+    cur.st.items = livePairSlots pairs →
+    cur.st.inv.err = none →
+    cur.st.cur.n = bs.length →
+    cur.st.cur.bytes = tinyByteAt bs →
+    cur.st.cur.i = p →
+    bs.length ≤ tinyBoundBytes →
+    fuelOuter + p ≥ bs.length + 1 →
+    p0 ≤ cur.st.cur.i →
+    4 * pairs.length ≤ cur.st.cur.i - p0 →
+    bs.length - p + 1 ≤ loopFuel →
+    TinyKeyCacheContent cur.kc cur.st.inv →
+    TinyHeapPreserved base cur →
+    (∀ x ∈ pairIds pairs, TinyKeyRoot base x) →
+    (∀ x, tinyResidualOwned cur x =
+      tinyResidualOwned base x + (slotIds cur.st.items).occurs x) →
+    cur.st.mem = base.st.mem →
+    cur.st.doc = base.st.doc →
+    cur.st.codes = base.st.codes →
+    ParserObjectEntriesDenote tinySingletons Mem.empty
+      (tinyInvState cur.st.inv) pairs members →
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyObjectLoop tinySingletons dictEnv shippedTinyValueOps
+        (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuelOuter)
+        (tinyStringStep tinySingletons dictEnv shippedTinyValueOps true)
+        loopFuel cur = (.ok o, ks') ∧
+      ks'.st.cur.i = k + 1 ∧
+      ks'.st.cur.n = bs.length ∧
+      ks'.st.cur.bytes = tinyByteAt bs ∧
+      ks'.st.items = [] ∧
+      ks'.st.inv.err = none ∧
+      TinyKeyInvariant tinySingletons m0 ks' ∧
+      ks'.st.mem = base.st.mem ∧
+      ks'.st.doc = base.st.doc ∧
+      ks'.st.codes = base.st.codes ∧
+      (∀ x : ObjId, tinyResidualOwned ks' x =
+        tinyResidualOwned base x + (if x = o then 1 else 0)) ∧
+      o ∈ ks'.st.inv.owned ∧
+      o ∉ ks'.st.inv.errRefs ∧
+      cur.st.cur.i < ks'.st.cur.i ∧
+      ks'.st.cur.i ≤ ks'.st.cur.n ∧
+      TinyHeapPreserved base ks' ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o
+        (.object (members ++ ms)) ∧
+      TinyKeyCacheContent ks'.kc ks'.st.inv ∧
+      freshObjId cur.st.inv ≤ o
+
+private theorem tinyObjectLoop_last_step (fuelOuter : Nat) {m0 : Mem}
+    {bs : Bytes} {base : TinyKeyClientState} {p0 p : Nat}
+    {pairs : List (ObjId × ObjId)} {members : List (List Nat × Value)}
+    {cs : List Nat} {nk : Nat} {val : Value} {nv : Nat}
+    (hquote : bs[p]? = some 0x22)
+    (hstr : tinyString bs p = some (.string cs, nk))
+    (hcolon : bs[skipFrom bs nk]? = some 0x3A)
+    (hval : TinyValueAt bs (skipFrom bs (skipFrom bs nk + 1)) val nv)
+    (hclose : bs[skipFrom bs nv]? = some 0x7D) :
+    TinyObjectLoopClaim fuelOuter m0 bs base p0 p pairs members
+      [(cs, val)] (skipFrom bs nv) := by
+  intro hchild hbaseInv hbaseCont loopFuel cur hinv hitems herr hn hbytes hi
+    hbound hfuelOuter hdelta0 hdelta hloopFuel hcont hpresBase hrootSlots
+    hresBase hmemBase hdocBase hcodesBase hden
+  have hp_lt : p < bs.length := (ByteString.getElem?_eq_some_iff.mp hquote).1
+  have hcloseLt : skipFrom bs nv < bs.length :=
+    (ByteString.getElem?_eq_some_iff.mp hclose).1
+  have hguardCur : ¬ cur.st.cur.i ≥ cur.st.cur.n := by
+    rw [hi, hn]
+    exact Nat.not_le.mpr hp_lt
+  have hbyteKey : cur.st.cur.bytes cur.st.cur.i = 0x22 := by
+    rw [hbytes, hi]
+    exact tinyByteAt_eq_of_getElem? hquote
+  have hbyteNot : ¬ tinyContainerByte cur ≠ 0x22 := by
+    intro h
+    exact h hbyteKey
+  have hloopPos : 1 ≤ loopFuel := by
+    have : 1 ≤ bs.length - p := by omega
+    omega
+  obtain ⟨lf, hlf⟩ : ∃ lf, loopFuel = lf + 1 := ⟨loopFuel - 1, by omega⟩
+  subst loopFuel
+  obtain ⟨keyObj, valObj, ksKeyOut, ksValOut, ksAfterWs, hMember⟩ :=
+    tinyObjectMember_step fuelOuter (hchild := hchild)
+      (hbaseInv := hbaseInv) (hbaseCont := hbaseCont) (hinv := hinv)
+      (hitems := hitems) (herr := herr) (hn := hn) (hbytes := hbytes)
+      (hi := hi) (hbound := hbound) (hfuelOuter := hfuelOuter)
+      (hdelta0 := hdelta0) (hdelta := hdelta) (hcont := hcont)
+      (hpresBase := hpresBase) (hrootSlots := hrootSlots)
+      (hresBase := hresBase) (hmemBase := hmemBase)
+      (hdocBase := hdocBase) (hcodesBase := hcodesBase) (hden := hden)
+      (hquote := hquote) (hstr := hstr) (hcolon := hcolon) (hval := hval)
+  dsimp only at hMember
+  rcases hMember with ⟨hKeyRun, hValRun, hAfterDef, hKeyOutI, hKcOut,
+    hKBOut, hColonWsI, hColonWsN, hColonWsB, hColonWsLt, hColonByte,
+    hValueWsI, hValueWsN, hValueWsB, hValueWsLt, hAfterI, hAfterN,
+    hAfterB, hinvAfter, hAfterItems, hAfterErr, hAfterMem, hAfterDoc,
+    hAfterCodes, hcontAfter, hpresBaseAfter, hrootSlotsNew, hResFinal,
+    hdenNew, hfreshLe⟩
+  subst ksAfterWs
+  have hColonGuard : ¬
+      (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)).st.cur.i ≥
+        (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)).st.cur.n :=
+    Nat.not_le.mpr hColonWsLt
+  have hColonByteNot : ¬
+      tinyContainerByte
+        (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)) ≠ 0x3A := by
+    intro h
+    exact h hColonByte
+  have hValueGuard : ¬
+      (tinyContainerSkipWs (tinyContainerAdvance
+        (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)) 1)).st.cur.i ≥
+        (tinyContainerSkipWs (tinyContainerAdvance
+          (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)) 1)).st.cur.n :=
+    Nat.not_le.mpr hValueWsLt
+  have hAfterGuard : ¬
+      (tinyContainerSkipWs (tinyContainerRestorePush ksValOut
+        (tinyContainerSkipWs (tinyContainerAdvance
+          (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)) 1)).st.items
+        valObj)).st.cur.i ≥
+      (tinyContainerSkipWs (tinyContainerRestorePush ksValOut
+        (tinyContainerSkipWs (tinyContainerAdvance
+          (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)) 1)).st.items
+        valObj)).st.cur.n := by
+    apply Nat.not_le.mpr
+    rw [hAfterI, hAfterN]
+    exact hcloseLt
+  let afterRaw : TinyKeyClientState :=
+    tinyContainerSkipWs (tinyContainerRestorePush ksValOut
+      (tinyContainerSkipWs (tinyContainerAdvance
+        (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)) 1)).st.items
+      valObj)
+  have hAfterI' : afterRaw.st.cur.i = skipFrom bs nv := hAfterI
+  have hAfterN' : afterRaw.st.cur.n = bs.length := hAfterN
+  have hAfterB' : afterRaw.st.cur.bytes = tinyByteAt bs := hAfterB
+  have hAfterClose : tinyContainerByte afterRaw = 0x7D := by
+    unfold tinyContainerByte
+    rw [hAfterB', hAfterI']
+    exact tinyByteAt_eq_of_getElem? hclose
+  have hAfterItems' : afterRaw.st.items =
+      livePairSlots (pairs ++ [(keyObj, valObj)]) := hAfterItems
+  have hAfterErr' : afterRaw.st.inv.err = none := hAfterErr
+  have hAfterInv : TinyKeyInvariant tinySingletons m0 afterRaw := hinvAfter
+  have hAfterMem' : afterRaw.st.mem = base.st.mem := hAfterMem
+  have hAfterDoc' : afterRaw.st.doc = base.st.doc := hAfterDoc
+  have hAfterCodes' : afterRaw.st.codes = base.st.codes := hAfterCodes
+  have hAfterCont : TinyKeyCacheContent afterRaw.kc afterRaw.st.inv := hcontAfter
+  have hAfterPres : TinyHeapPreserved base afterRaw := hpresBaseAfter
+  have hAfterRoots : ∀ x ∈ pairIds (pairs ++ [(keyObj, valObj)]),
+      TinyKeyRoot base x := hrootSlotsNew
+  have hAfterRes : ∀ x, tinyResidualOwned afterRaw x =
+      tinyResidualOwned base x + (slotIds afterRaw.st.items).occurs x := hResFinal
+  have hAfterDen : ParserObjectEntriesDenote tinySingletons Mem.empty
+      (tinyInvState afterRaw.st.inv) (pairs ++ [(keyObj, valObj)])
+      (members ++ [(cs, val)]) := hdenNew
+  let ksClose : TinyKeyClientState := tinyContainerAdvance afterRaw 1
+  have hCloseI : ksClose.st.cur.i = skipFrom bs nv + 1 := by
+    simp [ksClose, tinyContainerAdvance, hAfterI']
+  have hCloseN : ksClose.st.cur.n = bs.length := by
+    simp [ksClose, tinyContainerAdvance, hAfterN']
+  have hCloseB : ksClose.st.cur.bytes = tinyByteAt bs := by
+    simp [ksClose, tinyContainerAdvance, hAfterB']
+  have hinvClose : TinyKeyInvariant tinySingletons m0 ksClose := by
+    apply tinyContainerAdvance_invariant hAfterInv
+    rw [hAfterI', hAfterN']
+    omega
+  have hCloseErr : ksClose.st.inv.err = none := by
+    simpa [ksClose, tinyContainerAdvance] using hAfterErr'
+  have hCloseItems : ksClose.st.items = livePairSlots (pairs ++ [(keyObj, valObj)]) := by
+    simpa [ksClose, tinyContainerAdvance] using hAfterItems'
+  have hCloseCont : TinyKeyCacheContent ksClose.kc ksClose.st.inv := by
+    simpa [ksClose, tinyContainerAdvance] using hAfterCont
+  have hClosePres : TinyHeapPreserved base ksClose :=
+    TinyHeapPreserved.congr_output (by rfl) (by rfl) hAfterPres
+  have hCloseRoots : ∀ x ∈ pairIds (pairs ++ [(keyObj, valObj)]),
+      TinyKeyRoot base x := hAfterRoots
+  have hCloseRes : ∀ x, tinyResidualOwned ksClose x =
+      tinyResidualOwned base x + (slotIds ksClose.st.items).occurs x := by
+    intro x
+    simpa [tinyResidualOwned, ksClose, tinyContainerAdvance] using hAfterRes x
+  have hCloseDen : ParserObjectEntriesDenote tinySingletons Mem.empty
+      (tinyInvState ksClose.st.inv) (pairs ++ [(keyObj, valObj)])
+      (members ++ [(cs, val)]) := by
+    simpa [ksClose, tinyContainerAdvance] using hAfterDen
+  have hPost := shipped_newDict_post_data
+    (m0 := m0) (base := base) (ks := ksClose)
+    (pairs := pairs ++ [(keyObj, valObj)])
+    (members := members ++ [(cs, val)])
+    hbaseInv hbaseCont hClosePres hCloseRoots hCloseRes hinvClose
+    hCloseItems hCloseErr hCloseDen
+  dsimp only at hPost
+  rcases hPost with ⟨hcallFin, hkeyFin, hmemFin, hdocFin, hcurFin, hcodesFin,
+    hitemsFin, herrFin, hownFin, hresFin, hownRoot, herrRefsFin, hdenObj,
+    hcontFin, hpresFin⟩
+  let oRoot := freshObjId ksClose.st.inv
+  let ksFin : TinyKeyClientState :=
+    { ksClose with st := { ksClose.st with
+        inv := tinyDictInstall (ksClose.st.inv.alloc oRoot (.dict [])) oRoot
+          (pairs ++ [(keyObj, valObj)]),
+        items := [] } }
+  have hfinRun : tinyContainerFinishResult
+      (shippedTinyValueOps.newDict ksClose ksClose.st.items) =
+      (.ok oRoot, ksFin) := by
+    rw [hcallFin]
+    rfl
+  have hloopEq : tinyObjectLoop tinySingletons dictEnv shippedTinyValueOps
+      (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuelOuter)
+      (tinyStringStep tinySingletons dictEnv shippedTinyValueOps true)
+      (lf + 1) cur = (.ok oRoot, ksFin) := by
+    simp only [tinyObjectLoop]
+    rw [if_neg hguardCur]
+    rw [if_neg hbyteNot]
+    try dsimp only
+    rw [hKeyRun]
+    try dsimp only
+    rw [if_neg hColonGuard]
+    rw [if_neg hColonByteNot]
+    try dsimp only
+    rw [hValRun]
+    try dsimp only
+    rw [if_neg hValueGuard]
+    try dsimp only
+    rw [if_neg hAfterGuard]
+    try dsimp only
+    rw [if_pos hAfterClose]
+    change tinyContainerFinishResult
+      (shippedTinyValueOps.newDict
+        (tinyContainerAdvance afterRaw 1)
+        (tinyContainerAdvance afterRaw 1).st.items) = _
+    rw [hfinRun]
+  refine ⟨oRoot, ksFin, hloopEq, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [show ksFin.st.cur.i = ksClose.st.cur.i from by
+      simp [ksFin, ksClose, tinyContainerAdvance, oRoot]]; rw [hCloseI]
+  · rw [show ksFin.st.cur.n = ksClose.st.cur.n from by
+      simp [ksFin]]; rw [hCloseN]
+  · rw [show ksFin.st.cur.bytes = ksClose.st.cur.bytes from by
+      simp [ksFin]]; rw [hCloseB]
+  · simp [ksFin]
+  · rw [show ksFin.st.inv = tinyDictInstall
+        (ksClose.st.inv.alloc oRoot (.dict [])) oRoot
+        (pairs ++ [(keyObj, valObj)]) from rfl]
+    simpa [ksFin, ksClose, oRoot] using herrFin
+  · simpa [ksFin, ksClose, oRoot] using hkeyFin
+  · simpa [ksFin, ksClose, tinyContainerAdvance] using hAfterMem'
+  · simpa [ksFin, ksClose, tinyContainerAdvance] using hAfterDoc'
+  · simpa [ksFin, ksClose, tinyContainerAdvance] using hAfterCodes'
+  · intro x
+    have hks : tinyResidualOwned ksClose x =
+        tinyResidualOwned base x + (slotIds ksClose.st.items).occurs x := by
+      simpa [tinyResidualOwned, ksClose, tinyContainerAdvance] using hAfterRes x
+    have h := hresFin x
+    rw [h, hks]
+    by_cases hxo : x = oRoot
+    · subst hxo
+      have hsub : (slotIds ksClose.st.items).occurs oRoot = 0 := by
+        have hnot : oRoot ∉ slotIds ksClose.st.items := by
+          simpa [oRoot] using
+            (freshObjId_notMem_of_inv (hinv := hinvClose)
+              (l := slotIds ksClose.st.items) hinvClose.tiny.slotBound)
+        exact List.occurs_eq_zero_of_not_mem hnot
+      rw [if_pos rfl, hsub]
+      omega
+    · rw [if_neg hxo]
+      omega
+  · simpa [ksFin, ksClose, oRoot] using hownRoot
+  · simpa [ksFin, ksClose, oRoot] using herrRefsFin
+  · rw [show ksFin.st.cur.i = ksClose.st.cur.i from by simp [ksFin]]
+    rw [hCloseI, hi]
+    have h := TinyValueAt.lt_end hval
+    have hge := tinySkipFrom_ge bs (skipFrom bs nk + 1)
+    have hspan := tinyString_sound_span_p24 hquote hstr
+    have hge2 := tinySkipFrom_ge bs nk
+    have hge3 := tinySkipFrom_ge bs nv
+    omega
+  · rw [show ksFin.st.cur.i = ksClose.st.cur.i from by simp [ksFin]]
+    rw [show ksFin.st.cur.n = ksClose.st.cur.n from by simp [ksFin]]
+    rw [hCloseI, hCloseN]
+    omega
+  · simpa [ksFin, ksClose, oRoot] using hpresFin
+  · simpa [ksFin, ksClose, oRoot] using hdenObj
+  · apply hcontFin
+    simpa [ksClose, tinyContainerAdvance] using hAfterCont
+  · rw [show oRoot = freshObjId ksClose.st.inv from rfl]
+    have hEq : freshObjId ksClose.st.inv = freshObjId afterRaw.st.inv := by
+      simp [ksClose, tinyContainerAdvance]
+    rw [hEq]
+    exact hfreshLe
+private theorem tinyObjectLoop_cons_step (fuelOuter : Nat) {m0 : Mem}
+    {bs : Bytes} {base : TinyKeyClientState} {p0 p : Nat}
+    {pairs : List (ObjId × ObjId)} {members : List (List Nat × Value)}
+    {cs : List Nat} {nk : Nat} {val : Value} {nv : Nat}
+    {msTail : List (List Nat × Value)} {k : Nat}
+    (hquote : bs[p]? = some 0x22)
+    (hstr : tinyString bs p = some (.string cs, nk))
+    (hcolon : bs[skipFrom bs nk]? = some 0x3A)
+    (hval : TinyValueAt bs (skipFrom bs (skipFrom bs nk + 1)) val nv)
+    (hcomma : bs[skipFrom bs nv]? = some 0x2C)
+    (htail : TinyMembersAt bs (skipFrom bs (skipFrom bs nv + 1)) msTail k)
+    (ih : ∀ (p0 : Nat) (base : TinyKeyClientState)
+      (pairs : List (ObjId × ObjId)) (members : List (List Nat × Value)),
+      TinyObjectLoopClaim fuelOuter m0 bs base p0
+        (skipFrom bs (skipFrom bs nv + 1)) pairs members msTail k) :
+    TinyObjectLoopClaim fuelOuter m0 bs base p0 p pairs members
+      ((cs, val) :: msTail) k := by
+  intro hchild hbaseInv hbaseCont loopFuel cur hinv hitems herr hn hbytes hi
+    hbound hfuelOuter hdelta0 hdelta hloopFuel hcont hpresBase hrootSlots
+    hresBase hmemBase hdocBase hcodesBase hden
+  have hp_lt : p < bs.length := (ByteString.getElem?_eq_some_iff.mp hquote).1
+  have hcommaLt : skipFrom bs nv < bs.length :=
+    (ByteString.getElem?_eq_some_iff.mp hcomma).1
+  have hnextLt : skipFrom bs (skipFrom bs nv + 1) < bs.length :=
+    TinyMembersAt.start_lt_length htail
+  have hnextGeP : p + 4 ≤ skipFrom bs (skipFrom bs nv + 1) := by
+    have hspan := tinyString_sound_span_p24 hquote hstr
+    have hge2 := tinySkipFrom_ge bs nk
+    have hge := tinySkipFrom_ge bs (skipFrom bs nk + 1)
+    have hvend := TinyValueAt.lt_end hval
+    have hge3 := tinySkipFrom_ge bs nv
+    have hge4 := tinySkipFrom_ge bs (skipFrom bs nv + 1)
+    omega
+  have hguardCur : ¬ cur.st.cur.i ≥ cur.st.cur.n := by
+    rw [hi, hn]
+    exact Nat.not_le.mpr hp_lt
+  have hbyteKey : cur.st.cur.bytes cur.st.cur.i = 0x22 := by
+    rw [hbytes, hi]
+    exact tinyByteAt_eq_of_getElem? hquote
+  have hbyteNot : ¬ tinyContainerByte cur ≠ 0x22 := by
+    intro h
+    exact h hbyteKey
+  have hloopPos : 1 ≤ loopFuel := by
+    have : 1 ≤ bs.length - p := by omega
+    omega
+  obtain ⟨lf, hlf⟩ : ∃ lf, loopFuel = lf + 1 := ⟨loopFuel - 1, by omega⟩
+  subst loopFuel
+  obtain ⟨keyObj, valObj, ksKeyOut, ksValOut, ksAfterWs, hMember⟩ :=
+    tinyObjectMember_step fuelOuter (hchild := hchild)
+      (hbaseInv := hbaseInv) (hbaseCont := hbaseCont) (hinv := hinv)
+      (hitems := hitems) (herr := herr) (hn := hn) (hbytes := hbytes)
+      (hi := hi) (hbound := hbound) (hfuelOuter := hfuelOuter)
+      (hdelta0 := hdelta0) (hdelta := hdelta) (hcont := hcont)
+      (hpresBase := hpresBase) (hrootSlots := hrootSlots)
+      (hresBase := hresBase) (hmemBase := hmemBase)
+      (hdocBase := hdocBase) (hcodesBase := hcodesBase) (hden := hden)
+      (hquote := hquote) (hstr := hstr) (hcolon := hcolon) (hval := hval)
+  dsimp only at hMember
+  rcases hMember with ⟨hKeyRun, hValRun, hAfterDef, hKeyOutI, hKcOut,
+    hKBOut, hColonWsI, hColonWsN, hColonWsB, hColonWsLt, hColonByte,
+    hValueWsI, hValueWsN, hValueWsB, hValueWsLt, hAfterI, hAfterN,
+    hAfterB, hinvAfter, hAfterItems, hAfterErr, hAfterMem, hAfterDoc,
+    hAfterCodes, hcontAfter, hpresBaseAfter, hrootSlotsNew, hResFinal,
+    hdenNew, hfreshLe⟩
+  subst ksAfterWs
+  have hColonGuard : ¬
+      (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)).st.cur.i ≥
+        (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)).st.cur.n :=
+    Nat.not_le.mpr hColonWsLt
+  have hColonByteNot : ¬
+      tinyContainerByte
+        (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)) ≠ 0x3A := by
+    intro h
+    exact h hColonByte
+  have hValueGuard : ¬
+      (tinyContainerSkipWs (tinyContainerAdvance
+        (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)) 1)).st.cur.i ≥
+        (tinyContainerSkipWs (tinyContainerAdvance
+          (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)) 1)).st.cur.n :=
+    Nat.not_le.mpr hValueWsLt
+  have hAfterGuard : ¬
+      (tinyContainerSkipWs (tinyContainerRestorePush ksValOut
+        (tinyContainerSkipWs (tinyContainerAdvance
+          (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)) 1)).st.items
+        valObj)).st.cur.i ≥
+      (tinyContainerSkipWs (tinyContainerRestorePush ksValOut
+        (tinyContainerSkipWs (tinyContainerAdvance
+          (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)) 1)).st.items
+        valObj)).st.cur.n := by
+    apply Nat.not_le.mpr
+    rw [hAfterI, hAfterN]
+    exact hcommaLt
+  let afterRaw : TinyKeyClientState :=
+    tinyContainerSkipWs (tinyContainerRestorePush ksValOut
+      (tinyContainerSkipWs (tinyContainerAdvance
+        (tinyContainerSkipWs (tinyContainerRestorePush ksKeyOut cur.st.items keyObj)) 1)).st.items
+      valObj)
+  have hAfterI' : afterRaw.st.cur.i = skipFrom bs nv := hAfterI
+  have hAfterN' : afterRaw.st.cur.n = bs.length := hAfterN
+  have hAfterB' : afterRaw.st.cur.bytes = tinyByteAt bs := hAfterB
+  have hAfterByte : tinyContainerByte afterRaw = 0x2C := by
+    unfold tinyContainerByte
+    rw [hAfterB', hAfterI']
+    exact tinyByteAt_eq_of_getElem? hcomma
+  have hAfterNotClose : ¬ tinyContainerByte afterRaw = 0x7D := by
+    rw [hAfterByte]
+    decide
+  have hAfterNotComma : ¬ tinyContainerByte afterRaw ≠ 0x2C := by
+    intro h
+    exact h hAfterByte
+  have hAfterItems' : afterRaw.st.items =
+      livePairSlots (pairs ++ [(keyObj, valObj)]) := hAfterItems
+  have hAfterErr' : afterRaw.st.inv.err = none := hAfterErr
+  have hAfterInv : TinyKeyInvariant tinySingletons m0 afterRaw := hinvAfter
+  have hAfterMem' : afterRaw.st.mem = base.st.mem := hAfterMem
+  have hAfterDoc' : afterRaw.st.doc = base.st.doc := hAfterDoc
+  have hAfterCodes' : afterRaw.st.codes = base.st.codes := hAfterCodes
+  have hAfterCont : TinyKeyCacheContent afterRaw.kc afterRaw.st.inv := hcontAfter
+  have hAfterPres : TinyHeapPreserved base afterRaw := hpresBaseAfter
+  have hAfterRoots : ∀ x ∈ pairIds (pairs ++ [(keyObj, valObj)]),
+      TinyKeyRoot base x := hrootSlotsNew
+  have hAfterRes : ∀ x, tinyResidualOwned afterRaw x =
+      tinyResidualOwned base x + (slotIds afterRaw.st.items).occurs x := hResFinal
+  have hAfterDen : ParserObjectEntriesDenote tinySingletons Mem.empty
+      (tinyInvState afterRaw.st.inv) (pairs ++ [(keyObj, valObj)])
+      (members ++ [(cs, val)]) := hdenNew
+  let ksComma : TinyKeyClientState := tinyContainerAdvance afterRaw 1
+  have hCommaI : ksComma.st.cur.i = skipFrom bs nv + 1 := by
+    simp [ksComma, tinyContainerAdvance, hAfterI']
+  have hCommaN : ksComma.st.cur.n = bs.length := by
+    simp [ksComma, tinyContainerAdvance, hAfterN']
+  have hCommaB : ksComma.st.cur.bytes = tinyByteAt bs := by
+    simp [ksComma, tinyContainerAdvance, hAfterB']
+  have hCommaLe : ksComma.st.cur.i ≤ ksComma.st.cur.n := by
+    rw [hCommaI, hCommaN]
+    omega
+  let ksNext : TinyKeyClientState := tinyContainerSkipWs ksComma
+  have hNextI : ksNext.st.cur.i = skipFrom bs (skipFrom bs nv + 1) := by
+    have h := tinyContainerSkipWs_cursor (ks := ksComma) hCommaB hCommaN hCommaLe
+    simpa [ksNext, hCommaI] using h
+  have hNextN : ksNext.st.cur.n = bs.length := by
+    simp [ksNext, tinyContainerSkipWs, tinySkipWsStep, hCommaN]
+  have hNextB : ksNext.st.cur.bytes = tinyByteAt bs := by
+    simp [ksNext, tinyContainerSkipWs, tinySkipWsStep, hCommaB]
+  have hinvNext : TinyKeyInvariant tinySingletons m0 ksNext := by
+    apply tinyContainerSkipWs_invariant
+    apply tinyContainerAdvance_invariant hAfterInv
+    rw [hAfterI', hAfterN']
+    omega
+  have hNextItems : ksNext.st.items = livePairSlots (pairs ++ [(keyObj, valObj)]) := by
+    simpa [ksNext, ksComma, tinyContainerAdvance, tinyContainerSkipWs,
+      tinySkipWsStep] using hAfterItems'
+  have hNextErr : ksNext.st.inv.err = none := by
+    simpa [ksNext, ksComma, tinyContainerAdvance, tinyContainerSkipWs,
+      tinySkipWsStep] using hAfterErr'
+  have hNextCont : TinyKeyCacheContent ksNext.kc ksNext.st.inv := by
+    simpa [ksNext, ksComma, tinyContainerAdvance, tinyContainerSkipWs,
+      tinySkipWsStep] using hAfterCont
+  have hNextPres : TinyHeapPreserved base ksNext :=
+    TinyHeapPreserved.congr_output (by rfl) (by rfl) hAfterPres
+  have hNextRoots : ∀ x ∈ pairIds (pairs ++ [(keyObj, valObj)]),
+      TinyKeyRoot base x := hAfterRoots
+  have hNextRes : ∀ x, tinyResidualOwned ksNext x =
+      tinyResidualOwned base x + (slotIds ksNext.st.items).occurs x := by
+    intro x
+    simpa [tinyResidualOwned, ksNext, ksComma, tinyContainerAdvance,
+      tinyContainerSkipWs, tinySkipWsStep] using hAfterRes x
+  have hNextMem : ksNext.st.mem = base.st.mem := by
+    simpa [ksNext, ksComma, tinyContainerAdvance, tinyContainerSkipWs,
+      tinySkipWsStep] using hAfterMem'
+  have hNextDoc : ksNext.st.doc = base.st.doc := by
+    simpa [ksNext, ksComma, tinyContainerAdvance, tinyContainerSkipWs,
+      tinySkipWsStep] using hAfterDoc'
+  have hNextCodes : ksNext.st.codes = base.st.codes := by
+    simpa [ksNext, ksComma, tinyContainerAdvance, tinyContainerSkipWs,
+      tinySkipWsStep] using hAfterCodes'
+  have hNextDen : ParserObjectEntriesDenote tinySingletons Mem.empty
+      (tinyInvState ksNext.st.inv) (pairs ++ [(keyObj, valObj)])
+      (members ++ [(cs, val)]) := by
+    simpa [ksNext, ksComma, tinyContainerAdvance, tinyContainerSkipWs,
+      tinySkipWsStep] using hAfterDen
+  have hfuelNext : fuelOuter + skipFrom bs (skipFrom bs nv + 1) ≥
+      bs.length + 1 := by omega
+  have hdelta0Next : p0 ≤ ksNext.st.cur.i := by
+    rw [hNextI]
+    rw [hi] at hdelta0
+    omega
+  have hdeltaNext : 4 * (pairs ++ [(keyObj, valObj)]).length ≤
+      ksNext.st.cur.i - p0 := by
+    have hp0p : p0 ≤ p := by
+      rw [← hi]
+      exact hdelta0
+    have h1 : 4 * pairs.length + p0 ≤ p := by omega
+    have h2 : 4 * (pairs.length + 1) + p0 ≤
+        skipFrom bs (skipFrom bs nv + 1) := by omega
+    have hgoal : 4 * (pairs ++ [(keyObj, valObj)]).length + p0 ≤
+        ksNext.st.cur.i := by
+      rw [hNextI, List.length_append]
+      simp only [List.length_singleton, Nat.add_one]
+      exact h2
+    exact Nat.le_sub_of_add_le hgoal
+  have hloopFuelNext : bs.length - skipFrom bs (skipFrom bs nv + 1) + 1 ≤ lf := by
+    omega
+  obtain ⟨oRoot, ksFin, hrunTail, hciFin, hcnFin, hbytesFin, hitemsFin,
+    herrFin, hkeyFin, hmemFin, hdocFin, hcodesFin, hresFin, hownedRoot,
+    herrRefsRoot, hiLtFin, hileFin, hpresFin, hdenFin, hcontFin,
+    hfreshLeFin⟩ :=
+    ih p0 base (pairs ++ [(keyObj, valObj)]) (members ++ [(cs, val)])
+      hchild hbaseInv hbaseCont lf ksNext hinvNext hNextItems hNextErr
+      hNextN hNextB hNextI hbound hfuelNext hdelta0Next hdeltaNext
+      hloopFuelNext hNextCont hNextPres hNextRoots hNextRes hNextMem
+      hNextDoc hNextCodes hNextDen
+  have hloopStep : tinyObjectLoop tinySingletons dictEnv shippedTinyValueOps
+      (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuelOuter)
+      (tinyStringStep tinySingletons dictEnv shippedTinyValueOps true)
+      (lf + 1) cur =
+      tinyObjectLoop tinySingletons dictEnv shippedTinyValueOps
+        (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuelOuter)
+        (tinyStringStep tinySingletons dictEnv shippedTinyValueOps true)
+        lf ksNext := by
+    simp only [tinyObjectLoop]
+    rw [if_neg hguardCur]
+    rw [if_neg hbyteNot]
+    try dsimp only
+    rw [hKeyRun]
+    try dsimp only
+    rw [if_neg hColonGuard]
+    rw [if_neg hColonByteNot]
+    try dsimp only
+    rw [hValRun]
+    try dsimp only
+    rw [if_neg hValueGuard]
+    try dsimp only
+    rw [if_neg hAfterGuard]
+    try dsimp only
+    rw [if_neg hAfterNotClose]
+    try dsimp only
+    rw [if_neg hAfterNotComma]
+    try dsimp only
+  have hfreshNext : freshObjId cur.st.inv ≤ freshObjId ksNext.st.inv := by
+    have hEq : freshObjId ksNext.st.inv = freshObjId afterRaw.st.inv := rfl
+    rw [hEq]
+    exact hfreshLe
+  refine ⟨oRoot, ksFin, hloopStep.trans hrunTail, hciFin, hcnFin, hbytesFin,
+    hitemsFin, herrFin, hkeyFin, hmemFin, hdocFin, hcodesFin, hresFin,
+    hownedRoot, herrRefsRoot, ?_, hileFin, hpresFin, ?_, hcontFin, ?_⟩
+  · rw [hi]
+    have hglt : p < skipFrom bs (skipFrom bs nv + 1) := by omega
+    have hnextLtFin : skipFrom bs (skipFrom bs nv + 1) < ksFin.st.cur.i := by
+      simpa [hNextI] using hiLtFin
+    exact Nat.lt_trans hglt hnextLtFin
+  · simpa [List.append_assoc] using hdenFin
+  · exact Nat.le_trans hfreshNext hfreshLeFin
+private theorem tinyObjectLoop_members (fuelOuter : Nat) {m0 : Mem}
+    {bs : Bytes} {base : TinyKeyClientState} {p0 p : Nat}
+    {pairs : List (ObjId × ObjId)} {members : List (List Nat × Value)}
+    {ms : List (List Nat × Value)} {k : Nat}
+    (hm : TinyMembersAt bs p ms k) :
+    TinyObjectLoopClaim fuelOuter m0 bs base p0 p pairs members ms k := by
+  let Goal : (p : Nat) → (ms : List (List Nat × Value)) → (k : Nat) →
+      (p0 : Nat) → (base : TinyKeyClientState) →
+      (pairs : List (ObjId × ObjId)) →
+      (members : List (List Nat × Value)) → Prop :=
+    fun p ms k p0 base pairs members =>
+      TinyObjectLoopClaim fuelOuter m0 bs base p0 p pairs members ms k
+  change Goal p ms k p0 base pairs members
+  refine (TinyMembersAt.rec (bs := bs)
+    (motive_1 := fun _ _ _ _ => True)
+    (motive_2 := fun _ _ _ _ => True)
+    (motive_3 := fun _ _ _ _ => True)
+    (motive_4 := fun _ _ _ _ => True)
+    (motive_5 := fun p ms k _ => ∀ (p0 : Nat) (base : TinyKeyClientState)
+      (pairs : List (ObjId × ObjId)) (members : List (List Nat × Value)),
+      Goal p ms k p0 base pairs members)
+    (fun _ => trivial)
+    (fun _ _ => trivial)
+    (fun _ _ => trivial)
+    (fun _ _ _ => trivial)
+    (fun _ _ _ => trivial)
+    (fun _ => trivial)
+    (fun _ _ => trivial)
+    (fun _ _ _ => trivial)
+    (fun _ _ _ _ _ => trivial)
+    (fun _ => trivial)
+    (fun _ _ => trivial)
+    ?_
+    ?_
+    hm) p0 base pairs members
+  · intro i cs nk v nv hquote hstr hcolon hval hclose _
+    intro p0 base pairs members
+    exact tinyObjectLoop_last_step fuelOuter hquote hstr hcolon hval hclose
+  · intro i cs nk v nv msTail k hquote hstr hcolon hval hcomma htail _ ih
+    intro p0 base pairs members
+    exact tinyObjectLoop_cons_step fuelOuter hquote hstr hcolon hval hcomma
+      htail ih
 private def TinyArrayLoopClaim (fuelOuter : Nat) (m0 : Mem) (bs : Bytes)
     (p0 : Nat) (p : Nat) (vs : List Value) (k : Nat) : Prop :=
   ∀ (hchild : TinyValueFuelValueSpec fuelOuter)
@@ -11627,6 +13549,323 @@ theorem tinyValueFuel_array_branch (fuel : Nat)
           · rw [show ksFin.st.inv.errRefs = [] from by
               unfold Invocation.errRefs; rw [herrFin]]
             simp
+          · exact hiLt
+          · exact hileFin
+          · exact hresNext
+        · refine ⟨hpres, ?_, ?_⟩
+          · intro _
+            exact hcontFin
+          · exact hrootFin
+
+private theorem TinyMembersAt.start_is_quote_p24 {bs : Bytes} {i : Nat}
+    {ms : List (List Nat × Value)} {k : Nat}
+    (h : TinyMembersAt bs i ms k) : bs[i]? = some 0x22 := by
+  cases h with
+  | last hq _ _ _ _ => exact hq
+  | cons hq _ _ _ _ _ => exact hq
+
+/-- The object branch of `TinyValueFuelValueSpec`: an accepted nonempty object
+body runs the keyed-string/value member loop with the outer-loop heap base
+preserved, then installs the dictionary at the closing brace. -/
+theorem tinyValueFuel_object_branch (fuel : Nat)
+    (hchild : TinyValueFuelValueSpec fuel) : TinyObjectBranch fuel := by
+  intro m0 ks bs i ms j hinv hitems herr hn hbytes hi hbound hcont hfuel
+    hbrace hbody
+  have hi_lt : i < bs.length := by
+    have hlt := (ByteString.getElem?_eq_some_iff.mp hbrace).1
+    simpa [ByteString.length_eq_size] using hlt
+  have hguard : ¬ ks.st.cur.i ≥ ks.st.cur.n := by
+    rw [hi, hn]; omega
+  let ksOpen : TinyKeyClientState := tinyContainerAdvance ks 1
+  let ksWs : TinyKeyClientState := tinyContainerSkipWs ksOpen
+  have hOpenI : ksOpen.st.cur.i = i + 1 := by
+    simp [ksOpen, tinyContainerAdvance, hi]
+  have hOpenN : ksOpen.st.cur.n = bs.length := by
+    simp [ksOpen, tinyContainerAdvance, hn]
+  have hOpenB : ksOpen.st.cur.bytes = tinyByteAt bs := by
+    simp [ksOpen, tinyContainerAdvance, hbytes]
+  have hOpenLe : ksOpen.st.cur.i ≤ ksOpen.st.cur.n := by
+    rw [hOpenI, hOpenN]; omega
+  have hWsI : ksWs.st.cur.i = skipFrom bs (i + 1) := by
+    have h := tinyContainerSkipWs_cursor (ks := ksOpen) hOpenB hOpenN hOpenLe
+    simpa [ksWs, hOpenI] using h
+  have hWsN : ksWs.st.cur.n = bs.length := by
+    simp [ksWs, ksOpen, tinyContainerSkipWs, tinySkipWsStep,
+      tinyContainerAdvance, hn]
+  have hWsB : ksWs.st.cur.bytes = tinyByteAt bs := by
+    simp [ksWs, ksOpen, tinyContainerSkipWs, tinySkipWsStep,
+      tinyContainerAdvance, hbytes]
+  have hWsItems : ksWs.st.items = [] := by
+    simp [ksWs, ksOpen, tinyContainerSkipWs, tinySkipWsStep,
+      tinyContainerAdvance, hitems]
+  have hWsErr : ksWs.st.inv.err = none := by
+    simp [ksWs, ksOpen, tinyContainerSkipWs, tinySkipWsStep,
+      tinyContainerAdvance, herr]
+  have hWsInv : ksWs.st.inv = ks.st.inv := by
+    simp [ksWs, ksOpen, tinyContainerSkipWs, tinySkipWsStep, tinyContainerAdvance]
+  have hWsKc : ksWs.kc = ks.kc := by
+    simp [ksWs, ksOpen, tinyContainerAdvance, tinyContainerSkipWs,
+      tinySkipWsStep]
+  have hWsMem : ksWs.st.mem = ks.st.mem := by
+    simp [ksWs, ksOpen, tinyContainerAdvance, tinyContainerSkipWs,
+      tinySkipWsStep]
+  have hWsDoc : ksWs.st.doc = ks.st.doc := by
+    simp [ksWs, ksOpen, tinyContainerAdvance, tinyContainerSkipWs,
+      tinySkipWsStep]
+  have hWsCodes : ksWs.st.codes = ks.st.codes := by
+    simp [ksWs, ksOpen, tinyContainerAdvance, tinyContainerSkipWs,
+      tinySkipWsStep]
+  have hcontWs : TinyKeyCacheContent ksWs.kc ksWs.st.inv := by
+    simpa [ksWs, ksOpen, tinyContainerAdvance, tinyContainerSkipWs,
+      tinySkipWsStep] using hcont
+  have hinvOpen : TinyKeyInvariant tinySingletons m0 ksOpen :=
+    tinyContainerAdvance_invariant (k := 1) hinv (by rw [hi, hn]; omega)
+  have hinvWs : TinyKeyInvariant tinySingletons m0 ksWs :=
+    tinyContainerSkipWs_invariant hinvOpen
+  have hstep := tinyValueFuel_dispatch_object (fuel := fuel) hn hbytes hi hbrace
+  cases hbody with
+  | empty hclosing =>
+      have hsLt : skipFrom bs (i + 1) < bs.length :=
+        (ByteString.getElem?_eq_some_iff.mp hclosing).1
+      let ksClose : TinyKeyClientState := tinyContainerAdvance ksWs 1
+      have hCloseI : ksClose.st.cur.i = skipFrom bs (i + 1) + 1 := by
+        simp [ksClose, tinyContainerAdvance, hWsI]
+      have hCloseN : ksClose.st.cur.n = bs.length := by
+        simp [ksClose, tinyContainerAdvance, hWsN]
+      have hCloseB : ksClose.st.cur.bytes = tinyByteAt bs := by
+        simp [ksClose, tinyContainerAdvance, hWsB]
+      have hCloseItems : ksClose.st.items = [] := by
+        simp [ksClose, tinyContainerAdvance, hWsItems]
+      have hCloseErr : ksClose.st.inv.err = none := by
+        simp [ksClose, tinyContainerAdvance, hWsErr]
+      have hCloseMem : ksClose.st.mem = ks.st.mem := by
+        simp [ksClose, hWsMem, tinyContainerAdvance]
+      have hCloseDoc : ksClose.st.doc = ks.st.doc := by
+        simp [ksClose, hWsDoc, tinyContainerAdvance]
+      have hCloseCodes : ksClose.st.codes = ks.st.codes := by
+        simp [ksClose, hWsCodes, tinyContainerAdvance]
+      have hCloseInv : ksClose.st.inv = ks.st.inv := by
+        simp [ksClose, hWsInv, tinyContainerAdvance]
+      have hCloseKc : ksClose.kc = ks.kc := by
+        simp [ksClose, hWsKc, tinyContainerAdvance]
+      have hinvClose : TinyKeyInvariant tinySingletons m0 ksClose := by
+        apply tinyContainerAdvance_invariant hinvWs
+        rw [hWsI, hWsN]; omega
+      have hPost := shipped_newDict_post_data
+        (m0 := m0) (base := ks) (ks := ksClose)
+        (pairs := []) (members := [])
+        hinv hcont
+        (TinyHeapPreserved.congr_input hCloseInv hCloseKc
+          (TinyHeapPreserved.refl ksClose))
+        (by intro x hx; cases hx)
+        (by
+          intro x
+          have hEq : tinyResidualOwned ksClose x = tinyResidualOwned ks x := by
+            rw [tinyResidualOwned, tinyResidualOwned, hCloseInv, hCloseKc]
+          rw [hEq, hCloseItems]
+          have hz : (slotIds ([] : List (Option ObjId))).occurs x = 0 := rfl
+          rw [hz, Nat.add_zero])
+        hinvClose
+        (by simpa [livePairSlots] using hCloseItems)
+        hCloseErr (ParserObjectEntriesDenote.nil)
+      dsimp only at hPost
+      obtain ⟨hcall0, hkeyFin0, hmemFin0, hdocFin0, hcurFin0, hcodesFin0,
+        hitemsFin0, herrFin0, hownFin0, hresFin0, hownRoot0, herrRefsFin0,
+        hdenObj0, hcontFin0, hpresFin0⟩ := hPost
+      let oRoot : ObjId := freshObjId ksClose.st.inv
+      let invDict :=
+        tinyDictInstall (ksClose.st.inv.alloc oRoot (.dict [])) oRoot []
+      let ksFin : TinyKeyClientState :=
+        { ksClose with st := { ksClose.st with inv := invDict, items := [] } }
+      have hcallFin : shippedTinyValueOps.newDict ksClose [] =
+          (.ok oRoot, ksFin) := by
+        have h := hcall0
+        rw [hCloseItems] at h
+        simpa [oRoot, ksFin, invDict, clearedPairsSlots] using h
+      have hfinRun : tinyContainerEmptyResult
+          (shippedTinyValueOps.newDict ksClose []) = (.ok oRoot, ksFin) := by
+        rw [hcallFin]; rfl
+      have hkeyFin : TinyKeyInvariant tinySingletons m0 ksFin := by
+        simpa [oRoot, ksFin, invDict] using hkeyFin0
+      have hmemFin : ksFin.st.mem = ksClose.st.mem := by
+        simpa [oRoot, ksFin, invDict] using hmemFin0
+      have hdocFin : ksFin.st.doc = ksClose.st.doc := by
+        simpa [oRoot, ksFin, invDict] using hdocFin0
+      have hcurFin : ksFin.st.cur = ksClose.st.cur := by
+        simpa [oRoot, ksFin, invDict] using hcurFin0
+      have hcodesFin : ksFin.st.codes = ksClose.st.codes := by
+        simpa [oRoot, ksFin, invDict] using hcodesFin0
+      have hitemsFin : ksFin.st.items = [] := by
+        simpa [oRoot, ksFin, invDict] using hitemsFin0
+      have herrFin : ksFin.st.inv.err = none := by
+        simpa [oRoot, ksFin, invDict] using herrFin0
+      have hownedRoot : oRoot ∈ ksFin.st.inv.owned := by
+        simpa [oRoot, ksFin, invDict] using hownRoot0
+      have herrRefsFin : oRoot ∉ ksFin.st.inv.errRefs := by
+        simpa [oRoot, ksFin, invDict] using herrRefsFin0
+      have hresFin : ∀ x : ObjId, tinyResidualOwned ksFin x =
+          tinyResidualOwned ks x + (if x = oRoot then 1 else 0) := by
+        intro x
+        have h := hresFin0 x
+        have hEq : tinyResidualOwned ksClose x = tinyResidualOwned ks x := by
+          rw [tinyResidualOwned, tinyResidualOwned, hCloseInv, hCloseKc]
+        rw [hEq, hCloseItems] at h
+        have hz : (slotIds ([] : List (Option ObjId))).occurs x = 0 := rfl
+        rw [hz, Nat.sub_zero] at h
+        simpa [oRoot, ksFin, invDict] using h
+      have hcontFin : TinyKeyCacheContent ksFin.kc ksFin.st.inv := by
+        have hcontClose : TinyKeyCacheContent ksClose.kc ksClose.st.inv := by
+          simpa [ksClose, hCloseKc, hCloseInv] using hcont
+        have h := hcontFin0 hcontClose
+        simpa [oRoot, ksFin, invDict] using h
+      have hpresFin : TinyHeapPreserved ks ksFin := by
+        simpa [oRoot, ksFin, invDict] using hpresFin0
+      have hdenFin : TinyValueDenotes tinySingletons ksFin.st.inv oRoot
+          (.object []) := by
+        simpa [oRoot, ksFin, invDict] using hdenObj0
+      have hrun : tinyValueFuel tinySingletons dictEnv shippedTinyValueOps
+          (fuel + 1) ks = (.ok oRoot, ksFin) := by
+        rw [hstep]
+        have hresStep := tinyObjectStep_empty_eq
+          (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuel)
+          (tinyStringStep tinySingletons dictEnv shippedTinyValueOps true)
+          (ks := ks) (bs := bs) (i := i) hbytes hn hi hbrace hclosing
+        rw [hresStep, hfinRun]
+      have hrootEmpty : TinyResultRoot ks oRoot := by
+        left
+        have hEq : oRoot = freshObjId ks.st.inv := by
+          simp [oRoot, ksClose, ksWs, ksOpen, tinyContainerAdvance,
+            tinyContainerSkipWs, tinySkipWsStep]
+        rw [hEq]
+        exact Heap.lookup_eq_none_of_not_mem_objects
+          tinyFreshObjId_notMemObjects_local
+      refine ⟨oRoot, ksFin, hrun, ?_, ?_, ?_, ?_, ?_⟩
+      · rw [hcurFin, hCloseI]
+      · rw [hcurFin]; exact hCloseN
+      · rw [hcurFin]; exact hCloseB
+      · exact hdenFin
+      · refine ⟨?_, ?_⟩
+        · unfold TinyMethodOkPost
+          refine ⟨hkeyFin, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · rw [hmemFin, hCloseMem]
+          · rw [hdocFin, hCloseDoc]
+          · rw [hcurFin, hCloseN, ← hn]
+          · rw [hcurFin, hCloseB, ← hbytes]
+          · exact hitemsFin
+          · rw [hcodesFin, hCloseCodes]
+          · exact herrFin
+          · exact hownedRoot
+          · exact herrRefsFin
+          · rw [hi, hcurFin, hCloseI]
+            have hskip := tinySkipFrom_ge bs (i + 1)
+            omega
+          · rw [hcurFin, hCloseI, hCloseN]; omega
+          · exact hresFin
+        · refine ⟨hpresFin, ?_, ?_⟩
+          · intro _
+            exact hcontFin
+          · exact hrootEmpty
+  | members hm =>
+      have hsLt : skipFrom bs (i + 1) < bs.length :=
+        TinyMembersAt.start_lt_length hm
+      have hquoteAt : bs[skipFrom bs (i + 1)]? = some 0x22 :=
+        TinyMembersAt.start_is_quote_p24 hm
+      have hbyteWs : tinyContainerByte ksWs = bs[skipFrom bs (i + 1)] := by
+        unfold tinyContainerByte
+        rw [hWsB, hWsI]
+        exact tinyByteAt_eq_getElem_of_lt hsLt
+      have hcondFalse : ¬ (ksWs.st.cur.i < ksWs.st.cur.n ∧
+          tinyContainerByte ksWs = 0x7D) := by
+        rintro ⟨-, hb⟩
+        rw [hbyteWs] at hb
+        have hsome : bs[skipFrom bs (i + 1)]? = some 0x7D := by
+          rw [ByteString.getElem?_eq_getElem
+            (by simpa [ByteString.length_eq_size] using hsLt)]
+          exact congrArg some hb
+        rw [hsome] at hquoteAt
+        injection hquoteAt with hEq
+        exact absurd hEq (by decide)
+      have hobjStep : tinyObjectStep tinySingletons dictEnv shippedTinyValueOps
+          (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuel)
+          (tinyStringStep tinySingletons dictEnv shippedTinyValueOps true)
+          ks =
+          tinyObjectLoop tinySingletons dictEnv shippedTinyValueOps
+            (tinyValueFuel tinySingletons dictEnv shippedTinyValueOps fuel)
+            (tinyStringStep tinySingletons dictEnv shippedTinyValueOps true)
+            (ksWs.st.cur.n + 1) ksWs := by
+        unfold tinyObjectStep
+        dsimp only
+        rw [if_neg hcondFalse]
+      have hfuelLoop : fuel + skipFrom bs (i + 1) ≥ bs.length + 1 := by
+        have hskip := tinySkipFrom_ge bs (i + 1)
+        omega
+      have hloopFuel : bs.length - skipFrom bs (i + 1) + 1 ≤
+          ksWs.st.cur.n + 1 := by
+        rw [hWsN]; omega
+      have hloopRes := (tinyObjectLoop_members (fuelOuter := fuel)
+        (m0 := m0) (bs := bs) (base := ksWs)
+        (p0 := skipFrom bs (i + 1)) (pairs := []) (members := []) hm)
+        hchild hinvWs hcontWs (ksWs.st.cur.n + 1) ksWs hinvWs hWsItems
+        hWsErr hWsN hWsB hWsI hbound hfuelLoop
+        (by simp [hWsI]) (by simp) hloopFuel hcontWs
+        (TinyHeapPreserved.refl ksWs)
+        (by intro x hx; cases hx)
+        (by
+          intro x
+          have hz : (slotIds ksWs.st.items).occurs x = 0 := by
+            rw [hWsItems]; rfl
+          rw [hz, Nat.add_zero])
+        rfl rfl rfl ParserObjectEntriesDenote.nil
+      obtain ⟨oRoot, ksFin, hrunLoop, hciFin, hcnFin, hbytesFin, hitemsFin,
+        herrFin, hkeyFin, hmemFin, hdocFin, hcodesFin, hresFin, hownedRoot,
+        herrRefsFin, hiFin, hileFin, hpresFin, hdenFin, hcontFin,
+        hfreshLeCur⟩ := hloopRes
+      have hresNext : ∀ x : ObjId, tinyResidualOwned ksFin x =
+          tinyResidualOwned ks x + (if x = oRoot then 1 else 0) := by
+        intro x
+        have h := hresFin x
+        have h' : tinyResidualOwned ksWs x = tinyResidualOwned ks x := by
+          rw [tinyResidualOwned, tinyResidualOwned, hWsInv, hWsKc]
+        rw [h, h']
+      have hpres : TinyHeapPreserved ks ksFin := by
+        exact TinyHeapPreserved.congr_input hWsInv hWsKc hpresFin
+      have hrun : tinyValueFuel tinySingletons dictEnv shippedTinyValueOps
+          (fuel + 1) ks = (.ok oRoot, ksFin) := by
+        rw [hstep, hobjStep]
+        exact hrunLoop
+      have hiLt : ks.st.cur.i < ksFin.st.cur.i := by
+        have h1 : ks.st.cur.i < ksWs.st.cur.i := by
+          rw [hi, hWsI]
+          have := tinySkipFrom_ge bs (i + 1)
+          omega
+        omega
+      have hrootFin : TinyResultRoot ks oRoot := by
+        left
+        have hle : freshObjId ks.st.inv ≤ oRoot := by
+          have hWsFresh : freshObjId ksWs.st.inv = freshObjId ks.st.inv := by
+            simp [ksWs, ksOpen, tinyContainerAdvance, tinyContainerSkipWs,
+              tinySkipWsStep]
+          rw [← hWsFresh]
+          exact hfreshLeCur
+        have hnot : oRoot ∉ ks.st.inv.heap.objects := by
+          intro hmem
+          have hlt := tinyFreshObjId_gt_local hmem
+          exact absurd (Nat.lt_of_lt_of_le hlt hle) (Nat.lt_irrefl _)
+        exact Heap.lookup_eq_none_of_not_mem_objects hnot
+      refine ⟨oRoot, ksFin, hrun, hciFin, hcnFin, hbytesFin, ?_, ?_⟩
+      · simpa [List.nil_append] using hdenFin
+      · refine ⟨?_, ?_⟩
+        · unfold TinyMethodOkPost
+          refine ⟨hkeyFin, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · rw [hmemFin, hWsMem]
+          · rw [hdocFin, hWsDoc]
+          · rw [hcnFin, ← hn]
+          · rw [hbytesFin, ← hbytes]
+          · exact hitemsFin
+          · rw [hcodesFin, hWsCodes]
+          · exact herrFin
+          · exact hownedRoot
+          · exact herrRefsFin
           · exact hiLt
           · exact hileFin
           · exact hresNext
