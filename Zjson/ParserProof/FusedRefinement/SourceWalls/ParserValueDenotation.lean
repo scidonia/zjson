@@ -21,6 +21,7 @@ import Zjson.CPython.ConversionModel
 import Zjson.CPython.Heap
 import Zjson.CPython.Multiplicity
 import Zjson.ParserProof.FusedRefinement.ParserInvariants
+import Zjson.ParserProof.FusedRefinement.SourceWalls.DictContentDenotation
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -846,5 +847,264 @@ theorem witness_ParserValueDenotes_nullObject :
     refine ⟨{ obj := .none, refcnt := 1, immortal := true }, ?_, rfl⟩
     simp [witnessNullObjectState, witnessValueState, sampleSingletons,
       sampleInvocation, sampleHeap, Heap.lookup]
+
+/-! ## Dictionary construction denotation and duplicate-key normalization -/
+
+theorem ParserObjectEntriesDenote.append {S : Singletons} {m : Mem}
+    {st : FusedDomState} {entries₁ entries₂ : List (ObjId × ObjId)}
+    {members₁ members₂ : List (List Nat × LeanLLVM.JSON.Value)}
+    (h₁ : ParserObjectEntriesDenote S m st entries₁ members₁)
+    (h₂ : ParserObjectEntriesDenote S m st entries₂ members₂) :
+    ParserObjectEntriesDenote S m st (entries₁ ++ entries₂)
+      (members₁ ++ members₂) := by
+  revert members₁
+  induction entries₁ with
+  | nil =>
+      intro members₁ h₁
+      cases h₁ with
+      | nil => simpa using h₂
+  | cons p rest ih =>
+      intro members₁ h₁
+      cases h₁ with
+      | cons hk hv hrest =>
+          exact ParserObjectEntriesDenote.cons hk hv (ih hrest)
+
+theorem ParserObjectEntriesDenote.snocPair {S : Singletons} {m : Mem}
+    {st : FusedDomState} {entries : List (ObjId × ObjId)}
+    {members : List (List Nat × LeanLLVM.JSON.Value)}
+    {k v : ObjId} {cs : List Nat} {val : LeanLLVM.JSON.Value}
+    (h : ParserObjectEntriesDenote S m st entries members)
+    (hk : ∃ ps : PyStr, CellIs st.base.refs.inv k (.str ps) ∧
+      ps.codePoints = cs)
+    (hv : ParserValueDenotes S m st (some v) val) :
+    ParserObjectEntriesDenote S m st (entries ++ [(k, v)])
+      (members ++ [(cs, val)]) := by
+  simpa using ParserObjectEntriesDenote.append h
+    (ParserObjectEntriesDenote.cons hk hv ParserObjectEntriesDenote.nil)
+
+/-- Row facts extracted from an object-entry denotation: key code points from
+the heap map, the value denotation, and the key string cell. -/
+def ParserObjectKeyRows (S : Singletons) (m : Mem) (st : FusedDomState)
+    (keyCP : ObjId → List Nat) :
+    List (ObjId × ObjId) → List (List Nat × LeanLLVM.JSON.Value) → Prop
+  | [], [] => True
+  | (k, v) :: pairs, (cs, val) :: members =>
+      keyCP k = cs ∧
+      ParserValueDenotes S m st (some v) val ∧
+      (∃ ps : PyStr, CellIs st.base.refs.inv k (.str ps) ∧
+        ps.codePoints = cs) ∧
+      ParserObjectKeyRows S m st keyCP pairs members
+  | _, _ => False
+
+theorem ParserObjectEntriesDenote.to_keyRows {S : Singletons} {m : Mem}
+    {st : FusedDomState} {pairs : List (ObjId × ObjId)}
+    {members : List (List Nat × LeanLLVM.JSON.Value)}
+    (h : ParserObjectEntriesDenote S m st pairs members) :
+    ParserObjectKeyRows S m st
+      (fun o => heapKeyCodePoints st.base.refs.inv.heap o) pairs members := by
+  induction pairs generalizing members with
+  | nil =>
+      cases members with
+      | nil => exact trivial
+      | cons _ _ => cases h
+  | cons p rest ih =>
+      obtain ⟨k, v⟩ := p
+      cases members with
+      | nil => cases h
+      | cons mm ms =>
+          obtain ⟨cs, val⟩ := mm
+          cases h with
+          | cons hk hv htail =>
+              rcases hk with ⟨ps, hcell, hcp⟩
+              have hkeyCP : heapKeyCodePoints st.base.refs.inv.heap k = cs := by
+                rcases hcell with ⟨c, hlook, hobj⟩
+                unfold heapKeyCodePoints
+                rw [hlook]
+                simp [hobj, hcp]
+              exact ⟨hkeyCP, hv, ⟨ps, hcell, hcp⟩, ih htail⟩
+
+/-- Value facts aligned with `dictEntriesUpsert`'s first-key/last-value
+normalization: key code points and value denotation at the input heap. -/
+def ParserObjectEntriesAligned (S : Singletons) (m : Mem)
+    (st : FusedDomState) (keyCP : ObjId → List Nat) :
+    List (ObjId × ObjId) → List (List Nat × LeanLLVM.JSON.Value) → Prop
+  | [], [] => True
+  | (k, v) :: entries, (cs, val) :: members =>
+      keyCP k = cs ∧
+      ParserValueDenotes S m st (some v) val ∧
+      ParserObjectEntriesAligned S m st keyCP entries members
+  | _, _ => False
+
+private theorem ParserObjectEntriesAligned.upsert_step
+    {S : Singletons} {m : Mem} {st : FusedDomState}
+    {keyCP : ObjId → List Nat}
+    {entries : List (ObjId × ObjId)}
+    {members : List (List Nat × LeanLLVM.JSON.Value)}
+    {k v : ObjId} {cs : List Nat} {val : LeanLLVM.JSON.Value}
+    (h : ParserObjectEntriesAligned S m st keyCP entries members)
+    (hk : keyCP k = cs)
+    (hv : ParserValueDenotes S m st (some v) val) :
+    ParserObjectEntriesAligned S m st keyCP
+      (upsertDictEntry keyCP entries (k, v))
+      (upsertObjectMember cs val members) := by
+  induction entries generalizing members with
+  | nil =>
+      cases members with
+      | nil => exact ⟨hk, hv, trivial⟩
+      | cons _ _ => simp [ParserObjectEntriesAligned] at h
+  | cons p rest ih =>
+      obtain ⟨k', v'⟩ := p
+      cases members with
+      | nil => simp [ParserObjectEntriesAligned] at h
+      | cons mm ms =>
+          obtain ⟨cs', val'⟩ := mm
+          simp only [ParserObjectEntriesAligned] at h
+          rcases h with ⟨hkey', hval', htail⟩
+          by_cases hEq : keyCP k' = keyCP k
+          · have hcs : cs = cs' := by
+              rw [← hk, ← hEq, hkey']
+            rw [upsertDictEntry, if_pos hEq, upsertObjectMember, if_pos hcs]
+            refine ⟨?_, hv, htail⟩
+            rw [hkey', ← hcs]
+          · have hcs : ¬ cs = cs' := by
+              intro heq
+              exact hEq (by rw [hkey', ← heq, hk])
+            rw [upsertDictEntry, if_neg hEq, upsertObjectMember, if_neg hcs]
+            exact ⟨hkey', hval', ih htail⟩
+
+/-- Processing object key/value rows through `dictEntriesUpsert` yields an
+aligned entry list whose members are the source-faithful dedup/upsert of the
+raw model member list. -/
+theorem ParserObjectKeyRows.to_upsertAligned {S : Singletons} {m : Mem}
+    {st : FusedDomState} {keyCP : ObjId → List Nat} :
+    ∀ (pairs : List (ObjId × ObjId))
+      (members : List (List Nat × LeanLLVM.JSON.Value))
+      (accEntries : List (ObjId × ObjId))
+      (accMembers : List (List Nat × LeanLLVM.JSON.Value)),
+      ParserObjectKeyRows S m st keyCP pairs members →
+      ParserObjectEntriesAligned S m st keyCP accEntries accMembers →
+      ∃ entries : List (ObjId × ObjId),
+        entries = pairs.foldl (fun acc p => upsertDictEntry keyCP acc p)
+          accEntries ∧
+        ParserObjectEntriesAligned S m st keyCP entries
+          (members.foldl
+            (fun acc mm => upsertObjectMember mm.1 mm.2 acc) accMembers) := by
+  intro pairs
+  induction pairs with
+  | nil =>
+      intro members accEntries accMembers h ha
+      cases members with
+      | nil => exact ⟨accEntries, rfl, ha⟩
+      | cons _ _ => simp [ParserObjectKeyRows] at h
+  | cons p rest ih =>
+      obtain ⟨k, v⟩ := p
+      intro members accEntries accMembers h ha
+      cases members with
+      | nil => simp [ParserObjectKeyRows] at h
+      | cons mm ms =>
+          obtain ⟨cs, val⟩ := mm
+          simp only [ParserObjectKeyRows] at h
+          rcases h with ⟨hk, hv, _, htail⟩
+          simp only [List.foldl_cons]
+          have ha' := ParserObjectEntriesAligned.upsert_step ha hk hv
+          exact ih ms (upsertDictEntry keyCP accEntries (k, v))
+            (upsertObjectMember cs val accMembers) htail ha'
+
+theorem ParserObjectEntriesDenote.to_upsertAligned
+    {S : Singletons} {m : Mem} {st : FusedDomState}
+    {pairs : List (ObjId × ObjId)}
+    {members : List (List Nat × LeanLLVM.JSON.Value)}
+    (h : ParserObjectEntriesDenote S m st pairs members) :
+    ∃ entries : List (ObjId × ObjId),
+      entries = dictEntriesUpsert
+        (fun o => heapKeyCodePoints st.base.refs.inv.heap o) pairs ∧
+      ParserObjectEntriesAligned S m st
+        (fun o => heapKeyCodePoints st.base.refs.inv.heap o)
+        entries (dedupObjectMembers members) := by
+  have hrows := h.to_keyRows (S := S) (m := m) (st := st)
+  obtain ⟨entries, hentries, haligned⟩ :=
+    ParserObjectKeyRows.to_upsertAligned pairs members [] [] hrows
+      (by simp [ParserObjectEntriesAligned])
+  refine ⟨entries, ?_, ?_⟩
+  · simpa [dictEntriesUpsert] using hentries
+  · simpa [dedupObjectMembers] using haligned
+
+/-- Transport aligned dictionary entries to a final state on which the dict
+cell lives: surviving entry cells keep their payload and key cells denote the
+recorded code points. -/
+theorem ParserObjectEntriesAligned.to_denote
+    {S : Singletons} {m m' : Mem} {st st' : FusedDomState}
+    {keyCP : ObjId → List Nat}
+    {entries : List (ObjId × ObjId)}
+    {members : List (List Nat × LeanLLVM.JSON.Value)}
+    (hpay : ∀ (x : ObjId) (c c' : HeapObject),
+      st.base.refs.inv.heap.lookup x = some c →
+      st'.base.refs.inv.heap.lookup x = some c' → c'.obj = c.obj)
+    (hwf : st'.base.refs.inv.heap.WellFormed S)
+    (hpend : st'.base.pending = st.base.pending)
+    (hlive : ∀ k v, (k, v) ∈ entries →
+      st'.base.refs.inv.heap.live k = true ∧
+        st'.base.refs.inv.heap.live v = true)
+    (hkeys : ∀ k v, (k, v) ∈ entries →
+      ∃ ps : PyStr, CellIs st'.base.refs.inv k (.str ps) ∧
+        keyCP k = ps.codePoints) :
+    ParserObjectEntriesAligned S m st keyCP entries members →
+      ParserObjectEntriesDenote S m' st' entries members := by
+  intro h
+  induction entries generalizing members with
+  | nil =>
+      cases members with
+      | nil => exact ParserObjectEntriesDenote.nil
+      | cons _ _ => simp [ParserObjectEntriesAligned] at h
+  | cons p rest ih =>
+      obtain ⟨k, v⟩ := p
+      cases members with
+      | nil => simp [ParserObjectEntriesAligned] at h
+      | cons mm ms =>
+          obtain ⟨cs, val⟩ := mm
+          simp only [ParserObjectEntriesAligned] at h
+          rcases h with ⟨hk, hv, htail⟩
+          obtain ⟨ps, hcell, hcp⟩ := hkeys k v (by simp)
+          have hcpEq : ps.codePoints = cs := hcp.symm.trans hk
+          have hlivev := (hlive k v (by simp)).2
+          have hvPost : ParserValueDenotes S m' st' (some v) val := by
+            refine ParserValueDenotes.transport_heap_on
+              (P := fun x => ∃ c', st'.base.refs.inv.heap.lookup x = some c')
+              (m := m) (m' := m') (st := st) (st' := st')
+              (by
+                intro x c hc hxP
+                rcases hxP with ⟨c', hx'⟩
+                exact ⟨c', hx', hpay x c c' hc hx'⟩)
+              (by
+                intro x c y hc hxP hy
+                rcases hxP with ⟨c', hx'⟩
+                have hobj := hpay x c c' hc hx'
+                have hmem := Heap.mem_of_lookup hx'
+                have hy' : y ∈ c'.obj.children := by
+                  rw [hobj]; exact hy
+                have hall := List.all_eq_true.mp
+                  (hwf.children_live) (x, c') hmem
+                have hylive := List.all_eq_true.mp hall y hy'
+                unfold Heap.live at hylive
+                cases hyl : st'.base.refs.inv.heap.lookup y with
+                | none => rw [hyl] at hylive; cases hylive
+                | some cy => exact ⟨cy, rfl⟩)
+              hpend
+              (by
+                intro o ho
+                injection ho with hvo
+                subst o
+                have hvlive := (hlive k v (by simp)).2
+                unfold Heap.live at hvlive
+                cases hvl : st'.base.refs.inv.heap.lookup v with
+                | none => rw [hvl] at hvlive; cases hvlive
+                | some cv => exact ⟨cv, rfl⟩)
+              hv
+          exact ParserObjectEntriesDenote.cons ⟨ps, hcell, hcpEq⟩ hvPost
+            (ih (fun k' v' hm => hlive k' v' (by simp [hm]))
+              (fun k' v' hm => hkeys k' v' (by simp [hm])) htail)
+
+#print axioms ParserObjectEntriesDenote.to_upsertAligned
+#print axioms ParserObjectEntriesAligned.to_denote
 
 end Zjson.ParserProof.FusedRefinement

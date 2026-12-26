@@ -524,7 +524,7 @@ private def tinyDictPairKeysStrB (inv : Invocation)
       | _ => false
     | none => false)
 
-private def tinyDictInstall (inv : Invocation) (d : ObjId) :
+def tinyDictInstall (inv : Invocation) (d : ObjId) :
     List (ObjId × ObjId) → Invocation
   | [] => inv
   | (k, v) :: rest =>
@@ -540,7 +540,7 @@ private def shippedNewList (ks : TinyKeyClientState) (slots : List (Option ObjId
   let inv' := listInstall inv0 k slots
   (.ok k, { ks with st := { ks.st with inv := inv', items := [] } })
 
-private def shippedNewDict (ks : TinyKeyClientState) (slots : List (Option ObjId)) :
+def shippedNewDict (ks : TinyKeyClientState) (slots : List (Option ObjId)) :
     Except Fail ObjId × TinyKeyClientState :=
   let inv := ks.st.inv
   let split := tinyDictPairSplit slots
@@ -3567,5 +3567,103 @@ theorem tinyFullSourcePins_manifest :
 #print axioms tinyFromCodesCodePoints_eq_source
 #print axioms shippedTinyConstructorOps_spec
 #print axioms tinyFullSourcePins_manifest
+
+theorem newDictFromRefsDenotes_of_tiny {S : Singletons} {E : Env}
+    {s t : Invocation} {slots outSlots : List (Option ObjId)}
+    {r : ApiResult}
+    (h : TinyDictFromRefsDenotes S E s slots r t outSlots) :
+    newDictFromRefsDenotes S E s slots r t outSlots := by
+  unfold TinyDictFromRefsDenotes at h
+  unfold newDictFromRefsDenotes
+  simpa [TinyDictPairKeys, DictPairKeys] using h
+
+private theorem livePairSlots_cons_local (k v : ObjId)
+    (rest : List (ObjId × ObjId)) :
+    livePairSlots ((k, v) :: rest) =
+      some k :: some v :: livePairSlots rest := by
+  unfold livePairSlots
+  rw [List.flatMap_cons]
+  rfl
+
+private theorem livePairSlots_length_local :
+    ∀ pairs : List (ObjId × ObjId),
+      (livePairSlots pairs).length = 2 * pairs.length
+  | [] => rfl
+  | (k, v) :: rest => by
+      rw [livePairSlots_cons_local]
+      simp only [List.length_cons]
+      rw [livePairSlots_length_local rest]
+      omega
+
+private theorem tinyDictPairSplit_livePairSlots :
+    ∀ pairs : List (ObjId × ObjId),
+      tinyDictPairSplit (livePairSlots pairs) = (pairs, [])
+  | [] => rfl
+  | (k, v) :: rest => by
+      rw [livePairSlots_cons_local]
+      simp only [tinyDictPairSplit, tinyDictPairSplit_livePairSlots rest]
+
+private theorem tinyDictPairKeysStrB_of_tinyDictPairKeys
+    {inv : Invocation} {pairs : List (ObjId × ObjId)}
+    (h : TinyDictPairKeys inv pairs) :
+    tinyDictPairKeysStrB inv pairs = true := by
+  unfold tinyDictPairKeysStrB
+  rw [List.all_eq_true]
+  intro p hp
+  obtain ⟨ck, hlook, sk, hobj⟩ := h p hp
+  simp [hlook, hobj]
+
+theorem shippedNewDict_eq_livePairSlots
+    (ks : TinyKeyClientState) (pairs : List (ObjId × ObjId))
+    (hkeys : TinyDictPairKeys ks.st.inv pairs) :
+    shippedNewDict ks (livePairSlots pairs) =
+      (.ok (freshObjId ks.st.inv),
+       { ks with st := { ks.st with
+           inv := tinyDictInstall
+             (ks.st.inv.alloc (freshObjId ks.st.inv) (.dict []))
+             (freshObjId ks.st.inv) pairs,
+           items := clearedPairsSlots pairs } }) := by
+  unfold shippedNewDict
+  dsimp only
+  rw [tinyDictPairSplit_livePairSlots]
+  have hlen : pairs.length = (livePairSlots pairs).length / 2 := by
+    rw [livePairSlots_length_local]
+    omega
+  have hcond :
+      (decide (pairs.length = (livePairSlots pairs).length / 2) &&
+          tinyDictPairKeysStrB ks.st.inv pairs) = true := by
+    rw [Bool.and_eq_true_iff]
+    exact ⟨decide_eq_true hlen,
+      tinyDictPairKeysStrB_of_tinyDictPairKeys hkeys⟩
+  rw [if_pos hcond]
+  simp [clearedSlots]
+
+private theorem tinyDictUpsert_err_eq (s : Invocation) (d k v : ObjId) :
+    (s.dictUpsert d k v).err = s.err := by
+  unfold Invocation.dictUpsert
+  split
+  · rename_i e heq
+    split
+    · rename_i es
+      split <;> rfl
+    · rfl
+  · rfl
+
+theorem tinyDictInstall_err_eq (inv : Invocation) (d : ObjId)
+    (pairs : List (ObjId × ObjId)) :
+    (tinyDictInstall inv d pairs).err = inv.err := by
+  induction pairs generalizing inv with
+  | nil => rfl
+  | cons p rest ih =>
+      obtain ⟨k, v⟩ := p
+      change (tinyDictInstall
+        (((inv.dictUpsert d k v).releaseOne k).releaseOne v) d rest).err =
+        inv.err
+      rw [ih]
+      simp [Invocation.releaseOne, tinyDictUpsert_err_eq]
+
+#print axioms newDictFromRefsDenotes_of_tiny
+#print axioms shippedNewDict_eq_livePairSlots
+#print axioms tinyDictInstall_err_eq
 
 end Zjson.MemoryBridge
