@@ -1,16 +1,28 @@
 # Release verification evidence
 
-Observed on baseline `602a698` (2026-12-18) on the remote worker
-`zjson-w14-d1-01a23129` (`europe-west2-a`) under `nix develop --offline`.
-The release/check script rows below were re-run on this tree; the Lean check,
-wheel build, wheel smoke, runtime source pin and synthetic benchmark rows are
-carried forward from the earlier `a070b93` observation recorded in this file
-and were not re-run by the path-repair pass. These are gate observations, not a
-release claim: the baseline proof walls were (parser 8, Z0 7, builder/input 1,
-encoder 1, raw/C3 0, float 4); on the current tree every proof-wall manifest
-is empty (parser 0, Z0 0, builder/input 0, encoder 0, raw/C3 0, float 0). The C6
-performance gate is open (`docs/planning/north-star-performance-gate.md`), and
-Z7 still depends on Z4-Z6.
+Observed on **2026-12-26** on the Z7 release-verification tree (branch
+`wi/z7-release`, base `ac8e88b3438481a81d1797f8f4e735875a0e7e78`) on the remote
+worker `zjson-01a28f52` (`europe-west4-a`, 8 vCPU, AMD EPYC 9B45, Linux 6.18.63
+x86_64 NixOS, glibc 2.44, CPython 3.12.16, Zig 0.17.1, Nix 2.34.9). The tree
+already carries the merged P25, Z4, Z5 and Z6 work: all source-wall manifests
+are empty (parser 0, Z0 0, builder/input 0, encoder 0, raw/C3 0, float 0), Z4
+shipped refinement/correctness and Z5 unconditional shipped memory safety are
+landed, the C6 performance-preservation gate is **closed** (`846ac91`), the
+conductor reconciled the Checks/FinalNorthStar/ShippedRefinement rows
+(`8d64908`), and `scripts/check-lean.sh` builds the terminal `Performance` and
+`Checks` modules (`e3d658d`). External publishing was prepared but **not
+performed**: no PyPI upload, tag, push or publication step was run.
+
+## Verification environment
+
+| Field | Value |
+|---|---|
+| Worker | `zjson-01a28f52` (GCE, `europe-west4-a`) |
+| CPU / OS | AMD EPYC 9B45, 8 vCPU; Linux 6.18.63 x86_64 NixOS, glibc 2.44 |
+| Toolchain | CPython 3.12.16, Zig 0.17.1, Nix 2.34.9, Lean/Lake 4.35.0 |
+| Implementation pin | `zigolean@0092d2110362f4f168e01266a33868613e96b864` |
+| Pinned zigolean tree | `/tmp/zigolean-pin` (exported with `git archive`; worker GitHub fetch timed out — carried from Z6) |
+| Remote lane | `/tmp/zjson-lanes/Z7` (synchronized tree without `.git`, with a local `.lake` build cache) |
 
 ## Gate results
 
@@ -22,16 +34,55 @@ Z7 still depends on Z4-Z6.
 | Public bridge claim contract | `bash Zjson/ReleaseFast/Release/checks/public-bridge-claim-contract.sh` | pass (`public-bridge-claim-contract: 72/72 cases ok`) |
 | Native memory evidence preflight | `bash Zjson/ReleaseFast/Release/checks/native-memory-evidence.sh --preflight-only` | blocked (exit 2): reports the missing `source-verification/pin.env`, `source-verification/SHA256SUMS`, `Zjson/ReleaseFast/Release/checks/native-memory-harness.c`, pinned 89250da kernel tree at `/tmp/llvm-json`, and historical `cases.tsv` corpus paths; no artifact invented |
 | R7 walk benchmark check | `bash Zjson/ReleaseFast/Benchmark/checks/verify.sh` | blocked (exit 2): reports missing `source-verification/pin.env`, `source-verification/SHA256SUMS`, `perf/run.sh`, `perf/analyze.awk`, `perf/README.md`, `perf/expected/{manifest.tsv,refusals.tsv,summary.tsv}`, `docs/planning/zigolean-json-performance-decision.md`; tracked `expected/` retained |
-| V2 end-to-end record check | `bash Zjson/ReleaseFast/Benchmark/checks/verify-e2e.sh` | blocked (exit 1): 3 historical source-identity failures (`e2e-launch.c` absent; recorded `verify-e2e.sh` hash is the historical zigolean checker; `source-verification/SHA256SUMS` absent); every repository-only derivation and module check passes and 25/25 mutations are refused as required; the no-op control fails only on the same 3 blockers and the frozen-path git check is skipped on the `.git`-less remote copy |
+| V2 end-to-end record check | `bash Zjson/ReleaseFast/Benchmark/checks/verify-e2e.sh` | blocked (exit 1): 3 historical source-identity failures (`e2e-launch.c` absent; recorded `verify-e2e.sh` hash differs; `source-verification/SHA256SUMS` absent); every repository-only derivation and module check passes and 25/25 mutations are refused as required; the no-op control fails only on the same 3 blockers and the frozen-path git check is skipped on the `.git`-less remote copy |
 | V2 end-to-end record contract | `bash Zjson/ReleaseFast/Benchmark/contracts/e2e-record-check.sh` | blocked (exit 1): its mutated-summary refusal passes, but the verifier refuses the unmodified record solely on the same 3 historical source-identity failures |
 | Differential check | `bash Zjson/ReleaseFast/Differential/checks/verify.sh` | blocked (exit 2): reports missing `source-verification/pin.env`, `source-verification/SHA256SUMS`, `Zjson/ReleaseFast/Differential/Driver.c`, pinned 89250da kernel tree, and historical `cases.tsv` corpus paths; recorded `expected/` retained |
 | Public differential check | `bash Zjson/ReleaseFast/Differential/checks/verify-public.sh` | blocked (exit 2): reports missing `source-verification/pin.env`, `source-verification/SHA256SUMS`, `Zjson/ReleaseFast/Differential/controls/fake_producer.c`, and pinned 89250da kernel tree; recorded `expected-public/` retained |
 | Zig entry check | `bash Zjson/ReleaseFast/Differential/checks/verify-zig-entry.sh` | blocked (exit 2): reports the absent historical `Zjson/ReleaseFast/Export/` tree (`tape_native.zig`, `tape_entry.zig`, `tape_flat.zig`, `tape_escape.zig`, `tape_s1.zig`, `tape_utf8.zig`, `tape_helpers.zig`, `tape_fallback.zig`), `source-verification/pin.env`, `source-verification/SHA256SUMS` and pinned 89250da kernel tree |
-| Lean check (carried from `a070b93`) | `bash scripts/check-lean.sh` | pass (279 jobs, exit 0) |
-| Wheel build (carried from `a070b93`) | `bash scripts/build-wheel.sh` | pass; `zjson-0.1.0-cp312-cp312-manylinux_2_17_x86_64.whl`, SHA-256 `c194247c186387fe022d80d4a45f9f6a4d3e406dadd98b714176eccd1502d121` |
-| Wheel smoke (carried from `a070b93`) | `bash scripts/check-wheel.sh` | pass (`zjson smoke: PASS`) |
-| Runtime source pins (carried from `a070b93`) | `sha256sum python/src/*.zig` | eight pinned files present and matching; `python/src/zigolean_walk_matched.zig` absent (matches only the pinned `ZIGOLEAN_ROOT`) |
-| Synthetic benchmark audit (carried from `a070b93`) | `benchmarks/bench.py --reps 3` with the built wheel and `orjson 3.13.0` | completed; 17/26 measured synthetic rows above parity, recorded exactly in `docs/planning/north-star-performance-gate.md` |
+| Lean check | `PATH=/tmp/bin:$PATH bash scripts/check-lean.sh` | pass (407 jobs, exit 0); builds `JsonCodec.Laws`, `Python.DumpsLaws`, `ModelEndToEnd`, `EndToEnd`, `Walls`, `ShippedFaultFreedom`, `ShippedMemorySafety`, `FinalNorthStar`, `Performance`, `Checks` and runs `lean/ZjsonSpec.lean` |
+| Whole-project Lean build | `PATH=/tmp/bin:$PATH lake build` | pass (789 jobs, exit 0) |
+| Wheel build (Nix flake) | `nix build --override-input zigolean path:/tmp/zigolean-pin --no-link --print-out-paths .#wheel -L` | pass; `zjson-0.1.0-cp312-cp312-manylinux_2_17_x86_64.whl`, SHA-256 `c194247c186387fe022d80d4a45f9f6a4d3e406dadd98b714176eccd1502d121` |
+| Wheel build (repository script) | `ZIGOLEAN_ROOT=/tmp/zigolean-pin PYTHON=<nix cp312> ZIGOLEAN_ZIG=<zig-0.17.1> bash scripts/build-wheel.sh` | pass; same wheel name and byte-identical SHA-256 `c194247c186387fe022d80d4a45f9f6a4d3e406dadd98b714176eccd1502d121` |
+| Wheel smoke | `PYTHON=/tmp/z6-bench-venv/bin/python bash scripts/check-wheel.sh <wheel>` | pass (`zjson smoke: PASS`) |
+| Runtime source pins | `sha256sum python/src/*.zig` and `sha256sum /tmp/zigolean-pin/python/src/zigolean_walk_matched.zig` | eight pinned files present and matching the `runtimeSourcePins` digests; `python/src/zigolean_walk_matched.zig` absent from the zjson tree and matching only the pinned `ZIGOLEAN_ROOT` (digest `3d2f542f733e26c8afe6650a9df4cbbc556ebe172f9763b9b4d019c1cc038250`) |
+| Lean axiom / forbidden-construct audit | `#print axioms` in the check-lean log and whole build; source scan of `Zjson/` and `lean/` | pass: reported axioms are only `propext`, `Classical.choice`, `Quot.sound` (some `open Classical` modules print `Classical.choice` as `choice`; `#print axioms Classical.choice` confirms it is the allowed axiom); no `sorryAx`, `native_decide`/`Lean.ofReduceBool`, tactic `admit`, or custom `axiom` declarations |
+| C6 benchmark evidence consistency | `benchmarks/results/zjson-perf-2026-12-26*.json` checked against `Zjson/Integration/Performance.lean` dispositions and `docs/PERFORMANCE.md` | pass: 29 recorded rows (19 freshly at/below parity, 7 resolved baseline-identical residuals, 3 resolved baseline-at-parity unmeasured real rows); all 26 synthetic rows present in all 3 runs; fresh wheel SHA matches baseline; no re-benchmarking performed in Z7 |
+
+Raw result files (fresh Z6 2026-12-26 runs, tracked):
+
+| File | SHA-256 |
+|---|---|
+| `benchmarks/results/zjson-perf-2026-12-26.json` | `f9449084edf904305c2a4ebb4d217128dea00aa8deba80d8b2b02b96010287b2` |
+| `benchmarks/results/zjson-perf-2026-12-26-run2.json` | `e60f6fa66c8a7ae1aac4de9849027a765930412f3fb1c8443ad9f5ea87a22b6d` |
+| `benchmarks/results/zjson-perf-2026-12-26-run3.json` | `9c2f9ef7fc5bf5e70771b08105ef9428bd5e165d41f0f20c3a3c9e7e500fab8b` |
+
+The three runs record `reps=7`, wheel SHA-256
+`c194247c186387fe022d80d4a45f9f6a4d3e406dadd98b714176eccd1502d121`, zjson source
+commit `473e82a5c3dc00bb0ced0e12ffba6ea54bcb7b72`, AMD EPYC 9B45, CPython 3.12.16
+and orjson 3.13.0. The 2026-12-16 baseline raw JSON remains untracked; its
+summary tables are in `docs/PERFORMANCE.md`.
+
+## Release documentation consistency
+
+- `docs/CLOSURE.md` records every proof/verification item through Z7 as landed
+  and leaves only the explicit X3-X5 external assumptions (plus the historical
+  release-artifact blockers below). The closure DAG asset
+  `assets/zjson-proof-dag-dark.{dot,mmd,svg,png}` reflects the same final state.
+- `README.md` references only tracked benchmark evidence, states the closed C6
+  gate and current Lean check scope, and documents that external publication
+  requires explicit authorization.
+- `Zjson/Integration/Performance.lean` records `performanceGateStatus := .closed`,
+  the nine runtime source pins, the fresh and baseline wheel digests and the
+  29-row dispositions; `docs/PERFORMANCE.md` and
+  `docs/planning/north-star-performance-gate.md` carry the same numbers.
+- `lean/ZjsonSpec.lean` checks the codec, encoder, model/shipped correctness,
+  memory-safety bridge, unconditional shipped memory-safety and terminal
+  assembly theorems, with the allowed axiom census.
+- Cross-scope module header prose in `Zjson/Integration/Checks.lean`,
+  `EndToEnd.lean`, `Walls.lean` and the `release-z7-closure` row in
+  `FinalNorthStar.lean` still mention the pre-closure Z6/Z7 status; those files
+  are owned by Z4/Z5, were not edited by Z7, and are reported to the conductor
+  for reconciliation.
 
 ## Check-script repairs
 
@@ -70,7 +121,8 @@ literal; it was not rewritten by this pass.
 
 ## Remaining blockers (historical artifacts absent from this checkout)
 
-None of these artifacts was fabricated or synthesized:
+None of these artifacts was fabricated or synthesized; each checker above was
+re-run on 2026-12-26 and reports the same exact absent prerequisites:
 
 - `source-verification/pin.env` and `source-verification/SHA256SUMS` (the
   89250da pin environment and kernel source manifest).
@@ -106,16 +158,23 @@ prerequisites above are absent.
 
 ## Limits
 
-- The remote worktree copy is synchronized without `.git` or `.lake`, so
-  git-diff-only checks skip in the remote run and the pinned-tree checks are
-  observations of that worker.
-- The Lean check and wheel build ran from an offline `nix develop` shell; the
-  wheel was built from the repository's pinned `ZIGOLEAN_ROOT` input.
-- The synthetic audit ran on an Intel Xeon CPU rather than the baseline's
-  AMD EPYC 9B45, so its ratios are observations on that host, not a
-  reproduction of the baseline table.
-- The raw baseline benchmark JSON referenced by `docs/PERFORMANCE.md` is not
-  tracked in this checkout.
-- `Zjson/Integration/FinalNorthStar.lean` still records that legacy release
-  checks reference the removed trees; that module is outside this change's
-  paths. The C6 gate remains open.
+- The remote lane copy is synchronized without `.git` (it carries a separate
+  local `.lake` build cache), so git-diff-only checks skip in the remote run
+  and the pinned-tree checks are observations of that worker.
+- The worker could not fetch the GitHub flake input (download timed out), so the
+  pinned `0092d21` zigolean tree was exported locally with `git archive` to
+  `/tmp/zigolean-pin` and passed through `--override-input`; the built wheel
+  SHA-256 still matches the recorded baseline wheel byte-for-byte.
+- The synthetic C6 benchmark runs were not re-executed in Z7; the three tracked
+  2026-12-26 runs from Z6 were verified for internal consistency against
+  `Zjson/Integration/Performance.lean`, `docs/PERFORMANCE.md` and
+  `docs/planning/north-star-performance-gate.md`. The raw 2026-12-16 baseline
+  JSON referenced by `docs/PERFORMANCE.md` is not tracked in this checkout.
+- Ratios are single-host observations (both AMD EPYC 9B45) and are not a
+  universal latency guarantee.
+- `Zjson/Integration/FinalNorthStar.lean` still records its `release-z7-closure`
+  row and several module comments still mention the pre-closure Z6/Z7 status;
+  those files are outside Z7's owned paths and are claimed for conductor
+  reconciliation at merge. The kernel-checked status is current:
+  `witness_performance_gate_closed` and the closed `performance-c6-gate` row.
+- No external publication (PyPI/Twine upload, tag, push) was performed by Z7.
