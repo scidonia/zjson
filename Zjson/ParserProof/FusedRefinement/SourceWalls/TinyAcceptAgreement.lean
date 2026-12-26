@@ -19,7 +19,13 @@ witnesses; the empty-array and empty-object container bodies are discharged
 the general array branch is discharged (`tinyValueFuel_array_branch`) over
 general nonempty `TinyElemsAt` derivations, including recursive child
 value/fuel contracts, heap-cell preservation, list-cell denotation and concrete
-nonempty array witnesses.  The branch obligations carry the source document
+nonempty array witnesses.  The keyed `Tiny.string(true)` cache hit/miss branch
+is discharged (`tinyStringStep_keyed_branch`) with cache-content and
+eviction-aware heap preservation, including concrete ASCII and Unicode keyed
+string witnesses and `TinyHeapPreserved` for cache stores and fresh-alloc-plus-
+store (`TinyHeapPreserved.of_keyCacheStore`,
+`TinyHeapPreserved.of_allocFreshAndKeyCacheStore`).  The branch obligations
+carry the source document
 bound (`bs.length ≤ tinyBoundBytes`) needed by the shipped method contracts and
 the predecessor-fuel adequacy `fuel + i ≥ bs.length` needed by container
 recursion; the only residual source-level obligation is the object branch
@@ -1751,6 +1757,36 @@ private theorem retainCachedModel_heapPreserved (s : Invocation) (o : ObjId) :
         unfold Invocation.acquire
         exact heap_incRef_obj h
 
+theorem TinyHeapPreserved.of_retain_ids {ks ks' : TinyKeyClientState} {o : ObjId}
+    (hinv : ks'.st.inv = ks.st.inv.retainCachedModel o)
+    (hids : ks'.kc.ids = ks.kc.ids) :
+    TinyHeapPreserved ks ks' where
+  cell := by
+    intro x c h
+    refine Or.inr ?_
+    rw [hinv]
+    exact retainCachedModel_heapPreserved ks.st.inv o x c h
+  del_cache := by
+    intro x c h hnone
+    rw [hinv] at hnone
+    rcases retainCachedModel_heapPreserved ks.st.inv o x c h with ⟨c', h', _⟩
+    rw [h'] at hnone
+    cases hnone
+  cacheFresh := fun x hx => Or.inl (by rw [← hids]; exact hx)
+  cacheRefs := by
+    intro x hx₁ hge hx₂
+    exact Nat.le_trans (by simpa [TinyCellRefs] using hge)
+      (by simpa [TinyCellRefs, hinv] using
+        (retainCachedModel_refs ks.st.inv o x))
+  freshMono := by
+    rw [hinv]
+    have hobj := retainCachedModel_objects_eq ks.st.inv o
+    simp [freshObjId, hobj]
+  absentBelow := by
+    intro x _ hnone
+    rw [hinv]
+    exact retainCachedModel_lookup_none ks.st.inv o x hnone
+
 theorem TinyHeapPreserved.of_retain {ks ks' : TinyKeyClientState} {o : ObjId}
     (hinv : ks'.st.inv = ks.st.inv.retainCachedModel o)
     (hkc : ks'.kc = ks.kc) :
@@ -2378,6 +2414,39 @@ private theorem listInstall_fresh_cell (s : Invocation)
   rw [Heap.lookup_modify_map_some _ _ _ hlook0]
   simp
 
+theorem TinyHeapPreserved.of_alloc_fresh_ids {ks ks' : TinyKeyClientState}
+    (obj : PyObject) (hch : obj.children = [])
+    (hinv : ks'.st.inv = ks.st.inv.alloc (freshObjId ks.st.inv) obj)
+    (hids : ks'.kc.ids = ks.kc.ids) :
+    TinyHeapPreserved ks ks' where
+  cell := by
+    intro x c h
+    refine Or.inr ?_
+    rw [hinv]
+    exact alloc_fresh_heapPreserved ks.st.inv obj x c h
+  del_cache := by
+    intro x c h hnone
+    rw [hinv] at hnone
+    rcases alloc_fresh_heapPreserved ks.st.inv obj x c h with ⟨c', h', _⟩
+    rw [h'] at hnone
+    cases hnone
+  cacheFresh := fun x hx => Or.inl (by rw [← hids]; exact hx)
+  cacheRefs := by
+    intro x _ hge _
+    exact Nat.le_trans (by simpa [TinyCellRefs] using hge)
+      (by simpa [TinyCellRefs, hinv] using
+        (alloc_fresh_refs ks.st.inv obj hch x))
+  freshMono := by
+    rw [hinv, freshObjId_alloc_fresh_eq]
+    exact Nat.le_succ _
+  absentBelow := by
+    intro x hlt hnone
+    rw [hinv]
+    unfold Invocation.alloc
+    rw [Heap.lookup_append_of_none hnone]
+    have hne : x ≠ freshObjId ks.st.inv := Nat.ne_of_lt hlt
+    simp [hne]
+
 theorem TinyHeapPreserved.of_alloc_fresh {ks ks' : TinyKeyClientState}
     (obj : PyObject) (hch : obj.children = [])
     (hinv : ks'.st.inv = ks.st.inv.alloc (freshObjId ks.st.inv) obj)
@@ -2626,6 +2695,627 @@ theorem TinyHeapPreserved.of_newList {ks ks' : TinyKeyClientState}
     unfold Invocation.alloc
     rw [Heap.lookup_append_of_none hnone]
     simp [hne]
+
+private theorem heap_edgeCount_eraseId_eq_of_lookup_children_nil {h : Heap}
+    {o x : ObjId} {e : HeapObject}
+    (hnd : h.objects.Nodup) (hl : h.lookup o = some e)
+    (hch : e.obj.children = []) :
+    (h.eraseId o).edgeCount x = h.edgeCount x := by
+  induction h with
+  | nil => simp [Heap.lookup] at hl
+  | cons p rest ih =>
+      obtain ⟨i, c⟩ := p
+      simp only [Heap.lookup] at hl
+      rw [Heap.objects] at hnd
+      simp only [List.map_cons, List.nodup_cons] at hnd
+      obtain ⟨hnotmem, hndRest⟩ := hnd
+      have hnot : ∀ q ∈ rest, q.1 ≠ i := by
+        intro q hq heq
+        exact hnotmem (List.mem_map.mpr ⟨q, hq, heq⟩)
+      have hrest : rest.filter (fun e => !decide (e.1 = i)) = rest := by
+        rw [List.filter_eq_self]
+        intro q hq
+        simp [hnot q hq]
+      by_cases hio : i = o
+      · subst hio
+        rw [if_pos rfl] at hl
+        have hce : c = e := Option.some.inj hl
+        subst hce
+        simp [Heap.eraseId, Heap.edgeCount, hrest, hch]
+      · rw [if_neg hio] at hl
+        have hrec := ih hndRest hl
+        simpa [Heap.eraseId, Heap.edgeCount, hio, hrec]
+
+private theorem Heap.edgeCount_dropEdge_of_children_nil {h : Heap}
+    {o x : ObjId} {e : HeapObject}
+    (hnd : h.objects.Nodup) (hl : h.lookup o = some e)
+    (hch : e.obj.children = []) :
+    (h.dropEdge o).edgeCount x = h.edgeCount x := by
+  unfold Heap.dropEdge
+  rw [hl]
+  dsimp only
+  by_cases himm : e.immortal = true
+  · rw [if_pos himm]
+  · rw [if_neg himm]
+    by_cases hle : e.refcnt ≤ 1
+    · rw [if_pos hle]
+      exact heap_edgeCount_eraseId_eq_of_lookup_children_nil hnd hl hch
+    · rw [if_neg hle]
+      unfold Heap.decRef
+      exact Heap.edgeCount_modify_of_obj
+        (f := fun e => { e with refcnt := e.refcnt - 1 })
+        (fun _ => rfl) x
+
+private theorem retainCachedModel_edgeCount (s : Invocation) (o x : ObjId) :
+    (s.retainCachedModel o).heap.edgeCount x = s.heap.edgeCount x := by
+  unfold Invocation.retainCachedModel
+  cases hl : s.heap.lookup o with
+  | none => rfl
+  | some e =>
+      dsimp only
+      by_cases himm : e.immortal = true
+      · rw [if_pos himm]
+      · rw [if_neg himm]
+        change (s.acquire o).heap.edgeCount x = s.heap.edgeCount x
+        unfold Invocation.acquire
+        exact Heap.edgeCount_incRef s.heap o x
+
+private theorem retainCachedModel_owned_occurs_of_ne (s : Invocation)
+    {o x : ObjId} (hne : x ≠ o) :
+    (s.retainCachedModel o).owned.occurs x = s.owned.occurs x := by
+  have hlive : s.heap.live o = true ∨ s.heap.lookup o = none := by
+    cases hl : s.heap.lookup o with
+    | none => exact Or.inr rfl
+    | some e => exact Or.inl (by unfold Heap.live; rw [hl]; rfl)
+  rcases hlive with hlive | hnone
+  · rw [retainCachedModel_owned_occurs_all hlive x]
+    rw [if_neg hne, Nat.add_zero]
+  · unfold Invocation.retainCachedModel
+    rw [hnone]
+
+private theorem retainCachedModel_refs_eq_of_ne (s : Invocation)
+    {o x : ObjId} (hne : x ≠ o) :
+    (s.retainCachedModel o).heap.edgeCount x +
+        (s.retainCachedModel o).owned.occurs x =
+      s.heap.edgeCount x + s.owned.occurs x := by
+  rw [retainCachedModel_edgeCount, retainCachedModel_owned_occurs_of_ne s hne]
+
+private theorem heap_dropEdge_deleted_refs_le {S : Singletons}
+    {s : Invocation} (hs : Invocation.MultiSafe S s)
+    {o x : ObjId} {c : HeapObject}
+    (hlook : s.heap.lookup x = some c)
+    (hnone : (s.heap.dropEdge o).lookup x = none) :
+    x = o ∧ s.heap.edgeCount x + s.owned.occurs x ≤ 1 := by
+  unfold Heap.dropEdge at hnone
+  cases hl : s.heap.lookup o with
+  | none =>
+      rw [hl] at hnone
+      simp only [Option.isNone, reduceCtorEq] at hnone
+      rw [hlook] at hnone
+      cases hnone
+  | some e =>
+      rw [hl] at hnone
+      dsimp only at hnone
+      by_cases himm : e.immortal = true
+      · rw [if_pos himm] at hnone
+        rw [hlook] at hnone
+        cases hnone
+      · rw [if_neg himm] at hnone
+        by_cases hle : e.refcnt ≤ 1
+        · rw [if_pos hle] at hnone
+          have hxe : x = o := by
+            by_cases hne' : x = o
+            · exact hne'
+            · rw [Heap.lookup_eraseId_of_ne s.heap hne'] at hnone
+              rw [hlook] at hnone
+              cases hnone
+          refine ⟨hxe, ?_⟩
+          rw [hxe]
+          have hmem : (o, e) ∈ s.heap := Heap.mem_of_lookup hl
+          have hbound := List.all_eq_true.mp hs.2.2.2.2 (o, e) hmem
+          have hleRef : s.heap.edgeCount o + s.owned.occurs o ≤ e.refcnt := by
+            rw [decide_eq_true_eq] at hbound
+            rcases hbound with h | himmE
+            · simpa [Invocation.referenceCountMulti, Invocation.multiplicity_eq_occurs]
+                using h
+            · exact absurd himmE himm
+          omega
+        · rw [if_neg hle] at hnone
+          unfold Heap.decRef at hnone
+          by_cases hxo : x = o
+          · rw [hxo, Heap.lookup_modify_self, hl] at hnone
+            cases hnone
+          · rw [Heap.lookup_modify_of_ne s.heap o _ hxo] at hnone
+            rw [hlook] at hnone
+            cases hnone
+
+private theorem keyCacheStore_deleted {S : Singletons}
+    {kc : GlobalKeyCache} {inv : Invocation} {bytes : List UInt8}
+    {len : Nat} {obj x : ObjId} {c : HeapObject}
+    (hv : KeyCacheValid S kc inv) (hlen : len ≤ bytes.length)
+    (hfresh : obj ∉ kc.ids)
+    (hlive : inv.heap.live obj = true) (herrObj : obj ∉ inv.errRefs)
+    (hlook : inv.heap.lookup x = some c)
+    (hnone : (keyCacheStore kc inv bytes len obj).2.heap.lookup x = none) :
+    x ∈ kc.ids ∧ inv.heap.edgeCount x + inv.owned.occurs x ≤ 1 := by
+  by_cases hgate : kc.enabled = false ∨ keyCacheMaxLen < len
+  · have hout : keyCacheStore kc inv bytes len obj = (kc, inv) := by
+      unfold keyCacheStore
+      rw [if_pos hgate]
+    rw [hout] at hnone
+    rw [hlook] at hnone
+    cases hnone
+  · have hen : kc.enabled = true := by
+      cases h : kc.enabled with
+      | false => exact absurd (Or.inl h) hgate
+      | true => rfl
+    have hlenMax : len ≤ keyCacheMaxLen := by
+      have hnot : ¬ keyCacheMaxLen < len := fun h => hgate (Or.inr h)
+      omega
+    have hpost := keyCacheStore_contract (S := S) (kc := kc) (inv := inv)
+      (bytes := bytes) (len := len) (obj := obj) hv hlen
+      (fun _ _ => hlive) (fun _ _ => herrObj)
+    unfold KeyCacheStorePost at hpost
+    dsimp only at hpost
+    rcases hpost with ⟨-, -, -, -, -, -, -, hgatePost, henabledPost⟩
+    rcases henabledPost hen hlenMax with ⟨-, -, hdedup, hnon⟩
+    by_cases holdObj : keyCacheStoreOld kc bytes len = some obj
+    · have hout := hdedup holdObj
+      rw [hout] at hnone
+      rw [hlook] at hnone
+      cases hnone
+    · obtain ⟨hocc, hshape, -⟩ := hnon holdObj
+      cases hOld : keyCacheStoreOld kc bytes len with
+      | none =>
+          rw [hOld] at hshape
+          obtain ⟨c', hlookRet, -⟩ :=
+            retainCachedModel_heapPreserved inv obj x c hlook
+          have hsome : (keyCacheStore kc inv bytes len obj).2.heap.lookup x =
+              some c' := by
+            rw [hshape]
+            exact hlookRet
+          rw [hsome] at hnone
+          cases hnone
+      | some o =>
+          rw [hOld] at hshape
+          have hneO : o ≠ obj := by
+            intro hEq
+            apply holdObj
+            rw [hOld, hEq]
+          obtain ⟨c', hlookRet, -⟩ :=
+            retainCachedModel_heapPreserved inv obj x c hlook
+          have hdropNone :
+              ((inv.retainCachedModel obj).heap.dropEdge o).lookup x = none := by
+            have hshape' : (keyCacheStore kc inv bytes len obj).2.heap.lookup x =
+                ((inv.retainCachedModel obj).heap.dropEdge o).lookup x := by
+              rw [hshape]
+              rfl
+            rw [hshape'] at hnone
+            exact hnone
+          have hmsRet : Invocation.MultiSafe S (inv.retainCachedModel obj) :=
+            (retainCachedModel_multiSafe hv.multi_safe hlive).1
+          obtain ⟨hxo, hrefs⟩ :=
+            heap_dropEdge_deleted_refs_le hmsRet hlookRet hdropNone
+          refine ⟨?_, ?_⟩
+          · rw [hxo]
+            exact keyCacheStoreOld_mem_ids hv hOld
+          · rw [hxo] at hrefs ⊢
+            have hEq := retainCachedModel_refs_eq_of_ne inv (o := obj) (x := o)
+              hneO
+            omega
+
+private theorem keyCacheStore_edgeCount_eq {S : Singletons}
+    {kc : GlobalKeyCache} {inv : Invocation} {bytes : List UInt8}
+    {len : Nat} {obj x : ObjId}
+    (hv : KeyCacheValid S kc inv) (hc : TinyKeyCacheContent kc inv)
+    (hlen : len ≤ bytes.length)
+    (hlive : inv.heap.live obj = true) (herrObj : obj ∉ inv.errRefs)
+    (hen : kc.enabled = true) (hlenMax : len ≤ keyCacheMaxLen) :
+    (keyCacheStore kc inv bytes len obj).2.heap.edgeCount x =
+      inv.heap.edgeCount x := by
+  have hpost := keyCacheStore_contract (S := S) (kc := kc) (inv := inv)
+    (bytes := bytes) (len := len) (obj := obj) hv hlen
+    (fun _ _ => hlive) (fun _ _ => herrObj)
+  unfold KeyCacheStorePost at hpost
+  dsimp only at hpost
+  rcases hpost with ⟨-, -, -, -, -, -, -, -, henabledPost⟩
+  rcases henabledPost hen hlenMax with ⟨-, -, hdedup, hnon⟩
+  by_cases holdObj : keyCacheStoreOld kc bytes len = some obj
+  · rw [hdedup holdObj]
+  · obtain ⟨-, hshape, -⟩ := hnon holdObj
+    have hret := retainCachedModel_edgeCount inv obj x
+    cases hOld : keyCacheStoreOld kc bytes len with
+    | none =>
+        rw [hOld] at hshape
+        rw [hshape]
+        exact hret
+    | some o =>
+        rw [hOld] at hshape
+        have hOldSome : keyCacheStoreOld kc bytes len = some o := hOld
+        obtain ⟨ps, hcell0⟩ := keyCacheStoreOld_cellIs_str hv hc hOldSome
+        obtain ⟨c0, hl0, hobj0⟩ := hcell0
+        obtain ⟨cR, hlookR, hobjR⟩ :=
+          retainCachedModel_heapPreserved inv obj o c0 hl0
+        have hch : cR.obj.children = [] := by
+          rw [hobjR, hobj0]
+          rfl
+        have hndRet : (inv.retainCachedModel obj).heap.objects.Nodup := by
+          rw [retainCachedModel_objects_eq]
+          exact hv.multi_safe.1.objects_nodup
+        have hdrop := Heap.edgeCount_dropEdge_of_children_nil
+          (x := x) hndRet hlookR hch
+        rw [hshape]
+        change ((inv.retainCachedModel obj).heap.dropEdge o).edgeCount x =
+          inv.heap.edgeCount x
+        rw [hdrop, hret]
+
+private theorem keyCacheStore_owned_occurs_kept {S : Singletons}
+    {kc : GlobalKeyCache} {inv : Invocation} {bytes : List UInt8}
+    {len : Nat} {obj x : ObjId}
+    (hv : KeyCacheValid S kc inv) (hc : TinyKeyCacheContent kc inv)
+    (hfresh : obj ∉ kc.ids) (hlen : len ≤ bytes.length)
+    (hlive : inv.heap.live obj = true) (herrObj : obj ∉ inv.errRefs)
+    (hen : kc.enabled = true) (hlenMax : len ≤ keyCacheMaxLen)
+    (hxPre : x ∈ kc.ids)
+    (hxPost : x ∈ (keyCacheStore kc inv bytes len obj).1.ids) :
+    (keyCacheStore kc inv bytes len obj).2.owned.occurs x =
+      inv.owned.occurs x := by
+  have hpost := keyCacheStore_contract (S := S) (kc := kc) (inv := inv)
+    (bytes := bytes) (len := len) (obj := obj) hv hlen
+    (fun _ _ => hlive) (fun _ _ => herrObj)
+  unfold KeyCacheStorePost at hpost
+  dsimp only at hpost
+  rcases hpost with ⟨-, -, -, -, -, -, -, -, henabledPost⟩
+  rcases henabledPost hen hlenMax with ⟨-, -, hdedup, hnon⟩
+  by_cases holdObj : keyCacheStoreOld kc bytes len = some obj
+  · rw [hdedup holdObj]
+  · obtain ⟨hocc, hshape, -⟩ := hnon holdObj
+    have hxneObj : x ≠ obj := by
+      intro hEq
+      apply hfresh
+      rw [← hEq]
+      exact hxPre
+    cases hOld : keyCacheStoreOld kc bytes len with
+    | none =>
+        have h := hocc x
+        rw [hOld] at h
+        simp only [if_neg hxneObj, Nat.add_zero, Nat.sub_zero] at h
+        exact h
+    | some o =>
+        have hxo : x ≠ o := by
+          intro hEq
+          subst x
+          have hle : kc.ids.occurs o ≤ 1 := hc.2.2 o
+          have hpos : 1 ≤ kc.ids.occurs o := List.occurs_pos_of_mem hxPre
+          have hones : kc.ids.occurs o = 1 := by omega
+          have hoobj : o ≠ obj := by
+            intro h
+            exact hxneObj h
+          have houtOcc := keyCacheStore_ids_occurs_enabled (S := S)
+            (kc := kc) (inv := inv) (bytes := bytes) (len := len)
+            (obj := obj) (x := o) hv hen hlenMax
+          rw [hOld] at houtOcc
+          have hOldOcc : ((some o).toList).occurs o = 1 := by
+            change ([o] : List ObjId).occurs o = 1
+            rw [List.occurs_cons, List.occurs]
+            simp
+          rw [hOldOcc] at houtOcc
+          have hif : (if o = obj then (1 : Nat) else 0) = 0 := by
+            simp [hoobj]
+          rw [hif, Nat.add_zero, hones] at houtOcc
+          have hpostPos : 0 < (keyCacheStore kc inv bytes len obj).1.ids.occurs o :=
+            List.occurs_pos_of_mem hxPost
+          omega
+        have h := hocc x
+        rw [hOld] at h
+        simp only [hxo, if_false, if_neg hxneObj] at h
+        simpa using h
+
+private theorem alloc_owned_occurs_of_ne (s : Invocation) (obj : PyObject)
+    {x : ObjId} (hne : x ≠ freshObjId s) :
+    (s.alloc (freshObjId s) obj).owned.occurs x = s.owned.occurs x := by
+  unfold Invocation.alloc
+  change (freshObjId s :: s.owned).occurs x = s.owned.occurs x
+  rw [List.occurs_cons]
+  have hnf : ¬ freshObjId s = x := fun h => hne h.symm
+  rw [if_neg hnf, Nat.zero_add]
+
+/-- Allocating a fresh object and then storing it in an enabled key cache
+preserves the pre-existing heap in the eviction-aware relation: evictions only
+drop cache-only cells with one modelled reference. -/
+theorem TinyHeapPreserved.of_allocFreshAndKeyCacheStore {S : Singletons}
+    {m0 : Mem} {ks ksA ks' : TinyKeyClientState}
+    (hinv : TinyKeyInvariant S m0 ks)
+    (herr : ks.st.inv.err = none)
+    {obj : PyObject} (hch : obj.children = [])
+    (hksA : ksA.st.inv = ks.st.inv.alloc (freshObjId ks.st.inv) obj)
+    (hkcaIds : ksA.kc.ids = ks.kc.ids)
+    (hinvA : TinyKeyInvariant S m0 ksA)
+    (hcontA : TinyKeyCacheContent ksA.kc ksA.st.inv)
+    {bytes : List UInt8} {len : Nat}
+    (hlen : len ≤ bytes.length) (hlenMax : len ≤ keyCacheMaxLen)
+    (hen : ksA.kc.enabled = true)
+    {ps : PyStr}
+    (hcellA : CellIs ksA.st.inv (freshObjId ks.st.inv) (.str ps))
+    (hks' : ks' = tinyKeyStoreState ksA bytes len (freshObjId ks.st.inv)) :
+    TinyHeapPreserved ks ks' := by
+  let fresh := freshObjId ks.st.inv
+  let s := ks.st.inv
+  let sA := ksA.st.inv
+  let out := keyCacheStore ksA.kc sA bytes len fresh
+  have hks'inv : ks'.st.inv = out.2 := by rw [hks']; rfl
+  have hks'kc : ks'.kc = out.1 := by rw [hks']; rfl
+  have hsAeq : sA = s.alloc (freshObjId s) obj := hksA
+  have hlookFresh : sA.heap.lookup fresh =
+      some { obj := obj, refcnt := 1, immortal := false } := by
+    rw [hsAeq]
+    exact heap_lookup_fresh_alloc s obj
+  have hliveFresh : sA.heap.live fresh = true := by
+    unfold Heap.live
+    rw [hlookFresh]
+    rfl
+  have hfreshCached : fresh ∉ ksA.kc.ids := by
+    intro hm
+    have hmS : fresh ∈ ks.kc.ids := by
+      rw [← hkcaIds]
+      exact hm
+    have hliveS := hinv.cache.live fresh hmS
+    unfold Heap.live at hliveS
+    rw [Heap.lookup_eq_none_of_not_mem_objects tinyFreshObjId_notMemObjects_local]
+      at hliveS
+    cases hliveS
+  have herrA : sA.err = none := by
+    rw [hsAeq]
+    unfold Invocation.alloc
+    exact herr
+  have herrFresh : fresh ∉ sA.errRefs := by
+    unfold Invocation.errRefs
+    rw [herrA]
+    simp
+  refine
+    { cell := ?_
+      del_cache := ?_
+      cacheFresh := ?_
+      cacheRefs := ?_
+      freshMono := ?_
+      absentBelow := ?_ }
+  · intro x c hlook
+    obtain ⟨cA, hlookA, hobjA⟩ := alloc_fresh_heapPreserved s obj x c hlook
+    have hlookA' : sA.heap.lookup x = some cA := by
+      rw [hsAeq]
+      exact hlookA
+    cases hout : out.2.heap.lookup x with
+    | none =>
+        exact Or.inl (by rw [hks'inv]; exact hout)
+    | some c' =>
+        obtain ⟨c0, h0, hobj0⟩ :=
+          keyCacheStore_lookup_surviving (kc := ksA.kc) (inv := sA)
+            (bytes := bytes) (len := len) (obj := fresh) (x := x)
+            (c' := c') hout
+        have hEq : c0 = cA := by
+          rw [hlookA'] at h0
+          exact (Option.some.inj h0).symm
+        refine Or.inr ⟨c', by rw [hks'inv]; exact hout, ?_⟩
+        rw [hobj0, hEq, hobjA]
+  · intro x c hlook hnone
+    have hxne : x ≠ fresh := by
+      intro hEq
+      subst hEq
+      exact tinyFreshObjId_notMemObjects_local
+        (List.mem_map_of_mem (f := fun p => p.1) (Heap.mem_of_lookup hlook))
+    obtain ⟨cA, hlookA, hobjA⟩ := alloc_fresh_heapPreserved s obj x c hlook
+    have hlookA' : sA.heap.lookup x = some cA := by
+      rw [hsAeq]
+      exact hlookA
+    have hnoneOut : out.2.heap.lookup x = none := by
+      rw [← hks'inv]
+      exact hnone
+    obtain ⟨hxIdsA, hrefsA⟩ := keyCacheStore_deleted (S := S)
+      hinvA.cache hlen hfreshCached hliveFresh herrFresh hlookA' hnoneOut
+    have hxIds : x ∈ ks.kc.ids := by
+      rw [← hkcaIds]
+      exact hxIdsA
+    have hownA : sA.owned.occurs x = s.owned.occurs x := by
+      rw [hsAeq]
+      exact alloc_owned_occurs_of_ne s obj hxne
+    have hedgeA : sA.heap.edgeCount x = s.heap.edgeCount x := by
+      rw [hsAeq]
+      exact alloc_edgeCount_eq s obj hch x
+    refine ⟨hxIds, ?_⟩
+    unfold TinyCellRefs
+    have hedge1 : ks.st.inv.heap.edgeCount x =
+        ksA.st.inv.heap.edgeCount x := hedgeA.symm
+    have hown1 : ks.st.inv.owned.occurs x =
+        ksA.st.inv.owned.occurs x := hownA.symm
+    rw [hedge1, hown1]
+    exact hrefsA
+  · intro x hx
+    have hxOut : x ∈ out.1.ids := by
+      rw [← hks'kc]
+      exact hx
+    have hxOut' : x ∈ (keyCacheStore ksA.kc sA bytes len fresh).1.ids := hxOut
+    have hsub :=
+      keyCacheStore_ids_mem_subset ksA.kc sA bytes len fresh x hxOut'
+    rcases hsub with hxA | hxf
+    · exact Or.inl (by rw [← hkcaIds]; exact hxA)
+    · subst hxf
+      refine Or.inr ?_
+      exact Heap.lookup_eq_none_of_not_mem_objects tinyFreshObjId_notMemObjects_local
+  · intro x hxPre hge hxPost
+    have hxPreA : x ∈ ksA.kc.ids := by
+      rw [hkcaIds]
+      exact hxPre
+    have hxne : x ≠ fresh := by
+      intro hEq
+      subst hEq
+      exact hfreshCached hxPreA
+    have hxPostOut : x ∈ out.1.ids := by
+      rw [← hks'kc]
+      exact hxPost
+    have hxPostOut' : x ∈ (keyCacheStore ksA.kc sA bytes len fresh).1.ids := hxPostOut
+    have hownKept := keyCacheStore_owned_occurs_kept (S := S)
+      hinvA.cache hcontA hfreshCached hlen hliveFresh herrFresh hen hlenMax
+      hxPreA hxPostOut'
+    have hownA : sA.owned.occurs x = s.owned.occurs x := by
+      rw [hsAeq]
+      exact alloc_owned_occurs_of_ne s obj hxne
+    have hownPost : out.2.owned.occurs x = s.owned.occurs x := by
+      rw [hownKept, hownA]
+    have hedgeA : sA.heap.edgeCount x = s.heap.edgeCount x := by
+      rw [hsAeq]
+      exact alloc_edgeCount_eq s obj hch x
+    have hedgePost : out.2.heap.edgeCount x = sA.heap.edgeCount x :=
+      keyCacheStore_edgeCount_eq (S := S) hinvA.cache hcontA hlen
+        hliveFresh herrFresh hen hlenMax
+    unfold TinyCellRefs at hge ⊢
+    rw [hks'inv, hedgePost, hedgeA, hownPost]
+    exact hge
+  · have hlookPost : out.2.heap.lookup fresh = some
+        (Classical.choose (keyCacheStore_lookup_self (kc := ksA.kc)
+          (inv := sA) (bytes := bytes) (len := len) (obj := fresh)
+          hlookFresh)) :=
+      (Classical.choose_spec (keyCacheStore_lookup_self (kc := ksA.kc)
+        (inv := sA) (bytes := bytes) (len := len) (obj := fresh)
+        hlookFresh)).1
+    have hmemObj : fresh ∈ out.2.heap.objects :=
+      List.mem_map_of_mem (f := fun p => p.1) (Heap.mem_of_lookup hlookPost)
+    have hgt : fresh < freshObjId out.2 := tinyFreshObjId_gt hmemObj
+    rw [hks'inv]
+    exact Nat.le_of_lt hgt
+  · intro x hlt hnone
+    have hxne : x ≠ fresh := Nat.ne_of_lt hlt
+    have hsAlookup : sA.heap.lookup x = none := by
+      rw [hsAeq]
+      unfold Invocation.alloc
+      rw [Heap.lookup_append_of_none hnone]
+      have hxne' : x ≠ freshObjId s := hxne
+      simp [hxne']
+    cases hout : out.2.heap.lookup x with
+    | none =>
+        rw [hks'inv]
+        exact hout
+    | some c' =>
+        obtain ⟨c0, h0, -⟩ :=
+          keyCacheStore_lookup_surviving (kc := ksA.kc) (inv := sA)
+            (bytes := bytes) (len := len) (obj := fresh) (x := x)
+            (c' := c') hout
+        rw [hsAlookup] at h0
+        cases h0
+
+/-- A key-cache store preserves the eviction-aware heap relation relative to its
+cache-paired input state: surviving cells keep their payloads, evictions drop
+only cache ids with one modelled reference, new cache ids were not heap cells,
+protected cached cells keep their reference strength, and the fresh frontier is
+monotone. -/
+theorem TinyHeapPreserved.of_keyCacheStore {S : Singletons} {m0 : Mem}
+    {ks ks' : TinyKeyClientState}
+    (hinv : TinyKeyInvariant S m0 ks)
+    (hcont : TinyKeyCacheContent ks.kc ks.st.inv)
+    {bytes : List UInt8} {len : Nat} {obj : ObjId}
+    (hlen : len ≤ bytes.length)
+    (hfresh : obj ∉ ks.kc.ids)
+    (hfreshHeap : ks.st.inv.heap.lookup obj = none)
+    (hlive : ks.kc.enabled = true → len ≤ keyCacheMaxLen →
+      ks.st.inv.heap.live obj = true)
+    (herrObj : ks.kc.enabled = true → len ≤ keyCacheMaxLen →
+      obj ∉ ks.st.inv.errRefs)
+    (hmono : freshObjId ks.st.inv ≤ freshObjId ks'.st.inv)
+    (hks' : ks' = tinyKeyStoreState ks bytes len obj) :
+    TinyHeapPreserved ks ks' := by
+  let out := keyCacheStore ks.kc ks.st.inv bytes len obj
+  have hks'inv : ks'.st.inv = out.2 := by rw [hks']; rfl
+  have hks'kc : ks'.kc = out.1 := by rw [hks']; rfl
+  refine
+    { cell := ?_
+      del_cache := ?_
+      cacheFresh := ?_
+      cacheRefs := ?_
+      freshMono := hmono
+      absentBelow := ?_ }
+  · intro x c hlook
+    cases hout : out.2.heap.lookup x with
+    | none => exact Or.inl (by rw [hks'inv]; exact hout)
+    | some c' =>
+        obtain ⟨c0, h0, hobj0⟩ :=
+          keyCacheStore_lookup_surviving (kc := ks.kc) (inv := ks.st.inv)
+            (bytes := bytes) (len := len) (obj := obj) (x := x)
+            (c' := c') hout
+        have hc0 : c0 = c := by
+          rw [hlook] at h0
+          exact (Option.some.inj h0).symm
+        exact Or.inr ⟨c', by rw [hks'inv]; exact hout, by rw [hobj0, hc0]⟩
+  · intro x c hlook hnone
+    have hnoneOut : out.2.heap.lookup x = none := by
+      rw [← hks'inv]
+      exact hnone
+    by_cases hgate : ks.kc.enabled = false ∨ keyCacheMaxLen < len
+    · have hout : out = (ks.kc, ks.st.inv) := by
+        unfold out keyCacheStore
+        rw [if_pos hgate]
+      have hEq : out.2 = ks.st.inv := by rw [hout]
+      rw [hEq, hlook] at hnoneOut
+      cases hnoneOut
+    · have hen : ks.kc.enabled = true := by
+        cases h : ks.kc.enabled with
+        | false => exact absurd (Or.inl h) hgate
+        | true => rfl
+      have hlenMax : len ≤ keyCacheMaxLen := by
+        have hnot : ¬ keyCacheMaxLen < len := fun hh => hgate (Or.inr hh)
+        omega
+      obtain ⟨hxIds, hrefs⟩ := keyCacheStore_deleted (S := S)
+        hinv.cache hlen hfresh (hlive hen hlenMax) (herrObj hen hlenMax)
+        hlook hnoneOut
+      exact ⟨hxIds, by simpa [TinyCellRefs] using hrefs⟩
+  · intro x hx
+    have hxOut : x ∈ out.1.ids := by
+      rw [← hks'kc]
+      exact hx
+    have hsub :=
+      keyCacheStore_ids_mem_subset ks.kc ks.st.inv bytes len obj x hxOut
+    rcases hsub with hxPre | hxObj
+    · exact Or.inl hxPre
+    · subst hxObj
+      exact Or.inr hfreshHeap
+  · intro x hxPre hge hxPost
+    have hxPostOut : x ∈ out.1.ids := by
+      rw [← hks'kc]
+      exact hxPost
+    by_cases hgate : ks.kc.enabled = false ∨ keyCacheMaxLen < len
+    · have hout : out = (ks.kc, ks.st.inv) := by
+        unfold out keyCacheStore
+        rw [if_pos hgate]
+      have hEq : ks'.st.inv = ks.st.inv := by
+        rw [hks'inv, hout]
+      unfold TinyCellRefs at hge ⊢
+      rw [hEq]
+      exact hge
+    · have hen : ks.kc.enabled = true := by
+        cases h : ks.kc.enabled with
+        | false => exact absurd (Or.inl h) hgate
+        | true => rfl
+      have hlenMax : len ≤ keyCacheMaxLen := by
+        have hnot : ¬ keyCacheMaxLen < len := fun hh => hgate (Or.inr hh)
+        omega
+      have hown := keyCacheStore_owned_occurs_kept (S := S)
+        hinv.cache hcont hfresh hlen (hlive hen hlenMax) (herrObj hen hlenMax)
+        hen hlenMax hxPre hxPostOut
+      have hedge := keyCacheStore_edgeCount_eq (S := S) (x := x)
+        hinv.cache hcont hlen (hlive hen hlenMax) (herrObj hen hlenMax)
+        hen hlenMax
+      unfold TinyCellRefs at hge ⊢
+      rw [hks'inv, hedge, hown]
+      exact hge
+  · intro x _ hnone
+    rw [hks'inv]
+    cases hout : out.2.heap.lookup x with
+    | none => rfl
+    | some c' =>
+        obtain ⟨c0, h0, -⟩ :=
+          keyCacheStore_lookup_surviving (kc := ks.kc) (inv := ks.st.inv)
+            (bytes := bytes) (len := len) (obj := obj) (x := x)
+            (c' := c') hout
+        rw [hnone] at h0
+        cases h0
 
 private theorem tinyContainerAdvance_cursor (ks : TinyKeyClientState) (k : Nat) :
     (tinyContainerAdvance ks k).st.cur.i = ks.st.cur.i + k := rfl
@@ -5327,6 +6017,497 @@ theorem tinyValueFuel_string_branch (fuel : Nat) :
             TinyKeyCacheContent.transport_inv (S := tinySingletons) (m0 := m0)
               hinv hpostInv rfl rfl hcont hpresStr
 
+private theorem tinyKeyLookupStep_content {S : Singletons} {m0 : Mem}
+    {ks : TinyKeyClientState} {bytes : List UInt8} {len : Nat}
+    (hinv : TinyKeyInvariant S m0 ks)
+    (hcont : TinyKeyCacheContent ks.kc ks.st.inv)
+    (hlen : len ≤ bytes.length) :
+    TinyKeyCacheContent (tinyKeyLookupStep ks bytes len).2.kc
+      (tinyKeyLookupStep ks bytes len).2.st.inv := by
+  have hcon := keyCacheLookup_contract (S := S) hinv.cache hlen
+  dsimp only at hcon
+  rcases hcon with ⟨-, -, hsingle, htable, -, -, -, -⟩
+  have hout : (tinyKeyLookupStep ks bytes len).2 =
+      { ks with kc := (keyCacheLookup ks.kc bytes len).2 } := by
+    unfold tinyKeyLookupStep
+    dsimp only
+    cases h : (keyCacheLookup ks.kc bytes len).1 <;> rfl
+  rw [hout]
+  exact TinyKeyCacheContent.of_single_table_eq hcont hsingle htable
+
+private theorem tinyKeyLookupStep_hit_lookup {ks : TinyKeyClientState}
+    {bytes : List UInt8} {len : Nat} {key : ObjId}
+    {lk2 : TinyKeyClientState}
+    (h : tinyKeyLookupStep ks bytes len = (some key, lk2)) :
+    (keyCacheLookup ks.kc bytes len).1 = some key := by
+  unfold tinyKeyLookupStep at h
+  cases hkl : keyCacheLookup ks.kc bytes len with
+  | mk hit kc' =>
+      rw [hkl] at h
+      dsimp only at h
+      cases hit with
+      | none => simp at h
+      | some obj =>
+          simp only [Option.some.injEq, Prod.mk.injEq] at h
+          exact congrArg some h.1
+
+private theorem tinyKeyLookupStep_eq_of_none {ks : TinyKeyClientState}
+    {bytes : List UInt8} {len : Nat} {lk2 : TinyKeyClientState}
+    (h : tinyKeyLookupStep ks bytes len = (none, lk2)) :
+    lk2 = { ks with kc := (keyCacheLookup ks.kc bytes len).2 } := by
+  unfold tinyKeyLookupStep at h
+  dsimp only at h
+  cases hkl : keyCacheLookup ks.kc bytes len with
+  | mk hit kc' =>
+      rw [hkl] at h
+      dsimp only at h
+      cases hit with
+      | none => exact (Prod.mk.inj h).2.symm
+      | some obj => simp at h
+
+/-- The keyed `Tiny.string(true)` source branch on an accepted model string:
+cache hit, miss/content store, and heap/content preservation. -/
+theorem tinyStringStep_keyed_branch {m0 : Mem} {ks : TinyKeyClientState}
+    {bs : Bytes} {i : Nat} {cs : List Nat} {j : Nat}
+    (hinv : TinyKeyInvariant tinySingletons m0 ks)
+    (hitems : ks.st.items = [])
+    (herr : ks.st.inv.err = none)
+    (hn : ks.st.cur.n = bs.length)
+    (hbytes : ks.st.cur.bytes = tinyByteAt bs)
+    (hi : ks.st.cur.i = i)
+    (hbound : bs.length ≤ tinyBoundBytes)
+    (hcont : TinyKeyCacheContent ks.kc ks.st.inv)
+    (hquote : bs[i]? = some 0x22)
+    (hstr : tinyString bs i = some (.string cs, j)) :
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyStringStep tinySingletons dictEnv shippedTinyValueOps true ks =
+        (.ok o, ks') ∧
+      ks'.st.cur.i = j ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.string cs) ∧
+      TinyValuePost tinySingletons m0 ks o ks' := by
+  have hstrOrig := hstr
+  have hilt : i < bs.length := (ByteString.getElem?_eq_some_iff.mp hquote).1
+  have hguard : ¬ ks.st.cur.i ≥ ks.st.cur.n := by
+    rw [hi, hn]; omega
+  have hbyte : ks.st.cur.bytes ks.st.cur.i = 0x22 := by
+    rw [hbytes, hi]
+    exact tinyByteAt_eq_of_getElem? hquote
+  unfold tinyString at hstr
+  cases hgo : tinyStringGo bs (i + 1) [] (bs.drop (i + 1)).toList with
+  | none => rw [hgo] at hstr; simp at hstr
+  | some p =>
+      obtain ⟨cs0, j0⟩ := p
+      rw [hgo] at hstr
+      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hstr
+      obtain ⟨hv, hj⟩ := hstr
+      injection hv with hcs0
+      subst cs0
+      obtain ⟨body, hreads_body, hcs_body, hposlt⟩ :=
+        tinyStringGo_utf8Reads bs (bs.drop (i + 1)).toList (i + 1) [] cs j0 rfl hgo
+      have hcsEq : cs = body := by simpa using hcs_body
+      rw [← hcsEq] at hreads_body
+      have hfuel : ((bs.drop (i + 1)).toList).length + 1 ≤
+          bs.length - (i + 1) + 1 := by
+        rw [toList_drop_length_eq bs (i + 1) (by omega)]
+        omega
+      obtain ⟨mf, hscan, -, hmfbound⟩ :=
+        tinyStringScanAux_go bs (bs.drop (i + 1)).toList (i + 1) []
+          (bs.length - (i + 1) + 1) false 0 0 cs j0 rfl hfuel rfl rfl
+          (by intro c hc; cases hc) hgo
+      have hclose := tinyStringScanAux_close_bounds (tinyByteAt bs) bs.length
+        (bs.length - (i + 1) + 1) (i + 1) false 0 0 (j0 - 1)
+        (cs.any (fun c => decide (0x80 ≤ c))) cs.length mf hscan
+      obtain ⟨hlen_ge, hclose_lt⟩ := hclose
+      let len := j0 - 1 - (i + 1)
+      let bodyRaw := tinyStringBytesFrom (tinyByteAt bs) (i + 1) len
+      have hbodyEq : bodyRaw = ((bs.drop (i + 1)).take len).toList := by
+        unfold bodyRaw len
+        exact tinyStringBytesFrom_tinyByteAt_eq bs (i + 1)
+          (j0 - 1 - (i + 1)) (by omega)
+      have hbodyLen : bodyRaw.length = len := by
+        unfold bodyRaw
+        exact tinyStringBytesFrom_length _ _ _
+      have hreads : Utf8Reads ((bs.drop (i + 1)).take len) cs := hreads_body
+      have hcpMax : ∀ c ∈ cs, c ≤ 0x10FFFF := utf8Reads_cp_le_max hreads
+      let ksPos : TinyKeyClientState :=
+        { ks with st := { ks.st with
+            cur := { ks.st.cur with i := j0 - 1 + 1 } } }
+      have hz : j0 - 1 + 1 = j0 := by omega
+      have hj0le : j0 ≤ ks.st.cur.n := by
+        rw [hn]; omega
+      have hinvPos : TinyKeyInvariant tinySingletons m0 ksPos := by
+        let ksPos' : TinyKeyClientState :=
+          { ks with st := { ks.st with cur := { ks.st.cur with i := j0 } } }
+        have hEq : ksPos = ksPos' := by simp [ksPos, ksPos', hz]
+        rw [hEq]
+        exact tinyKeyInvariant_cursorPos hinv hj0le
+      have hcontPos : TinyKeyCacheContent ksPos.kc ksPos.st.inv := by
+        simpa [ksPos] using hcont
+      have hstepVal : ∀ (isKey : Bool),
+          tinyStringStep tinySingletons dictEnv shippedTinyValueOps isKey ks =
+            (if !(cs.any (fun c => decide (0x80 ≤ c))) then
+              tinyStringKeyedAsciiStep shippedTinyValueOps.newAscii isKey bodyRaw len ksPos
+             else
+              match shippedTinyValueOps.newUnicodeKnown ksPos bodyRaw len cs.length mf with
+              | (.ok o, ks'') => (.ok o, ks'')
+              | (.error f, ks'') => (.error (.fail f), ks'')) := by
+        intro isKey
+        unfold tinyStringStep tinyStringStepDef
+        dsimp only
+        rw [hbytes, hn, hi]
+        simp only [hscan]
+        dsimp only [ksPos, bodyRaw, len]
+        simp only [hbytes, hn, hi]
+        rfl
+      by_cases hany : (cs.any (fun c => decide (0x80 ≤ c))) = true
+      · -- Non-ASCII keys take the same `newUnicodeKnown` branch as values.
+        have hstepEq : tinyStringStep tinySingletons dictEnv shippedTinyValueOps true ks =
+            tinyStringStep tinySingletons dictEnv shippedTinyValueOps false ks := by
+          rw [hstepVal true, hstepVal false]
+          simp [hany]
+        obtain ⟨o, ks', hrunV, hj', -, -, hden, hpost⟩ :=
+          tinyValueFuel_string_branch 0 (m0 := m0) (ks := ks) (bs := bs)
+            (i := i) (v := .string cs) (j := j) hinv hitems herr hn hbytes hi
+            hbound hquote hstrOrig
+        have hrunVF : tinyValueFuel tinySingletons dictEnv shippedTinyValueOps (0 + 1) ks =
+            tinyStringStep tinySingletons dictEnv shippedTinyValueOps false ks :=
+          tinyValueFuel_string_dispatch (fuel := 0) hguard hbyte
+        rw [hrunVF] at hrunV
+        refine ⟨o, ks', ?_, hj', hden, hpost⟩
+        rw [hstepEq]
+        exact hrunV
+      · have hanyF : (cs.any (fun c => decide (0x80 ≤ c))) = false := by
+          cases hb : (cs.any (fun c => decide (0x80 ≤ c))) with
+          | false => rfl
+          | true => exact absurd hb hany
+        have hall : ∀ c ∈ cs, c < 0x80 := by
+          intro c hc
+          have hf := (list_any_false_iff_nat _ cs).mp hanyF c hc
+          have hnot : ¬ (0x80 ≤ c) := of_decide_eq_false hf
+          omega
+        have hascii : cs = ((bs.drop (i + 1)).take len).toList.map UInt8.toNat :=
+          utf8Reads_ascii_eq hreads hall
+        have hbodyMap : bodyRaw.map UInt8.toNat = cs := by
+          rw [hbodyEq, ← hascii]
+        have htakeLen : bodyRaw.take len = bodyRaw := by
+          apply List.take_of_length_le
+          omega
+        have hasciiCps : tinyAsciiCodePoints bodyRaw len = cs := by
+          unfold tinyAsciiCodePoints
+          rw [htakeLen]
+          exact hbodyMap
+        have hokAscii : tinyAsciiCodePointsOkB bodyRaw len = true := by
+          unfold tinyAsciiCodePointsOkB
+          rw [Bool.and_eq_true_iff]
+          constructor
+          · rw [decide_eq_true_eq]
+            unfold tinyAsciiCodePoints
+            simp [htakeLen, hbodyLen]
+          · rw [List.all_eq_true]
+            intro b hb
+            rw [decide_eq_true_eq]
+            rw [htakeLen] at hb
+            have hmem : b.toNat ∈ cs := by
+              rw [← hbodyMap]
+              exact List.mem_map.mpr ⟨b, hb, rfl⟩
+            have := hall b.toNat hmem
+            omega
+        by_cases hlenMax : len ≤ keyCacheMaxLen
+        · -- Cache-enabled ASCII key path.
+          have hlenBody : len ≤ bodyRaw.length := by omega
+          have hstepKey : tinyStringStep tinySingletons dictEnv shippedTinyValueOps true ks =
+              tinyStringKeyedAsciiStep shippedTinyValueOps.newAscii true bodyRaw len ksPos := by
+            rw [hstepVal true]
+            simp [hanyF]
+          have hstepOpen :
+              tinyStringKeyedAsciiStep shippedTinyValueOps.newAscii true bodyRaw len ksPos =
+                (match (tinyKeyLookupStep ksPos bodyRaw len).fst with
+                 | some key => (.ok key,
+                     tinyKeyRetainStep (tinyKeyLookupStep ksPos bodyRaw len).snd key)
+                 | none =>
+                     match shippedTinyValueOps.newAscii
+                         (tinyKeyLookupStep ksPos bodyRaw len).snd bodyRaw len with
+                     | (.error f, ks'') => (.error (.fail f), ks'')
+                     | (.ok obj, ks'') =>
+                         (.ok obj, tinyKeyStoreState ks'' bodyRaw len obj)) := by
+            unfold tinyStringKeyedAsciiStep
+            simp [hlenMax]
+            rfl
+          rw [hstepOpen] at hstepKey
+          rcases hlookup : tinyKeyLookupStep ksPos bodyRaw len with ⟨hit, lk2⟩
+          rw [hlookup] at hstepKey
+          dsimp only at hstepKey
+          have hlookContract := tinyKeyLookupStep_contract (S := tinySingletons)
+            (m0 := m0) (ks := ksPos) hinvPos (bytes := bodyRaw) (len := len)
+            hlenBody
+          rcases hlookContract with ⟨hInvLk, hmsLk, hHitC, hMissC⟩
+          have hInvLk2 : TinyKeyInvariant tinySingletons m0 lk2 := by
+            simpa [hlookup] using hInvLk
+          have hcontLk2 : TinyKeyCacheContent lk2.kc lk2.st.inv := by
+            have h := tinyKeyLookupStep_content (S := tinySingletons) (m0 := m0)
+              (ks := ksPos) (bytes := bodyRaw) (len := len) hinvPos hcontPos hlenBody
+            simpa [hlookup] using h
+          cases hit with
+          | none =>
+              have finish : lk2.st = ksPos.st → lk2.kc.ids = ks.kc.ids →
+                  ∃ (o : ObjId) (ks' : TinyKeyClientState),
+                    tinyStringStep tinySingletons dictEnv shippedTinyValueOps true ks =
+                      (.ok o, ks') ∧
+                    ks'.st.cur.i = j ∧
+                    TinyValueDenotes tinySingletons ks'.st.inv o (.string cs) ∧
+                    TinyValuePost tinySingletons m0 ks o ks' := by
+                intro hlkSt hlkIds
+                have heqStep := tinyKeyLookupStep_eq_of_none hlookup
+                let st0 : PyStr :=
+                  { kind := StrKind.ascii, codePoints := tinyAsciiCodePoints bodyRaw len }
+                have hfr : freshObjId lk2.st.inv = freshObjId ks.st.inv := by
+                  simp [hlkSt, ksPos]
+                have hna_lk : shippedTinyValueOps.newAscii lk2 bodyRaw len =
+                    (.ok (freshObjId ks.st.inv),
+                     { lk2 with st := { lk2.st with
+                         inv := lk2.st.inv.alloc (freshObjId ks.st.inv) (.str st0) } }) := by
+                  unfold shippedTinyValueOps shippedTinyConstructorOps shippedNewAscii
+                  dsimp only
+                  rw [if_pos hokAscii]
+                  simp [st0, hfr]
+                let ksA : TinyKeyClientState :=
+                  { lk2 with st := { lk2.st with
+                      inv := lk2.st.inv.alloc (freshObjId ks.st.inv) (.str st0) } }
+                have hna_lk' : shippedTinyValueOps.newAscii lk2 bodyRaw len =
+                    (.ok (freshObjId ks.st.inv), ksA) := by
+                  simpa [ksA] using hna_lk
+                rw [hna_lk'] at hstepKey
+                dsimp only at hstepKey
+                let ksFin := tinyKeyStoreState ksA bodyRaw len (freshObjId ks.st.inv)
+                have hrunKey : tinyStringStep tinySingletons dictEnv shippedTinyValueOps true ks =
+                    (.ok (freshObjId ks.st.inv), ksFin) := by
+                  simpa [ksFin] using hstepKey
+                have hstepFst : (tinyStringStep tinySingletons dictEnv shippedTinyValueOps
+                    true ks).1 = .ok (freshObjId ks.st.inv) := by
+                  rw [hrunKey]
+                have hfull := tinyStringStep_contract (S := tinySingletons) (E := dictEnv)
+                  (ops := shippedTinyValueOps) shippedTinyValueOps_spec true m0
+                have hpost := (hfull ks hinv hitems herr
+                  (by rw [hi, hn]; exact hilt) (by rw [hn]; exact hbound)).1
+                  (freshObjId ks.st.inv) hstepFst
+                rw [hrunKey] at hpost
+                have hInvFin := hpost.1
+                have hmemFin := hpost.2.1
+                have hdocFin := hpost.2.2.1
+                have hcodesFin := hpost.2.2.2.2.2.1
+                obtain ⟨hokA, restA⟩ := shippedTinyValueOps_spec.newAscii_ok
+                  (m0 := m0) (ks := lk2) (ks' := ksA) (bytes := bodyRaw)
+                  (len := len) (k := freshObjId ks.st.inv) hInvLk2 hna_lk'
+                rcases hokA with ⟨hKF, hitemsA, hownedA⟩
+                unfold TinyKeyFrame at hKF
+                rcases hKF with ⟨hInvA, hmemA, hdocA, hcurA, hcodesA, hkcA⟩
+                have hcontA : TinyKeyCacheContent ksA.kc ksA.st.inv := by
+                  have hbase : TinyKeyCacheContent lk2.kc
+                      (lk2.st.inv.alloc (freshObjId lk2.st.inv) (.str st0)) :=
+                    TinyKeyCacheContent.heap_preserved (kc := lk2.kc) hcontLk2
+                      (fun x c hc => alloc_fresh_heapPreserved lk2.st.inv (.str st0) x c hc)
+                  simpa [ksA, hfr] using hbase
+                have hcellA : CellIs ksA.st.inv (freshObjId ks.st.inv) (.str st0) := by
+                  have hcellA0 : CellIs
+                      (lk2.st.inv.alloc (freshObjId lk2.st.inv) (.str st0))
+                      (freshObjId lk2.st.inv) (.str st0) := by
+                    refine ⟨{ obj := .str st0, refcnt := 1, immortal := false }, ?_, rfl⟩
+                    simpa using heap_lookup_fresh_alloc lk2.st.inv (.str st0)
+                  simpa [ksA, hfr] using hcellA0
+                have hfreshCached : freshObjId ks.st.inv ∉ ksA.kc.ids := by
+                  have hkAk : ksA.kc = lk2.kc := rfl
+                  rw [hkAk]
+                  have hidsLk : lk2.kc.ids = ksPos.kc.ids := by
+                    rw [hlkIds]
+                  rw [hidsLk]
+                  have hkEq : ksPos.kc = ks.kc := rfl
+                  rw [hkEq]
+                  intro hm
+                  have hliveS := hinv.cache.live (freshObjId ks.st.inv) hm
+                  unfold Heap.live at hliveS
+                  rw [Heap.lookup_eq_none_of_not_mem_objects tinyFreshObjId_notMemObjects_local]
+                    at hliveS
+                  cases hliveS
+                have hksAinv : ksA.st.inv =
+                    ks.st.inv.alloc (freshObjId ks.st.inv) (.str st0) := by
+                  simp [ksA, hlkSt, ksPos]
+                have hkcaIds : ksA.kc.ids = ks.kc.ids := by
+                  simp [ksA, hlkIds, ksPos]
+                have hlookFreshA : ksA.st.inv.heap.lookup (freshObjId ks.st.inv) =
+                    some { obj := .str st0, refcnt := 1, immortal := false } := by
+                  simpa [ksA, hfr] using heap_lookup_fresh_alloc lk2.st.inv (.str st0)
+                have hliveFreshA : ksA.st.inv.heap.live (freshObjId ks.st.inv) = true := by
+                  unfold Heap.live
+                  rw [hlookFreshA]
+                  rfl
+                have herrFreshA : freshObjId ks.st.inv ∉ ksA.st.inv.errRefs := by
+                  have herrA : ksA.st.inv.err = none := by
+                    rw [show ksA.st.inv =
+                      lk2.st.inv.alloc (freshObjId ks.st.inv) (.str st0) from rfl]
+                    unfold Invocation.alloc
+                    rw [hlkSt]
+                    simpa [ksPos] using herr
+                  unfold Invocation.errRefs
+                  rw [herrA]
+                  simp
+                have hcellContent : ∃ ps : PyStr,
+                    CellIs ksA.st.inv (freshObjId ks.st.inv) (.str ps) ∧
+                    ps.codePoints = (bodyRaw.take len).map UInt8.toNat :=
+                  ⟨st0, hcellA, by
+                    rw [htakeLen]
+                    exact hasciiCps.trans hbodyMap.symm⟩
+                have hcurFin : ksFin.st.cur.i = j0 := by
+                  simp [ksFin, tinyKeyStoreState, ksA, hlkSt, ksPos, hz]
+                by_cases henA : ksA.kc.enabled = true
+                · have hpresFin := TinyHeapPreserved.of_allocFreshAndKeyCacheStore
+                    (S := tinySingletons) (m0 := m0) (ks := ks) (ksA := ksA)
+                    (ks' := ksFin) hinv herr (obj := .str st0)
+                    (by simp [PyObject.children]) hksAinv hkcaIds hInvA hcontA
+                    hlenBody hlenMax henA hcellA rfl
+                  have hcontFin : TinyKeyCacheContent ksFin.kc ksFin.st.inv := by
+                    have h := keyCacheStore_content (S := tinySingletons)
+                      (kc := ksA.kc) (inv := ksA.st.inv) (bytes := bodyRaw)
+                      (len := len) (obj := freshObjId ks.st.inv)
+                      hInvA.cache hcontA hlenBody hfreshCached
+                      (fun _ _ => hliveFreshA) (fun _ _ => herrFreshA) hcellContent
+                    simpa [ksFin, tinyKeyStoreState] using h
+                  have hcellFin : CellIs ksFin.st.inv (freshObjId ks.st.inv) (.str st0) := by
+                    simpa [ksFin, tinyKeyStoreState] using
+                      keyCacheStore_cellIs (kc := ksA.kc) (inv := ksA.st.inv)
+                        (bytes := bodyRaw) (len := len)
+                        (obj := freshObjId ks.st.inv) (ps := st0) hcellA
+                  have hdenFin : TinyValueDenotes tinySingletons ksFin.st.inv
+                      (freshObjId ks.st.inv) (.string cs) := by
+                    unfold TinyValueDenotes
+                    exact ParserValueDenotes.string (S := tinySingletons) (m := Mem.empty)
+                      (st := tinyInvState ksFin.st.inv)
+                      (o := freshObjId ks.st.inv) (ps := st0) (cs := cs)
+                      hcellFin hasciiCps
+                  refine ⟨freshObjId ks.st.inv, ksFin, hrunKey, ?_, hdenFin,
+                    ⟨hpost, hpresFin, fun _ => hcontFin⟩⟩
+                  rw [hcurFin]
+                  exact hj
+                · have henAfalse : ksA.kc.enabled = false := by
+                    cases h : ksA.kc.enabled with
+                    | true => exact absurd h henA
+                    | false => rfl
+                  have hksFinEq : ksFin = ksA := by
+                    simp [ksFin, tinyKeyStoreState, keyCacheStore, henAfalse]
+                  have hksFinInv : ksFin.st.inv =
+                      ks.st.inv.alloc (freshObjId ks.st.inv) (.str st0) := by
+                    rw [hksFinEq]
+                    exact hksAinv
+                  have hidsFin : ksFin.kc.ids = ks.kc.ids := by
+                    rw [hksFinEq]
+                    exact hkcaIds
+                  have hpresFin : TinyHeapPreserved ks ksFin :=
+                    TinyHeapPreserved.of_alloc_fresh_ids (ks := ks) (ks' := ksFin)
+                      (.str st0) (by simp [PyObject.children]) hksFinInv hidsFin
+                  have hcontFin : TinyKeyCacheContent ksFin.kc ksFin.st.inv := by
+                    rw [hksFinEq]
+                    exact hcontA
+                  have hcellFin : CellIs ksFin.st.inv (freshObjId ks.st.inv) (.str st0) := by
+                    rw [hksFinEq]
+                    exact hcellA
+                  have hdenFin : TinyValueDenotes tinySingletons ksFin.st.inv
+                      (freshObjId ks.st.inv) (.string cs) := by
+                    unfold TinyValueDenotes
+                    exact ParserValueDenotes.string (S := tinySingletons) (m := Mem.empty)
+                      (st := tinyInvState ksFin.st.inv)
+                      (o := freshObjId ks.st.inv) (ps := st0) (cs := cs)
+                      hcellFin hasciiCps
+                  refine ⟨freshObjId ks.st.inv, ksFin, hrunKey, ?_, hdenFin,
+                    ⟨hpost, hpresFin, fun _ => hcontFin⟩⟩
+                  rw [hcurFin]
+                  exact hj
+              have hmiss := hMissC (by rw [hlookup])
+              simp only [hlookup] at hmiss
+              rcases hmiss with ⟨hgateCase, hsame⟩ | ⟨hrecEq, hst, -, hids, -⟩
+              · rcases hgateCase with hfalse | hgt
+                · have hsame' : lk2 = ksPos := by simpa [hlookup] using hsame
+                  exact finish (by rw [hsame']) (by rw [hsame'])
+                · omega
+              · exact finish hst (by rw [hids])
+          | some key =>
+              -- Cache hit: retain the cached string key.
+              obtain ⟨hkeyIds, hlkSt0, hlkIds0, hmiss0, henEq⟩ :=
+                hHitC key (by rw [hlookup])
+              have hlkSt : lk2.st = ksPos.st := by
+                simpa [hlookup] using hlkSt0
+              have hlkIds : lk2.kc.ids = ksPos.kc.ids := by
+                simpa [hlookup] using hlkIds0
+              have hklHit : (keyCacheLookup ksPos.kc bodyRaw len).1 = some key :=
+                tinyKeyLookupStep_hit_lookup hlookup
+              obtain ⟨ps, hcellKey, hcpKey⟩ :=
+                keyCacheLookup_content (S := tinySingletons) hinvPos.cache hcontPos
+                  hlenBody hklHit
+              have hcpKey' : ps.codePoints = cs := by
+                rw [hcpKey, htakeLen]
+                exact hbodyMap
+              let ksRet := tinyKeyRetainStep lk2 key
+              have hrunKey : tinyStringStep tinySingletons dictEnv shippedTinyValueOps true ks =
+                  (.ok key, ksRet) := by
+                simpa [ksRet] using hstepKey
+              have hstepFst : (tinyStringStep tinySingletons dictEnv shippedTinyValueOps
+                  true ks).1 = .ok key := by
+                rw [hrunKey]
+              have hfull := tinyStringStep_contract (S := tinySingletons) (E := dictEnv)
+                (ops := shippedTinyValueOps) shippedTinyValueOps_spec true m0
+              have hpost := (hfull ks hinv hitems herr
+                (by rw [hi, hn]; exact hilt) (by rw [hn]; exact hbound)).1 key hstepFst
+              rw [hrunKey] at hpost
+              have hkeyIdsLk : key ∈ lk2.kc.ids := by
+                rw [hlkIds]
+                exact hkeyIds
+              have hcontLk : TinyKeyCacheContent lk2.kc lk2.st.inv := hcontLk2
+              have hpresRet : TinyHeapPreserved ks ksRet := by
+                have hinvEq : ksRet.st.inv = ks.st.inv.retainCachedModel key := by
+                  simp [ksRet, tinyKeyRetainStep, hlkSt, ksPos]
+                have hidsEq : ksRet.kc.ids = ks.kc.ids := by
+                  simp [ksRet, tinyKeyRetainStep, hlkIds, ksPos]
+                exact TinyHeapPreserved.of_retain_ids hinvEq hidsEq
+              have hcellRet : CellIs ksRet.st.inv key (.str ps) := by
+                obtain ⟨ck, hl, hobj⟩ := hcellKey
+                obtain ⟨ck', hl', hobj'⟩ :=
+                  retainCachedModel_heapPreserved ksPos.st.inv key key ck hl
+                refine ⟨ck', ?_, ?_⟩
+                · simpa [ksRet, tinyKeyRetainStep, hlkSt, ksPos] using hl'
+                · rw [hobj']
+                  exact hobj
+              have hdenRet : TinyValueDenotes tinySingletons ksRet.st.inv key (.string cs) := by
+                unfold TinyValueDenotes
+                exact ParserValueDenotes.string (S := tinySingletons) (m := Mem.empty)
+                  (st := tinyInvState ksRet.st.inv) (o := key) (ps := ps) (cs := cs)
+                  hcellRet hcpKey'
+              have hcontRet : TinyKeyCacheContent ksRet.kc ksRet.st.inv := by
+                simpa [ksRet, tinyKeyRetainStep] using
+                  TinyKeyCacheContent.heap_preserved (kc := lk2.kc) hcontLk
+                    (fun x c hc => retainCachedModel_heapPreserved lk2.st.inv key x c hc)
+              have hcurRet : ksRet.st.cur.i = j0 := by
+                simp [ksRet, tinyKeyRetainStep, hlkSt, ksPos, hz]
+              have hcurJ : j0 = j := hj
+              refine ⟨key, ksRet, hrunKey, ?_, hdenRet, ⟨hpost, hpresRet, ?_⟩⟩
+              · rw [hcurRet, hcurJ]
+              · intro _
+                exact hcontRet
+        · have hstepEq : tinyStringStep tinySingletons dictEnv shippedTinyValueOps true ks =
+              tinyStringStep tinySingletons dictEnv shippedTinyValueOps false ks := by
+            rw [hstepVal true, hstepVal false]
+            simp only [hanyF, Bool.not_false, ↓reduceIte]
+            unfold tinyStringKeyedAsciiStep
+            simp [hlenMax]
+          obtain ⟨o, ks', hrunV, hj', -, -, hden, hpost⟩ :=
+            tinyValueFuel_string_branch 0 (m0 := m0) (ks := ks) (bs := bs)
+              (i := i) (v := .string cs) (j := j) hinv hitems herr hn hbytes hi
+              hbound hquote hstrOrig
+          have hrunVF : tinyValueFuel tinySingletons dictEnv shippedTinyValueOps (0 + 1) ks =
+              tinyStringStep tinySingletons dictEnv shippedTinyValueOps false ks :=
+            tinyValueFuel_string_dispatch (fuel := 0) hguard hbyte
+          rw [hrunVF] at hrunV
+          refine ⟨o, ks', ?_, hj', hden, hpost⟩
+          rw [hstepEq]
+          exact hrunV
+
 /-- Concrete source witness for the discharged ASCII string branch: the
 shipped `Tiny.value` on `"a"` returns the constructed string cell at cursor 3
 with its `.string [0x61]` denotation. -/
@@ -5429,6 +6610,118 @@ theorem witness_tinyValueFuel_string_unicode :
   refine ⟨o, ks', hrun, hci, ?_, hden⟩
   rw [hcn, hblen]
 
+/-- Concrete keyed-string witness: the keyed `Tiny.string(true)` body on the
+ASCII key `"a"` from an empty cache returns a fresh string key and stores it,
+preserving cache content. -/
+theorem witness_tinyStringStep_keyed_ascii :
+    let bytes : List UInt8 := [0x22, 0x61, 0x22]
+    let b : Bytes := ByteString.literal bytes
+    let a := tinyDocArena bytes
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyStringStep tinySingletons dictEnv shippedTinyValueOps true ks = (.ok o, ks') ∧
+      ks'.st.cur.i = 3 ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.string [0x61]) ∧
+      TinyKeyCacheContent ks'.kc ks'.st.inv := by
+  dsimp only
+  let bytes : List UInt8 := [0x22, 0x61, 0x22]
+  let b : Bytes := ByteString.literal bytes
+  let a := tinyDocArena bytes
+  let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+  have hlen : bytes.length = 3 := by decide
+  have hwf : a.2.WF := tinyDocArena_wf bytes
+  have hread : ∀ k, k < bytes.length → a.1.Readable a.2 k := by
+    intro k hk
+    exact tinyDocArena_readable bytes k hk
+  have hstart := tinyFullStart_invariant (S := tinySingletons)
+    (inv0 := tinyInitialInvocation) tinyInitialInvocation_multiSafe rfl hwf hread
+    (by rw [hlen]; decide : bytes.length ≤ 64)
+  dsimp only at hstart
+  obtain ⟨hkey, -, -, hitems, herr, -⟩ := hstart
+  have hcont : TinyKeyCacheContent ks.kc ks.st.inv :=
+    tinyFullStart_content (S := tinySingletons) (inv0 := tinyInitialInvocation)
+      (m := a.2) (doc := a.1) (n := bytes.length)
+  have hbytes : ks.st.cur.bytes = tinyByteAt b := by
+    funext k
+    change utf8MemByte a.1 a.2 k = tinyByteAt b k
+    rw [tinyDocArena_utf8MemByte bytes k]
+    unfold tinyByteAt
+    simp [b, ByteString.getElem?_literal, List.getD_eq_getElem?_getD]
+  have hksn : ks.st.cur.n = b.length := by
+    change bytes.length = (ByteString.literal bytes).length
+    rw [literal_length]
+  have hksi : ks.st.cur.i = 0 := rfl
+  have hblen : b.length = 3 := by rw [literal_length, hlen]
+  have hbound : b.length ≤ tinyBoundBytes := by
+    rw [hblen]
+    simp [tinyBoundBytes_eq]
+  have hquote : b[0]? = some 0x22 := by decide +kernel
+  have hstr : tinyString b 0 = some (.string [0x61], 3) := by
+    decide +kernel
+  obtain ⟨o, ks', hrun, hci, hden, hpost⟩ :=
+    tinyStringStep_keyed_branch (m0 := a.2) (ks := ks) (bs := b)
+      (i := 0) (cs := [0x61]) (j := 3)
+      hkey hitems herr hksn hbytes hksi hbound hcont hquote hstr
+  exact ⟨o, ks', hrun, hci, hden, hpost.2.2 hcont⟩
+
+/-- Concrete keyed-string witness: a non-ASCII key follows the Unicode
+constructor path and returns its `.string [0xE9]` denotation at cursor 4. -/
+theorem witness_tinyStringStep_keyed_unicode :
+    let bytes : List UInt8 := [0x22, 0xC3, 0xA9, 0x22]
+    let b : Bytes := ByteString.literal bytes
+    let a := tinyDocArena bytes
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyStringStep tinySingletons dictEnv shippedTinyValueOps true ks = (.ok o, ks') ∧
+      ks'.st.cur.i = 4 ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o (.string [0xE9]) ∧
+      TinyKeyCacheContent ks'.kc ks'.st.inv := by
+  dsimp only
+  let bytes : List UInt8 := [0x22, 0xC3, 0xA9, 0x22]
+  let b : Bytes := ByteString.literal bytes
+  let a := tinyDocArena bytes
+  let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+  have hlen : bytes.length = 4 := by decide
+  have hwf : a.2.WF := tinyDocArena_wf bytes
+  have hread : ∀ k, k < bytes.length → a.1.Readable a.2 k := by
+    intro k hk
+    exact tinyDocArena_readable bytes k hk
+  have hstart := tinyFullStart_invariant (S := tinySingletons)
+    (inv0 := tinyInitialInvocation) tinyInitialInvocation_multiSafe rfl hwf hread
+    (by rw [hlen]; decide : bytes.length ≤ 64)
+  dsimp only at hstart
+  obtain ⟨hkey, -, -, hitems, herr, -⟩ := hstart
+  have hcont : TinyKeyCacheContent ks.kc ks.st.inv :=
+    tinyFullStart_content (S := tinySingletons) (inv0 := tinyInitialInvocation)
+      (m := a.2) (doc := a.1) (n := bytes.length)
+  have hbytes : ks.st.cur.bytes = tinyByteAt b := by
+    funext k
+    change utf8MemByte a.1 a.2 k = tinyByteAt b k
+    rw [tinyDocArena_utf8MemByte bytes k]
+    unfold tinyByteAt
+    simp [b, ByteString.getElem?_literal, List.getD_eq_getElem?_getD]
+  have hksn : ks.st.cur.n = b.length := by
+    change bytes.length = (ByteString.literal bytes).length
+    rw [literal_length]
+  have hksi : ks.st.cur.i = 0 := rfl
+  have hblen : b.length = 4 := by rw [literal_length, hlen]
+  have hbound : b.length ≤ tinyBoundBytes := by
+    rw [hblen]
+    simp [tinyBoundBytes_eq]
+  have hquote : b[0]? = some 0x22 := by decide +kernel
+  have hstr : tinyString b 0 = some (.string [0xE9], 4) := by
+    decide +kernel
+  obtain ⟨o, ks', hrun, hci, hden, hpost⟩ :=
+    tinyStringStep_keyed_branch (m0 := a.2) (ks := ks) (bs := b)
+      (i := 0) (cs := [0xE9]) (j := 4)
+      hkey hitems herr hksn hbytes hksi hbound hcont hquote hstr
+  exact ⟨o, ks', hrun, hci, hden, hpost.2.2 hcont⟩
+
+#print axioms tinyStringStep_keyed_branch
+#print axioms TinyHeapPreserved.of_keyCacheStore
+#print axioms TinyHeapPreserved.of_allocFreshAndKeyCacheStore
+#print axioms witness_tinyStringStep_keyed_ascii
+#print axioms witness_tinyStringStep_keyed_unicode
 #print axioms shippedTinyValueOps_spec
 #print axioms tinyValueFuel_literal_branch
 #print axioms tinyValueFuel_string_branch
