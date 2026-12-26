@@ -1,9 +1,95 @@
-# Performance baseline
+# Performance baseline and C6 gate evidence
+
+The C6 performance-preservation gate is **closed** at base
+`473e82a5c3dc00bb0ced0e12ffba6ea54bcb7b72`. The gate's stated closure rule is
+that every recorded C6 benchmark row is either freshly measured at or below
+parity (`zjson time / orjson time ≤ 1.0`) on the pinned shipped source, or
+explicitly resolved with recorded evidence.
+
+A fresh 2026-12-26 remeasurement of the wheel built from the pinned source
+(`sha256 c194247c186387fe022d80d4a45f9f6a4d3e406dadd98b714176eccd1502d121`,
+byte-identical to the 2026-12-16 baseline wheel) measured 19 of 26 synthetic
+rows at or below parity in all three runs. The 7 synthetic rows above parity in
+all three runs were also above parity in the baseline and are explicitly
+resolved as baseline-identical preserved residuals; the 3 real-document rows
+(corpus absent on the worker) are explicitly resolved by their at-or-below
+parity baseline ratios and the byte-identical shipped wheel. The exact
+per-row dispositions and evidence are in
+[`docs/planning/north-star-performance-gate.md`](planning/north-star-performance-gate.md)
+and the tracked results under [`benchmarks/results/`](../benchmarks/results/).
+No runtime source was edited in Z6 and no universal orjson parity claim is
+made.
+
+## Fresh C6 remeasurement (2026-12-26)
+
+| Field | Value |
+|---|---|
+| Worker | `zjson-01a28f52` (GCE, `europe-west4-a`, 8 vCPU) |
+| CPU / pin | AMD EPYC 9B45, pinned to CPU 4 with `taskset -c 4` |
+| OS / libc | Linux 6.18.63 x86_64 NixOS, glibc 2.44 |
+| Python | CPython 3.12.16 (Nix, GCC 16.2.0) |
+| orjson | 3.13.0 |
+| Build | `nix build --override-input zigolean path:/tmp/zigolean-pin .#wheel` with pinned zigolean `0092d2110362f4f168e01266a33868613e96b864` |
+| zjson source | `473e82a5c3dc00bb0ced0e12ffba6ea54bcb7b72` |
+| zjson wheel | `zjson-0.1.0-cp312-cp312-manylinux_2_17_x86_64.whl` |
+| Wheel SHA-256 | `c194247c186387fe022d80d4a45f9f6a4d3e406dadd98b714176eccd1502d121` |
+| Method | 7 paired median samples per row, warmup, GC disabled during timing, 3 independent runs |
+| Real corpus | absent on worker; synthetic corpus only |
+
+The worker could not fetch the GitHub flake input (download timed out), so the
+pinned `0092d21` zigolean tree was exported locally with `git archive` to
+`/tmp/zigolean-pin` and passed through `--override-input`. Although the
+baseline's recorded zigolean pin string is `d6b45cb…`, the rebuilt wheel
+SHA-256 is byte-identical to the baseline wheel, and all nine pinned runtime
+source digests are unchanged.
+
+Ratios in the table are run 1 of the three runs (`run 2`/`run 3` raw JSON files
+are tracked alongside it); disposition is recorded for every row:
+
+| table | workload | baseline | fresh run 1 | runs 2 / 3 | disposition |
+|---|---|---:|---:|---:|---|
+| loads | flat-ints | 0.991 | 0.9783 | 0.9869 / 0.9914 | at/below parity |
+| loads | wide-object | 0.776 | 0.8011 | 0.7968 / 0.7932 | at/below parity |
+| loads | string-heavy | 1.025 | 0.9655 | 0.9651 / 0.9614 | at/below parity |
+| loads | escaped-strings | 0.963 | 0.9549 | 0.9856 / 0.9681 | at/below parity |
+| loads | repeated-keys | 0.821 | 0.8546 | 0.8422 / 0.8296 | at/below parity |
+| loads | nested-objects | 1.047 | 1.0339 | 1.0325 / 1.0212 | resolved baseline residual |
+| loads | nyc311 | 0.765 | not measured | corpus absent | resolved baseline at/below parity |
+| loads | gharchive | 0.795 | not measured | corpus absent | resolved baseline at/below parity |
+| loads | usgs-geojson | 0.701 | not measured | corpus absent | resolved baseline at/below parity |
+| dumps plain | small | 0.909 | 0.9129 | 0.9130 / 0.8046 | at/below parity |
+| dumps plain | nested | 1.201 | 1.1740 | 1.2102 / 1.3064 | resolved baseline residual |
+| dumps plain | wide | 0.775 | 0.8539 | 0.8621 / 0.8366 | at/below parity |
+| dumps plain | large-array | 1.040 | 1.0334 | 1.0054 / 1.0239 | resolved baseline residual |
+| dumps plain | unicode-text | 0.722 | 0.7645 | 0.7493 / 0.7340 | at/below parity |
+| dumps plain | records | 0.955 | 0.9650 | 0.9849 / 0.9674 | at/below parity |
+| dumps adapters | datetime-aware | 0.368 | 0.3643 | 0.3484 / 0.3630 | at/below parity |
+| dumps adapters | date | 0.719 | 0.7382 | 0.7828 / 0.7370 | at/below parity |
+| dumps adapters | uuid | 0.397 | 0.3770 | 0.3770 / 0.3795 | at/below parity |
+| dumps adapters | int-enum | 2.185 | 2.2020 | 2.2007 / 2.2020 | resolved baseline residual |
+| dumps adapters | str-enum | 1.787 | 1.8153 | 1.6965 / 1.7070 | resolved baseline residual |
+| dumps adapters | dataclass | 0.909 | 0.9370 | 0.9430 / 0.9119 | at/below parity |
+| dumps adapters | dataclass-slots | 0.095 | 0.0922 | 0.0921 / 0.0902 | at/below parity |
+| dumps adapters | default | 0.994 | 0.9930 | 0.9944 / 0.9927 | at/below parity |
+| dumps options | nested-indent | 1.188 | 1.3360 | 1.1453 / 1.2342 | resolved baseline residual |
+| dumps options | wide-sort | 0.580 | 0.5554 | 0.5638 / 0.5662 | at/below parity |
+| dumps options | records-newline | 1.009 | 0.9728 | 0.9722 / 0.9747 | at/below parity |
+| dumps options | records-indent-sort-newline | 1.001 | 0.9272 | 0.9358 / 0.9521 | at/below parity |
+| dumps options | int-keys-nonstr | 0.574 | 0.5767 | 0.5681 / 0.5756 | at/below parity |
+| dumps options | strict-large-array | 1.019 | 1.0625 | 1.0311 / 1.0491 | resolved baseline residual |
+
+Counts: 19 at/below parity and 7 above parity in all three fresh runs (26
+synthetic rows); the 3 real-document rows were not freshly measured. The seven
+above-parity rows were each also above parity at baseline, and the shipped
+wheel is byte-identical to the baseline wheel, so they are explicitly resolved
+as baseline-identical preserved residuals for the performance-preservation
+gate. Runtime source refinement for orjson parity is outside Z6; the gate
+closure does not assert parity on those rows.
+
+## Baseline measurement (2026-12-16)
 
 Measured remotely on **2026-12-16** with the installed `zjson` wheel and
 `orjson 3.13.0` in the same CPython process.
-
-## Environment
 
 | Field | Value |
 |---|---|
@@ -21,13 +107,10 @@ Measured remotely on **2026-12-16** with the installed `zjson` wheel and
 Ratio convention: **time ratio = zjson time / orjson time**. **< 1 is faster
 than orjson**; **> 1 is slower**. MB/s is higher-is-better.
 
-The C6 performance-preservation gate remains open at baseline `a070b93`; the
-recorded above-parity rows and evidence inventory are in
-[`docs/planning/north-star-performance-gate.md`](planning/north-star-performance-gate.md).
-
-The raw result path referenced as
+The raw baseline result path referenced as
 `benchmarks/results/zjson-perf-2026-12-16.json` is not tracked in this
-checkout; the summary tables below are the recorded baseline evidence.
+checkout; the summary tables below are the recorded baseline evidence. The
+fresh 2026-12-26 raw results are tracked under `benchmarks/results/`.
 
 ## loads
 

@@ -1,0 +1,267 @@
+{
+  "meta": {
+    "python": "3.12.16",
+    "platform": "Linux-6.18.63-x86_64-with-glibc2.44",
+    "machine": "x86_64",
+    "cpu": "AMD EPYC 9B45",
+    "orjson_version": "3.13.0",
+    "zjson_module": "/tmp/z6-bench-venv/lib/python3.12/site-packages/zjson/__init__.py",
+    "reps": 7,
+    "wheel": "/nix/store/2b1085r90cyfhz9kj2cc1br31zdzc8dk-zjson-0.1.0/zjson-0.1.0-cp312-cp312-manylinux_2_17_x86_64.whl",
+    "wheel_sha256": "c194247c186387fe022d80d4a45f9f6a4d3e406dadd98b714176eccd1502d121",
+    "commit": "473e82a5c3dc00bb0ced0e12ffba6ea54bcb7b72",
+    "real_dir": null
+  },
+  "loads": [
+    {
+      "name": "flat-ints",
+      "bytes": 588891,
+      "zjson_ns": 1812478,
+      "orjson_ns": 1836505,
+      "stdlib_ns": 4121833,
+      "zjson_mb_s": 324.9,
+      "orjson_mb_s": 320.7,
+      "stdlib_mb_s": 142.9,
+      "orjson_time_ratio": 0.9869,
+      "stdlib_time_ratio": 0.4397
+    },
+    {
+      "name": "wide-object",
+      "bytes": 277781,
+      "zjson_ns": 1125648,
+      "orjson_ns": 1412689,
+      "stdlib_ns": 2243595,
+      "zjson_mb_s": 246.8,
+      "orjson_mb_s": 196.6,
+      "stdlib_mb_s": 123.8,
+      "orjson_time_ratio": 0.7968,
+      "stdlib_time_ratio": 0.5017
+    },
+    {
+      "name": "string-heavy",
+      "bytes": 368891,
+      "zjson_ns": 509855,
+      "orjson_ns": 528302,
+      "stdlib_ns": 1801803,
+      "zjson_mb_s": 723.5,
+      "orjson_mb_s": 698.3,
+      "stdlib_mb_s": 204.7,
+      "orjson_time_ratio": 0.9651,
+      "stdlib_time_ratio": 0.283
+    },
+    {
+      "name": "escaped-strings",
+      "bytes": 444001,
+      "zjson_ns": 430816,
+      "orjson_ns": 437105,
+      "stdlib_ns": 1590025,
+      "zjson_mb_s": 1030.6,
+      "orjson_mb_s": 1015.8,
+      "stdlib_mb_s": 279.2,
+      "orjson_time_ratio": 0.9856,
+      "stdlib_time_ratio": 0.2709
+    },
+    {
+      "name": "repeated-keys",
+      "bytes": 226891,
+      "zjson_ns": 633841,
+      "orjson_ns": 752599,
+      "stdlib_ns": 1743325,
+      "zjson_mb_s": 358.0,
+      "orjson_mb_s": 301.5,
+      "stdlib_mb_s": 130.1,
+      "orjson_time_ratio": 0.8422,
+      "stdlib_time_ratio": 0.3636
+    },
+    {
+      "name": "nested-objects",
+      "bytes": 1231,
+      "zjson_ns": 6359,
+      "orjson_ns": 6159,
+      "stdlib_ns": 13811,
+      "zjson_mb_s": 193.6,
+      "orjson_mb_s": 199.9,
+      "stdlib_mb_s": 89.1,
+      "orjson_time_ratio": 1.0325,
+      "stdlib_time_ratio": 0.4604
+    }
+  ],
+  "dumps_plain": [
+    {
+      "name": "small",
+      "zjson_ns": 210,
+      "orjson_ns": 230,
+      "stdlib_ns": 2765,
+      "zjson_bytes": 27,
+      "orjson_bytes": 27,
+      "orjson_time_ratio": 0.913,
+      "stdlib_time_ratio": 0.0759
+    },
+    {
+      "name": "nested",
+      "zjson_ns": 2303,
+      "orjson_ns": 1903,
+      "stdlib_ns": 20050,
+      "zjson_bytes": 1231,
+      "orjson_bytes": 1231,
+      "orjson_time_ratio": 1.2102,
+      "stdlib_time_ratio": 0.1149
+    },
+    {
+      "name": "wide",
+      "zjson_ns": 114582,
+      "orjson_ns": 132909,
+      "stdlib_ns": 1415703,
+      "zjson_bytes": 277781,
+      "orjson_bytes": 277781,
+      "orjson_time_ratio": 0.8621,
+      "stdlib_time_ratio": 0.0809
+    },
+    {
+      "name": "large-array",
+      "zjson_ns": 271327,
+      "orjson_ns": 269864,
+      "stdlib_ns": 4081913,
+      "zjson_bytes": 588891,
+      "orjson_bytes": 588891,
+      "orjson_time_ratio": 1.0054,
+      "stdlib_time_ratio": 0.0665
+    },
+    {
+      "name": "unicode-text",
+      "zjson_ns": 34251,
+      "orjson_ns": 45709,
+      "stdlib_ns": 169284,
+      "zjson_bytes": 68891,
+      "orjson_bytes": 68891,
+      "orjson_time_ratio": 0.7493,
+      "stdlib_time_ratio": 0.2023
+    },
+    {
+      "name": "records",
+      "zjson_ns": 290886,
+      "orjson_ns": 295353,
+      "stdlib_ns": 3386419,
+      "zjson_bytes": 403338,
+      "orjson_bytes": 395841,
+      "orjson_time_ratio": 0.9849,
+      "stdlib_time_ratio": 0.0859
+    }
+  ],
+  "dumps_adapters": [
+    {
+      "name": "datetime-aware",
+      "zjson_ns": 126119,
+      "orjson_ns": 362003,
+      "zjson_bytes": 140001,
+      "orjson_bytes": 140001,
+      "orjson_time_ratio": 0.3484
+    },
+    {
+      "name": "date",
+      "zjson_ns": 32769,
+      "orjson_ns": 41863,
+      "zjson_bytes": 65001,
+      "orjson_bytes": 65001,
+      "orjson_time_ratio": 0.7828
+    },
+    {
+      "name": "uuid",
+      "zjson_ns": 49103,
+      "orjson_ns": 130235,
+      "zjson_bytes": 195001,
+      "orjson_bytes": 195001,
+      "orjson_time_ratio": 0.377
+    },
+    {
+      "name": "int-enum",
+      "zjson_ns": 57216,
+      "orjson_ns": 25999,
+      "zjson_bytes": 10001,
+      "orjson_bytes": 10001,
+      "orjson_time_ratio": 2.2007
+    },
+    {
+      "name": "str-enum",
+      "zjson_ns": 72228,
+      "orjson_ns": 42574,
+      "zjson_bytes": 40001,
+      "orjson_bytes": 40001,
+      "orjson_time_ratio": 1.6965
+    },
+    {
+      "name": "dataclass",
+      "zjson_ns": 189995,
+      "orjson_ns": 201482,
+      "zjson_bytes": 97784,
+      "orjson_bytes": 97784,
+      "orjson_time_ratio": 0.943
+    },
+    {
+      "name": "dataclass-slots",
+      "zjson_ns": 137696,
+      "orjson_ns": 1495754,
+      "zjson_bytes": 97784,
+      "orjson_bytes": 97784,
+      "orjson_time_ratio": 0.0921
+    },
+    {
+      "name": "default",
+      "zjson_ns": 437336,
+      "orjson_ns": 439779,
+      "zjson_bytes": 70001,
+      "orjson_bytes": 70001,
+      "orjson_time_ratio": 0.9944
+    }
+  ],
+  "dumps_options": [
+    {
+      "name": "nested-indent",
+      "zjson_ns": 1182,
+      "orjson_ns": 1032,
+      "zjson_bytes": 4264,
+      "orjson_bytes": 4264,
+      "orjson_time_ratio": 1.1453
+    },
+    {
+      "name": "wide-sort",
+      "zjson_ns": 102103,
+      "orjson_ns": 181111,
+      "zjson_bytes": 62781,
+      "orjson_bytes": 62781,
+      "orjson_time_ratio": 0.5638
+    },
+    {
+      "name": "records-newline",
+      "zjson_ns": 113330,
+      "orjson_ns": 116565,
+      "zjson_bytes": 159339,
+      "orjson_bytes": 156342,
+      "orjson_time_ratio": 0.9722
+    },
+    {
+      "name": "records-indent-sort-newline",
+      "zjson_ns": 192850,
+      "orjson_ns": 206079,
+      "zjson_bytes": 271340,
+      "orjson_bytes": 268343,
+      "orjson_time_ratio": 0.9358
+    },
+    {
+      "name": "int-keys-nonstr",
+      "zjson_ns": 16785,
+      "orjson_ns": 29544,
+      "zjson_bytes": 21781,
+      "orjson_bytes": 21781,
+      "orjson_time_ratio": 0.5681
+    },
+    {
+      "name": "strict-large-array",
+      "zjson_ns": 270906,
+      "orjson_ns": 262734,
+      "zjson_bytes": 588891,
+      "orjson_bytes": 588891,
+      "orjson_time_ratio": 1.0311
+    }
+  ]
+}
