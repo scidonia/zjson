@@ -211,6 +211,11 @@ set_option autoImplicit false
 #print axioms Zjson.ParserProof.FusedRefinement.witness_tinyValueFuel_literal_true
 #print axioms Zjson.ParserProof.FusedRefinement.shippedTinyValueOps_spec
 #print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyValue_witnesses
+#print axioms Zjson.ParserProof.FusedRefinement.TinyHeapPreserved.of_keyCacheStore
+#print axioms Zjson.ParserProof.FusedRefinement.TinyHeapPreserved.of_allocFreshAndKeyCacheStore
+#print axioms Zjson.ParserProof.FusedRefinement.tinyStringStep_keyed_branch
+#print axioms Zjson.ParserProof.FusedRefinement.witness_tinyStringStep_keyed_ascii
+#print axioms Zjson.ParserProof.FusedRefinement.witness_tinyStringStep_keyed_unicode
 
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.parseLiteralSource_contract
 #print axioms Zjson.Theory.ZigSubset.SourceClosure.parseLiteralRunSource_contract
