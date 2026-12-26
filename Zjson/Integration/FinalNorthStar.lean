@@ -30,9 +30,9 @@ shipped correctness plus universal shipped memory safety, with no premise or
 wall structure embedded in the conclusion.  `FinalNorthStarBlockers` and
 `finalBlockerRows` record the remaining external boundary, the closed wall
 counts and the non-Lean release/performance observations honestly.  The C6
-performance gate is Z6-owned and remains open; this module deliberately does
-not import `Zjson.Integration.Performance` and the terminal theorem is
-decoupled from the performance gate.
+performance gate is Z6-owned and closed on the recorded benchmark dispositions;
+this module deliberately does not import `Zjson.Integration.Performance` and
+the terminal theorem remains decoupled from the performance gate.
 -/
 import Zjson.Integration.ShippedRefinement
 import Zjson.Integration.ShippedMemorySafety
@@ -305,10 +305,10 @@ def finalBlockerRows : List FinalBlockerRow :=
       "unconditional_shipped_memory_safety proves ShippedMemorySafetyCertificate from ExternalX3X5Assumptions alone; includes allocator/CPython safety, no-UAF/no-double-free/no-OOB/no-invalid-free hazard families, shipped parser/materialize source safety, shipped loads boundary fault-freedom and E5 encoder carrier; legacy Z0 ShippedLoadsRefinement is not a premise"⟩,
     ⟨"runtime-pin-provenance", "caveat",
       "nine runtimeSourcePins have length-64 sha256 fields only; eight pins match repository python/src copies, while python/src/zigolean_walk_matched.zig is absent from the zjson worktree and matches only in pinned ZIGOLEAN_ROOT (sha256 3d2f542f...); anchors.sh verified 66 slices"⟩,
-    ⟨"performance-c6-gate", "open (Z6-owned)",
-      "C6 performance preservation remains owned by Z6; the terminal correctness/memory-safety theorem in this module is decoupled from the Z6 performance gate and does not import the Performance module"⟩,
-    ⟨"release-z7-closure", "blocked on Z6 and release evidence",
-      "Release verification belongs to Z7 and waits on the remaining Z6 performance gate plus wheel/Lean/audit/pin evidence; no release claim is made here"⟩ ]
+    ⟨"performance-c6-gate", "closed (Z6)",
+      "C6 performance preservation was closed by Z6 on the recorded benchmark dispositions; the terminal correctness/memory-safety theorem in this module remains decoupled from the performance gate and does not import the Performance module"⟩,
+    ⟨"release-z7-closure", "blocked on release evidence",
+      "Release verification belongs to Z7 and waits on wheel/Lean/audit/pin evidence; the Z6 performance gate is closed and no release claim is made here"⟩ ]
 
 theorem finalBlockerRows_length : finalBlockerRows.length = 7 := by decide
 

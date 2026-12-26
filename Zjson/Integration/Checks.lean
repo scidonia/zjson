@@ -136,10 +136,11 @@ theorem witness_sourceBoundaryCounts :
         encoderCarriers := 1, openSourceCarrierObligations := 0 } :=
   sourceBoundaryCounts_exact
 
-/-- The C6 performance gate status remains explicitly open; this check lives in
-`Checks` rather than `EndToEnd` so Z4 correctness is decoupled from Z6. -/
-theorem witness_performance_gate_open :
-    performanceGateStatus = .open ∧
+/-- The C6 performance gate status is closed on the recorded benchmark
+dispositions; this check lives in `Checks` rather than `EndToEnd` so Z4
+correctness stays decoupled from Z6. -/
+theorem witness_performance_gate_closed :
+    performanceGateStatus = .closed ∧
     runtimeSourcePins.all (fun p => decide (p.sha256.length = 64)) = true ∧
     c6cMeasuredRuntimeDigests.all (fun d =>
       runtimeSourcePins.any
@@ -309,4 +310,4 @@ theorem witness_performance_gate_open :
 #print axioms witness_endToEnd_dumps_loads_canonical_bool
 #print axioms witness_wall_counts
 #print axioms witness_sourceBoundaryCounts
-#print axioms witness_performance_gate_open
+#print axioms witness_performance_gate_closed

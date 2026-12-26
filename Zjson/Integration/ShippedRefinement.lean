@@ -21,8 +21,9 @@ The correctness consequences (`loads_dumps_value`, `loads_dumps_roundtrip`,
 `dumps_loads_canonical`), source parser/tiny agreement, materialize frame,
 materialize boundary fault-freedom and tiny-builder contract are exposed from
 the closed interface.  Z5 terminal memory safety, the external X3-X5 trust
-record and the still-open C6 performance gate (Z6) are recorded separately; this
-module does not import or depend on `performanceGateStatus`.
+record and the Z6 C6 performance gate (closed on recorded benchmark
+dispositions) are recorded separately; this module does not import or depend on
+`performanceGateStatus`.
 -/
 import Zjson.Integration.EndToEnd
 import Zjson.Integration.SourceCarrier
