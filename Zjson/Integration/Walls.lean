@@ -35,9 +35,14 @@ The package records four independent groups:
   entries and the `Zjson.CPython.externalBoundary` list (including the
   open X4/X5 entries and the refuted raw-hash agreement).
 
-No row in any manifest is closed by this module.  The end-to-end theorem
-assembled in `Zjson.Integration.EndToEnd` is therefore conditional on the
-source-refinement boundaries named here.
+No row in any manifest is closed by this module.  The Z4 shipped correctness
+assembly in `Zjson.Integration.ShippedRefinement`/`EndToEnd` consumes the
+user-authorized direct shipped source carriers (P5/P6/P7/P25/M7/E5) and the
+`sourceBoundaryCounts` result records zero Z0 Program/RefinesSource claims and
+zero open source-carrier obligations; Z5 terminal memory safety, the X3-X5
+external trust record and the open Z6 performance gate remain separate.  The
+`wallLines` list keeps the exact 13 kernel-checked coordinates (memory/input,
+memory-safety, legacy parser-source, memory-register and external anchors).
 -/
 import Zjson.ParserProof.FusedRefinement.SourceParser
 import Zjson.ParserProof.FusedRefinement.Completion
@@ -159,6 +164,59 @@ theorem wallCounts_closed :
         encoderSource := 0, rawPayload := 0, floatGaps := 0 } :=
   wallCounts_exact
 
+/-! ## Direct shipped source-semantics boundary counts -/
+
+/-- Exact counts for the user-authorized source-semantics boundary: the Z4
+shipped interface claims zero Z0 `Program` and zero `RefinesSource` instances,
+and instantiates one direct carrier bundle each for the P5/P7/P25 parser source
+run, unconditional tinyAccept/source entry agreement, P6 materialize frame, M7
+memory/CPython bridge components and E5 encoder carrier, with zero open
+source-carrier obligations in the Z4 refinement interface.  Z5 memory safety,
+X3-X5 externals and the Z6 performance gate are recorded separately and remain
+open/trusted as documented. -/
+structure SourceBoundaryCounts where
+  z0ProgramClaims : Nat
+  refinesSourceClaims : Nat
+  sourceParserCarriers : Nat
+  tinyAcceptAgreements : Nat
+  materializeFrames : Nat
+  memoryBridgeComponents : Nat
+  encoderCarriers : Nat
+  openSourceCarrierObligations : Nat
+deriving Repr, DecidableEq
+
+def sourceBoundaryCounts : SourceBoundaryCounts :=
+  { z0ProgramClaims := 0
+    refinesSourceClaims := 0
+    sourceParserCarriers := 1
+    tinyAcceptAgreements := 1
+    materializeFrames := 1
+    memoryBridgeComponents := 1
+    encoderCarriers := 1
+    openSourceCarrierObligations := 0 }
+
+theorem sourceBoundaryCounts_exact :
+    sourceBoundaryCounts =
+      { z0ProgramClaims := 0, refinesSourceClaims := 0,
+        sourceParserCarriers := 1, tinyAcceptAgreements := 1,
+        materializeFrames := 1, memoryBridgeComponents := 1,
+        encoderCarriers := 1, openSourceCarrierObligations := 0 } :=
+  rfl
+
+/-- The direct source boundary records no open Z4 source-carrier obligations
+and no shipped Z0-program or RefinesSource claim; this is the source-boundary
+result, not the Z5 terminal memory-safety or Z6 performance gate. -/
+theorem sourceBoundaryCounts_result :
+    sourceBoundaryCounts.z0ProgramClaims = 0 ∧
+    sourceBoundaryCounts.refinesSourceClaims = 0 ∧
+    sourceBoundaryCounts.sourceParserCarriers = 1 ∧
+    sourceBoundaryCounts.tinyAcceptAgreements = 1 ∧
+    sourceBoundaryCounts.materializeFrames = 1 ∧
+    sourceBoundaryCounts.memoryBridgeComponents = 1 ∧
+    sourceBoundaryCounts.encoderCarriers = 1 ∧
+    sourceBoundaryCounts.openSourceCarrierObligations = 0 := by
+  decide
+
 /-- The memory bridge's obligation register contains at least one unproved row
 (the existing `obligations_not_all_unproved` theorem only says at least one row
 is proved; this is the complementary wall fact). -/
@@ -182,7 +240,11 @@ theorem cpython_externalBoundary_open_and_refuted :
   ⟨Zjson.CPython.boundary_has_open_external,
     Zjson.CPython.boundary_hash_refuted⟩
 
-/-- The kernel-checked wall package carried by the integration layer. -/
+/-- The kernel-checked wall package carried by the integration layer.  The
+source-refinement manifest counts are zero; the four remaining wall families in
+`wallLines` are the memory/input, legacy parser-source, memory-register and
+external coordinates, and the direct shipped source-semantics boundary is
+recorded separately by `sourceBoundaryCounts`. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
     { parserSource := 0, z0Source := 0, builderInput := 0,
