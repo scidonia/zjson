@@ -897,10 +897,34 @@ before advancing dependent items.
       "commit": "proof: close tiny object loop induction and unconditional agreement"
     },
     {
+      "id": "P25",
+      "title": "Expose unconditional shipped tinyAccept agreement",
+      "outcome": "The closed `tinyValueFuel_object_branch` is threaded through the branch reductions so `hobj` is removed from `TinyValueFuelValueSpec_of_remainingBranches`/`_of_containerBranches`, `TinyValueFuelValueSpec` and unconditional `shippedTiny_tinyAccept_agreement` (and source entry agreement) are exposed on `ShippedParserCarrier`, concrete nonempty object accepting witnesses are added, `Axioms.lean` is updated, and focused build, whole build, `check-lean.sh`, and axiom census pass; no Z0 Program claimed.",
+      "dependsOn": ["P24"],
+      "consumes": ["TINY_ACCEPT_AGREEMENT"],
+      "ownedPaths": [
+        "Zjson/ParserProof/FusedRefinement/SourceWalls/TinyAcceptAgreement.lean",
+        "Zjson/ParserProof/FusedRefinement/ShippedParserCarrier.lean",
+        "Zjson/ParserProof/FusedRefinement/Axioms.lean"
+      ],
+      "overlap": "advisory",
+      "overlapNote": "threads P24 closed object branch into existing reductions and exposes unconditional shipped agreement",
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "branch": "wi/p25-tiny-agreement-exposure",
+      "evidence": [
+        "focused module build and whole-project `lake build`",
+        "`scripts/check-lean.sh` on the item branch",
+        "fresh proof receipts and `#print axioms` showing only propext, Classical.choice, Quot.sound",
+        "unconditional `shippedTiny_tinyAccept_agreement` and concrete nonempty object witnesses"
+      ],
+      "commit": "proof: expose unconditional shipped tinyAccept agreement"
+    },
+    {
       "id": "Z4",
       "title": "Assemble source-semantics shipped refinement and end-to-end correctness",
       "outcome": "The user-authorized source-semantics boundary replaces the unimplemented Z0 `Program`/`RefinesSource` premise with direct shipped source carriers from P5/P6/P7/P8/P9/P10/P11, M7 and E5; `ShippedRefinementInterface` and `EndToEnd` correctness theorems (`loads_dumps`, `dumps_loads`, canonical round-trips) are assembled with no open remaining-wall, carrier, or Z0-program premise; `ShippedRefinement`, `EndToEnd`, `Walls`, `Checks` and integration counts record the exact source-boundary result, and `EndToEnd` is decoupled from `performanceGateStatus`.",
-      "dependsOn": ["P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P15", "P16", "P17", "P18", "P19", "P20", "P21", "P22", "P23", "P24", "M6", "M7", "E5"],
+      "dependsOn": ["P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P15", "P16", "P17", "P18", "P19", "P20", "P21", "P22", "P23", "P24", "P25", "M6", "M7", "E5"],
       "consumes": ["FULL_PARSER_REFINEMENT", "TINY_ACCEPT_AGREEMENT", "CPYTHON_CONTRACT", "MEMORY_BRIDGE_COMPONENTS", "ENCODER_CARRIER"],
       "ownedPaths": [
         "Zjson/Integration/EndToEnd.lean",
