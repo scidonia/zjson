@@ -10222,6 +10222,376 @@ private theorem slotIds_clearedPairsSlots_local2 :
         slotIds (clearedPairsSlots rest) from rfl]
       exact slotIds_clearedPairsSlots_local2 rest
 
+
+private theorem mem_pairIds_append_p24 {pairs₁ pairs₂ : List (ObjId × ObjId)}
+    {x : ObjId} :
+    x ∈ pairIds (pairs₁ ++ pairs₂) ↔ x ∈ pairIds pairs₁ ∨ x ∈ pairIds pairs₂ := by
+  unfold pairIds
+  rw [List.flatMap_append]
+  exact List.mem_append
+
+private theorem mem_pairIds_snoc_p24 {pairs : List (ObjId × ObjId)} {p : ObjId × ObjId}
+    {x : ObjId} (h : x ∈ pairIds pairs) : x ∈ pairIds (pairs ++ [p]) :=
+  (mem_pairIds_append_p24).mpr (Or.inl h)
+
+private def heapDictEntriesAt (inv : Invocation) (d : ObjId) :
+    List (ObjId × ObjId) :=
+  match inv.heap.lookup d with
+  | some c => c.obj.dictEntries
+  | none => []
+
+private theorem findKeyEqualB_mem_key_p24 {h : Heap} {es : List (ObjId × ObjId)}
+    {k old : ObjId} (hf : h.findKeyEqualB es k = some old) :
+    ∃ p ∈ es, p.1 = old := by
+  induction es with
+  | nil => simp [Heap.findKeyEqualB] at hf
+  | cons q rest ih =>
+      obtain ⟨k', v'⟩ := q
+      simp only [Heap.findKeyEqualB] at hf
+      by_cases hq : h.keyEqualB k' k = true
+      · rw [if_pos hq] at hf
+        injection hf with hEq
+        exact ⟨(k', v'), by simp, hEq⟩
+      · rw [if_neg hq] at hf
+        obtain ⟨p, hp, hpo⟩ := ih hf
+        exact ⟨p, by simp [hp], hpo⟩
+
+private theorem replaceKey_exists_of_mem_key_p24 {es : List (ObjId × ObjId)}
+    {old : ObjId} (hmem : old ∈ es.map Prod.fst) (v : ObjId) :
+    ∃ es' oldVal, List.replaceKey es old v = (es', some oldVal) := by
+  induction es with
+  | nil => cases hmem
+  | cons q rest ih =>
+      obtain ⟨k', v'⟩ := q
+      simp only [List.map_cons, List.mem_cons] at hmem
+      rcases hmem with hk | hrest
+      · have hk' : k' = old := hk.symm
+        refine ⟨(old, v) :: rest, v', ?_⟩
+        simp [List.replaceKey, hk']
+      · by_cases h : k' = old
+        · refine ⟨(old, v) :: rest, v', ?_⟩
+          simp [List.replaceKey, h]
+        · obtain ⟨es', oldVal, hrec⟩ := ih hrest
+          refine ⟨(k', v') :: es', oldVal, ?_⟩
+          simp only [List.replaceKey]
+          rw [if_neg h, hrec]
+
+private theorem dictUpsert_eq_self_of_lookup_none_p24
+    (inv : Invocation) (d k v : ObjId)
+    (hd : inv.heap.lookup d = none) :
+    inv.dictUpsert d k v = inv := by
+  unfold Invocation.dictUpsert
+  rw [hd]
+
+private theorem dictUpsert_eq_self_of_nondict_p24
+    {inv : Invocation} {d k v : ObjId} {c : HeapObject}
+    (hd : inv.heap.lookup d = some c)
+    (hnd : ∀ es : List (ObjId × ObjId), c.obj ≠ .dict es) :
+    inv.dictUpsert d k v = inv := by
+  unfold Invocation.dictUpsert
+  rw [hd]
+  dsimp only
+  cases h : c.obj with
+  | dict es => exact absurd h (hnd es)
+  | none => rfl
+  | bool b => rfl
+  | int n => rfl
+  | float f => rfl
+  | str st => rfl
+  | bytes b => rfl
+  | byteArray ba => rfl
+  | memoryView mv => rfl
+  | list xs => rfl
+  | tuple xs => rfl
+  | other name => rfl
+
+private theorem heapDictEntriesAt_upsert_subset_p24
+    (inv : Invocation) (d k v : ObjId) (pref : List (ObjId × ObjId))
+    (hclosed : ∀ p ∈ heapDictEntriesAt inv d,
+      p.1 ∈ pairIds pref ∧ p.2 ∈ pairIds pref)
+    (hdPref : d ∉ pairIds pref) :
+    ∀ p ∈ heapDictEntriesAt (inv.dictUpsert d k v) d,
+      p.1 ∈ pairIds (pref ++ [(k, v)]) ∧
+        p.2 ∈ pairIds (pref ++ [(k, v)]) := by
+  intro p hp
+  cases hd : inv.heap.lookup d with
+  | none =>
+      have hups := dictUpsert_eq_self_of_lookup_none_p24 inv d k v hd
+      rw [hups] at hp
+      have hcl := hclosed p hp
+      exact ⟨mem_pairIds_snoc_p24 hcl.1, mem_pairIds_snoc_p24 hcl.2⟩
+  | some c =>
+      by_cases hdict : ∃ es : List (ObjId × ObjId), c.obj = .dict es
+      · obtain ⟨es, hc⟩ := hdict
+        cases hf : inv.heap.findKeyEqualB es k with
+        | none =>
+            have hups : inv.dictUpsert d k v = inv.dictInsert d k v := by
+              unfold Invocation.dictUpsert
+              rw [hd]
+              dsimp only
+              rw [hc]
+              dsimp only
+              rw [hf]
+            have hentries : heapDictEntriesAt (inv.dictInsert d k v) d =
+                es ++ [(k, v)] := by
+              unfold heapDictEntriesAt
+              rw [(dictInsert_lookup (s := inv) (d := d) (k := k)
+                (v := v) (es := es) (c := c) hd hc).1]
+              rfl
+            rw [hups, hentries] at hp
+            rw [List.mem_append] at hp
+            rcases hp with hpOld | hpNew
+            · have hmemOld : p ∈ heapDictEntriesAt inv d := by
+                simpa [heapDictEntriesAt, hd, hc, PyObject.dictEntries] using hpOld
+              have hcl := hclosed p hmemOld
+              exact ⟨mem_pairIds_snoc_p24 hcl.1, mem_pairIds_snoc_p24 hcl.2⟩
+            · rw [List.mem_singleton] at hpNew
+              subst hpNew
+              exact ⟨mem_pairIds_fst (pairs := pref ++ [(k, v)])
+                  (p := (k, v)) (by simp),
+                mem_pairIds_snd (pairs := pref ++ [(k, v)])
+                  (p := (k, v)) (by simp)⟩
+        | some old =>
+            obtain ⟨q, hq, hqold⟩ := findKeyEqualB_mem_key_p24 (h := inv.heap) hf
+            have holdMem : old ∈ es.map Prod.fst := by
+              rw [← hqold]
+              exact List.mem_map_of_mem (f := Prod.fst) hq
+            obtain ⟨es', oldVal, hrep⟩ :=
+              replaceKey_exists_of_mem_key_p24 holdMem v
+            obtain ⟨pre, post, hes, hes'⟩ := List.replaceKey_spec_split hrep
+            have holdEntry : (old, oldVal) ∈ heapDictEntriesAt inv d := by
+              simp [heapDictEntriesAt, hd, hc, hes, PyObject.dictEntries]
+            have holdValNeD : oldVal ≠ d := by
+              intro hEq
+              have hcl := hclosed (old, oldVal) holdEntry
+              rw [hEq] at hcl
+              exact hdPref hcl.2
+            have hups : inv.dictUpsert d k v = inv.dictReplace d old v := by
+              unfold Invocation.dictUpsert
+              rw [hd]
+              dsimp only
+              rw [hc]
+              dsimp only
+              rw [hf]
+            obtain ⟨cd, hlookD, hobjD⟩ :=
+              Heap.dictReplace_lookup (s := inv) (d := d) (k := old)
+                (v := v) (es := es) (es' := es') (old := oldVal)
+                (c := c) hd hc hrep holdValNeD
+            have hentries : heapDictEntriesAt (inv.dictReplace d old v) d = es' := by
+              simp [heapDictEntriesAt, hlookD, hobjD, PyObject.dictEntries]
+            rw [hups, hentries, hes'] at hp
+            rw [List.mem_append] at hp
+            rcases hp with hpPre | hpCons
+            · have hpIn : p ∈ pre ++ (old, oldVal) :: post :=
+                List.mem_append.mpr (Or.inl hpPre)
+              have hmemOld : p ∈ heapDictEntriesAt inv d := by
+                simpa [heapDictEntriesAt, hd, hc, hes, PyObject.dictEntries] using hpIn
+              have hcl := hclosed p hmemOld
+              exact ⟨mem_pairIds_snoc_p24 hcl.1, mem_pairIds_snoc_p24 hcl.2⟩
+            · rw [List.mem_cons] at hpCons
+              rcases hpCons with hpEq | hpPost
+              · rw [hpEq]
+                have hcl := hclosed (old, oldVal) holdEntry
+                exact ⟨mem_pairIds_snoc_p24 hcl.1,
+                  mem_pairIds_snd (pairs := pref ++ [(k, v)])
+                    (p := (k, v)) (by simp)⟩
+              · have hpIn : p ∈ pre ++ (old, oldVal) :: post :=
+                  List.mem_append.mpr
+                    (Or.inr (List.mem_cons_of_mem _ hpPost))
+                have hmemOld : p ∈ heapDictEntriesAt inv d := by
+                  simpa [heapDictEntriesAt, hd, hc, hes, PyObject.dictEntries] using hpIn
+                have hcl := hclosed p hmemOld
+                exact ⟨mem_pairIds_snoc_p24 hcl.1, mem_pairIds_snoc_p24 hcl.2⟩
+      · have hups : inv.dictUpsert d k v = inv :=
+          dictUpsert_eq_self_of_nondict_p24 hd
+            (fun es h => hdict ⟨es, h⟩)
+        rw [hups] at hp
+        have hcl := hclosed p hp
+        exact ⟨mem_pairIds_snoc_p24 hcl.1, mem_pairIds_snoc_p24 hcl.2⟩
+
+private theorem dictUpsert_lookup_of_not_mem_p24
+    {s : Invocation} {d k v x : ObjId} {c : HeapObject}
+    {es : List (ObjId × ObjId)}
+    (hd : s.heap.lookup d = some c) (hc : c.obj = .dict es)
+    (hxd : x ≠ d) (hxk : x ≠ k) (hxv : x ≠ v)
+    (hxe : ∀ p ∈ es, p.1 ≠ x ∧ p.2 ≠ x) :
+    (s.dictUpsert d k v).heap.lookup x = s.heap.lookup x := by
+  unfold Invocation.dictUpsert
+  rw [hd]
+  dsimp only
+  rw [hc]
+  dsimp only
+  cases hf : s.heap.findKeyEqualB es k with
+  | none =>
+      simp only [hf]
+      have hins := (dictInsert_lookup (s := s) (d := d) (k := k) (v := v)
+        (es := es) (c := c) hd hc).2 x hxd
+      rw [hins]
+      simp [hxk, hxv]
+  | some old =>
+      simp only [hf]
+      obtain ⟨q, hq, hqold⟩ := findKeyEqualB_mem_key_p24 (h := s.heap) hf
+      have holdMem : old ∈ es.map Prod.fst := by
+        rw [← hqold]
+        exact List.mem_map_of_mem (f := Prod.fst) hq
+      obtain ⟨es', oldVal, hrep⟩ :=
+        replaceKey_exists_of_mem_key_p24 holdMem v
+      obtain ⟨pre, post, hes, hes'⟩ := List.replaceKey_spec_split hrep
+      have holdEntry : (old, oldVal) ∈ es := by
+        rw [hes]
+        exact List.mem_append.mpr (Or.inr (List.mem_cons_self ..))
+      have hxold : oldVal ≠ x := (hxe (old, oldVal) holdEntry).2
+      unfold Invocation.dictReplace Heap.dictReplace
+      rw [hd]
+      dsimp only
+      rw [hc]
+      dsimp only
+      rw [hrep]
+      dsimp only
+      rw [Heap.lookup_dropEdge_of_ne
+        (h := ((s.heap.modify d (fun e =>
+          { e with obj := .dict es' })).incRef v))
+        (o := oldVal) (x := x) (fun h => hxold h.symm)]
+      rw [Heap.lookup_incRef_map]
+      simp [hxv, Heap.lookup_modify_of_ne s.heap d _ hxd]
+
+private theorem releaseOne_lookup_of_ne_p24 (s : Invocation) {o x : ObjId}
+    (hxo : x ≠ o) :
+    (s.releaseOne o).heap.lookup x = s.heap.lookup x := by
+  unfold Invocation.releaseOne
+  exact Heap.lookup_dropEdge_of_ne s.heap hxo
+
+private theorem tinyDictInstall_lookup_aux_p24
+    (d : ObjId) (rest : List (ObjId × ObjId)) :
+    ∀ (pref : List (ObjId × ObjId)) (inv : Invocation),
+      (∀ p ∈ heapDictEntriesAt inv d,
+        p.1 ∈ pairIds pref ∧ p.2 ∈ pairIds pref) →
+      d ∉ pairIds pref → d ∉ pairIds rest →
+      ∀ x : ObjId, x ≠ d → x ∉ pairIds pref → x ∉ pairIds rest →
+      (tinyDictInstall inv d rest).heap.lookup x = inv.heap.lookup x := by
+  induction rest with
+  | nil =>
+      intro pref inv hclosed hdPref hdRest x hxd hxPref hxRest
+      rfl
+  | cons p rest ih =>
+      intro pref inv hclosed hdPref hdRest x hxd hxPref hxRest
+      obtain ⟨k, v⟩ := p
+      have hxk : x ≠ k := by
+        intro hEq
+        apply hxRest
+        rw [hEq, pairIds_cons]
+        exact List.mem_cons_self ..
+      have hxv : x ≠ v := by
+        intro hEq
+        apply hxRest
+        rw [hEq, pairIds_cons]
+        exact List.mem_cons.mpr (Or.inr (List.mem_cons_self ..))
+      have hdK : d ≠ k := by
+        intro hEq
+        apply hdRest
+        rw [hEq, pairIds_cons]
+        exact List.mem_cons_self ..
+      have hdV : d ≠ v := by
+        intro hEq
+        apply hdRest
+        rw [hEq, pairIds_cons]
+        exact List.mem_cons.mpr (Or.inr (List.mem_cons_self ..))
+      have hxRest' : x ∉ pairIds rest := by
+        intro hm
+        apply hxRest
+        rw [pairIds_cons]
+        exact List.mem_cons.mpr (Or.inr (List.mem_cons.mpr (Or.inr hm)))
+      have hdRest' : d ∉ pairIds rest := by
+        intro hm
+        apply hdRest
+        rw [pairIds_cons]
+        exact List.mem_cons.mpr (Or.inr (List.mem_cons.mpr (Or.inr hm)))
+      let invU := inv.dictUpsert d k v
+      have hUpsLook : invU.heap.lookup x = inv.heap.lookup x := by
+        cases hd : inv.heap.lookup d with
+        | none =>
+            have hEq : invU = inv :=
+              dictUpsert_eq_self_of_lookup_none_p24 inv d k v hd
+            rw [hEq]
+        | some c =>
+            by_cases hdict : ∃ es : List (ObjId × ObjId), c.obj = .dict es
+            · obtain ⟨es, hc⟩ := hdict
+              exact dictUpsert_lookup_of_not_mem_p24 hd hc hxd hxk hxv
+                (by
+                  intro q hq
+                  have hmem : q ∈ heapDictEntriesAt inv d := by
+                    simpa [heapDictEntriesAt, hd, hc, PyObject.dictEntries] using hq
+                  have hcl := hclosed q hmem
+                  constructor
+                  · intro hEq
+                    apply hxPref
+                    rw [← hEq]
+                    exact hcl.1
+                  · intro hEq
+                    apply hxPref
+                    rw [← hEq]
+                    exact hcl.2)
+            · have hEq : invU = inv :=
+                dictUpsert_eq_self_of_nondict_p24 hd (fun es h => hdict ⟨es, h⟩)
+              rw [hEq]
+      have hKLook : (invU.releaseOne k).heap.lookup x = invU.heap.lookup x :=
+        releaseOne_lookup_of_ne_p24 invU hxk
+      have hVLook : ((invU.releaseOne k).releaseOne v).heap.lookup x =
+          (invU.releaseOne k).heap.lookup x :=
+        releaseOne_lookup_of_ne_p24 (invU.releaseOne k) hxv
+      have hdKLook : (invU.releaseOne k).heap.lookup d = invU.heap.lookup d :=
+        releaseOne_lookup_of_ne_p24 invU hdK
+      have hdVLook : ((invU.releaseOne k).releaseOne v).heap.lookup d =
+          (invU.releaseOne k).heap.lookup d :=
+        releaseOne_lookup_of_ne_p24 (invU.releaseOne k) hdV
+      let inv1 := (invU.releaseOne k).releaseOne v
+      have hInv1Look : inv1.heap.lookup x = inv.heap.lookup x := by
+        dsimp only [inv1]
+        rw [hVLook, hKLook, hUpsLook]
+      have hdInv1Look : inv1.heap.lookup d = invU.heap.lookup d := by
+        dsimp only [inv1]
+        rw [hdVLook, hdKLook]
+      have hclosedU := heapDictEntriesAt_upsert_subset_p24 inv d k v pref
+        hclosed hdPref
+      have hclosed1 : ∀ q ∈ heapDictEntriesAt inv1 d,
+          q.1 ∈ pairIds (pref ++ [(k, v)]) ∧
+            q.2 ∈ pairIds (pref ++ [(k, v)]) := by
+        intro q hq
+        have hq' : q ∈ heapDictEntriesAt invU d := by
+          simpa [heapDictEntriesAt, hdInv1Look] using hq
+        exact hclosedU q hq'
+      have hdPref' : d ∉ pairIds (pref ++ [(k, v)]) := by
+        intro hm
+        rcases (mem_pairIds_append_p24).mp hm with h1 | h2
+        · exact hdPref h1
+        · have h2' : d = k ∨ d = v := by simpa [pairIds] using h2
+          rcases h2' with rfl | rfl
+          · exact hdK rfl
+          · exact hdV rfl
+      have hxPref' : x ∉ pairIds (pref ++ [(k, v)]) := by
+        intro hm
+        rcases (mem_pairIds_append_p24).mp hm with h1 | h2
+        · exact hxPref h1
+        · have h2' : x = k ∨ x = v := by simpa [pairIds] using h2
+          rcases h2' with rfl | rfl
+          · exact hxk rfl
+          · exact hxv rfl
+      have hRec := ih (pref ++ [(k, v)]) inv1 hclosed1 hdPref' hdRest'
+        x hxd hxPref' hxRest'
+      have hOutEq : tinyDictInstall inv d ((k, v) :: rest) =
+          tinyDictInstall inv1 d rest := rfl
+      rw [hOutEq, hRec, hInv1Look]
+
+private theorem tinyDictInstall_lookup_of_not_mem_pairIds_p24
+    {inv : Invocation} {d : ObjId} {pairs : List (ObjId × ObjId)}
+    {x : ObjId}
+    (hclosed : ∀ p ∈ heapDictEntriesAt inv d,
+      p.1 ∈ pairIds [] ∧ p.2 ∈ pairIds [])
+    (hxd : x ≠ d) (hd : d ∉ pairIds pairs) (hx : x ∉ pairIds pairs) :
+    (tinyDictInstall inv d pairs).heap.lookup x = inv.heap.lookup x :=
+  tinyDictInstall_lookup_aux_p24 d pairs [] inv hclosed (by simp [pairIds])
+    hd x hxd (by simp [pairIds]) hx
+
 private theorem TinyDictPairKeys.of_entriesDenote
     {S : Singletons} {m : Mem} {st : FusedDomState}
     {pairs : List (ObjId × ObjId)}
@@ -10247,15 +10617,133 @@ private theorem TinyDictPairKeys.of_entriesDenote
                 exact ⟨c, hlook, ps, hobj⟩
               · exact ih htail q hq'
 
+private theorem TinyKeyRoot.of_heapPreserved_p24 {base cur : TinyKeyClientState}
+    (hpres : TinyHeapPreserved base cur) {x : ObjId}
+    (hx : TinyKeyRoot cur x) : TinyKeyRoot base x := by
+  rcases hx with hres | hkc
+  · rcases hres with hnone | hNone | hTrue | hFalse
+    · cases hlb : base.st.inv.heap.lookup x with
+      | none => exact Or.inl (Or.inl hlb)
+      | some c =>
+          rcases hpres.cell x c hlb with hnoneCur | ⟨c', hlook', -⟩
+          · exact Or.inr (hpres.del_cache x c hlb hnoneCur).1
+          · rw [hnone] at hlook'
+            cases hlook'
+    · exact Or.inl (Or.inr (Or.inl hNone))
+    · exact Or.inl (Or.inr (Or.inr (Or.inl hTrue)))
+    · exact Or.inl (Or.inr (Or.inr (Or.inr hFalse)))
+  · rcases hpres.cacheFresh x hkc with hbasekc | hnone
+    · exact Or.inr hbasekc
+    · exact Or.inl (Or.inl hnone)
+
+private theorem TinyCellProtected.of_slot_p24 {m0 : Mem} {ks : TinyKeyClientState}
+    {x : ObjId} (hinv : TinyKeyInvariant tinySingletons m0 ks)
+    (hx : x ∈ slotIds ks.st.items) : TinyCellProtected ks x := by
+  by_cases hkc : x ∈ ks.kc.ids
+  · right
+    have hslotPos : 1 ≤ (slotIds ks.st.items).occurs x :=
+      List.occurs_pos_of_mem hx
+    have hkcPos : 1 ≤ ks.kc.ids.occurs x := List.occurs_pos_of_mem hkc
+    have hcomb := hinv.combined x
+    unfold TinyCellRefs
+    omega
+  · exact Or.inl hkc
+
+private theorem Heap.lookup_det_p24 {h : Heap} {x : ObjId} {a b : HeapObject}
+    (ha : h.lookup x = some a) (hb : h.lookup x = some b) : a = b := by
+  induction h with
+  | nil => simp [Heap.lookup] at ha
+  | cons c rest ih =>
+      obtain ⟨i, e⟩ := c
+      simp only [Heap.lookup] at ha hb
+      by_cases hix : i = x
+      · rw [if_pos hix] at ha hb
+        injection ha with ha'
+        injection hb with hb'
+        exact ha'.symm.trans hb'
+      · rw [if_neg hix] at ha hb
+        exact ih ha hb
+
+private theorem Heap.WellFormed.children_nil_of_singleton_p24
+    {S : Singletons} {h : Heap} (hwf : h.WellFormed S)
+    {y : ObjId} {cy : HeapObject} (hlook : h.lookup y = some cy)
+    (hy : y = S.none ∨ y = S.true ∨ y = S.false) :
+    cy.obj.children = [] := by
+  rcases hy with rfl | rfl | rfl
+  · obtain ⟨e, he, hobj, -⟩ := Heap.singletonShape_some (hwf.singleton_none)
+    have hEq := Heap.lookup_det_p24 he hlook
+    subst hEq
+    rw [hobj]
+    rfl
+  · obtain ⟨e, he, hobj, -⟩ := Heap.singletonShape_some (hwf.singleton_true)
+    have hEq := Heap.lookup_det_p24 he hlook
+    subst hEq
+    rw [hobj]
+    rfl
+  · obtain ⟨e, he, hobj, -⟩ := Heap.singletonShape_some (hwf.singleton_false)
+    have hEq := Heap.lookup_det_p24 he hlook
+    subst hEq
+    rw [hobj]
+    rfl
+
+private theorem keyCacheContent_cell_str_p24 {kc : GlobalKeyCache}
+    {inv : Invocation} (hc : TinyKeyCacheContent kc inv)
+    (hlen : kc.single.length = keyCacheSingleLen)
+    {y : ObjId} (hy : y ∈ kc.ids) {cy : HeapObject}
+    (hlook : inv.heap.lookup y = some cy) :
+    ∃ ps : PyStr, cy.obj = .str ps := by
+  unfold GlobalKeyCache.ids at hy
+  rcases List.mem_append.mp hy with htab | hsingle
+  · unfold GlobalKeyCache.tableIds at htab
+    obtain ⟨slot, hslotMem, hslotEq⟩ := List.mem_filterMap.mp htab
+    unfold KeyCacheSlot.objId at hslotEq
+    cases hobj : slot.obj with
+    | none =>
+        rw [hobj] at hslotEq
+        simp at hslotEq
+    | some obj =>
+        rw [hobj] at hslotEq
+        injection hslotEq with hEq
+        subst hEq
+        obtain ⟨ps, hcell, -⟩ := hc.2.1 slot hslotMem obj hobj
+        rcases hcell with ⟨c, hclook, hcobj⟩
+        have hcEq := Heap.lookup_det_p24 hclook hlook
+        subst hcEq
+        exact ⟨ps, hcobj⟩
+  · unfold GlobalKeyCache.singleIds at hsingle
+    obtain ⟨oval, hmem, hval⟩ := List.mem_filterMap.mp hsingle
+    cases oval with
+    | none => simp at hval
+    | some obj =>
+        injection hval with hEq
+        subst hEq
+        obtain ⟨j, hj, hget⟩ := List.mem_iff_getElem.mp hmem
+        have hgetD : kc.single.getD j none = some obj := by
+          simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, hget]
+        have hbj : j < keyCacheSingleLen := by
+          rw [← hlen]
+          exact hj
+        obtain ⟨ps, hcell, -⟩ := hc.1 j obj hbj hgetD
+        rcases hcell with ⟨c, hclook, hcobj⟩
+        have hcEq := Heap.lookup_det_p24 hclook hlook
+        subst hcEq
+        exact ⟨ps, hcobj⟩
+
 /-- The dictionary finish of a fully paired object slot frame: the source
 `newDict` call succeeds on the exact key/value pairs, returns the fresh dict
-object, preserves the method frame/ownership shape, and constructs the
-last-wins deduplicated object denotation.  The heap-preservation content of
-`TinyValuePost` is kept separate for the object-loop induction. -/
+object, preserves the method frame/ownership shape, constructs the last-wins
+deduplicated object denotation, and preserves the outer-loop-base heap under
+duplicate-key value-cell replacement and cache-only duplicate erasure. -/
 private theorem shipped_newDict_post_data
-    {m0 : Mem} {ks : TinyKeyClientState}
+    {m0 : Mem} {base : TinyKeyClientState} {ks : TinyKeyClientState}
     {pairs : List (ObjId × ObjId)}
     {members : List (List Nat × Value)}
+    (hbaseInv : TinyKeyInvariant tinySingletons m0 base)
+    (hbaseCont : TinyKeyCacheContent base.kc base.st.inv)
+    (hpresBase : TinyHeapPreserved base ks)
+    (hrootSlots : ∀ x ∈ pairIds pairs, TinyKeyRoot base x)
+    (hresBase : ∀ x, tinyResidualOwned ks x =
+      tinyResidualOwned base x + (slotIds ks.st.items).occurs x)
     (hinv : TinyKeyInvariant tinySingletons m0 ks)
     (hslots : ks.st.items = livePairSlots pairs)
     (herr : ks.st.inv.err = none)
@@ -10288,7 +10776,8 @@ private theorem shipped_newDict_post_data
       oRoot ∉ ksFin.st.inv.errRefs ∧
       TinyValueDenotes tinySingletons ksFin.st.inv oRoot (.object members) ∧
       (TinyKeyCacheContent ks.kc ks.st.inv →
-        TinyKeyCacheContent ksFin.kc ksFin.st.inv) := by
+        TinyKeyCacheContent ksFin.kc ksFin.st.inv) ∧
+      TinyHeapPreserved base ksFin := by
   intro oRoot invDict ksL ksFin
   have hkeys : TinyDictPairKeys ks.st.inv pairs :=
     TinyDictPairKeys.of_entriesDenote hden
@@ -10570,8 +11059,298 @@ private theorem shipped_newDict_post_data
       exact ⟨ps, hcellFinal obj ps hcell (hmemTable slot hmem obj hobj), hcp⟩
     · intro x
       simpa [ksFin] using hcont.2.2 x
+  have hxLtRoot : ∀ {x : ObjId} {c : HeapObject},
+      base.st.inv.heap.lookup x = some c → x ≠ oRoot := by
+    intro x c hx
+    have hmem := List.mem_map_of_mem (f := fun p => p.1)
+      (Heap.mem_of_lookup hx)
+    have hlt := tinyFreshObjId_gt_local hmem
+    have hle := hpresBase.freshMono
+    exact Nat.ne_of_lt (Nat.lt_of_lt_of_le hlt hle)
+  have hpayRaw : ∀ (x : ObjId) (c c' : HeapObject),
+      ks.st.inv.heap.lookup x = some c →
+      ksFin.st.inv.heap.lookup x = some c' → c'.obj = c.obj := by
+    intro x c c' hc hc'
+    exact hpay x c c' (by simpa [tinyInvState] using hc)
+      (by simpa [tinyInvState] using hc')
+  have hbackFin : ∀ (x : ObjId), x ≠ oRoot → ∀ c' : HeapObject,
+      ksFin.st.inv.heap.lookup x = some c' →
+      ∃ c : HeapObject, ks.st.inv.heap.lookup x = some c ∧ c'.obj = c.obj := by
+    intro x hxo c' hx'
+    have hxT : t'.heap.lookup x = some c' := by
+      have hEq : ksFin.st.inv = t' := htEq
+      rw [← hEq]
+      exact hx'
+    exact hback x hxo c' hxT
+  have hdNotPair : oRoot ∉ pairIds pairs := by
+    intro hm
+    have hpos := List.occurs_pos_of_mem hm
+    rw [hslots, slotIds_livePairSlots_local2] at hslotFresh
+    omega
+  have hfinLookOutside : ∀ (x : ObjId), x ≠ oRoot → x ∉ pairIds pairs →
+      ksFin.st.inv.heap.lookup x = ks.st.inv.heap.lookup x := by
+    intro x hxo hxPair
+    have hlookFresh : (ks.st.inv.alloc oRoot (.dict [])).heap.lookup oRoot =
+        some { obj := .dict [], refcnt := 1, immortal := false } :=
+      heap_lookup_fresh_alloc ks.st.inv (.dict [])
+    have hclosed0 : ∀ p ∈ heapDictEntriesAt
+        (ks.st.inv.alloc oRoot (.dict [])) oRoot,
+        p.1 ∈ pairIds [] ∧ p.2 ∈ pairIds [] := by
+      intro p hp
+      unfold heapDictEntriesAt at hp
+      simp [hlookFresh, PyObject.dictEntries] at hp
+    have hinst := tinyDictInstall_lookup_of_not_mem_pairIds_p24
+      (inv := ks.st.inv.alloc oRoot (.dict [])) (d := oRoot)
+      (pairs := pairs) (x := x) hclosed0 hxo hdNotPair hxPair
+    have hallocLook : (ks.st.inv.alloc oRoot (.dict [])).heap.lookup x =
+        ks.st.inv.heap.lookup x := by
+      unfold Invocation.alloc
+      cases hl : ks.st.inv.heap.lookup x with
+      | some c => exact Heap.lookup_append_of_some hl _
+      | none =>
+          rw [Heap.lookup_append_of_none hl _]
+          simp [hxo]
+    rw [hallocLook] at hinst
+    simpa [ksFin, ksL, invDict] using hinst
+  have hresBaseFin : ∀ x : ObjId, x ≠ oRoot →
+      tinyResidualOwned ksFin x = tinyResidualOwned base x := by
+    intro x hxo
+    have h1 := hresFin x
+    have h2 := hresBase x
+    rw [h2] at h1
+    have hif : (if x = oRoot then (1 : Nat) else 0) = 0 := if_neg hxo
+    rw [hif, Nat.add_zero, Nat.add_sub_cancel] at h1
+    exact h1
+  have hbaseKcOne : ∀ x : ObjId, x ∈ base.kc.ids →
+      base.kc.ids.occurs x = 1 := by
+    intro x hx
+    have hle := hbaseCont.2.2 x
+    have hpos := List.occurs_pos_of_mem hx
+    omega
+  have hbaseOwnEq : ∀ x : ObjId,
+      base.st.inv.owned.occurs x =
+        tinyResidualOwned base x + base.kc.ids.occurs x := by
+    intro x
+    have hb := hbaseInv.cache.owned_bound x
+    unfold tinyResidualOwned
+    rw [Nat.sub_add_cancel hb]
+  have hfinOwnEq : ∀ x : ObjId, x ≠ oRoot →
+      ksFin.st.inv.owned.occurs x =
+        tinyResidualOwned base x + ksFin.kc.ids.occurs x := by
+    intro x hxo
+    have hres := hresBaseFin x hxo
+    unfold tinyResidualOwned at hres ⊢
+    have hb := hkeyFin.cache.owned_bound x
+    rw [← hres, Nat.sub_add_cancel hb]
+  have hedgeFin : ∀ x : ObjId, 0 < base.st.inv.heap.edgeCount x →
+      0 < ksFin.st.inv.heap.edgeCount x := by
+    intro x hpos
+    obtain ⟨e, heMem, hchild⟩ :=
+      Heap.exists_mem_child_of_edgeCount_pos hpos
+    let y : ObjId := e.1
+    let cy : HeapObject := e.2
+    have heEq : e = (y, cy) := rfl
+    have hlookY : base.st.inv.heap.lookup y = some cy :=
+      Heap.lookup_eq_some_of_mem hbaseInv.tiny.multiSafe.1.objects_nodup
+        (by simpa [heEq] using heMem)
+    have hyNotCache : y ∉ base.kc.ids := by
+      intro hykc
+      obtain ⟨ps, hobjStr⟩ := keyCacheContent_cell_str_p24 hbaseCont
+        hbaseInv.cache.single_len hykc hlookY
+      have hchild' : x ∈ cy.obj.children := hchild
+      rw [hobjStr] at hchild'
+      simp [PyObject.children] at hchild'
+    have hyNotSlot : y ∉ pairIds pairs := by
+      intro hySlot
+      have hrootY := hrootSlots y hySlot
+      rcases hrootY with hresY | hykc
+      · rcases hresY with hnone | hNone | hTrue | hFalse
+        · rw [hlookY] at hnone
+          cases hnone
+        · have hnil := Heap.WellFormed.children_nil_of_singleton_p24
+            hbaseInv.tiny.multiSafe.1 hlookY (Or.inl hNone)
+          rw [hnil] at hchild
+          simp at hchild
+        · have hnil := Heap.WellFormed.children_nil_of_singleton_p24
+            hbaseInv.tiny.multiSafe.1 hlookY (Or.inr (Or.inl hTrue))
+          rw [hnil] at hchild
+          simp at hchild
+        · have hnil := Heap.WellFormed.children_nil_of_singleton_p24
+            hbaseInv.tiny.multiSafe.1 hlookY (Or.inr (Or.inr hFalse))
+          rw [hnil] at hchild
+          simp at hchild
+      · exact hyNotCache hykc
+    have hyoRoot : y ≠ oRoot := hxLtRoot hlookY
+    have hcloseY : ∃ cyK : HeapObject,
+        ks.st.inv.heap.lookup y = some cyK ∧ cyK.obj = cy.obj := by
+      rcases hpresBase.cell y cy hlookY with hnone | hsame
+      · exact absurd (hpresBase.del_cache y cy hlookY hnone).1 hyNotCache
+      · exact hsame
+    obtain ⟨cyK, hcloseY, hobjSame⟩ := hcloseY
+    have hfinY := hfinLookOutside y hyoRoot hyNotSlot
+    rw [hcloseY] at hfinY
+    have hchildFin : x ∈ cyK.obj.children := by
+      rw [hobjSame]
+      exact hchild
+    exact Heap.edgeCount_pos_of_mem_child (Heap.mem_of_lookup hfinY) hchildFin
+  have hdelBase : ∀ (x : ObjId) (c cK : HeapObject),
+      base.st.inv.heap.lookup x = some c →
+      ks.st.inv.heap.lookup x = some cK →
+      ksFin.st.inv.heap.lookup x = none →
+        x ∈ base.kc.ids ∧ TinyCellRefs base x ≤ 1 := by
+    intro x c cK hbase_x hclose_x hfin_x
+    have hxo : x ≠ oRoot := hxLtRoot hbase_x
+    have hxPair : x ∈ pairIds pairs := by
+      by_cases hmem : x ∈ pairIds pairs
+      · exact hmem
+      · exfalso
+        have hlookEq := hfinLookOutside x hxo hmem
+        rw [hclose_x] at hlookEq
+        rw [hlookEq] at hfin_x
+        cases hfin_x
+    have hroot := hrootSlots x hxPair
+    have hxk : x ∈ base.kc.ids := by
+      rcases hroot with hres | hkc
+      · rcases hres with hnone | hNone | hTrue | hFalse
+        · rw [hbase_x] at hnone
+          cases hnone
+        · exfalso
+          obtain ⟨e, he, -⟩ := Heap.singletonShape_some
+            hkeyFin.tiny.multiSafe.1.singleton_none
+          have hlo := hfin_x
+          rw [hNone] at hlo
+          rw [hlo] at he
+          cases he
+        · exfalso
+          obtain ⟨e, he, -⟩ := Heap.singletonShape_some
+            hkeyFin.tiny.multiSafe.1.singleton_true
+          have hlo := hfin_x
+          rw [hTrue] at hlo
+          rw [hlo] at he
+          cases he
+        · exfalso
+          obtain ⟨e, he, -⟩ := Heap.singletonShape_some
+            hkeyFin.tiny.multiSafe.1.singleton_false
+          have hlo := hfin_x
+          rw [hFalse] at hlo
+          rw [hlo] at he
+          cases he
+      · exact hkc
+    refine ⟨hxk, ?_⟩
+    by_cases hle : TinyCellRefs base x ≤ 1
+    · exact hle
+    · exfalso
+      have hge : 2 ≤ TinyCellRefs base x := by omega
+      have hownBase := hbaseOwnEq x
+      have hkcOne := hbaseKcOne x hxk
+      by_cases hresPos : 1 ≤ tinyResidualOwned base x
+      · have hownF := hfinOwnEq x hxo
+        have hownPos : 0 < ksFin.st.inv.owned.occurs x := by omega
+        have hmemOwn := mem_of_occurs_pos_local hownPos
+        have hlive := List.all_eq_true.mp hkeyFin.tiny.multiSafe.2.2.1 x hmemOwn
+        unfold Heap.live at hlive
+        rw [hfin_x] at hlive
+        cases hlive
+      · have hresZero : tinyResidualOwned base x = 0 := by omega
+        have hownedBase : base.st.inv.owned.occurs x = 1 := by omega
+        have hedgePos : 0 < base.st.inv.heap.edgeCount x := by
+          unfold TinyCellRefs at hge
+          omega
+        have hlive := Heap.live_of_edgeCount_pos hkeyFin.tiny.multiSafe.1
+          (hedgeFin x hedgePos)
+        unfold Heap.live at hlive
+        rw [hfin_x] at hlive
+        cases hlive
+  have hpresBaseFin : TinyHeapPreserved base ksFin := by
+    refine
+      { cell := ?_
+        del_cache := ?_
+        cacheFresh := ?_
+        cacheRefs := ?_
+        freshMono := ?_
+        absentBelow := ?_ }
+    · intro x c hbase_x
+      have hxo : x ≠ oRoot := hxLtRoot hbase_x
+      have hfinL := hpresBase.cell x c hbase_x
+      rcases hfinL with hnoneClose | ⟨cK, hclose_x, hobjK⟩
+      · cases hfin_x : ksFin.st.inv.heap.lookup x with
+        | none => exact Or.inl rfl
+        | some cF =>
+            obtain ⟨c0, hclose0, -⟩ := hbackFin x hxo cF hfin_x
+            rw [hnoneClose] at hclose0
+            cases hclose0
+      · cases hfin_x : ksFin.st.inv.heap.lookup x with
+        | none => exact Or.inl rfl
+        | some cF =>
+            exact Or.inr ⟨cF, rfl, by
+              rw [hpayRaw x cK cF hclose_x hfin_x, hobjK]⟩
+    · intro x c hbase_x hnoneFin
+      have hxo : x ≠ oRoot := hxLtRoot hbase_x
+      have hclose := hpresBase.cell x c hbase_x
+      rcases hclose with hnoneClose | ⟨cK, hclose_x, -⟩
+      · exact ⟨(hpresBase.del_cache x c hbase_x hnoneClose).1,
+          (hpresBase.del_cache x c hbase_x hnoneClose).2⟩
+      · exact hdelBase x c cK hbase_x hclose_x hnoneFin
+    · intro x hxF
+      have hkcEq : ksFin.kc.ids = ks.kc.ids := by simp [ksFin, ksL, hkcL]
+      have hxK : x ∈ ks.kc.ids := by rwa [hkcEq] at hxF
+      exact hpresBase.cacheFresh x hxK
+    · intro x hxk hge hxF
+      have hkcEq : ksFin.kc.ids = ks.kc.ids := by simp [ksFin, ksL, hkcL]
+      have hxK : x ∈ ks.kc.ids := by rwa [hkcEq] at hxF
+      rcases hpresBase.cacheRefs x hxk hge hxK with hgeClose
+      have hcloseLive : ks.st.inv.heap.live x = true :=
+        hinv.cache.live x hxK
+      obtain ⟨cK, hclose_x⟩ : ∃ cK : HeapObject,
+          ks.st.inv.heap.lookup x = some cK := by
+        unfold Heap.live at hcloseLive
+        cases hl : ks.st.inv.heap.lookup x with
+        | none => rw [hl] at hcloseLive; cases hcloseLive
+        | some cK => exact ⟨cK, rfl⟩
+      have hxo : x ≠ oRoot := by
+        intro hEq
+        rw [hEq] at hclose_x
+        have hnone : ks.st.inv.heap.lookup oRoot = none :=
+          Heap.lookup_eq_none_of_not_mem_objects
+            (h := ks.st.inv.heap) tinyFreshObjId_notMemObjects_local
+        rw [hnone] at hclose_x
+        cases hclose_x
+      have hownF := hfinOwnEq x hxo
+      have hkcFinPos : 1 ≤ ksFin.kc.ids.occurs x := List.occurs_pos_of_mem hxF
+      have hownBase := hbaseOwnEq x
+      have hkcOne := hbaseKcOne x hxk
+      unfold TinyCellRefs at hge ⊢
+      by_cases hresPos : 1 ≤ tinyResidualOwned base x
+      · omega
+      · have hresZero : tinyResidualOwned base x = 0 := by omega
+        have hownedBase : base.st.inv.owned.occurs x = 1 := by omega
+        have hedgePos : 0 < base.st.inv.heap.edgeCount x := by omega
+        have hfinEdge := hedgeFin x hedgePos
+        omega
+    · have hlookRoot := hlookFinal
+      have hmemRoot : oRoot ∈ ksFin.st.inv.heap.objects :=
+        List.mem_map_of_mem (f := fun p => p.1)
+          (Heap.mem_of_lookup hlookRoot)
+      have hlt := tinyFreshObjId_gt_local hmemRoot
+      have hEqRoot : oRoot = freshObjId ks.st.inv := rfl
+      rw [hEqRoot] at hlt
+      exact Nat.le_trans hpresBase.freshMono (Nat.le_of_lt hlt)
+    · intro x hlt hnoneBase
+      have hnoneClose := hpresBase.absentBelow x hlt hnoneBase
+      have hxo : x ≠ oRoot := by
+        have hle := hpresBase.freshMono
+        have hltRoot : x < oRoot := by
+          have : x < freshObjId base.st.inv := hlt
+          exact Nat.lt_of_lt_of_le this hle
+        exact Nat.ne_of_lt hltRoot
+      cases hfin_x : ksFin.st.inv.heap.lookup x with
+      | none => rfl
+      | some cF =>
+          obtain ⟨c0, hclose0, -⟩ := hbackFin x hxo cF hfin_x
+          rw [hnoneClose] at hclose0
+          cases hclose0
   refine ⟨hcall, hkeyFin, ?_, ?_, ?_, ?_, ?_, herrFin, hownFin, hresFin,
-    hownRootMem, herrRefsFin, hdenObj, hcontFin⟩
+    hownRootMem, herrRefsFin, hdenObj, hcontFin, hpresBaseFin⟩
   · rfl
   · rfl
   · rfl
