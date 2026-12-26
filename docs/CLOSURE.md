@@ -108,11 +108,10 @@ flowchart TD
 Current wall products: parser **0**, Z0 **0**, builder/input **0**, encoder **0**,
 raw-payload/C3 **0**, float gaps **0**; `wallLines.length = 13` and
 `finalBlockerRows.length = 7` in `Zjson/Integration`. The kernel-checked
-`performance-c6-gate` row is closed; `FinalNorthStar.finalBlockerRows` still
-carries the `release-z7-closure` observation row, and header prose in
-`Zjson/Integration/{Checks,EndToEnd,Walls}.lean` still mentions the pre-closure
-Z6/Z7 status. Those modules are owned by Z4/Z5, were not edited by Z7, and are
-reported to the conductor for reconciliation.
+`performance-c6-gate` row is closed and the `release-z7-closure` row records
+closed Z7 release verification with historical ReleaseFast artifact blockers;
+the conductor reconciled the affected header prose and terminal row in
+`Zjson/Integration/{Checks,EndToEnd,Walls,FinalNorthStar}.lean` at `55b38ed`.
 
 ## Proved now (imported by the zjson Lean check)
 

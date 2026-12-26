@@ -80,9 +80,8 @@ summary tables are in `docs/PERFORMANCE.md`.
   assembly theorems, with the allowed axiom census.
 - Cross-scope module header prose in `Zjson/Integration/Checks.lean`,
   `EndToEnd.lean`, `Walls.lean` and the `release-z7-closure` row in
-  `FinalNorthStar.lean` still mention the pre-closure Z6/Z7 status; those files
-  are owned by Z4/Z5, were not edited by Z7, and are reported to the conductor
-  for reconciliation.
+  `FinalNorthStar.lean` were reconciled by the conductor at `55b38ed` after
+  Z7 merged to record the closed Z6/Z7 status.
 
 ## Check-script repairs
 
@@ -172,9 +171,8 @@ prerequisites above are absent.
   JSON referenced by `docs/PERFORMANCE.md` is not tracked in this checkout.
 - Ratios are single-host observations (both AMD EPYC 9B45) and are not a
   universal latency guarantee.
-- `Zjson/Integration/FinalNorthStar.lean` still records its `release-z7-closure`
-  row and several module comments still mention the pre-closure Z6/Z7 status;
-  those files are outside Z7's owned paths and are claimed for conductor
-  reconciliation at merge. The kernel-checked status is current:
+- `Zjson/Integration/FinalNorthStar.lean` records the reconciled
+  `release-z7-closure` row and current module comments after conductor commit
+  `55b38ed`. The kernel-checked status is current:
   `witness_performance_gate_closed` and the closed `performance-c6-gate` row.
 - No external publication (PyPI/Twine upload, tag, push) was performed by Z7.
