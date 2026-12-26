@@ -1,90 +1,43 @@
 /-
-# Final shipped correctness and memory-safety reduction
+# Final shipped correctness and memory-safety assembly
 
-This module is the single explicit assembly point for the north-star terminal
-claim.  It does not close, remove, weaken, or re-count any remaining wall row;
-it packages the exact remaining obligations and derives the full set of
-shipped correctness and memory-safety consequences from them.
+This module is the single explicit terminal assembly point for the north-star
+claim.  The Z4 shipped source-semantics refinement and the Z5 unconditional
+shipped memory-safety theorem are both closed over the direct shipped source
+carriers and M6/M7 memory carriers; the only remaining premise of the terminal
+theorem is the explicit X3-X5 external boundary:
 
-## What is assumed, exactly
+* `ExternalX3X5Assumptions` names the five external systems (stock Zig/LLVM,
+  CPython interpreter, platform allocator/libc, x86-64 machine ABI and stock
+  source transcription), the CPython private/layout/probe hypotheses, the
+  boundary FFI/allocator contracts and the pinned CPython ABI.  The named
+  CPython trust list keeps its open and refuted entries; no claim is made
+  about any external system.
+* `ShippedRefinementInterface` is closed unconditionally from the direct
+  shipped source carriers (P5/P7/P25 parser source run agreement and
+  unconditional tiny acceptance, P6 materialize frame, M7 memory/CPython
+  bridge components, builder/input carriers and the E5 encoder carrier).  No
+  Z0 `Program`/`RefinesSource` premise and no open wall/carrier premise remain.
+* `ShippedMemorySafetyClaims` is proved unconditionally from the explicit
+  X3-X5 assumptions by `unconditional_shipped_memory_safety`: allocator and
+  CPython/refcount safety, the four shipped hazard families (no
+  use-after-free, no double-free, no out-of-bounds access, no invalid/foreign
+  free), shipped parser/materialize source safety, the shipped loads boundary
+  and the E5 shipped encoder carrier.
 
-The terminal statement is stated over the shipped-implementation carriers
-(`loads`, `ops`, `run`, `layout`, `tiny`, `dumps`, `src`, `renderers`).  It is
-conditional on exactly these four named packages:
-
-* `RemainingWallPredicate` — the exact remaining wall family counts (parser
-  source 0, Z0 source 0, builder/input 0, encoder source 0, raw-payload/C3 0,
-  float gaps 0); the parser, Z0, encoder and float source stacks are retired
-  and recorded by their closure/discharge theorems in the source-wall modules;
-  the derived `WallPredicateInterface` adds the 13-wall-line
-  package, the closed builder/input named row (`closedBuilderTinyMaterializeWalls`
-  records `zigolean_tiny_materialize`, closed by
-  `BuilderSourceWalls/TinyRunClosure.lean`), the empty raw/C3 residual list and
-  the key-cache/ABI prerequisite facts;
-* `ShippedRefinementInterface` — the closed direct shipped source-semantics
-  carrier bundle: P5/P7/P25 parser source run agreement and unconditional tiny
-  acceptance, P6 materialize frame, M7 memory/CPython bridge components,
-  builder/input carriers and the E5 encoder carrier/proved float source
-  contract (`ShippedFloatSourceContract`).  No Z0 `Program`/`RefinesSource`
-  premise and no open source-carrier premise remain in the interface;
-* `ShippedMemorySafetyCertificate` — the conditional memory-safety
-  certificate over the allocator, CPython private boundary, input-buffer
-  release discipline and run-level parser `MemorySafety` record;
-* `ExternalX3X5Assumptions` — the explicit X3 Zig/LLVM, X4 CPython
-  interpreter/private-ABI and X5 libc/allocator/machine assumptions, including
-  the named five-entry external trust record and the open/refuted CPython
-  boundary entries.
-
-`RemainingWallPredicate` is the manifest-shape predicate for the exact current
-wall counts, and is itself already proved at this base by
-`remainingWallPredicate_holds`; it does not assert that any wall row is closed.
-The derived consequence bundles `ShippedCorrectnessClaims` and
-`ShippedMemorySafetyClaims` contain only universal behavioral statements and
-do not embed the premise structures or wall fields.
-
-`FinalNorthStarPremises` is the conjunction of exactly these four packages;
-`FinalNorthStarPremises_iff_components` proves it is exactly their conjunction
-(no hidden or extra assumption), and
-`FinalNorthStarPremises_iff_core` identifies it with the direct source-carrier
-interface, the explicit Z5 memory-safety certificate and
-`ExternalX3X5Assumptions` (the wall predicate is derivable from the
-refinement's `wall_package`).  `FinalNorthStarPremises_iff_carriers` likewise
-uses the closed `ShippedRefinementCarriers` bundle together with the explicit
-Z5 memory certificate and `ExternalX3X5Assumptions`.
-`finalNorthStarPremises_of_refinement` and
-`finalNorthStarPremises_of_refinement_and_external` carry the Z5 memory
-certificate explicitly rather than deriving it from the removed Z0-model
-interface.  `unconditional_shipped_correctness_and_memory_safety` is
-unconditional over all inputs and Python/JSON values once those named packages
-are supplied; Z5 terminal memory safety and the external X3-X5 trust remain
-explicit obligations.
-
-## What remains open at this base
-
-`FinalNorthStarBlockers` records the kernel-checked blocker subset: the six
-wall-family counts, the 13 `wallLines` coordinates (positive line anchors), the
-unproved memory-bridge obligation register and the concrete M2/M3/M4
-statuses, the five external assumptions and the five-entry CPython boundary
-with four open entries plus the refuted `X4-hash` entry, and the open C6
-performance gate (all six `c6cMeasuredRuntimeDigests` matching entries among
-the nine `runtimeSourcePins`, each pin only checked to have length 64).  A
-separate prose evidence list `finalBlockerRows` adds observations that are not
-Lean propositions: the missing repository copy of the `zigolean_walk_matched`
-pin (it matches only in the pinned `ZIGOLEAN_ROOT`), the open-gate synthetic
-benchmark residuals, and the stale legacy `Zjson/ReleaseFast/Release/checks`
-paths.  The Z4 source-semantics boundary is now closed by direct shipped source
-carriers (`ShippedRefinementInterface`, `SourceBoundaryCounts`): P5/P7/P25
-parser source run agreement and unconditional tiny acceptance, P6 materialize
-frame, M7 memory/CPython bridge components, builder/input carriers and the E5
-encoder carrier are instantiated without a Z0 `Program`/`RefinesSource`
-premise.  Z5 terminal memory safety (`ShippedMemorySafetyCertificate`) remains
-an explicit obligation and the C6 performance gate remains open (Z6); no
-remaining-wall, carrier or Z0-program premise is open in the Z4 shipped
-correctness interface.
+`FinalNorthStarClaims` is the consequence-only terminal claim: universal
+shipped correctness plus universal shipped memory safety, with no premise or
+wall structure embedded in the conclusion.  `FinalNorthStarBlockers` and
+`finalBlockerRows` record the remaining external boundary, the closed wall
+counts and the non-Lean release/performance observations honestly.  The C6
+performance gate is Z6-owned and remains open; this module deliberately does
+not import `Zjson.Integration.Performance` and the terminal theorem is
+decoupled from the performance gate.
 -/
 import Zjson.Integration.ShippedRefinement
 import Zjson.Integration.ShippedMemorySafety
-import Zjson.Integration.Performance
+import Zjson.Integration.Walls
+import Zjson.MemoryBridge.Register
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -95,196 +48,22 @@ set_option maxRecDepth 200000
 namespace Zjson.Integration
 
 open LeanLLVM.JSON
+open ByteString
+open Zjson.CPython
+open Zjson.MemoryBridge
+open Zjson.ParserProof.FusedRefinement
+open Zjson.ParserProof.ModelFused
 open Zjson.Theory.ZigSubset
 open Zjson.Theory.ZigSubset.MemoryModel
-open Zjson.MemoryBridge
-open Zjson.CPython
-open Zjson.ParserProof.FusedRefinement
 
-/-! ## Exact premise bundle and its reduction -/
+/-! ## Consequence-only shipped correctness claims -/
 
-/-- The exact premise bundle of the terminal shipped correctness and
-memory-safety theorem.  It is the conjunction of the existing wall package,
-conditional shipped refinement, conditional shipped memory-safety certificate,
-and the semantic X3-X5 assumptions. -/
-structure FinalNorthStarPremises
-    (S : Singletons) (E : Zjson.CPython.Env) (A : AllocOp) (G : OwnerGrow)
-    (p : Zjson.Theory.ZigSubset.Program)
-    (oracle : Zjson.Theory.ZigSubset.ExternOracle)
-    (model : Zjson.ParserProof.FusedRefinement.FusedSourceModel)
-    (loads : Bytes → Zjson.ParserProof.ModelFused.Outcome)
-    (ops : InputOps)
-    (run : Mem → ZSpan → ZParseResult × Mem)
-    (layout : KeyCacheLayout) (tiny : TinyMaterializeOps)
-    (dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes)
-    (src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions)
-    (renderers : Zjson.Python.Dumps.FloatRenderers) : Prop where
-  wall_predicate : RemainingWallPredicate
-  refinement : ShippedRefinementInterface
-  memory_safety :
-    ShippedMemorySafetyCertificate S E A G p oracle model ops run tiny
-  external_x3_x5 : ExternalX3X5Assumptions A G E model.boundary
-
-theorem FinalNorthStarPremises_iff_components
-    (S : Singletons) (E : Zjson.CPython.Env) (A : AllocOp) (G : OwnerGrow)
-    (p : Zjson.Theory.ZigSubset.Program)
-    (oracle : Zjson.Theory.ZigSubset.ExternOracle)
-    (model : Zjson.ParserProof.FusedRefinement.FusedSourceModel)
-    (loads : Bytes → Zjson.ParserProof.ModelFused.Outcome)
-    (ops : InputOps)
-    (run : Mem → ZSpan → ZParseResult × Mem)
-    (layout : KeyCacheLayout) (tiny : TinyMaterializeOps)
-    (dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes)
-    (src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions)
-    (renderers : Zjson.Python.Dumps.FloatRenderers) :
-    FinalNorthStarPremises S E A G p oracle model loads ops run layout tiny
-        dumps src renderers ↔
-      (RemainingWallPredicate ∧
-        ShippedRefinementInterface ∧
-        ShippedMemorySafetyCertificate S E A G p oracle model ops run tiny ∧
-        ExternalX3X5Assumptions A G E model.boundary) := by
-  constructor
-  · intro h
-    exact ⟨h.wall_predicate, h.refinement, h.memory_safety,
-      h.external_x3_x5⟩
-  · intro h
-    exact
-      { wall_predicate := h.1
-        refinement := h.2.1
-        memory_safety := h.2.2.1
-        external_x3_x5 := h.2.2.2 }
-
-/-- A wall-predicate interface built from the exact remaining wall predicate,
-using the existing kernel-checked wall-package and builder-row facts. -/
-theorem WallPredicateInterface.ofRemainingWallPredicate
-    (h : RemainingWallPredicate) : WallPredicateInterface where
-  counts := h
-  wall_package := remainingWallPackage
-  builder_rows := closedBuilderTinyMaterializeWalls_named
-  raw_c3_empty := h.2.2.2.2.1
-  raw_c3_length := (rawC3WallPredicate_iff_length).mp h.2.2.2.2.1
-  keycache_layout_prerequisite :=
-    Zjson.MemoryBridge.keyCacheSourceLayout_admissible
-  tiny_abi_match := Zjson.MemoryBridge.tiny_materialize_abi_match
-
-/-- The shipped refinement interface is closed over direct source carriers; the
-Z5 memory-safety certificate remains its own explicit obligation (Z5 is still
-open), so this reduction carries it as a premise rather than deriving it from
-the removed Z0-model interface. -/
-theorem finalNorthStarPremises_of_refinement
-    {S : Singletons} {E : Zjson.CPython.Env} {A : AllocOp} {G : OwnerGrow}
-    {p : Zjson.Theory.ZigSubset.Program}
-    {oracle : Zjson.Theory.ZigSubset.ExternOracle}
-    {model : Zjson.ParserProof.FusedRefinement.FusedSourceModel}
-    {loads : Bytes → Zjson.ParserProof.ModelFused.Outcome}
-    {ops : InputOps}
-    {run : Mem → ZSpan → ZParseResult × Mem}
-    {layout : KeyCacheLayout} {tiny : TinyMaterializeOps}
-    {dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes}
-    {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
-    {renderers : Zjson.Python.Dumps.FloatRenderers}
-    (hwall : RemainingWallPredicate)
-    (href : ShippedRefinementInterface)
-    (hmem : ShippedMemorySafetyCertificate S E A G p oracle model ops run tiny)
-    (hext : ExternalX3X5Assumptions A G E model.boundary) :
-    FinalNorthStarPremises S E A G p oracle model loads ops run layout tiny
-      dumps src renderers where
-  wall_predicate := hwall
-  refinement := href
-  memory_safety := hmem
-  external_x3_x5 := hext
-
-/-- The manifest-shape wall predicate is already implied by the shipped
-refinement's `wall_package`; it is not an independent open premise. -/
-theorem remainingWallPredicate_of_refinement
-    (href : ShippedRefinementInterface) : RemainingWallPredicate :=
-  ⟨href.wall_package.parser_rows, href.wall_package.z0_rows,
-    href.wall_package.builder_rows, href.wall_package.encoder_rows,
-    href.wall_package.raw_c3_empty, href.wall_package.float_gaps⟩
-
-/-- The full premise bundle follows from the closed refinement interface, the
-Z5 memory-safety certificate and the X3-X5 assumptions, because
-`RemainingWallPredicate` is derived from the refinement's wall package. -/
-theorem finalNorthStarPremises_of_refinement_and_external
-    {S : Singletons} {E : Zjson.CPython.Env} {A : AllocOp} {G : OwnerGrow}
-    {p : Zjson.Theory.ZigSubset.Program}
-    {oracle : Zjson.Theory.ZigSubset.ExternOracle}
-    {model : Zjson.ParserProof.FusedRefinement.FusedSourceModel}
-    {loads : Bytes → Zjson.ParserProof.ModelFused.Outcome}
-    {ops : InputOps}
-    {run : Mem → ZSpan → ZParseResult × Mem}
-    {layout : KeyCacheLayout} {tiny : TinyMaterializeOps}
-    {dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes}
-    {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
-    {renderers : Zjson.Python.Dumps.FloatRenderers}
-    (href : ShippedRefinementInterface)
-    (hmem : ShippedMemorySafetyCertificate S E A G p oracle model ops run tiny)
-    (hext : ExternalX3X5Assumptions A G E model.boundary) :
-    FinalNorthStarPremises S E A G p oracle model loads ops run layout tiny
-      dumps src renderers :=
-  finalNorthStarPremises_of_refinement
-    (p := p) (oracle := oracle) (model := model)
-    (loads := loads) (ops := ops) (run := run)
-    (layout := layout) (tiny := tiny) (dumps := dumps)
-    (src := src) (renderers := renderers)
-    (remainingWallPredicate_of_refinement href) href hmem hext
-
-/-- The premise bundle reduces to the closed shipped refinement interface, the
-explicit Z5 memory-safety certificate and the X3-X5 assumptions; the wall
-predicate is derivable from the refinement's wall package. -/
-theorem FinalNorthStarPremises_iff_core
-    (S : Singletons) (E : Zjson.CPython.Env) (A : AllocOp) (G : OwnerGrow)
-    (p : Zjson.Theory.ZigSubset.Program)
-    (oracle : Zjson.Theory.ZigSubset.ExternOracle)
-    (model : Zjson.ParserProof.FusedRefinement.FusedSourceModel)
-    (loads : Bytes → Zjson.ParserProof.ModelFused.Outcome)
-    (ops : InputOps)
-    (run : Mem → ZSpan → ZParseResult × Mem)
-    (layout : KeyCacheLayout) (tiny : TinyMaterializeOps)
-    (dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes)
-    (src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions)
-    (renderers : Zjson.Python.Dumps.FloatRenderers) :
-    FinalNorthStarPremises S E A G p oracle model loads ops run layout tiny
-        dumps src renderers ↔
-      (ShippedRefinementInterface ∧
-        ShippedMemorySafetyCertificate S E A G p oracle model ops run tiny ∧
-        ExternalX3X5Assumptions A G E model.boundary) := by
-  constructor
-  · intro h
-    exact ⟨h.refinement, h.memory_safety, h.external_x3_x5⟩
-  · intro h
-    exact finalNorthStarPremises_of_refinement
-      (p := p) (oracle := oracle) (model := model)
-      (loads := loads) (ops := ops) (run := run)
-      (layout := layout) (tiny := tiny) (dumps := dumps)
-      (src := src) (renderers := renderers)
-      (remainingWallPredicate_of_refinement h.1) h.1 h.2.1 h.2.2
-
-/-! ## Explicit shipped correctness and memory-safety claims -/
-
-/-- Consequence-only universal correctness claims: every field is a
-universal behavioral statement over Python values, JSON values, documents and
-parser runs; no premise interface or remaining-wall field is embedded here. -/
-structure ShippedCorrectnessClaims
-    (p : Zjson.Theory.ZigSubset.Program)
-    (oracle : Zjson.Theory.ZigSubset.ExternOracle)
-    (model : Zjson.ParserProof.FusedRefinement.FusedSourceModel)
-    (loads : Bytes → Zjson.ParserProof.ModelFused.Outcome)
-    (ops : InputOps)
-    (run : Mem → ZSpan → ZParseResult × Mem)
-    (layout : KeyCacheLayout) (tiny : TinyMaterializeOps)
-    (dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes)
-    (src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions)
-    (renderers : Zjson.Python.Dumps.FloatRenderers) : Prop where
+/-- Universal shipped correctness and source-agreement consequences: no
+remaining-wall, carrier, source-refinement or Z0-program premise is embedded
+here. -/
+structure ShippedCorrectnessClaims : Prop where
   loads_dumps_value :
-    ∀ {ft : Zjson.CPython.FloatText} {x : Zjson.CPython.PyJson}
-      {v : Value},
+    ∀ {ft : Zjson.CPython.FloatText} {x : Zjson.CPython.PyJson} {v : Value},
       PyJsonConstruction ft x v →
       Value.depth v ≤ Zjson.ParserProof.ModelFused.maxDepth →
         shippedModelLoads (Zjson.Python.Dumps.encodeShipped v) = .ok v
@@ -302,441 +81,122 @@ structure ShippedCorrectnessClaims
       shippedModelDumps ft pv = .ok bs →
       Zjson.JsonCodec.decode b = some (pyValueValue ft pv) →
         bs = Zjson.Python.Dumps.canonicalShipped b
-  source_document_agreement :
-    ∀ {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat}
-      {args : List Val} {r : RunRes} {obs : SourceObservation}
-      {out : Zjson.ParserProof.ModelFused.Outcome},
-      model.admits d m bs args →
-      Z0RunFrom p oracle m fuel args model d bs (obs := obs) = .done r obs →
-      obs.verdict.toDocument? = some out →
-        out = Zjson.ParserProof.ModelFused.entry bs
-  source_memory_safety :
-    ∀ {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat}
-      {args : List Val} {r : RunRes} {obs : SourceObservation},
-      model.admits d m bs args →
-      Z0RunFrom p oracle m fuel args model d bs (obs := obs) = .done r obs →
-        MemorySafety model.boundary d m obs.finalMem bs obs.events
-          obs.verdict.kind obs.initialError obs.finalError
-  materialize_boundary_fault_free :
-    ∀ {empty o : Ptr} {m : Mem},
-      m.WF → StaticEmpty m empty → InputLive m o →
-        o.prov.id ≠ empty.prov.id →
-          ∃ res m' view,
-            fusedBoundary ops run empty m o = some (res, m', view) ∧
-              m'.WF ∧
-              (∀ c : Cell, m.cells o.prov.id = some c →
-                m'.cells o.prov.id = some c) ∧
-              (∀ c : Cell, m.cells empty.prov.id = some c →
-                m'.cells empty.prov.id = some c) ∧
-              (∀ c : Cell, m.cells o.prov.id = some c → c.owner ≠ .zig →
-                ∃ f : Fault, m'.free? o = .error f) ∧
-              (∃ f : Fault, m'.free? empty = .error f) ∧
-              (view = none ∨ ∃ v : DocView, view = some v ∧
-                ∀ i, i < v.span.len → v.span.ptr.Readable m' i)
-  tiny_materialize_contract :
-    ∀ (m : Mem) (doc : Ptr) (n : Nat),
-      m.WF → (∀ i, i < n → doc.Readable m i) → 0 < n → n ≤ 64 →
-        Zjson.MemoryBridge.tinyMaterializeAbiMatch ∧
-        Zjson.MemoryBridge.tinyDocumentBytes = 64 ∧
-        Zjson.MemoryBridge.materializeInnerTinyCall tiny m doc n =
-          tiny.call m doc n ∧
-        (tiny.call m doc n).2.WF ∧
-        (∀ c : Cell, m.cells doc.prov.id = some c →
-          (tiny.call m doc n).2.cells doc.prov.id = some c) ∧
-        (∀ v : Ptr, (tiny.call m doc n).1 = some v →
-          v.prov.id ≠ doc.prov.id ∧
-            ∃ c : Cell, (tiny.call m doc n).2.cells v.prov.id = some c ∧
-              c.gen = v.prov.gen)
+  source_parser_entry_agreement_total :
+    ∀ bs : Bytes, ¬ HasBOMB bs →
+      (∀ t, shippedParserSourceRun bs = .ok t →
+        ∃ p : Zjson.ParserProof.ModelFused.Parsed 0,
+          Zjson.ParserProof.ModelFused.entry bs = .ok p.value ∧
+            ∃ slot : Option ObjId,
+              ParserRootSlot t.snk slot ∧
+              (ParserValueDenotes sampleSingletons t.mem t.snk slot p.value ∨
+                ParserNullPlaceholder t.snk slot)) ∧
+      (∀ t, shippedParserSourceRun bs = .error t .refused →
+        (Zjson.ParserProof.ModelFused.strictUtf8 bs = true ∧
+          ∃ out, Zjson.ParserProof.ModelFused.entry bs = out ∧
+            ((t.refusal.depth = true ∧
+                out = .depthExceeded t.refusal.offset) ∨
+              (t.refusal.depth = false ∧
+                ∃ rr, out = .invalid rr ∧
+                  rr.offset = t.refusal.offset ∧
+                  sinkReasonOfModel rr.reason = t.refusal.reason))) ∨
+        (Zjson.ParserProof.ModelFused.strictUtf8 bs = false ∧
+          Zjson.ParserProof.ModelFused.entry bs =
+            .invalid ⟨.badUtf8, bs.length⟩)) ∧
+      (∀ t, shippedParserSourceRun bs ≠ .outOfFuel t)
+  source_tiny_accept_agreement :
+    ∀ (bs : List UInt8) (v : Value),
+      Zjson.ParserProof.ModelFused.tinyAccept (ByteString.literal bs) = some v →
+      let b : Bytes := ByteString.literal bs
+      let a := tinyDocArena bs
+      let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bs.length
+      let out := tinyFullRunStep tinySingletons dictEnv shippedTinyValueOps ks
+      ∃ o : ObjId, out.1 = .ok o ∧
+        TinyValueDenotes tinySingletons out.2.st.inv o v
 
-/-- Consequence-only universal memory-safety claims: allocator, CPython
-boundary, buffer release, parser memory safety and standalone release-once
-laws; no premise/wall/status field is embedded here. -/
-structure ShippedMemorySafetyClaims
-    (S : Singletons) (E : Zjson.CPython.Env) (A : AllocOp) (G : OwnerGrow)
-    (p : Zjson.Theory.ZigSubset.Program)
-    (oracle : Zjson.Theory.ZigSubset.ExternOracle)
-    (model : Zjson.ParserProof.FusedRefinement.FusedSourceModel)
-    (ops : InputOps)
-    (run : Mem → ZSpan → ZParseResult × Mem)
-    (tiny : TinyMaterializeOps) : Prop where
-  allocator_safety :
-    A.Admissible → G.Admissible → ShippedAllocatorBoundarySafety A G
-  cpython_safety :
-    PrivateHypotheses E → ShippedCPythonBoundarySafety S E
-  loads_boundary_fault_free :
-    ∀ {empty o : Ptr} {m : Mem},
-      m.WF → StaticEmpty m empty → InputLive m o →
-        o.prov.id ≠ empty.prov.id →
-          ∃ res m' view,
-            fusedBoundary ops run empty m o = some (res, m', view) ∧
-              m'.WF ∧
-              (∀ c : Cell, m.cells o.prov.id = some c →
-                m'.cells o.prov.id = some c) ∧
-              (∀ c : Cell, m.cells empty.prov.id = some c →
-                m'.cells empty.prov.id = some c) ∧
-              (∀ c : Cell, m.cells o.prov.id = some c → c.owner ≠ .zig →
-                ∃ f : Fault, m'.free? o = .error f) ∧
-              (∃ f : Fault, m'.free? empty = .error f) ∧
-              (view = none ∨ ∃ v : DocView, view = some v ∧
-                ∀ i, i < v.span.len → v.span.ptr.Readable m' i)
-  docview_fail_preserves :
-    ∀ {empty o : Ptr} {m m' : Mem} {why : DocFail},
-      StaticEmpty m empty → InputLive m o →
-        o.prov.id ≠ empty.prov.id →
-        docView ops empty m o = .fail why m' →
-          m' = m ∧ InputLive m' o ∧ StaticEmpty m' empty
-  docview_release_once :
-    ∀ {empty o : Ptr} {m m1 : Mem} {view : DocView},
-      m.WF → StaticEmpty m empty → InputLive m o →
-        o.prov.id ≠ empty.prov.id →
-        docView ops empty m o = .ok view m1 →
-        (∃ tok, view.buffer = some tok) →
-          ∃ (tok : Ptr) (m2 : Mem) (c0 : Cell),
-            view.buffer = some tok ∧ tok = o ∧
-              docViewDeinit ops view m1 = some m2 ∧ m2.WF ∧
-              m1.cells o.prov.id = some (addBorrow c0) ∧
-              m2.cells o.prov.id = some c0 ∧
-              (c0.borrows = 0 → docViewDeinit ops view m2 = none)
-  image_ops_bridge :
-    ∀ kindOf : ObjId → InputKind,
-      (imageOps kindOf).Admissible ∧
-        C3StrengthenedPostClauses (imageOps kindOf)
-  parser_memory_safety :
-    ∀ {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat}
-      {args : List Val} {r : RunRes} {obs : SourceObservation},
-      model.admits d m bs args →
-      Z0RunFrom p oracle m fuel args model d bs (obs := obs) = .done r obs →
-        MemorySafety model.boundary d m obs.finalMem bs obs.events
-          obs.verdict.kind obs.initialError obs.finalError
-  parser_document_agreement :
-    ∀ {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat}
-      {args : List Val} {r : RunRes} {obs : SourceObservation}
-      {out : Zjson.ParserProof.ModelFused.Outcome},
-      model.admits d m bs args →
-      Z0RunFrom p oracle m fuel args model d bs (obs := obs) = .done r obs →
-      obs.verdict.toDocument? = some out →
-        out = Zjson.ParserProof.ModelFused.entry bs
-  releaseOneAll_no_double_release :
-    ∀ {s : Invocation} {ids : List ObjId},
-      Invocation.MultiSafe S s →
-      (∀ o, ids.occurs o ≤ s.owned.occurs o) →
-      (∀ o ∈ ids, o ∉ s.errRefs) →
-        Invocation.MultiSafe S (releaseOneAll s ids) ∧
-          (∀ o, (releaseOneAll s ids).owned.occurs o =
-            s.owned.occurs o - ids.occurs o) ∧
-          (∀ o, ids.occurs o = s.owned.occurs o →
-            o ∉ (releaseOneAll s ids).owned)
-  bytesSink_cleanup_release_once :
-    ∀ {s : Invocation} {sink : BytesSink},
-      Invocation.Safe S s → sink.Releaseable s →
-        Invocation.Safe S (sinkRelease s sink).1 ∧
-          (sinkRelease s sink).2.obj = none ∧
-          sinkRelease (sinkRelease s sink).1 (sinkRelease s sink).2 =
-            sinkRelease s sink
-  c3_interface_equiv :
-    ∀ {q : InputOps}, C3StrengthenedPostClauses q ↔ q.Admissible
+theorem shippedCorrectnessClaims : ShippedCorrectnessClaims where
+  loads_dumps_value := by
+    intro ft x v hc hdepth
+    exact endToEnd_loads_dumps_value hc hdepth
+  loads_dumps_roundtrip := by
+    intro ft pv hr bs hok hdepth
+    exact endToEnd_loads_dumps_roundtrip hr bs hok hdepth
+  dumps_loads_canonical := by
+    intro ft pv hr bs b hok hload
+    exact endToEnd_dumps_loads_canonical hr bs b hok hload
+  source_parser_entry_agreement_total :=
+    shippedRefinementInterface_witness.source_parser_entry_agreement_total
+  source_tiny_accept_agreement :=
+    shippedRefinementInterface_witness.source_tiny_accept_agreement
 
-/-- The complete explicit terminal claim: consequence-only universal shipped
-correctness and memory-safety claims derived from `FinalNorthStarPremises`.
-The premise packages and wall fields are not repeated as conclusions. -/
+/-! ## Terminal claims and theorem -/
+
+/-- The complete terminal claim: universal shipped correctness and universal
+shipped memory safety, with no premise or wall structure embedded in the
+conclusion. -/
 structure FinalNorthStarClaims
-    (S : Singletons) (E : Zjson.CPython.Env) (A : AllocOp) (G : OwnerGrow)
-    (p : Zjson.Theory.ZigSubset.Program)
-    (oracle : Zjson.Theory.ZigSubset.ExternOracle)
-    (model : Zjson.ParserProof.FusedRefinement.FusedSourceModel)
-    (loads : Bytes → Zjson.ParserProof.ModelFused.Outcome)
-    (ops : InputOps)
-    (run : Mem → ZSpan → ZParseResult × Mem)
-    (layout : KeyCacheLayout) (tiny : TinyMaterializeOps)
-    (dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes)
-    (src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions)
-    (renderers : Zjson.Python.Dumps.FloatRenderers) : Prop where
-  correctness : ShippedCorrectnessClaims p oracle model loads ops run
-    layout tiny dumps src renderers
-  safety : ShippedMemorySafetyClaims S E A G p oracle model ops run tiny
+    (S : Singletons) (E : Zjson.CPython.Env)
+    (A : AllocOp) (G : OwnerGrow)
+    (B : Zjson.ParserProof.FusedRefinement.BoundaryAssumptions) : Prop where
+  correctness : ShippedCorrectnessClaims
+  memory_safety : ShippedMemorySafetyClaims S E A G B
 
-/-- Assemble all universal shipped correctness and memory-safety claims from
-the exact premise bundle. -/
-theorem finalNorthStarClaims_of_premises
-    {S : Singletons} {E : Zjson.CPython.Env} {A : AllocOp} {G : OwnerGrow}
-    {p : Zjson.Theory.ZigSubset.Program}
-    {oracle : Zjson.Theory.ZigSubset.ExternOracle}
-    {model : Zjson.ParserProof.FusedRefinement.FusedSourceModel}
-    {loads : Bytes → Zjson.ParserProof.ModelFused.Outcome}
-    {ops : InputOps}
-    {run : Mem → ZSpan → ZParseResult × Mem}
-    {layout : KeyCacheLayout} {tiny : TinyMaterializeOps}
-    {dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes}
-    {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
-    {renderers : Zjson.Python.Dumps.FloatRenderers}
-    (h : FinalNorthStarPremises S E A G p oracle model loads ops run layout
-      tiny dumps src renderers) :
-    FinalNorthStarClaims S E A G p oracle model loads ops run layout tiny
-      dumps src renderers where
-  correctness :=
-    { loads_dumps_value := fun hc hdepth =>
-        h.refinement.loads_dumps_value hc hdepth
-      loads_dumps_roundtrip := fun hr bs hok hdepth =>
-        h.refinement.loads_dumps_roundtrip hr bs hok hdepth
-      dumps_loads_canonical := fun hr bs b hok hload =>
-        h.refinement.dumps_loads_canonical hr bs b hok hload
-      source_document_agreement := fun hadm hdone hout =>
-        h.memory_safety.parser_document_agreement hadm hdone hout
-      source_memory_safety := fun hadm hdone =>
-        h.memory_safety.parser_memory_safety hadm hdone
-      materialize_boundary_fault_free := fun hwf hempty hinput hdist =>
-        h.memory_safety.loads_boundary_fault_free hwf hempty hinput hdist
-      tiny_materialize_contract := fun m doc n hwf hread hnpos hnle =>
-        Zjson.MemoryBridge.zigolean_tiny_materialize_contract tiny
-          h.memory_safety.tiny_contract m doc n hwf hread hnpos hnle }
-  safety :=
-    { allocator_safety := fun _ _ => h.memory_safety.allocator_safety
-      cpython_safety := fun _ => h.memory_safety.cpython_safety
-      loads_boundary_fault_free :=
-        fun hwf hempty hinput hdist =>
-          h.memory_safety.loads_boundary_fault_free
-            hwf hempty hinput hdist
-      docview_fail_preserves := fun hempty hinput hdist hres =>
-        h.memory_safety.docview_fail_preserves hempty hinput hdist hres
-      docview_release_once := fun hwf hempty hinput hdist hres htok =>
-        h.memory_safety.docview_release_once
-          hwf hempty hinput hdist hres htok
-      image_ops_bridge := fun kindOf =>
-        h.memory_safety.image_ops_bridge kindOf
-      parser_memory_safety := fun hadm hdone =>
-        h.memory_safety.parser_memory_safety hadm hdone
-      parser_document_agreement := fun hadm hdone hout =>
-        h.memory_safety.parser_document_agreement hadm hdone hout
-      releaseOneAll_no_double_release := fun hs hcount herr =>
-        shipped_releaseOneAll_no_double_release hs hcount herr
-      bytesSink_cleanup_release_once := fun hs hrel =>
-        shipped_bytesSink_cleanup_release_once hs hrel
-      c3_interface_equiv := h.memory_safety.c3_interface_equiv }
-
-/-- The explicit unconditional-in-inputs shipped correctness and memory-safety
-theorem:
-from the exact remaining wall predicate, the conditional shipped refinement
-interface, the conditional memory-safety certificate and the X3-X5
-assumptions, all universal shipped correctness and memory-safety claims hold. -/
+/-- The unconditional shipped correctness and memory-safety theorem
+conditional only on the explicit X3-X5 external assumptions.  The Z4 shipped
+refinement interface, M6/M7 memory carriers and the shipped source/frame
+carriers are closed witnesses, not premises. -/
 theorem unconditional_shipped_correctness_and_memory_safety
-    {S : Singletons} {E : Zjson.CPython.Env} {A : AllocOp} {G : OwnerGrow}
-    {p : Zjson.Theory.ZigSubset.Program}
-    {oracle : Zjson.Theory.ZigSubset.ExternOracle}
-    {model : Zjson.ParserProof.FusedRefinement.FusedSourceModel}
-    {loads : Bytes → Zjson.ParserProof.ModelFused.Outcome}
-    {ops : InputOps}
-    {run : Mem → ZSpan → ZParseResult × Mem}
-    {layout : KeyCacheLayout} {tiny : TinyMaterializeOps}
-    {dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes}
-    {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
-    {renderers : Zjson.Python.Dumps.FloatRenderers}
-    (hwall : RemainingWallPredicate)
-    (href : ShippedRefinementInterface)
-    (hmem : ShippedMemorySafetyCertificate S E A G p oracle model ops run tiny)
-    (hext : ExternalX3X5Assumptions A G E model.boundary) :
-    FinalNorthStarClaims S E A G p oracle model loads ops run layout tiny
-      dumps src renderers :=
-  finalNorthStarClaims_of_premises
-    { wall_predicate := hwall
-      refinement := href
-      memory_safety := hmem
-      external_x3_x5 := hext }
+    {S : Singletons} {E : Zjson.CPython.Env}
+    {A : AllocOp} {G : OwnerGrow}
+    {B : Zjson.ParserProof.FusedRefinement.BoundaryAssumptions}
+    (hext : ExternalX3X5Assumptions A G E B) :
+    FinalNorthStarClaims S E A G B where
+  correctness := shippedCorrectnessClaims
+  memory_safety := unconditional_shipped_memory_safety_claims hext
 
-/-- The reduced terminal theorem: the memory certificate and wall interface
-are derived from the exact remaining wall predicate, the conditional shipped
-refinement interface and X3-X5; no further hypothesis is required. -/
-theorem unconditional_shipped_correctness_and_memory_safety_reduced
-    {S : Singletons} {E : Zjson.CPython.Env} {A : AllocOp} {G : OwnerGrow}
-    {p : Zjson.Theory.ZigSubset.Program}
-    {oracle : Zjson.Theory.ZigSubset.ExternOracle}
-    {model : Zjson.ParserProof.FusedRefinement.FusedSourceModel}
-    {loads : Bytes → Zjson.ParserProof.ModelFused.Outcome}
-    {ops : InputOps}
-    {run : Mem → ZSpan → ZParseResult × Mem}
-    {layout : KeyCacheLayout} {tiny : TinyMaterializeOps}
-    {dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes}
-    {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
-    {renderers : Zjson.Python.Dumps.FloatRenderers}
-    (hwall : RemainingWallPredicate)
-    (href : ShippedRefinementInterface)
-    (hmem : ShippedMemorySafetyCertificate S E A G p oracle model ops run tiny)
-    (hext : ExternalX3X5Assumptions A G E model.boundary) :
-    FinalNorthStarClaims S E A G p oracle model loads ops run layout tiny
-      dumps src renderers :=
-  finalNorthStarClaims_of_premises
-    (finalNorthStarPremises_of_refinement hwall href hmem hext)
+/-- Certified terminal witness: the complete claims bundle also carries the
+closed Z5 certificate, which records the Z4 refinement interface and M6/M7
+component certificates alongside the same claim bundle. -/
+theorem unconditional_shipped_terminal_certificate
+    {S : Singletons} {E : Zjson.CPython.Env}
+    {A : AllocOp} {G : OwnerGrow}
+    {B : Zjson.ParserProof.FusedRefinement.BoundaryAssumptions}
+    (hext : ExternalX3X5Assumptions A G E B) :
+    FinalNorthStarClaims S E A G B ∧
+      ShippedMemorySafetyCertificate S E A G B :=
+  ⟨unconditional_shipped_correctness_and_memory_safety hext,
+   unconditional_shipped_memory_safety hext⟩
 
-/-- Reduction dropping the separate wall-predicate premise: the refinement's
-`wall_package` derives it. -/
-theorem unconditional_shipped_correctness_and_memory_safety_from_refinement
-    {S : Singletons} {E : Zjson.CPython.Env} {A : AllocOp} {G : OwnerGrow}
-    {p : Zjson.Theory.ZigSubset.Program}
-    {oracle : Zjson.Theory.ZigSubset.ExternOracle}
-    {model : Zjson.ParserProof.FusedRefinement.FusedSourceModel}
-    {loads : Bytes → Zjson.ParserProof.ModelFused.Outcome}
-    {ops : InputOps}
-    {run : Mem → ZSpan → ZParseResult × Mem}
-    {layout : KeyCacheLayout} {tiny : TinyMaterializeOps}
-    {dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes}
-    {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
-    {renderers : Zjson.Python.Dumps.FloatRenderers}
-    (href : ShippedRefinementInterface)
-    (hmem : ShippedMemorySafetyCertificate S E A G p oracle model ops run tiny)
-    (hext : ExternalX3X5Assumptions A G E model.boundary) :
-    FinalNorthStarClaims S E A G p oracle model loads ops run layout tiny
-      dumps src renderers :=
-  finalNorthStarClaims_of_premises
-    (finalNorthStarPremises_of_refinement_and_external href hmem hext)
-
-/-- The terminal premise bundle reduces to the closed direct source-carrier
-bundle, the explicit Z5 memory-safety certificate and the X3-X5 assumptions.
-No remaining-wall predicate is an independent premise of the terminal claim;
-Z5 memory safety remains explicit. -/
-theorem FinalNorthStarPremises_iff_carriers
-    (S : Singletons) (E : Zjson.CPython.Env) (A : AllocOp) (G : OwnerGrow)
-    (p : Zjson.Theory.ZigSubset.Program)
-    (oracle : Zjson.Theory.ZigSubset.ExternOracle)
-    (model : Zjson.ParserProof.FusedRefinement.FusedSourceModel)
-    (loads : Bytes → Zjson.ParserProof.ModelFused.Outcome)
-    (ops : InputOps)
-    (run : Mem → ZSpan → ZParseResult × Mem)
-    (layout : KeyCacheLayout) (tiny : TinyMaterializeOps)
-    (dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes)
-    (src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions)
-    (renderers : Zjson.Python.Dumps.FloatRenderers) :
-    FinalNorthStarPremises S E A G p oracle model loads ops run layout tiny
-        dumps src renderers ↔
-      (ShippedRefinementCarriers ∧
-        ShippedMemorySafetyCertificate S E A G p oracle model ops run tiny ∧
-        ExternalX3X5Assumptions A G E model.boundary) := by
-  constructor
-  · intro h
-    exact ⟨h.refinement.toCarriers, h.memory_safety, h.external_x3_x5⟩
-  · intro h
-    have href := h.1.toInterface
-    exact
-      { wall_predicate := remainingWallPredicate_holds
-        refinement := href
-        memory_safety := h.2.1
-        external_x3_x5 := h.2.2 }
-
-/-- The terminal shipped correctness and memory-safety claims follow from the
-carrier-only shipped-refinement interface and the X3-X5 assumptions alone. -/
-theorem finalNorthStarClaims_of_carriers
-    {S : Singletons} {E : Zjson.CPython.Env} {A : AllocOp} {G : OwnerGrow}
-    {p : Zjson.Theory.ZigSubset.Program}
-    {oracle : Zjson.Theory.ZigSubset.ExternOracle}
-    {model : Zjson.ParserProof.FusedRefinement.FusedSourceModel}
-    {loads : Bytes → Zjson.ParserProof.ModelFused.Outcome}
-    {ops : InputOps}
-    {run : Mem → ZSpan → ZParseResult × Mem}
-    {layout : KeyCacheLayout} {tiny : TinyMaterializeOps}
-    {dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes}
-    {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
-    {renderers : Zjson.Python.Dumps.FloatRenderers}
-    (hcar : ShippedRefinementCarriers)
-    (hmem : ShippedMemorySafetyCertificate S E A G p oracle model ops run tiny)
-    (hext : ExternalX3X5Assumptions A G E model.boundary) :
-    FinalNorthStarClaims S E A G p oracle model loads ops run layout tiny
-      dumps src renderers :=
-  finalNorthStarClaims_of_premises
-    ((FinalNorthStarPremises_iff_carriers S E A G p oracle model loads ops run
-      layout tiny dumps src renderers).mpr ⟨hcar, hmem, hext⟩)
-
-/-- Terminal assembly from the carrier-only refinement interface: no
-remaining-wall predicate or rederived wall package appears in the premise. -/
-theorem unconditional_shipped_correctness_and_memory_safety_from_carriers
-    {S : Singletons} {E : Zjson.CPython.Env} {A : AllocOp} {G : OwnerGrow}
-    {p : Zjson.Theory.ZigSubset.Program}
-    {oracle : Zjson.Theory.ZigSubset.ExternOracle}
-    {model : Zjson.ParserProof.FusedRefinement.FusedSourceModel}
-    {loads : Bytes → Zjson.ParserProof.ModelFused.Outcome}
-    {ops : InputOps}
-    {run : Mem → ZSpan → ZParseResult × Mem}
-    {layout : KeyCacheLayout} {tiny : TinyMaterializeOps}
-    {dumps : Zjson.CPython.FloatText → Zjson.Python.PyValue →
-      Except Zjson.Python.Dumps.DumpsError Bytes}
-    {src : Zjson.Theory.ZigSubset.Encoder.ZigFloatSourceFunctions}
-    {renderers : Zjson.Python.Dumps.FloatRenderers}
-    (hcar : ShippedRefinementCarriers)
-    (hmem : ShippedMemorySafetyCertificate S E A G p oracle model ops run tiny)
-    (hext : ExternalX3X5Assumptions A G E model.boundary) :
-    FinalNorthStarClaims S E A G p oracle model loads ops run layout tiny
-      dumps src renderers :=
-  finalNorthStarClaims_of_carriers hcar hmem hext
-
-/-! ## Non-vacuity with the proved encoder float source contract -/
-
-/-- Conditional witness for the terminal premise bundle: the closed direct
-shipped refinement interface and X3-X5 assumptions are supplied, while the Z5
-memory-safety certificate remains an explicit premise (Z5 terminal memory
-safety is not claimed closed here). -/
-theorem witness_finalNorthStarPremises
-    (hmem : ShippedMemorySafetyCertificate
-      shippedSingletons shippedEnv
-      Zjson.MemoryBridge.m1Alloc fallbackOwnerGrow
-      completionProgram
-      ExternOracle.never
-      completionRefiningModel
-      (sampleOps .unicode) allocParser
-      Zjson.MemoryBridge.witnessesFallbackTinyOps) :
-    FinalNorthStarPremises
-      shippedSingletons shippedEnv
-      Zjson.MemoryBridge.m1Alloc fallbackOwnerGrow
-      completionProgram
-      ExternOracle.never
-      completionRefiningModel
-      Zjson.ParserProof.ModelFused.entry
-      (sampleOps .unicode) allocParser keyCacheLayoutLP64
-      Zjson.MemoryBridge.witnessesFallbackTinyOps
-      shippedModelDumps
-      shippedFloatSourceFunctions shippedFloatRenderers := by
-  have href := shippedRefinementInterface_witness
-  have hext :
-      ExternalX3X5Assumptions Zjson.MemoryBridge.m1Alloc fallbackOwnerGrow
-        shippedEnv completionRefiningModel.boundary := by
-    simpa [Zjson.ParserProof.FusedRefinement.completionRefiningModel]
-      using witness_externalX3X5Assumptions
-  exact finalNorthStarPremises_of_refinement
-    remainingWallPredicate_holds href hmem hext
-
-/-- Conditional terminal witness: correctness follows from the closed direct
-shipped source carriers; the Z5 memory-safety certificate remains an explicit
-premise and is not claimed closed here. -/
-theorem witness_finalNorthStar
-    (hmem : ShippedMemorySafetyCertificate
-      shippedSingletons shippedEnv
-      Zjson.MemoryBridge.m1Alloc fallbackOwnerGrow
-      completionProgram
-      ExternOracle.never
-      completionRefiningModel
-      (sampleOps .unicode) allocParser
-      Zjson.MemoryBridge.witnessesFallbackTinyOps) :
+/-- Concrete non-vacuity witness of the terminal result: the explicit X3-X5
+witness at the local M1 allocator, fallback owner grow, pinned CPython
+environment and empty boundary assumptions instantiates the full terminal
+claim bundle. -/
+theorem witness_finalNorthStar :
     FinalNorthStarClaims
       shippedSingletons shippedEnv
       Zjson.MemoryBridge.m1Alloc fallbackOwnerGrow
-      completionProgram
-      ExternOracle.never
-      completionRefiningModel
-      Zjson.ParserProof.ModelFused.entry
-      (sampleOps .unicode) allocParser keyCacheLayoutLP64
-      Zjson.MemoryBridge.witnessesFallbackTinyOps
-      shippedModelDumps
-      shippedFloatSourceFunctions shippedFloatRenderers :=
-  finalNorthStarClaims_of_premises (witness_finalNorthStarPremises hmem)
+      Zjson.ParserProof.FusedRefinement.emptyBoundaryAssumptions :=
+  unconditional_shipped_correctness_and_memory_safety
+    witness_externalX3X5Assumptions
 
-/-! ## Exact remaining blockers at this base -/
+/-- Concrete witness for the paired terminal certificate and claims. -/
+theorem witness_finalNorthStar_certificate :
+    FinalNorthStarClaims
+        shippedSingletons shippedEnv
+        Zjson.MemoryBridge.m1Alloc fallbackOwnerGrow
+        Zjson.ParserProof.FusedRefinement.emptyBoundaryAssumptions ∧
+      ShippedMemorySafetyCertificate
+        shippedSingletons shippedEnv
+        Zjson.MemoryBridge.m1Alloc fallbackOwnerGrow
+        Zjson.ParserProof.FusedRefinement.emptyBoundaryAssumptions :=
+  unconditional_shipped_terminal_certificate witness_externalX3X5Assumptions
 
-/-- Kernel-checked blocker subset at the current base.  Every count and status
-field is the existing manifest/register theorem, restated together; prose
-evidence and observations live separately in `finalBlockerRows`. -/
+/-! ## Exact residual boundary record -/
+
+/-- Kernel-checked residual record at this base: every source wall manifest is
+empty, M2/M3 are closed, M4 keeps the named external X3-X5 FFI compiler
+boundary (N4-CB1 external only), and the five named external assumptions plus
+the five-entry CPython boundary with four open and one refuted entry remain
+explicit.  The C6 performance gate is not referenced here. -/
 structure FinalNorthStarBlockers : Prop where
   wall_predicate : RemainingWallPredicate
   wall_interface : WallPredicateInterface
@@ -765,17 +225,17 @@ structure FinalNorthStarBlockers : Prop where
     Zjson.MemoryBridge.builderInputWallZ0Features = [] ∧
     Zjson.MemoryBridge.closedBuilderTinyMaterializeWalls =
       ["zigolean_tiny_materialize"]
-  memory_bridge_unproved :
-    (Zjson.MemoryBridge.obligations.any
-      (fun o => o.status != .proved)) = true
-  memory_bridge_north_star_incomplete :
-    Zjson.MemoryBridge.northStarStatus .M4 ≠ .allClosed
+  memory_bridge_external_only :
+    (Zjson.MemoryBridge.obligations.filter
+      (fun o => o.status == .external)).map (fun o => o.id) = ["N4-CB1"]
   memory_bridge_M2_closed :
     Zjson.MemoryBridge.northStarStatus .M2 = .allClosed
   memory_bridge_M3_closed :
     Zjson.MemoryBridge.northStarStatus .M3 = .allClosed
   memory_bridge_M4_external :
     Zjson.MemoryBridge.northStarStatus .M4 = .external
+  memory_bridge_external_not_all_closed :
+    Zjson.MemoryBridge.northStarStatus .M4 ≠ .allClosed
   external_assumptions_count :
     Zjson.MemoryBridge.externalAssumptions.length = 5
   external_boundary_length :
@@ -792,13 +252,6 @@ structure FinalNorthStarBlockers : Prop where
   external_boundary_hash_refuted :
     Zjson.CPython.externalBoundary.any
       (fun e => decide (e.id = "X4-hash" ∧ e.status = .refuted)) = true
-  performance_gate_open : performanceGateStatus = .open
-  runtime_source_pins_shape :
-    runtimeSourcePins.all (fun p => decide (p.sha256.length = 64)) = true
-  runtime_source_pins_match_c6c :
-    c6cMeasuredRuntimeDigests.all (fun d =>
-      runtimeSourcePins.any
-        (fun p => decide (p.path = d.1 ∧ p.sha256 = d.2))) = true
 
 theorem finalNorthStarBlockers : FinalNorthStarBlockers where
   wall_predicate := remainingWallPredicate_holds
@@ -816,48 +269,46 @@ theorem finalNorthStarBlockers : FinalNorthStarBlockers where
     Zjson.Theory.ZigSubset.Encoder.floatRealizationGaps_length
   builder_wall_closed := ⟨Zjson.MemoryBridge.builderInputWalls_eq_nil,
     by decide, by decide⟩
-  memory_bridge_unproved := memoryBridge_has_unproved_obligation
-  memory_bridge_north_star_incomplete := memoryBridge_northStar_incomplete
+  memory_bridge_external_only :=
+    Zjson.MemoryBridge.obligations_external_only_cb1
   memory_bridge_M2_closed := rfl
   memory_bridge_M3_closed := rfl
   memory_bridge_M4_external := rfl
+  memory_bridge_external_not_all_closed :=
+    Zjson.MemoryBridge.northStar_not_complete
   external_assumptions_count := by decide
   external_boundary_length := by decide
   external_boundary_open_count := by decide
   external_boundary_refuted_count := by decide
   external_boundary_open := Zjson.CPython.boundary_has_open_external
   external_boundary_hash_refuted := Zjson.CPython.boundary_hash_refuted
-  performance_gate_open := rfl
-  runtime_source_pins_shape := runtimeSourcePins_sha_shape
-  runtime_source_pins_match_c6c := runtimeSourcePins_match_c6c
 
-/-- One documented remaining blocker or open gate, with its exact status and
-the theorem or manifest that witnesses it. -/
+/-- One documented remaining boundary observation, honest about the external
+X3-X5 trust and the Z6/Z7 gates. -/
 structure FinalBlockerRow where
   id : String
   status : String
   evidence : String
 deriving Repr, DecidableEq
 
-/-- Documented remaining blocker rows at this base.  Fields covered by
-`FinalNorthStarBlockers` are kernel-checked; the remaining evidence strings are
-recorded prose observations from the repository and remote audit, not Lean
-propositions. -/
+/-- Documented residual observations at this base.  The kernel-checked parts
+live in `FinalNorthStarBlockers`; the Z6 performance gate is recorded only as
+prose and is not imported or referenced by the terminal theorem. -/
 def finalBlockerRows : List FinalBlockerRow :=
-  [     ⟨"raw-payload-c3-walls", "0 rows remaining",
-      "rawPayloadResidualWalls = [] at Zjson/MemoryBridge/RawPayloadBridge.lean; the C3 clause residual is closed"⟩,
-    ⟨"memory-bridge-register", "closed except named external M4 X3-X5 boundary",
-      "obligations.any (status != proved) = true only for N4-CB1 external X3 compiler; northStarStatus M2=allClosed, M3=allClosed, M4=external; no conditional/wall/open memory-bridge rows remain; parser frame closed at the P6 generic id ≠ outDesc.alloc / fresh internal outcome cell scope"⟩,
+  [ ⟨"memory-bridge-register", "closed except named external M4 X3-X5 boundary",
+      "obligations.filter (status == external) = [N4-CB1]; northStarStatus M2=allClosed, M3=allClosed, M4=external; no open/conditional/wall memory-bridge rows remain; parser frame closed at the P6 generic id ≠ outDesc.alloc / fresh internal outcome cell scope"⟩,
     ⟨"external-x3-x5", "external trust required",
-      "five MemoryBridge.externalAssumptions entries; CPython externalBoundary has five entries: four open and one refuted (X4-hash); X4/X5 remain uncompensated external assumptions"⟩,
+      "five MemoryBridge.externalAssumptions entries; CPython externalBoundary has five entries: four open and one refuted (X4-hash); X3-X5 remain the only external boundary of the unconditional shipped memory-safety theorem"⟩,
     ⟨"shipped-refinement-realization", "direct shipped source carriers instantiated; no Z0 Program/RefinesSource claimed",
-      "ShippedRefinementInterface is closed unconditionally from direct shipped source carriers (P5/P7 source parser run contract and entry agreement, P25 unconditional shippedTiny_tinyAccept_agreement/source entry agreement, P6 materialize frame, M7 memory/CPython bridge components, builder/input carriers and E5 encoder carrier/float source contract); sourceBoundaryCounts records 0 Z0 Program/RefinesSource claims and 0 open source-carrier obligations; Z5 terminal memory safety remains an explicit certificate premise and Z6 performance remains open"⟩,
+      "ShippedRefinementInterface is closed unconditionally from direct shipped source carriers (P5/P7 parser source run contract and entry agreement, P25 unconditional shippedTiny_tinyAccept_agreement/source entry agreement, P6 materialize frame, M7 memory/CPython bridge components, builder/input carriers and E5 encoder carrier/float source contract); sourceBoundaryCounts records 0 Z0 Program/RefinesSource claims and 0 open source-carrier obligations"⟩,
+    ⟨"shipped-memory-safety", "proved unconditionally conditional only on X3-X5",
+      "unconditional_shipped_memory_safety proves ShippedMemorySafetyCertificate from ExternalX3X5Assumptions alone; includes allocator/CPython safety, no-UAF/no-double-free/no-OOB/no-invalid-free hazard families, shipped parser/materialize source safety, shipped loads boundary fault-freedom and E5 encoder carrier; legacy Z0 ShippedLoadsRefinement is not a premise"⟩,
     ⟨"runtime-pin-provenance", "caveat",
       "nine runtimeSourcePins have length-64 sha256 fields only; eight pins match repository python/src copies, while python/src/zigolean_walk_matched.zig is absent from the zjson worktree and matches only in pinned ZIGOLEAN_ROOT (sha256 3d2f542f...); anchors.sh verified 66 slices"⟩,
-    ⟨"performance-c6-gate", "open",
-      "performanceGateStatus = .open; all six c6cMeasuredRuntimeDigests match entries among the nine runtimeSourcePins; remote synthetic audit (reps=3) observed loads 2/6, dumps_plain 2/6, dumps_adapters 4/8, dumps_options 3/6 rows at/below orjson; docs/planning/north-star-performance-gate.md records the fresh audit and exact above-parity rows, while the C6 gate remains open"⟩,
-    ⟨"release-z8-closure-z7", "blocked",
-      "Release verification waits on Z2-Z7 closure and exact wheel/Lean/audit/pin evidence; release-record.sh and release-record-contract.sh now pass, while other legacy release checks still reference removed Zigolean/, source-verification/ and perf/ trees; remote check-lean/wheel/smoke checks are observations, not a release claim"⟩ ]
+    ⟨"performance-c6-gate", "open (Z6-owned)",
+      "C6 performance preservation remains owned by Z6; the terminal correctness/memory-safety theorem in this module is decoupled from the Z6 performance gate and does not import the Performance module"⟩,
+    ⟨"release-z7-closure", "blocked on Z6 and release evidence",
+      "Release verification belongs to Z7 and waits on the remaining Z6 performance gate plus wheel/Lean/audit/pin evidence; no release claim is made here"⟩ ]
 
 theorem finalBlockerRows_length : finalBlockerRows.length = 7 := by decide
 
@@ -871,25 +322,12 @@ theorem finalBlockerRows_fields :
 
 /-! ## Axiom census -/
 
-#print axioms FinalNorthStarPremises
-#print axioms FinalNorthStarPremises_iff_components
-#print axioms FinalNorthStarPremises_iff_core
-#print axioms WallPredicateInterface.ofRemainingWallPredicate
-#print axioms finalNorthStarPremises_of_refinement
-#print axioms remainingWallPredicate_of_refinement
-#print axioms finalNorthStarPremises_of_refinement_and_external
-#print axioms ShippedCorrectnessClaims
-#print axioms ShippedMemorySafetyClaims
+#print axioms shippedCorrectnessClaims
 #print axioms FinalNorthStarClaims
-#print axioms finalNorthStarClaims_of_premises
 #print axioms unconditional_shipped_correctness_and_memory_safety
-#print axioms unconditional_shipped_correctness_and_memory_safety_reduced
-#print axioms unconditional_shipped_correctness_and_memory_safety_from_refinement
-#print axioms FinalNorthStarPremises_iff_carriers
-#print axioms finalNorthStarClaims_of_carriers
-#print axioms unconditional_shipped_correctness_and_memory_safety_from_carriers
-#print axioms witness_finalNorthStarPremises
+#print axioms unconditional_shipped_terminal_certificate
 #print axioms witness_finalNorthStar
+#print axioms witness_finalNorthStar_certificate
 #print axioms FinalNorthStarBlockers
 #print axioms finalNorthStarBlockers
 #print axioms FinalBlockerRow

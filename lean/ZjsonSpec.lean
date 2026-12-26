@@ -11,6 +11,8 @@ import Zjson.Python.DumpsLaws
 import Zjson.Integration.ModelEndToEnd
 import Zjson.Integration.EndToEnd
 import Zjson.Integration.Walls
+import Zjson.Integration.ShippedMemorySafety
+import Zjson.Integration.FinalNorthStar
 import Zjson.MemoryBridge.ShippedFaultFreedom
 
 open Zjson.JsonCodec
@@ -35,6 +37,11 @@ open Zjson.JsonCodec
 #check @Zjson.MemoryBridge.fusedBoundary_fault_free
 #check @Zjson.MemoryBridge.imageOps_fusedBoundary_fault_free
 #check @Zjson.Integration.endToEnd_walls_nonempty
+#check @Zjson.Integration.unconditional_shipped_memory_safety
+#check @Zjson.Integration.unconditional_shipped_memory_safety_claims
+#check @Zjson.Integration.witness_shipped_memory_safety_certificate
+#check @Zjson.Integration.unconditional_shipped_correctness_and_memory_safety
+#check @Zjson.Integration.witness_finalNorthStar
 
 #print axioms Zjson.JsonCodec.encode_valid
 #print axioms Zjson.JsonCodec.decode_encode
@@ -47,3 +54,8 @@ open Zjson.JsonCodec
 #print axioms Zjson.Integration.dumps_loads_roundtrip
 #print axioms Zjson.Integration.endToEnd_model_assembly
 #print axioms Zjson.MemoryBridge.fusedBoundary_fault_free
+#print axioms Zjson.Integration.unconditional_shipped_memory_safety
+#print axioms Zjson.Integration.unconditional_shipped_memory_safety_claims
+#print axioms Zjson.Integration.witness_shipped_memory_safety_certificate
+#print axioms Zjson.Integration.unconditional_shipped_correctness_and_memory_safety
+#print axioms Zjson.Integration.witness_finalNorthStar
