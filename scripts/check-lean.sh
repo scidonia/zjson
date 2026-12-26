@@ -11,6 +11,8 @@ MODULES=(
   Zjson.Integration.EndToEnd
   Zjson.Integration.Walls
   Zjson.MemoryBridge.ShippedFaultFreedom
+  Zjson.Integration.ShippedMemorySafety
+  Zjson.Integration.FinalNorthStar
 )
 
 # A Nix flake input is a read-only store path; copy the zjson project to a
