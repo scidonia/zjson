@@ -187,12 +187,16 @@ set_option autoImplicit false
 #print axioms Zjson.ParserProof.ModelFused.tinyAccept_accepted
 #print axioms Zjson.ParserProof.ModelFused.TinyValueAt.lt_length
 #print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyAcceptGrammar
+#print axioms Zjson.ParserProof.FusedRefinement.shippedTiny_tinyValueFuelValueSpec
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyAcceptValue
 #print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyAcceptValue_of_valueFuel
 #print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyAcceptValue_of_remainingBranches
 #print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyAcceptValue_of_containerBranches
+#print axioms Zjson.ParserProof.FusedRefinement.shippedTiny_tinyAccept_agreement
 #print axioms Zjson.ParserProof.FusedRefinement.TinyValueFuelValueSpec_of_branches
 #print axioms Zjson.ParserProof.FusedRefinement.TinyValueFuelValueSpec_of_remainingBranches
 #print axioms Zjson.ParserProof.FusedRefinement.TinyValueFuelValueSpec_of_containerBranches
+#print axioms Zjson.ParserProof.FusedRefinement.tinyValueFuelValueSpec
 #print axioms Zjson.ParserProof.FusedRefinement.tinyValueFuel_literal_branch
 #print axioms Zjson.ParserProof.FusedRefinement.tinyValueFuel_string_branch
 #print axioms Zjson.ParserProof.FusedRefinement.tinyValueFuel_number_branch
@@ -204,6 +208,9 @@ set_option autoImplicit false
 #print axioms Zjson.ParserProof.FusedRefinement.tinyValueFuel_array_branch
 #print axioms Zjson.ParserProof.FusedRefinement.witness_tinyValueFuel_array_single
 #print axioms Zjson.ParserProof.FusedRefinement.witness_tinyValueFuel_array_two
+#print axioms Zjson.ParserProof.FusedRefinement.tinyValueFuel_object_branch
+#print axioms Zjson.ParserProof.FusedRefinement.witness_tinyValueFuel_object_single
+#print axioms Zjson.ParserProof.FusedRefinement.witness_tinyValueFuel_object_two
 #print axioms Zjson.ParserProof.FusedRefinement.tinyValueFuel_array_empty_branch
 #print axioms Zjson.ParserProof.FusedRefinement.tinyValueFuel_object_empty_branch
 #print axioms Zjson.ParserProof.FusedRefinement.witness_tinyValueFuel_empty_array
@@ -211,6 +218,7 @@ set_option autoImplicit false
 #print axioms Zjson.ParserProof.FusedRefinement.witness_tinyValueFuel_literal_true
 #print axioms Zjson.ParserProof.FusedRefinement.shippedTinyValueOps_spec
 #print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyValue_witnesses
+#print axioms Zjson.ParserProof.FusedRefinement.shippedParserSource_tinyAcceptObject_witnesses
 #print axioms Zjson.ParserProof.FusedRefinement.TinyHeapPreserved.of_keyCacheStore
 #print axioms Zjson.ParserProof.FusedRefinement.TinyHeapPreserved.of_allocFreshAndKeyCacheStore
 #print axioms Zjson.ParserProof.FusedRefinement.tinyStringStep_keyed_branch

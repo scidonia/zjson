@@ -24,12 +24,18 @@ is discharged (`tinyStringStep_keyed_branch`) with cache-content and
 eviction-aware heap preservation, including concrete ASCII and Unicode keyed
 string witnesses and `TinyHeapPreserved` for cache stores and fresh-alloc-plus-
 store (`TinyHeapPreserved.of_keyCacheStore`,
-`TinyHeapPreserved.of_allocFreshAndKeyCacheStore`).  The branch obligations
-carry the source document
+`TinyHeapPreserved.of_allocFreshAndKeyCacheStore`).  The general object branch
+is discharged (`tinyValueFuel_object_branch`) over general `TinyMembersAt`
+induction, dict dedup/upsert denotation and outer-loop heap preservation,
+including concrete nonempty object accepting witnesses; all five shipped
+`Tiny` method branches are therefore discharged, so `TinyValueFuelValueSpec`
+holds at every fuel (`tinyValueFuelValueSpec`) and the unconditional shipped
+tiny-builder agreement (`shippedTiny_tinyAccept_agreement`) follows over
+`ModelFused.tinyAccept`'s accepting domain without a Z0 `Program` claim.  The
+branch obligations carry the source document
 bound (`bs.length ≤ tinyBoundBytes`) needed by the shipped method contracts and
 the predecessor-fuel adequacy `fuel + i ≥ bs.length` needed by container
-recursion; the only residual source-level obligation is the object branch
-(`TinyObjectBranch`), including its CPython heap content and frame preservation.  The model grammar derivation, the grammar span bounds,
+recursion.  The model grammar derivation, the grammar span bounds,
 and the source run/skip composition are proved here.  The shipped number digit,
 fraction and exponent loops are bridged to the model scans
 (`tinyNumberDigitLoop_scanMantGo`, `tinyNumberDigitLoop_scanFracGo`,
@@ -13874,24 +13880,42 @@ theorem tinyValueFuel_object_branch (fuel : Nat)
             exact hcontFin
           · exact hrootFin
 
-/-- The literal, string, number and array branches are discharged; the object
-branch remains the only residual tiny-value branch. -/
+/-- The literal, array and object branches are discharged; only the string and
+number branches remain as explicit parameters. -/
 theorem TinyValueFuelValueSpec_of_remainingBranches
     (hstr : ∀ fuel : Nat, TinyStringBranch fuel)
-    (hnum : ∀ fuel : Nat, TinyNumberBranch fuel)
-    (hobj : ∀ fuel : Nat, TinyValueFuelValueSpec fuel → TinyObjectBranch fuel) :
+    (hnum : ∀ fuel : Nat, TinyNumberBranch fuel) :
     ∀ fuel : Nat, TinyValueFuelValueSpec fuel :=
   TinyValueFuelValueSpec_of_branches tinyValueFuel_literal_branch
-    hstr hnum (fun fuel ih => tinyValueFuel_array_branch fuel ih) hobj
+    hstr hnum (fun fuel ih => tinyValueFuel_array_branch fuel ih)
+    (fun fuel ih => tinyValueFuel_object_branch fuel ih)
 
-/-- The literal, string, number and array branches are discharged; the object
-branch remains the only residual tiny-value branch. -/
-theorem TinyValueFuelValueSpec_of_containerBranches
-    (hobj : ∀ fuel : Nat, TinyValueFuelValueSpec fuel → TinyObjectBranch fuel) :
+/-- All five shipped `Tiny` method branches are discharged, so the per-value
+source contract holds at every fuel. -/
+theorem TinyValueFuelValueSpec_of_containerBranches :
     ∀ fuel : Nat, TinyValueFuelValueSpec fuel :=
   TinyValueFuelValueSpec_of_remainingBranches
     (fun fuel => tinyValueFuel_string_branch fuel)
-    (fun fuel => tinyValueFuel_number_branch fuel) hobj
+    (fun fuel => tinyValueFuel_number_branch fuel)
+
+/-- The per-value source contract holds at every fuel: literal, string, number,
+array and object branches are all discharged. -/
+theorem tinyValueFuelValueSpec : ∀ fuel : Nat, TinyValueFuelValueSpec fuel :=
+  TinyValueFuelValueSpec_of_containerBranches
+
+/-- Unconditional shipped tiny-builder agreement over `ModelFused.tinyAccept`'s
+accepting domain: every accepted document is constructed by the shipped source
+tiny builder as a CPython object denoting the model value. -/
+theorem shippedTiny_tinyAccept_agreement
+    (bs : List UInt8) (v : Value)
+    (hacc : ModelFused.tinyAccept (ByteString.literal bs) = some v) :
+    let b : Bytes := ByteString.literal bs
+    let a := tinyDocArena bs
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bs.length
+    let out := tinyFullRunStep tinySingletons dictEnv shippedTinyValueOps ks
+    ∃ o : ObjId, out.1 = .ok o ∧
+      TinyValueDenotes tinySingletons out.2.st.inv o v :=
+  shippedTiny_tinyAccept_agreement_of_valueFuel tinyValueFuelValueSpec bs v hacc
 
 theorem witness_tinyValueFuel_number_signed :
     let bytes : List UInt8 := [0x2D, 0x31]
@@ -14059,10 +14083,8 @@ theorem witness_tinyValueFuel_number_float :
 
 /-- Concrete source witness for the discharged nonempty array branch: the
 shipped `Tiny.value` on `[true]` returns a list object denoting
-`.array [.bool true]` at cursor `6`, conditional only on the residual object
-branch. -/
-theorem witness_tinyValueFuel_array_single
-    (hobj : ∀ fuel : Nat, TinyValueFuelValueSpec fuel → TinyObjectBranch fuel) :
+`.array [.bool true]` at cursor `6`. -/
+theorem witness_tinyValueFuel_array_single :
     let bytes : List UInt8 := [0x5B, 0x74, 0x72, 0x75, 0x65, 0x5D]
     let b : Bytes := ByteString.literal bytes
     let a := tinyDocArena bytes
@@ -14114,7 +14136,7 @@ theorem witness_tinyValueFuel_array_single
     have h := TinyArrBodyAt.elems (bs := b) (i := 1) (vs := [.bool true])
       (k := 5) (by simpa [hskip1] using hlast)
     simpa using h
-  have hspec := TinyValueFuelValueSpec_of_containerBranches hobj
+  have hspec := tinyValueFuelValueSpec
   obtain ⟨o, ks', hrun, hci, hcn, -, hden, -⟩ :=
     tinyValueFuel_array_branch 6 (hspec 6) (m0 := a.2) (ks := ks) (bs := b)
       (i := 0) (vs := [.bool true]) (j := 6) hkey hitems herr hksn hbytes hksi
@@ -14125,10 +14147,8 @@ theorem witness_tinyValueFuel_array_single
 
 /-- Concrete source witness for the nonempty array comma recursion: the
 shipped `Tiny.value` on `[true,false]` returns a list object denoting
-`.array [.bool true, .bool false]` at cursor `12`, conditional only on the
-residual object branch. -/
-theorem witness_tinyValueFuel_array_two
-    (hobj : ∀ fuel : Nat, TinyValueFuelValueSpec fuel → TinyObjectBranch fuel) :
+`.array [.bool true, .bool false]` at cursor `12`. -/
+theorem witness_tinyValueFuel_array_two :
     let bytes : List UInt8 :=
       [0x5B, 0x74, 0x72, 0x75, 0x65, 0x2C, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x5D]
     let b : Bytes := ByteString.literal bytes
@@ -14194,7 +14214,7 @@ theorem witness_tinyValueFuel_array_two
     have h := TinyArrBodyAt.elems (bs := b) (i := 1)
       (vs := [.bool true, .bool false]) (k := 11) (by simpa [hskip1] using hcons)
     simpa using h
-  have hspec := TinyValueFuelValueSpec_of_containerBranches hobj
+  have hspec := tinyValueFuelValueSpec
   obtain ⟨o, ks', hrun, hci, hcn, -, hden, -⟩ :=
     tinyValueFuel_array_branch 12 (hspec 12) (m0 := a.2) (ks := ks) (bs := b)
       (i := 0) (vs := [.bool true, .bool false]) (j := 12) hkey hitems herr
@@ -14204,9 +14224,196 @@ theorem witness_tinyValueFuel_array_two
   refine ⟨o, ks', hrun, hci, ?_, hden⟩
   rw [hcn, hblen]
 
+/-- Concrete accepting witness for the discharged nonempty object branch: the
+shipped `Tiny.value` on `{"a":true}` returns a dict object denoting
+`.object [([0x61], .bool true)]` at cursor `10`. -/
+theorem witness_tinyValueFuel_object_single :
+    let bytes : List UInt8 :=
+      [0x7B, 0x22, 0x61, 0x22, 0x3A, 0x74, 0x72, 0x75, 0x65, 0x7D]
+    let b : Bytes := ByteString.literal bytes
+    let a := tinyDocArena bytes
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+    ModelFused.tinyAccept b = some (.object [([0x61], .bool true)]) ∧
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyValueFuel tinySingletons dictEnv shippedTinyValueOps 11 ks = (.ok o, ks') ∧
+      ks'.st.cur.i = 10 ∧ ks'.st.cur.n = 10 ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o
+        (.object [([0x61], .bool true)]) := by
+  dsimp only
+  let bytes : List UInt8 :=
+    [0x7B, 0x22, 0x61, 0x22, 0x3A, 0x74, 0x72, 0x75, 0x65, 0x7D]
+  let b : Bytes := ByteString.literal bytes
+  let a := tinyDocArena bytes
+  let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+  have hlen : bytes.length = 10 := by decide
+  have hwf : a.2.WF := tinyDocArena_wf bytes
+  have hread : ∀ k, k < bytes.length → a.1.Readable a.2 k := by
+    intro k hk
+    exact tinyDocArena_readable bytes k hk
+  have hstart := tinyFullStart_invariant (S := tinySingletons)
+    (inv0 := tinyInitialInvocation) tinyInitialInvocation_multiSafe rfl hwf hread
+    (by rw [hlen]; decide : bytes.length ≤ 64)
+  dsimp only at hstart
+  obtain ⟨hkey, -, -, hitems, herr, -⟩ := hstart
+  have hbytes : ks.st.cur.bytes = tinyByteAt b := by
+    funext k
+    change utf8MemByte a.1 a.2 k = tinyByteAt b k
+    rw [tinyDocArena_utf8MemByte bytes k]
+    unfold tinyByteAt
+    simp [b, ByteString.getElem?_literal, List.getD_eq_getElem?_getD]
+  have hksn : ks.st.cur.n = b.length := by
+    change bytes.length = (ByteString.literal bytes).length
+    rw [literal_length]
+  have hksi : ks.st.cur.i = 0 := rfl
+  have hblen : b.length = 10 := by rw [literal_length, hlen]
+  have hbound : b.length ≤ tinyBoundBytes := by
+    rw [hblen]; simp [tinyBoundBytes_eq]
+  have hbrace : b[0]? = some 0x7B := by decide +kernel
+  have hskip1 : skipFrom b 1 = 1 := by decide +kernel
+  have hskip4 : skipFrom b 4 = 4 := by decide +kernel
+  have hskip5 : skipFrom b 5 = 5 := by decide +kernel
+  have hskip9 : skipFrom b 9 = 9 := by decide +kernel
+  have hstr : tinyString b 1 = some (.string [0x61], 4) := by decide +kernel
+  have hvt : TinyValueAt b 5 (.bool true) 9 :=
+    TinyValueAt.literal (by decide +kernel : tinyLiteral b 5 = some (.bool true, 9))
+  have hmem : TinyMembersAt b 1 [([0x61], .bool true)] 9 := by
+    have hq : b[1]? = some 0x22 := by decide +kernel
+    have hcolon : b[skipFrom b 4]? = some 0x3A := by
+      rw [hskip4]; decide +kernel
+    have hval : TinyValueAt b (skipFrom b (skipFrom b 4 + 1)) (.bool true) 9 := by
+      simpa [hskip4, hskip5] using hvt
+    have hclose : b[skipFrom b 9]? = some 0x7D := by
+      rw [hskip9]; decide +kernel
+    have h := TinyMembersAt.last (bs := b) (i := 1) (cs := [0x61]) (nk := 4)
+      (v := .bool true) (nv := 9) hq hstr hcolon hval hclose
+    simpa [hskip9] using h
+  have hbody : TinyObjBodyAt b 1 [([0x61], .bool true)] 10 := by
+    have h := TinyObjBodyAt.members (bs := b) (i := 1)
+      (ms := [([0x61], .bool true)]) (k := 9)
+      (by simpa [hskip1] using hmem)
+    simpa using h
+  have hspec := tinyValueFuelValueSpec
+  obtain ⟨o, ks', hrun, hci, hcn, -, hden, -⟩ :=
+    tinyValueFuel_object_branch 10 (hspec 10) (m0 := a.2) (ks := ks) (bs := b)
+      (i := 0) (ms := [([0x61], .bool true)]) (j := 10) hkey hitems herr
+      hksn hbytes hksi hbound
+      (tinyFullStart_content tinyInitialInvocation a.2 a.1 bytes.length)
+      (by rw [hblen]; omega) hbrace hbody
+  refine ⟨by decide +kernel, o, ks', hrun, hci, ?_, hden⟩
+  rw [hcn, hblen]
+
+/-- Concrete accepting witness for the nonempty object comma recursion: the
+shipped `Tiny.value` on `{"a":true,"b":false}` returns a dict object denoting
+`.object [([0x61], .bool true), ([0x62], .bool false)]` at cursor `20`. -/
+theorem witness_tinyValueFuel_object_two :
+    let bytes : List UInt8 :=
+      [0x7B, 0x22, 0x61, 0x22, 0x3A, 0x74, 0x72, 0x75, 0x65, 0x2C,
+        0x22, 0x62, 0x22, 0x3A, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x7D]
+    let b : Bytes := ByteString.literal bytes
+    let a := tinyDocArena bytes
+    let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+    ModelFused.tinyAccept b =
+      some (.object [([0x61], .bool true), ([0x62], .bool false)]) ∧
+    ∃ (o : ObjId) (ks' : TinyKeyClientState),
+      tinyValueFuel tinySingletons dictEnv shippedTinyValueOps 21 ks = (.ok o, ks') ∧
+      ks'.st.cur.i = 20 ∧ ks'.st.cur.n = 20 ∧
+      TinyValueDenotes tinySingletons ks'.st.inv o
+        (.object [([0x61], .bool true), ([0x62], .bool false)]) := by
+  dsimp only
+  let bytes : List UInt8 :=
+    [0x7B, 0x22, 0x61, 0x22, 0x3A, 0x74, 0x72, 0x75, 0x65, 0x2C,
+      0x22, 0x62, 0x22, 0x3A, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x7D]
+  let b : Bytes := ByteString.literal bytes
+  let a := tinyDocArena bytes
+  let ks := tinyFullStart tinySingletons tinyInitialInvocation a.2 a.1 bytes.length
+  have hlen : bytes.length = 20 := by decide
+  have hwf : a.2.WF := tinyDocArena_wf bytes
+  have hread : ∀ k, k < bytes.length → a.1.Readable a.2 k := by
+    intro k hk
+    exact tinyDocArena_readable bytes k hk
+  have hstart := tinyFullStart_invariant (S := tinySingletons)
+    (inv0 := tinyInitialInvocation) tinyInitialInvocation_multiSafe rfl hwf hread
+    (by rw [hlen]; decide : bytes.length ≤ 64)
+  dsimp only at hstart
+  obtain ⟨hkey, -, -, hitems, herr, -⟩ := hstart
+  have hbytes : ks.st.cur.bytes = tinyByteAt b := by
+    funext k
+    change utf8MemByte a.1 a.2 k = tinyByteAt b k
+    rw [tinyDocArena_utf8MemByte bytes k]
+    unfold tinyByteAt
+    simp [b, ByteString.getElem?_literal, List.getD_eq_getElem?_getD]
+  have hksn : ks.st.cur.n = b.length := by
+    change bytes.length = (ByteString.literal bytes).length
+    rw [literal_length]
+  have hksi : ks.st.cur.i = 0 := rfl
+  have hblen : b.length = 20 := by rw [literal_length, hlen]
+  have hbound : b.length ≤ tinyBoundBytes := by
+    rw [hblen]; simp [tinyBoundBytes_eq]
+  have hbrace : b[0]? = some 0x7B := by decide +kernel
+  have hskip1 : skipFrom b 1 = 1 := by decide +kernel
+  have hskip4 : skipFrom b 4 = 4 := by decide +kernel
+  have hskip5 : skipFrom b 5 = 5 := by decide +kernel
+  have hskip9 : skipFrom b 9 = 9 := by decide +kernel
+  have hskip10 : skipFrom b 10 = 10 := by decide +kernel
+  have hskip13 : skipFrom b 13 = 13 := by decide +kernel
+  have hskip14 : skipFrom b 14 = 14 := by decide +kernel
+  have hskip19 : skipFrom b 19 = 19 := by decide +kernel
+  have hstr1 : tinyString b 1 = some (.string [0x61], 4) := by decide +kernel
+  have hstr2 : tinyString b 10 = some (.string [0x62], 13) := by decide +kernel
+  have hvt : TinyValueAt b 5 (.bool true) 9 :=
+    TinyValueAt.literal (by decide +kernel : tinyLiteral b 5 = some (.bool true, 9))
+  have hvf : TinyValueAt b 14 (.bool false) 19 :=
+    TinyValueAt.literal (by decide +kernel : tinyLiteral b 14 = some (.bool false, 19))
+  have hlast : TinyMembersAt b 10 [([0x62], .bool false)] 19 := by
+    have hq : b[10]? = some 0x22 := by decide +kernel
+    have hcolon : b[skipFrom b 13]? = some 0x3A := by
+      rw [hskip13]; decide +kernel
+    have hval : TinyValueAt b (skipFrom b (skipFrom b 13 + 1)) (.bool false) 19 := by
+      simpa [hskip13, hskip14] using hvf
+    have hclose : b[skipFrom b 19]? = some 0x7D := by
+      rw [hskip19]; decide +kernel
+    have h := TinyMembersAt.last (bs := b) (i := 10) (cs := [0x62]) (nk := 13)
+      (v := .bool false) (nv := 19) hq hstr2 hcolon hval hclose
+    simpa [hskip19] using h
+  have hmem : TinyMembersAt b 1
+      [([0x61], .bool true), ([0x62], .bool false)] 19 := by
+    have hq : b[1]? = some 0x22 := by decide +kernel
+    have hcolon : b[skipFrom b 4]? = some 0x3A := by
+      rw [hskip4]; decide +kernel
+    have hval : TinyValueAt b (skipFrom b (skipFrom b 4 + 1)) (.bool true) 9 := by
+      simpa [hskip4, hskip5] using hvt
+    have hcomma : b[skipFrom b 9]? = some 0x2C := by
+      rw [hskip9]; decide +kernel
+    have htail : TinyMembersAt b (skipFrom b (skipFrom b 9 + 1))
+        [([0x62], .bool false)] 19 := by
+      simpa [hskip9, hskip10] using hlast
+    have h := TinyMembersAt.cons (bs := b) (i := 1) (cs := [0x61]) (nk := 4)
+      (v := .bool true) (nv := 9)
+      (ms := [([0x62], .bool false)]) (k := 19)
+      hq hstr1 hcolon hval hcomma htail
+    simpa [hskip9, hskip10] using h
+  have hbody : TinyObjBodyAt b 1
+      [([0x61], .bool true), ([0x62], .bool false)] 20 := by
+    have h := TinyObjBodyAt.members (bs := b) (i := 1)
+      (ms := [([0x61], .bool true), ([0x62], .bool false)]) (k := 19)
+      (by simpa [hskip1] using hmem)
+    simpa using h
+  have hspec := tinyValueFuelValueSpec
+  obtain ⟨o, ks', hrun, hci, hcn, -, hden, -⟩ :=
+    tinyValueFuel_object_branch 20 (hspec 20) (m0 := a.2) (ks := ks) (bs := b)
+      (i := 0) (ms := [([0x61], .bool true), ([0x62], .bool false)]) (j := 20)
+      hkey hitems herr hksn hbytes hksi hbound
+      (tinyFullStart_content tinyInitialInvocation a.2 a.1 bytes.length)
+      (by rw [hblen]; omega) hbrace hbody
+  refine ⟨by decide +kernel, o, ks', hrun, hci, ?_, hden⟩
+  rw [hcn, hblen]
+
 #print axioms tinyValueFuel_array_branch
 #print axioms witness_tinyValueFuel_array_single
 #print axioms witness_tinyValueFuel_array_two
+#print axioms tinyValueFuel_object_branch
+#print axioms witness_tinyValueFuel_object_single
+#print axioms witness_tinyValueFuel_object_two
 #print axioms tinyNumberFinish_int_source
 #print axioms tinyNumberFinish_source
 #print axioms tinyNumberStep_source
@@ -14217,5 +14424,7 @@ theorem witness_tinyValueFuel_array_two
 #print axioms witness_tinyValueFuel_number_float
 #print axioms TinyValueFuelValueSpec_of_containerBranches
 #print axioms TinyValueFuelValueSpec_of_remainingBranches
+#print axioms tinyValueFuelValueSpec
+#print axioms shippedTiny_tinyAccept_agreement
 
 end Zjson.ParserProof.FusedRefinement
