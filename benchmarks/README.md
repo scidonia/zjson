@@ -39,6 +39,29 @@ Use `--real-dir` with optional files named `nyc311-50k.json`,
 `gh-50k.json`, and `usgs-month.geojson`. If they are absent the script still
 runs the generated synthetic corpus. The script performs no network access.
 
+## Multi-parser comparison
+
+`compare_parsers.py` measures `zjson` against `orjson`, `msgspec`,
+`pysimdjson`, `ujson`, `python-rapidjson`, and the standard library `json` on
+the six synthetic `loads` documents and six plain `dumps` values. Run it in a
+CPython 3.12 environment that has those packages and the `scidonia-zjson`
+wheel installed, with the CPU pinned and the result written alongside the
+tracked C6 results:
+
+```bash
+taskset -c 4 python benchmarks/compare_parsers.py \
+  --reps 7 \
+  --out benchmarks/results/zjson-parser-comparison-2026-12-29.json
+```
+
+The `dumps` rows for `ujson`, `python-rapidjson`, and stdlib include UTF-8
+encoding so every implementation returns bytes; `pysimdjson` provides `loads`
+only. The 2026-12-29 local run on an Intel Core Ultra 7 268V with CPython
+3.12.16 is a single-host observation, not a universal parity claim, and is
+separate from the C6 gate evidence in `bench.py`. It backs the
+`assets/zjson-infographic.{svg,png}` summary; the raw per-workload medians and
+package versions are in the JSON result file.
+
 ## Workloads
 
 - **loads synthetic**: `flat-ints`, `wide-object`, `string-heavy`,

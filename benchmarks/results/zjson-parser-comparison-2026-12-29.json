@@ -1,0 +1,476 @@
+{
+  "date": "2026-12-29",
+  "host": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 268V",
+    "cpus": 8,
+    "affinity": [
+      4
+    ],
+    "python": "3.12.16",
+    "platform": "Linux-6.11.0-1020-oem-x86_64-with-glibc2.44",
+    "glibc": "2.44",
+    "os": "Linux 6.11.0-1020-oem x86_64"
+  },
+  "versions": {
+    "zjson": "0.1.0",
+    "orjson": "3.13.0",
+    "msgspec": "0.23.0",
+    "pysimdjson": "8.0.0",
+    "simdjson_library": "5.1.1",
+    "ujson": "6.1.0",
+    "python_rapidjson": "1.26",
+    "stdlib_json": "3.12.16"
+  },
+  "method": "7 paired median samples, warmup, GC disabled during timing, same process, 6 synthetic loads and 6 plain dumps; str-returning dumps include UTF-8 encode; pysimdjson uses Parser.parse(s, True)",
+  "loads": [
+    {
+      "workload": "flat-ints",
+      "bytes": 588891,
+      "zjson": {
+        "ns": 2559871,
+        "mb_s": 230.05
+      },
+      "orjson": {
+        "ns": 2534910,
+        "mb_s": 232.31
+      },
+      "msgspec": {
+        "ns": 2637161,
+        "mb_s": 223.3
+      },
+      "pysimdjson": {
+        "ns": 3115196,
+        "mb_s": 189.04
+      },
+      "ujson": {
+        "ns": 2823993,
+        "mb_s": 208.53
+      },
+      "python-rapidjson": {
+        "ns": 4869164,
+        "mb_s": 120.94
+      },
+      "stdlib json": {
+        "ns": 5160499,
+        "mb_s": 114.12
+      }
+    },
+    {
+      "workload": "wide-object",
+      "bytes": 277781,
+      "zjson": {
+        "ns": 1597903,
+        "mb_s": 173.84
+      },
+      "orjson": {
+        "ns": 2169061,
+        "mb_s": 128.07
+      },
+      "msgspec": {
+        "ns": 1898967,
+        "mb_s": 146.28
+      },
+      "pysimdjson": {
+        "ns": 1976554,
+        "mb_s": 140.54
+      },
+      "ujson": {
+        "ns": 1767044,
+        "mb_s": 157.2
+      },
+      "python-rapidjson": {
+        "ns": 2942470,
+        "mb_s": 94.4
+      },
+      "stdlib json": {
+        "ns": 2965664,
+        "mb_s": 93.67
+      }
+    },
+    {
+      "workload": "string-heavy",
+      "bytes": 368891,
+      "zjson": {
+        "ns": 655471,
+        "mb_s": 562.79
+      },
+      "orjson": {
+        "ns": 695633,
+        "mb_s": 530.3
+      },
+      "msgspec": {
+        "ns": 1475080,
+        "mb_s": 250.08
+      },
+      "pysimdjson": {
+        "ns": 1483280,
+        "mb_s": 248.7
+      },
+      "ujson": {
+        "ns": 698006,
+        "mb_s": 528.49
+      },
+      "python-rapidjson": {
+        "ns": 1442514,
+        "mb_s": 255.73
+      },
+      "stdlib json": {
+        "ns": 2133852,
+        "mb_s": 172.88
+      }
+    },
+    {
+      "workload": "escaped-strings",
+      "bytes": 444001,
+      "zjson": {
+        "ns": 489520,
+        "mb_s": 907.01
+      },
+      "orjson": {
+        "ns": 631957,
+        "mb_s": 702.58
+      },
+      "msgspec": {
+        "ns": 1563885,
+        "mb_s": 283.91
+      },
+      "pysimdjson": {
+        "ns": 1593245,
+        "mb_s": 278.68
+      },
+      "ujson": {
+        "ns": 608880,
+        "mb_s": 729.21
+      },
+      "python-rapidjson": {
+        "ns": 1572526,
+        "mb_s": 282.35
+      },
+      "stdlib json": {
+        "ns": 2404873,
+        "mb_s": 184.63
+      }
+    },
+    {
+      "workload": "repeated-keys",
+      "bytes": 226891,
+      "zjson": {
+        "ns": 826871,
+        "mb_s": 274.4
+      },
+      "orjson": {
+        "ns": 1010966,
+        "mb_s": 224.43
+      },
+      "msgspec": {
+        "ns": 936855,
+        "mb_s": 242.18
+      },
+      "pysimdjson": {
+        "ns": 1542618,
+        "mb_s": 147.08
+      },
+      "ujson": {
+        "ns": 1363437,
+        "mb_s": 166.41
+      },
+      "python-rapidjson": {
+        "ns": 2140084,
+        "mb_s": 106.02
+      },
+      "stdlib json": {
+        "ns": 2100275,
+        "mb_s": 108.03
+      }
+    },
+    {
+      "workload": "nested-objects",
+      "bytes": 1231,
+      "zjson": {
+        "ns": 6507,
+        "mb_s": 189.18
+      },
+      "orjson": {
+        "ns": 6129,
+        "mb_s": 200.85
+      },
+      "msgspec": {
+        "ns": 7253,
+        "mb_s": 169.72
+      },
+      "pysimdjson": {
+        "ns": 10970,
+        "mb_s": 112.22
+      },
+      "ujson": {
+        "ns": 7930,
+        "mb_s": 155.23
+      },
+      "python-rapidjson": {
+        "ns": 13898,
+        "mb_s": 88.57
+      },
+      "stdlib json": {
+        "ns": 14796,
+        "mb_s": 83.2
+      }
+    }
+  ],
+  "dumps": [
+    {
+      "workload": "small",
+      "bytes": {
+        "zjson": 27,
+        "orjson": 27,
+        "msgspec": 27,
+        "ujson": 27,
+        "python-rapidjson": 27,
+        "stdlib json": 27
+      },
+      "zjson": {
+        "ns": 365,
+        "mb_s": 73.97
+      },
+      "orjson": {
+        "ns": 332,
+        "mb_s": 81.33
+      },
+      "msgspec": {
+        "ns": 239,
+        "mb_s": 112.97
+      },
+      "ujson": {
+        "ns": 753,
+        "mb_s": 35.86
+      },
+      "python-rapidjson": {
+        "ns": 858,
+        "mb_s": 31.47
+      },
+      "stdlib json": {
+        "ns": 3434,
+        "mb_s": 7.86
+      }
+    },
+    {
+      "workload": "nested",
+      "bytes": {
+        "zjson": 1231,
+        "orjson": 1231,
+        "msgspec": 1231,
+        "ujson": 1231,
+        "python-rapidjson": 1231,
+        "stdlib json": 1231
+      },
+      "zjson": {
+        "ns": 2341,
+        "mb_s": 525.84
+      },
+      "orjson": {
+        "ns": 2085,
+        "mb_s": 590.41
+      },
+      "msgspec": {
+        "ns": 2863,
+        "mb_s": 429.97
+      },
+      "ujson": {
+        "ns": 8253,
+        "mb_s": 149.16
+      },
+      "python-rapidjson": {
+        "ns": 9890,
+        "mb_s": 124.47
+      },
+      "stdlib json": {
+        "ns": 22103,
+        "mb_s": 55.69
+      }
+    },
+    {
+      "workload": "wide",
+      "bytes": {
+        "zjson": 277781,
+        "orjson": 277781,
+        "msgspec": 277781,
+        "ujson": 277781,
+        "python-rapidjson": 277781,
+        "stdlib json": 277781
+      },
+      "zjson": {
+        "ns": 139095,
+        "mb_s": 1997.06
+      },
+      "orjson": {
+        "ns": 194675,
+        "mb_s": 1426.9
+      },
+      "msgspec": {
+        "ns": 262213,
+        "mb_s": 1059.37
+      },
+      "ujson": {
+        "ns": 812434,
+        "mb_s": 341.91
+      },
+      "python-rapidjson": {
+        "ns": 1325422,
+        "mb_s": 209.58
+      },
+      "stdlib json": {
+        "ns": 1699038,
+        "mb_s": 163.49
+      }
+    },
+    {
+      "workload": "large-array",
+      "bytes": {
+        "zjson": 588891,
+        "orjson": 588891,
+        "msgspec": 588891,
+        "ujson": 588891,
+        "python-rapidjson": 588891,
+        "stdlib json": 588891
+      },
+      "zjson": {
+        "ns": 355645,
+        "mb_s": 1655.84
+      },
+      "orjson": {
+        "ns": 339905,
+        "mb_s": 1732.52
+      },
+      "msgspec": {
+        "ns": 571231,
+        "mb_s": 1030.92
+      },
+      "ujson": {
+        "ns": 1522301,
+        "mb_s": 386.84
+      },
+      "python-rapidjson": {
+        "ns": 4724694,
+        "mb_s": 124.64
+      },
+      "stdlib json": {
+        "ns": 4726852,
+        "mb_s": 124.58
+      }
+    },
+    {
+      "workload": "unicode-text",
+      "bytes": {
+        "zjson": 68891,
+        "orjson": 68891,
+        "msgspec": 68891,
+        "ujson": 88891,
+        "python-rapidjson": 88891,
+        "stdlib json": 88891
+      },
+      "zjson": {
+        "ns": 40176,
+        "mb_s": 1714.73
+      },
+      "orjson": {
+        "ns": 34271,
+        "mb_s": 2010.18
+      },
+      "msgspec": {
+        "ns": 54806,
+        "mb_s": 1257.0
+      },
+      "ujson": {
+        "ns": 155485,
+        "mb_s": 571.7
+      },
+      "python-rapidjson": {
+        "ns": 140963,
+        "mb_s": 630.6
+      },
+      "stdlib json": {
+        "ns": 206082,
+        "mb_s": 431.34
+      }
+    },
+    {
+      "workload": "records",
+      "bytes": {
+        "zjson": 403338,
+        "orjson": 395841,
+        "msgspec": 395841,
+        "ujson": 395841,
+        "python-rapidjson": 395841,
+        "stdlib json": 395841
+      },
+      "zjson": {
+        "ns": 380334,
+        "mb_s": 1060.48
+      },
+      "orjson": {
+        "ns": 457648,
+        "mb_s": 864.95
+      },
+      "msgspec": {
+        "ns": 698365,
+        "mb_s": 566.81
+      },
+      "ujson": {
+        "ns": 1710000,
+        "mb_s": 231.49
+      },
+      "python-rapidjson": {
+        "ns": 2386995,
+        "mb_s": 165.83
+      },
+      "stdlib json": {
+        "ns": 3629740,
+        "mb_s": 109.05
+      }
+    }
+  ],
+  "summary": {
+    "loads": {
+      "zjson": {
+        "geomean_mb_s": 319.3
+      },
+      "orjson": {
+        "geomean_mb_s": 281.7
+      },
+      "msgspec": {
+        "geomean_mb_s": 213.73
+      },
+      "pysimdjson": {
+        "geomean_mb_s": 176.66
+      },
+      "ujson": {
+        "geomean_mb_s": 262.39
+      },
+      "python-rapidjson": {
+        "geomean_mb_s": 140.65
+      },
+      "stdlib json": {
+        "geomean_mb_s": 120.53
+      }
+    },
+    "dumps": {
+      "zjson": {
+        "geomean_mb_s": 784.94
+      },
+      "orjson": {
+        "geomean_mb_s": 768.75
+      },
+      "msgspec": {
+        "geomean_mb_s": 579.31
+      },
+      "ujson": {
+        "geomean_mb_s": 213.09
+      },
+      "python-rapidjson": {
+        "geomean_mb_s": 148.44
+      },
+      "stdlib json": {
+        "geomean_mb_s": 86.52
+      }
+    }
+  }
+}

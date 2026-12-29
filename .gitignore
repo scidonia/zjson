@@ -1,7 +1,7 @@
 .lake/
 lake-packages/
 .direnv/
-result*
+/result*
 *.olean
 dist/
 build/

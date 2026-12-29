@@ -86,6 +86,15 @@ The full supported grammar, policy, refusal rules, and proof boundary are in
 
 ## Performance
 
+![zjson performance versus fast Python JSON parsers and proof summary](https://raw.githubusercontent.com/scidonia/zjson/main/assets/zjson-infographic.png)
+
+The infographic compares a local 2026-12-29 run against `orjson`, `ujson`,
+`msgspec`, `pysimdjson`, `python-rapidjson`, and the standard library `json`,
+alongside the proved claims. Its raw per-workload medians and methodology are
+in
+[`benchmarks/results/zjson-parser-comparison-2026-12-29.json`](https://github.com/scidonia/zjson/blob/main/benchmarks/results/zjson-parser-comparison-2026-12-29.json);
+it is a single-host observation, separate from the C6 evidence below.
+
 The C6 performance-preservation gate is **closed** on the pinned shipped source
 (Z6, `846ac91`). A fresh 2026-12-26 remeasurement with the pinned wheel
 (`sha256 c194247c186387fe022d80d4a45f9f6a4d3e406dadd98b714176eccd1502d121`,
@@ -272,8 +281,8 @@ for the release evidence.
 | `docs/PERFORMANCE.md` | Baseline and fresh C6 performance evidence against orjson and stdlib |
 | `docs/CLOSURE.md` | Proof-closure DAG, item status, and wall counts |
 | `docs/RELEASE-VERIFICATION.md` | Release-check, wheel, smoke, Lean, and audit evidence |
-| `benchmarks/` | Reproducible loads/dumps benchmark harness and tracked result JSON |
-| `assets/` | Banner and proof-DAG diagrams (`zjson-proof-dag-dark.{dot,mmd,svg,png}`) |
+| `benchmarks/` | Reproducible loads/dumps benchmark harness, multi-parser comparison, and tracked result JSON |
+| `assets/` | Banner, performance/proof infographic, and proof-DAG diagrams (`zjson-proof-dag-dark.{dot,mmd,svg,png}`) |
 | `flake.nix` | Pinned implementation and Lean tooling inputs, dev shell, and `wheel` package |
 | `scripts/` | Wheel build, Lean check, and wheel smoke test drivers |
 
@@ -282,6 +291,7 @@ for the release evidence.
 - [PyPI release](https://pypi.org/project/scidonia-zjson/)
 - [Specification](https://github.com/scidonia/zjson/blob/main/docs/SPEC.md)
 - [Performance evidence](https://github.com/scidonia/zjson/blob/main/docs/PERFORMANCE.md)
+- [Performance and proof infographic](https://github.com/scidonia/zjson/blob/main/assets/zjson-infographic.png)
 - [Proof closure](https://github.com/scidonia/zjson/blob/main/docs/CLOSURE.md)
 - [Release verification](https://github.com/scidonia/zjson/blob/main/docs/RELEASE-VERIFICATION.md)
 - [Source repository](https://github.com/scidonia/zjson)
