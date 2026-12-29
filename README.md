@@ -1,59 +1,86 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/scidonia/zjson/main/assets/zjson-banner.png" alt="zjson banner" width="100%">
+</p>
+
 # zjson
 
 **A Zig JSON parser and serializer built to a formal specification.**
 
-`zjson` is the distribution front end for the JSON implementation developed in
-[`scidonia/zigolean`](https://github.com/scidonia/zigolean). The parser, direct
-CPython object builder, and encoder are written in Zig and pinned to zigolean as
-an implementation library. `zjson` owns the Lean proof corpus under `Zjson/`:
-the JSON value/codec model, parser and encoder theorems, CPython API and
-ownership contracts, and the Lean project files that check the specification.
+<p align="center">
+  <a href="https://pypi.org/project/scidonia-zjson/"><img src="https://img.shields.io/pypi/v/scidonia-zjson.svg" alt="PyPI version"></a>
+  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.12-blue.svg" alt="Python 3.12"></a>
+  <a href="https://github.com/scidonia/zjson/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="Apache 2.0 license"></a>
+  <a href="https://github.com/scidonia/zjson/blob/main/docs/CLOSURE.md"><img src="https://img.shields.io/badge/Lean%204-proofs-9f43ff.svg" alt="Lean 4 proofs"></a>
+</p>
 
-- PyPI distribution: [`scidonia-zjson`](https://pypi.org/project/scidonia-zjson/)
-  (import package `zjson`) — a CPython 3.12 / manylinux x86-64 wheel. The wheel
-  is built and smoke-tested in this repository.
-- Runtime API: `loads`, `dumps`, `DecodeError`, and the `OPT_*` constants.
-- Specification and proof artifacts:
-  [`docs/SPEC.md`](https://github.com/scidonia/zjson/blob/main/docs/SPEC.md) and
-  the `Zjson/` proof corpus.
-- Performance baseline, C6 gate result and methodology:
-  [`docs/PERFORMANCE.md`](https://github.com/scidonia/zjson/blob/main/docs/PERFORMANCE.md).
-- Release verification evidence (wheel, smoke, Lean checks, audit, pins):
-  [`docs/RELEASE-VERIFICATION.md`](https://github.com/scidonia/zjson/blob/main/docs/RELEASE-VERIFICATION.md).
-- Lean check: `scripts/check-lean.sh` builds the zjson-owned codec, encoder,
-  memory-bridge, integration, terminal-assembly, performance-gate and checks
-  modules and runs
-  [`lean/ZjsonSpec.lean`](https://github.com/scidonia/zjson/blob/main/lean/ZjsonSpec.lean).
-  All source-wall manifests are closed (0 parser, 0 Z0, 0 builder/input, 0
-  encoder, 0 raw/C3, 0 float gaps); the closure status and remaining external
-  assumptions are in
-  [`docs/CLOSURE.md`](https://github.com/scidonia/zjson/blob/main/docs/CLOSURE.md).
+`zjson` is the Python distribution front end for the JSON implementation
+developed in [`scidonia/zigolean`](https://github.com/scidonia/zigolean). The
+parser, direct CPython object builder, and encoder are written in Zig and
+pinned to zigolean as an implementation library. `zjson` owns the Lean proof
+corpus under `Zjson/`: the JSON value/codec model, parser and encoder theorems,
+CPython API and ownership contracts, and the Lean project files that check the
+specification.
 
-## Install
+## Highlights
+
+- **Fast** — benchmarked against orjson 3.13.0 on CPython 3.12; see
+  [Performance](#performance) for the measured rows and exact parity claims.
+- **Formally specified** — the JSON model, parser, encoder, CPython object
+  contracts, and memory model are checked in Lean 4 under `Zjson/`, with an
+  explicit trusted boundary for the Zig compiler, CPython, and libc.
+- **Direct CPython materialization** — `loads` parses into Python values
+  without a separate intermediate JSON tree; `dumps` writes compact UTF-8 bytes.
+- **Self-contained wheel** — the compiled Zig extension is embedded in the
+  manylinux wheel with no runtime dependencies.
+- **Focused API** — `loads`, `dumps`, `DecodeError`, and `OPT_*` flags for
+  indentation, sorted keys, non-string keys, strict integers, and newlines.
+
+## Installation
 
 ```bash
 pip install scidonia-zjson
 ```
 
 The distribution is named `scidonia-zjson` because the PyPI project `zjson`
-belongs to an unrelated package; the import package is `zjson`. The prebuilt
-wheel is for CPython 3.12 on x86-64 Linux (manylinux 2.17).
+belongs to an unrelated package; the import package is `zjson`.
 
-## Use
+The prebuilt wheel targets CPython 3.12 on x86-64 Linux (manylinux 2.17).
+Other Python versions and platforms require building the extension from the
+matching zigolean source.
+
+## Quick start
 
 ```python
 import zjson
 
 value = zjson.loads(b'{"name":"zjson","fast":true,"items":[1,2,3]}')
+# {'name': 'zjson', 'fast': True, 'items': [1, 2, 3]}
+
 data = zjson.dumps(value)
-pretty = zjson.dumps(value, option=zjson.OPT_INDENT_2)
+# b'{"name":"zjson","fast":true,"items":[1,2,3]}'
+
+pretty = zjson.dumps(value, option=zjson.OPT_INDENT_2 | zjson.OPT_APPEND_NEWLINE)
 ```
 
 `loads(data)` accepts `bytes`, `bytearray`, a C-contiguous `memoryview`, or
-`str` and returns Python JSON values. `dumps(obj, /, default=None, option=None)`
-returns compact UTF-8 JSON bytes, with options for indentation, sorted keys,
-a trailing newline, non-string keys, and strict 53-bit integers. The full
-supported policy and refusal rules are in
+`str` and returns Python JSON values. Invalid JSON raises `zjson.DecodeError`
+(a `ValueError` subclass whose message is `<reason> at byte <offset>`).
+
+`dumps(obj, /, default=None, option=None)` returns compact UTF-8 JSON bytes.
+It supports native JSON values plus `datetime`, `date`, `time`, `UUID`, `Enum`,
+dataclass instances, and a callable `default` hook for unclaimed objects.
+
+### Options
+
+| Constant | Meaning |
+|---|---|
+| `OPT_INDENT_2` | Pretty-print with two spaces per level |
+| `OPT_NON_STR_KEYS` | Admit `str`, `int`, `float`, `bool`, `None`, date/time, UUID, and enum keys |
+| `OPT_SORT_KEYS` | Sort object members by serialized key bytes |
+| `OPT_STRICT_INTEGER` | Refuse integer magnitudes above `2**53 - 1` |
+| `OPT_APPEND_NEWLINE` | Append one newline after the document |
+
+The full supported grammar, policy, refusal rules, and proof boundary are in
 [`docs/SPEC.md`](https://github.com/scidonia/zjson/blob/main/docs/SPEC.md).
 
 ## Performance
@@ -84,7 +111,7 @@ and CPython 3.12.16 on an AMD EPYC 9B45 (`taskset -c 4`, 7 paired rounds) is
 summarized below; ratio is **zjson time / orjson time** (below 1.0 is faster,
 above 1.0 is slower). Raw fresh results are tracked at
 [`benchmarks/results/zjson-perf-2026-12-26.json`](https://github.com/scidonia/zjson/blob/main/benchmarks/results/zjson-perf-2026-12-26.json),
-[`-run2.json`](https://github.com/scidonia/zjson/blob/main/benchmarks/results/zjson-perf-2026-12-26-run2.json)
+[`-run2.json`](https://github.com/scidonia/zjson/blob/main/benchmarks/results/zjson-perf-2026-12-26-run2.json),
 and
 [`-run3.json`](https://github.com/scidonia/zjson/blob/main/benchmarks/results/zjson-perf-2026-12-26-run3.json);
 the 2026-12-16 raw baseline JSON is not tracked in this checkout and its
@@ -113,15 +140,46 @@ uniform parity on every row. The harness is in
 [`benchmarks/`](https://github.com/scidonia/zjson/tree/main/benchmarks/) and is
 intended to be run on a remote worker only.
 
-## Build the PyPI wheel
+## Formal verification
 
-From a checkout of this repository and a checkout of zigolean at the pinned
-commit:
+`scripts/check-lean.sh` builds the codec, encoder, memory-bridge,
+shipped-refinement/correctness, terminal-assembly, performance-gate, and
+integration-checks modules in the zjson-owned Lean project and runs
+[`lean/ZjsonSpec.lean`](https://github.com/scidonia/zjson/blob/main/lean/ZjsonSpec.lean).
+
+The Lean check verifies:
+
+- the JSON codec laws and shipped encoder round-trip/validity laws;
+- the float-value round-trip law;
+- the memory-safety bridge laws over their explicit admissibility interfaces;
+- direct shipped source-semantics correctness and the unconditional shipped
+  correctness and memory-safety terminal assembly;
+- the allowed axiom census (`propext`, `Classical.choice`, `Quot.sound`) with
+  no `sorry`, `admit`, or `native_decide`.
+
+All source-wall manifests are closed (0 parser, 0 Z0, 0 builder/input, 0
+encoder, 0 raw/C3, 0 float gaps). The closure DAG, landed item status, and the
+remaining explicit X3-X5 external boundary are in
+[`docs/CLOSURE.md`](https://github.com/scidonia/zjson/blob/main/docs/CLOSURE.md).
+
+The proof modules live in `Zjson/`, imported from zigolean at the pinned
+revision `0092d2110362f4f168e01266a33868613e96b864`; the flake input pins that
+implementation revision.
+
+The Lean check does not claim to prove the CPython interpreter, the Zig
+compiler, the allocator, or libc/machine semantics. Those are explicit trusted
+boundaries in the zjson proof records; see
+[`docs/SPEC.md`](https://github.com/scidonia/zjson/blob/main/docs/SPEC.md#proof-boundary).
+
+## Build and test
+
+The wheel is built from this repository and a checkout of zigolean at the
+pinned commit:
 
 ```bash
 export ZIGOLEAN_ROOT=/path/to/zigolean
 scripts/build-wheel.sh
-ls dist/zjson-*.whl
+ls dist/scidonia_zjson-*.whl
 ```
 
 The script invokes the repository's PEP 517 backend directly with Python 3.12
@@ -139,51 +197,21 @@ nix develop
 make wheel
 ```
 
+Run the wheel smoke check in a throwaway virtualenv:
+
+```bash
+scripts/check-wheel.sh
+```
+
 The wheel is self-contained: it embeds the compiled Zig shared object for the
-pinned zigolean source. The source distribution is not built because the wheel
-is an ABI-specific manylinux artifact built from the pinned library. The
-2026-12-26 release-verification wheel SHA-256 is
-`c194247c186387fe022d80d4a45f9f6a4d3e406dadd98b714176eccd1502d121`
-(see [`docs/RELEASE-VERIFICATION.md`](https://github.com/scidonia/zjson/blob/main/docs/RELEASE-VERIFICATION.md));
-the PyPI distribution rename changes only the distribution metadata and carries
-the same compiled extension.
-
-Publish the wheel with Twine:
-
-```bash
-twine upload dist/scidonia_zjson-*.whl
-```
-
-## Check with Lean
-
-`scripts/check-lean.sh` runs the proof check from this repository:
-
-```bash
-scripts/check-lean.sh
-```
-
-It builds the codec, encoder, memory-bridge, shipped-refinement/correctness,
-terminal-assembly, performance-gate and integration-checks modules in the
-zjson-owned Lean project and runs
-[`lean/ZjsonSpec.lean`](https://github.com/scidonia/zjson/blob/main/lean/ZjsonSpec.lean),
-which verifies the core JSON codec laws, the shipped encoder
-round-trip/validity laws, the float-value round-trip law, the memory-safety
-bridge laws over their explicit admissibility interfaces, the model-level and
-direct shipped source-semantics correctness theorems, and the unconditional
-shipped correctness and memory-safety terminal assembly. The closed source-wall
-manifests, landed item status and remaining explicit X3-X5 external boundary
-are recorded in
-[`docs/CLOSURE.md`](https://github.com/scidonia/zjson/blob/main/docs/CLOSURE.md).
-
-The proof modules live in `Zjson/`, imported from zigolean at the pinned
-revision `0092d2110362f4f168e01266a33868613e96b864`; the flake input pins that
-implementation revision. The repository allows only the `propext`,
-`Classical.choice` and `Quot.sound` axioms and uses no `sorry`, `admit` or
-`native_decide`.
-
-The Lean check does not claim to prove the CPython interpreter or the Zig
-compiler. Those are explicit trusted boundaries in the zjson proof records;
-see [`docs/SPEC.md`](https://github.com/scidonia/zjson/blob/main/docs/SPEC.md#proof-boundary).
+pinned zigolean source. No source distribution is built because the wheel is an
+ABI-specific manylinux artifact built from the pinned library. The PyPI release
+`0.1.0` wheel is
+`scidonia_zjson-0.1.0-cp312-cp312-manylinux_2_17_x86_64.whl`
+(`sha256 ee456c251ca397f373906ee34679b3eb3e5d60563503bf4eb01565d1bdf1e069`);
+see
+[`docs/RELEASE-VERIFICATION.md`](https://github.com/scidonia/zjson/blob/main/docs/RELEASE-VERIFICATION.md)
+for the release evidence.
 
 ## Repository layout
 
@@ -192,16 +220,25 @@ see [`docs/SPEC.md`](https://github.com/scidonia/zjson/blob/main/docs/SPEC.md#pr
 | `python/zjson_build_backend.py` | PEP 517 wheel builder; compiles zigolean's Zig sources and packages `zjson` |
 | `python/src/zjson/__init__.py` | Public package re-exporting `loads`, `dumps`, `DecodeError`, and options |
 | `Zjson/` | zjson-owned Lean proof corpus (theorems, source checks, and wall metadata) |
-| `lean/ZjsonSpec.lean` | Lean theorem check for the JSON codec, encoder, memory and shipped-correctness laws |
+| `lean/ZjsonSpec.lean` | Lean theorem check for the JSON codec, encoder, memory, and shipped-correctness laws |
 | `lakefile.toml`, `lake-manifest.json`, `lean-toolchain` | Pinned Lean proof project |
 | `docs/SPEC.md` | JSON behaviour, policy, and proof boundary |
 | `docs/PERFORMANCE.md` | Baseline and fresh C6 performance evidence against orjson and stdlib |
-| `docs/CLOSURE.md` | Proof-closure DAG, item status and wall counts |
-| `docs/RELEASE-VERIFICATION.md` | Release-check, wheel, smoke, Lean and audit evidence |
+| `docs/CLOSURE.md` | Proof-closure DAG, item status, and wall counts |
+| `docs/RELEASE-VERIFICATION.md` | Release-check, wheel, smoke, Lean, and audit evidence |
 | `benchmarks/` | Reproducible loads/dumps benchmark harness and tracked result JSON |
-| `assets/` | Proof-DAG diagrams (`zjson-proof-dag-dark.{dot,mmd,svg,png}`) |
+| `assets/` | Banner and proof-DAG diagrams (`zjson-proof-dag-dark.{dot,mmd,svg,png}`) |
 | `flake.nix` | Pinned implementation and Lean tooling inputs, dev shell, and `wheel` package |
 | `scripts/` | Wheel build, Lean check, and wheel smoke test drivers |
+
+## Links
+
+- [PyPI release](https://pypi.org/project/scidonia-zjson/)
+- [Specification](https://github.com/scidonia/zjson/blob/main/docs/SPEC.md)
+- [Performance evidence](https://github.com/scidonia/zjson/blob/main/docs/PERFORMANCE.md)
+- [Proof closure](https://github.com/scidonia/zjson/blob/main/docs/CLOSURE.md)
+- [Release verification](https://github.com/scidonia/zjson/blob/main/docs/RELEASE-VERIFICATION.md)
+- [Source repository](https://github.com/scidonia/zjson)
 
 ## License
 
