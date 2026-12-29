@@ -13,7 +13,7 @@ lean-check:
 	scripts/check-lean.sh
 
 dist: wheel
-	@echo "Wheel written under dist/; publish with: twine upload dist/zjson-*.whl"
+	@echo "Wheel written under dist/; publish with: twine upload dist/scidonia_zjson-*.whl"
 
 clean:
 	rm -rf dist build *.egg-info

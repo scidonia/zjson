@@ -142,7 +142,7 @@
       '';
 
       wheel = pkgs.stdenv.mkDerivation {
-        pname = "zjson";
+        pname = "scidonia-zjson";
         version = "0.1.0";
         src = self;
 

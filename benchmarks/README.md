@@ -31,7 +31,7 @@ Build and install the wheel in a remote CPython 3.12 environment, install
 taskset -c 4 python benchmarks/bench.py \
   --real-dir /path/to/real-json \
   --reps 7 \
-  --wheel /path/to/zjson-0.1.0-cp312-cp312-manylinux_2_17_x86_64.whl \
+  --wheel /path/to/scidonia_zjson-0.1.0-cp312-cp312-manylinux_2_17_x86_64.whl \
   --out benchmarks/results/zjson-perf.json
 ```
 
