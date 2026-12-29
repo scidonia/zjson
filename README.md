@@ -27,7 +27,8 @@ specification.
   [Performance](#performance) for the measured rows and exact parity claims.
 - **Formally specified** — the JSON model, parser, encoder, CPython object
   contracts, and memory model are checked in Lean 4 under `Zjson/`, with an
-  explicit trusted boundary for the Zig compiler, CPython, and libc.
+  explicit trusted boundary for the Zig compiler, CPython, and libc; see
+  [Formal verification](#formal-verification) for exactly what is proved.
 - **Direct CPython materialization** — `loads` parses into Python values
   without a separate intermediate JSON tree; `dumps` writes compact UTF-8 bytes.
 - **Self-contained wheel** — the compiled Zig extension is embedded in the
@@ -142,34 +143,79 @@ intended to be run on a remote worker only.
 
 ## Formal verification
 
-`scripts/check-lean.sh` builds the codec, encoder, memory-bridge,
-shipped-refinement/correctness, terminal-assembly, performance-gate, and
-integration-checks modules in the zjson-owned Lean project and runs
-[`lean/ZjsonSpec.lean`](https://github.com/scidonia/zjson/blob/main/lean/ZjsonSpec.lean).
+### What specification is proved against
 
-The Lean check verifies:
+The formal specification is the JSON value model, codec, parser and encoder
+models, and CPython object/memory contracts pinned from
+[`scidonia/zigolean`](https://github.com/scidonia/zigolean) and formalized in
+this repository's `Zjson/` proof corpus. [`docs/SPEC.md`](https://github.com/scidonia/zjson/blob/main/docs/SPEC.md)
+states the accepted grammar (strict RFC 8259 JSON plus the documented policy
+and refusal rules) and the public `loads`/`dumps` behaviour in prose. The
+Lean proofs are relative to this pinned specification; they are not a
+mechanized proof of the CPython C implementation or of the Zig compiler.
 
-- the JSON codec laws and shipped encoder round-trip/validity laws;
-- the float-value round-trip law;
-- the memory-safety bridge laws over their explicit admissibility interfaces;
-- direct shipped source-semantics correctness and the unconditional shipped
-  correctness and memory-safety terminal assembly;
-- the allowed axiom census (`propext`, `Classical.choice`, `Quot.sound`) with
-  no `sorry`, `admit`, or `native_decide`.
+The proof modules are pinned to zigolean revision
+`0092d2110362f4f168e01266a33868613e96b864`, and the Lean check is
+[`lean/ZjsonSpec.lean`](https://github.com/scidonia/zjson/blob/main/lean/ZjsonSpec.lean),
+built by `scripts/check-lean.sh`.
 
-All source-wall manifests are closed (0 parser, 0 Z0, 0 builder/input, 0
-encoder, 0 raw/C3, 0 float gaps). The closure DAG, landed item status, and the
-remaining explicit X3-X5 external boundary are in
-[`docs/CLOSURE.md`](https://github.com/scidonia/zjson/blob/main/docs/CLOSURE.md).
+### What is proved
 
-The proof modules live in `Zjson/`, imported from zigolean at the pinned
-revision `0092d2110362f4f168e01266a33868613e96b864`; the flake input pins that
-implementation revision.
+The kernel-checked Lean development proves:
 
-The Lean check does not claim to prove the CPython interpreter, the Zig
-compiler, the allocator, or libc/machine semantics. Those are explicit trusted
-boundaries in the zjson proof records; see
-[`docs/SPEC.md`](https://github.com/scidonia/zjson/blob/main/docs/SPEC.md#proof-boundary).
+- **JSON codec laws** — `encode_valid` (canonical values encode to valid JSON),
+  `decode_encode` (decode inverts encode), `canonical_encode`, and
+  `canonical_idem` (canonicalization is idempotent).
+- **Encoder laws** — `dumps_valid` (successful compact encoding produces valid
+  JSON), `dumps_roundtrip` (decode recovers the encoded value), and
+  `S8.float_value_roundtrip` (finite float value text round-trips).
+- **Shipped `loads`/`dumps` correctness** — `endToEnd_loads_dumps_value`,
+  `endToEnd_loads_dumps_roundtrip`, `endToEnd_dumps_loads_canonical`, and
+  `endToEnd_correctness`: the shipped model `loads`/`dumps` carriers agree on
+  value-preserving `loads`-after-`dumps`, round-trip, and canonicalization,
+  within the documented 1024-container depth limit. The shipped source
+  boundary also carries parser entry agreement and the unconditional P25
+  tiny-builder acceptance theorem. These results have no remaining source
+  wall, carrier, or Z0-program premise.
+- **Shipped memory safety** — `unconditional_shipped_memory_safety` and
+  `unconditional_shipped_correctness_and_memory_safety`: conditional only on
+  the explicit X3-X5 assumptions, the shipped source `loads`/`dumps` paths
+  satisfy allocator/buffer-growth and CPython/refcount safety, the four hazard
+  families (no use-after-free, no double-free, no out-of-bounds access, no
+  invalid/foreign free), parser/materialize source safety, the shipped `loads`
+  boundary, and the E5 encoder carrier. A concrete non-vacuity witness
+  instantiates the full claim bundle.
+- **Closed source checks** — every source-wall manifest is empty (0 parser,
+  0 Z0, 0 builder/input, 0 encoder, 0 raw/C3, 0 float gaps). The check uses
+  only the axioms `propext`, `Classical.choice`, and `Quot.sound`, with no
+  `sorry`, `admit`, `native_decide`, or custom axiom.
+
+### What is not proved (trusted boundary)
+
+The proofs do not claim to prove the following external systems; they are
+recorded as explicit assumptions (`ExternalX3X5Assumptions`) rather than
+theorems:
+
+- **X3** — the Zig compiler, LLVM lowering, and generated machine code;
+- **X4** — the CPython interpreter, object layout, private ABI, and refcount
+  implementation;
+- **X5** — the platform allocator, libc, x86-64 machine ABI, and stock Zig
+  source transcription.
+
+No full Z0 `Program`/`RefinesSource` instance is claimed: the shipped boundary
+uses direct source-semantics carriers (P5/P7/P25) instead, and the source
+boundary counts record zero Z0 `Program`/`RefinesSource` claims.
+
+The C6 performance gate is an empirical benchmark record closed on the
+recorded rows and dispositions, not a formal theorem. Tests against Python's
+`json`, orjson, and the zigolean differential/conformance suites are
+supplementary to the Lean specification and do not replace the trusted
+boundary.
+
+The closure DAG, landed item status, and the exact wall and external-assumption
+records are in
+[`docs/CLOSURE.md`](https://github.com/scidonia/zjson/blob/main/docs/CLOSURE.md)
+and [`docs/SPEC.md`](https://github.com/scidonia/zjson/blob/main/docs/SPEC.md#proof-boundary).
 
 ## Build and test
 
