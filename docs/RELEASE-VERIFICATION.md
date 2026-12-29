@@ -176,3 +176,29 @@ prerequisites above are absent.
   `55b38ed`. The kernel-checked status is current:
   `witness_performance_gate_closed` and the closed `performance-c6-gate` row.
 - No external publication (PyPI/Twine upload, tag, push) was performed by Z7.
+
+## First PyPI release (2026-12-29)
+
+PyPI already had an unrelated project named `zjson` (version 1.3.0), so the
+distribution was renamed to `scidonia-zjson` while the import package remains
+`zjson`. The wheel metadata now includes the README long description, the
+Apache-2.0 license expression and embedded `LICENSE`, project URLs, author, and
+classifiers. The renamed wheel was built deterministically from source commit
+`820eb4e`; rebuilding from the release tree yields the same bytes.
+
+| Field | Value |
+|---|---|
+| Distribution | `scidonia-zjson` (import package `zjson`) |
+| Version | `0.1.0` |
+| Wheel | `scidonia_zjson-0.1.0-cp312-cp312-manylinux_2_17_x86_64.whl` |
+| Wheel SHA-256 | `ee456c251ca397f373906ee34679b3eb3e5d60563503bf4eb01565d1bdf1e069` |
+| PyPI release | `https://pypi.org/project/scidonia-zjson/0.1.0/` |
+| Compiled extension | SHA-256 `a88fcadfa1b20e46920e616225d51c491d72c3ee37097f626729b2089343f069`, byte-identical to the verified pre-rename wheel |
+| Wheel smoke | pass (`zjson smoke: PASS`) |
+| Metadata validation | `twine check`: `PASSED` |
+| PyPI install smoke | pass from a fresh CPython 3.12 virtualenv installed from `https://pypi.org/simple`; `pip show` reports version `0.1.0`, `License-Expression: Apache-2.0`, and `zjson/__init__.py` import |
+| PyPI file digest | `ee456c251ca397f373906ee34679b3eb3e5d60563503bf4eb01565d1bdf1e069` (matches the built wheel) |
+
+Only the binary wheel was uploaded; no source distribution is published because
+the artifact is an ABI-specific manylinux wheel built from the pinned zigolean
+source. Git release tag: `v0.1.0` on the merged `main` branch.
